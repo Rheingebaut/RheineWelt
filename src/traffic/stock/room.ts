@@ -77,6 +77,8 @@ export function roomOf(o: Section): THREE.BufferGeometry {
   for (let i = 0; i < p.count; i++) {
     const up = n.getY(i);
     const light = c.getX(i) === tube.r ? 3 : (up > 0.5 ? 1 : up < -0.5 ? 0.62 : 0.72 + 0.12 * Math.abs(n.getZ(i))) * (0.5 + 0.5 * Math.min(1, Math.max(0, (p.getY(i) - LOW) / 1.6)));
+    // the back of the lining shows in the wheel arches, where no lamp of the bus shines
+    if (Math.abs(p.getX(i)) > 1.18 && n.getX(i) * p.getX(i) > 0.5) { c.setXYZ(i, 0.004, 0.004, 0.004); continue; }
     c.setXYZ(i, c.getX(i) * light, c.getY(i) * light, c.getZ(i) * light);
   }
   return g;
