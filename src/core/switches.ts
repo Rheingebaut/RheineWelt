@@ -114,6 +114,9 @@ const DEFAULTS = {
   concert: false,
   /** Raised platforms of the railway stations with boards, clocks, benches and lamps (src/world/stations/). */
   stations: PLAYER,
+  /** Railway and tram tracks with their real shape: rails with foot, web and polished head, concrete sleepers, a bed of ballast with
+   *  shoulders; grooved tram rails sealed into one paved strip per track (src/world/tracks.ts). */
+  trackBed: PLAYER,
   /** Beside the railway tracks: signals, kilometre boards, cable troughs, litter, bushes and young birches (src/world/trackside/). */
   trackside: PLAYER,
   /** Ships on the Rhine: barges, white day-trip ships, party boats and their landing stages (src/water/ships/). Off: nobody has approved them yet. */
