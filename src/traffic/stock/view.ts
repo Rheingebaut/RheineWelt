@@ -2,9 +2,9 @@
 import * as THREE from 'three';
 import { isOn } from '../../core/switches';
 import { operatorName } from '../../core/names';
-import { CarMetal, carPaint, forTraffic, whitePoints } from '../../vehicles/paint';
+import { CarGlass, CarMetal, carPaint, forTraffic, whitePoints } from '../../vehicles/paint';
 import { RoadBeams } from '../../world/night/beams';
-import { lampOn, seedOf, warmUp } from '../../world/night/dark';
+import { dark, lampOn, seedOf, warmUp } from '../../world/night/dark';
 import { busShapes, busWork, FAR_FROM, farBuses, litWindows } from './buses';
 import type { Shape, Surface } from './maker';
 import { LENGTH, type PartId, type Stock } from './parts';
@@ -25,6 +25,8 @@ const BRIGHT = new THREE.Color(2, 1.9, 1.65);
 const RED = new THREE.Color(1.5, 0.05, 0.03);
 const DAY = new THREE.Color(0.6, 0.6, 0.58);
 const DIM = new THREE.Color(0.35, 0.35, 0.35);
+/** Light in a bus seen from the street: what comes in by day, and the lamps on the ceiling. */
+const [BY_DAY, BY_NIGHT] = [new THREE.Color(0.3, 0.31, 0.32), new THREE.Color(0.52, 0.42, 0.28)];
 
 /** A text on a picture 64 px high, over nothing or a ground of its own; null where there is no page. */
 function print(text: string, width: number, most: number, ink: string, font: string, ground?: string): THREE.Texture | null {
@@ -78,6 +80,10 @@ export class StockView {
   /** Buses, and trams with the switch `tramLook`, shine like the cars of the traffic and share their shader programs. */
   private busPaint = Object.assign(carPaint(0xffffff, false), { name: 'livery' });
   private busGlass = new CarMetal({ roughness: 0.04, metalness: 0 });
+  /** The windows of a bus near by: tinted, one looks in; how much they cover is in the points (buses.ts). */
+  private busPane = new CarGlass({ name: 'glass', color: 0xffffff, roughness: 0.03, depthWrite: false });
+  private wheel = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 });
+  private room = new THREE.Color();
   /** Their windows at night, by shape. */
   private lit = new Map<string, THREE.BufferGeometry>();
   private lamp = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
@@ -126,6 +132,8 @@ export class StockView {
     twin(g, this.glass, 'receive');
     twin(white, this.busPaint, 'both', true);
     twin(white, this.busGlass, 'receive');
+    twin(white, this.busPane, 'receive');
+    twin(g, this.wheel, 'both');
     twin(g, this.lamp, 'none', true);
     twin(g, lettering('0', 1), 'none');
     twin(g, nameOnFoil(), 'none');
@@ -157,6 +165,7 @@ export class StockView {
       mesh.count = 0;
       mesh.frustumCulled = false; // only bodies in view are put in
       mesh.userData.shadow = shadow;
+      if (mesh.material === this.busPane) mesh.renderOrder = 1;
       this.group.add(mesh);
       this.meshes.set(key, mesh);
     }
@@ -170,10 +179,11 @@ export class StockView {
       ? this.mesh(`${id} number`, geometry, () => lettering(NUMBERS[id as PartId] ?? '', id === 'loco' ? 6.4 : 3.4), 'none')
       : surface === 'display' || surface === 'rollsign'
       ? this.mesh(`${id} ${surface} ${display}`, geometry, () => new THREE.MeshBasicMaterial({ map: sign(display, surface === 'rollsign') }), 'none')
-      : this.mesh(`${id} ${surface}`, geometry, () => (shiny(id) && surface === 'paint' ? this.busPaint : shiny(id) && surface === 'glass' ? this.busGlass : this[surface as 'paint' | 'glass' | 'lamp' | 'tail']), surface === 'paint' ? 'both' : surface === 'glass' ? 'receive' : 'none');
+      : this.mesh(`${id} ${surface}`, geometry, () => (surface === 'inside' ? this.lamp : surface === 'wheel' ? this.wheel : surface === 'glass' && busWork[id] ? this.busPane : shiny(id) && surface === 'paint' ? this.busPaint : shiny(id) && surface === 'glass' ? this.busGlass : this[surface as 'paint' | 'glass' | 'lamp' | 'tail']), surface === 'paint' || surface === 'wheel' ? 'both' : surface === 'glass' ? 'receive' : 'none');
     if (mesh.count >= MOST) return;
     const i = mesh.count++;
     mesh.setMatrixAt(i, this.m);
+    if (surface === 'inside') mesh.setColorAt(i, this.room);
     if (surface === 'lamp') mesh.setColorAt(i, lamp);
     if (surface === 'tail') mesh.setColorAt(i, tail);
   }
@@ -210,9 +220,10 @@ export class StockView {
         }
         if (night > 0 && i === 0) this.beams.add(part.back ? this.w.makeRotationY(Math.PI).premultiply(this.m) : this.m, -LENGTH[part.id] / 2, night);
         const tail = v.braking ? BRIGHT : this.tails.copy(DIM).lerp(DAY, night);
+        this.room.copy(BY_DAY).multiplyScalar(Math.max(0.06, 1 - 2 * dark.value)).lerp(BY_NIGHT, night);
         const lamp = i > 0 ? RED : road ? this.heads.copy(DAY).lerp(BRIGHT, night) : BRIGHT;
         for (const [surface, g] of Object.entries(shape) as [Surface, THREE.BufferGeometry][]) this.put(id, surface, g, v.display, lamp, tail);
-        if (night > 0 && shiny(id) && shape.glass) {
+        if (night > 0 && shiny(id) && shape.glass && !shape.inside) {
           let lit = this.lit.get(id);
           if (!lit) this.lit.set(id, (lit = litWindows(shape.glass, /^(low_head|new_head|old_front)$/.test(id) ? CAB : 0)));
           const mesh = this.mesh(`${id} lit`, lit, () => this.lamp, 'none');

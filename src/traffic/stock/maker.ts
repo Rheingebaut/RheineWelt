@@ -3,8 +3,8 @@
 import * as THREE from 'three';
 
 /** `lamp` is lit white or red, `tail` red and brighter when braking; `display` shows line and destination, `rollsign` the same as printed cloth; `name` and `number` are
- * plain letters in the colour of the piece (texts: view.ts). */
-export type Surface = 'paint' | 'glass' | 'lamp' | 'tail' | 'display' | 'rollsign' | 'name' | 'number';
+ * plain letters in the colour of the piece (texts: view.ts); `wheel` is matt, `inside` the room behind clear windows (room.ts). */
+export type Surface = 'paint' | 'glass' | 'lamp' | 'tail' | 'display' | 'rollsign' | 'name' | 'number' | 'wheel' | 'inside';
 export type Shape = Partial<Record<Surface, THREE.BufferGeometry>>;
 export type P3 = [number, number, number];
 export type Look = string | { colour: string; surface: Surface };

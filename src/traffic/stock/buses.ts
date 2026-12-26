@@ -6,11 +6,14 @@ import { busNose, busSteps, type Section } from '../../vehicles/models/bus';
 import { run, type Steps } from '../../vehicles/shell';
 import { Sketch } from '../../vehicles/sketch';
 import { whitePoints } from '../../vehicles/paint';
-import { GLASS, LAMP, Maker, panes, sorted, upright, within, type Section as Outline, type Shape, type Station, type Surface } from './maker';
+import { GLASS, LAMP, Maker, panes, sorted, upright, within, type Look, type Section as Outline, type Shape, type Station, type Surface } from './maker';
 import { LENGTH } from './parts';
+import { driverIn, roomOf, seatsIn, type BusSeat } from './room';
 
 const BLACK = '#1b1d1f';
 const WHEEL = 0.48;
+/** Tyres and rims do not shine like the lacquer. */
+const matt = (colour: string): Look => ({ colour, surface: 'wheel' });
 
 interface Plan {
   length: number;
@@ -41,37 +44,21 @@ function* bodyOf(o: Section): Steps<Shape> {
     const m = mesh.material as THREE.MeshStandardMaterial;
     const surface: Surface = m === lamps.head ? 'lamp' : m === lamps.tail || m === lamps.brake ? 'tail' : m.name === 'glass' ? 'glass' : 'paint';
     const colour = surface === 'glass' ? new THREE.Color('#0d1215') : surface === 'lamp' ? WHITE : surface === 'tail' ? TAIL : m.color;
+    const pane = surface === 'glass' ? (m.opacity < 0.3 ? SCREEN : PANE) : 1;
     const g = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
     for (const name of Object.keys(g.attributes)) if (name !== 'position' && name !== 'normal') g.deleteAttribute(name);
-    if (surface === 'glass') {
-      // the light in the bus shines through the windows at the sides; the driver sits in the dark
-      const [screen, others] = bySide(g);
-      if (screen) (bags.paint ??= []).push(coloured(screen, () => colour));
-      if (others) (bags.glass ??= []).push(coloured(others, () => colour));
-    } else (bags[surface] ??= []).push(coloured(g, () => colour));
+    (bags[surface] ??= []).push(coloured(g, () => colour, pane));
   }
   yield;
   return Object.fromEntries(Object.entries(bags).map(([k, list]) => [k, mergeGeometries(list)]));
 }
 
-/** Triangles that look forwards, and the rest; null for none. */
-function bySide(g: THREE.BufferGeometry): [THREE.BufferGeometry | null, THREE.BufferGeometry | null] {
-  const [p, n] = [g.getAttribute('position').array, g.getAttribute('normal').array];
-  const out = [[[], []], [[], []]] as [[number[], number[]], [number[], number[]]];
-  for (let i = 0; i < p.length; i += 9) {
-    const to = out[(n[i + 2]! + n[i + 5]! + n[i + 8]!) / 3 < -0.6 ? 0 : 1]!;
-    for (let k = i; k < i + 9; k++) {
-      to[0].push(p[k]!);
-      to[1].push(n[k]!);
-    }
-  }
-  return out.map(([a, b]) => (a.length ? new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(a, 3)).setAttribute('normal', new THREE.Float32BufferAttribute(b, 3)) : null)) as [THREE.BufferGeometry | null, THREE.BufferGeometry | null];
-}
-
 const WHITE = new THREE.Color('#ffffff');
 const TAIL = new THREE.Color('#ff2010');
-/** Four numbers a point, as all vehicle paint has them (src/vehicles/paint.ts). */
-function coloured(g: THREE.BufferGeometry, at: (i: number) => THREE.Color): THREE.BufferGeometry {
+/** How much the tint of the windows covers: the windscreen, all others. */
+const [SCREEN, PANE] = [0.26, 0.5];
+/** Four numbers a point, as all vehicle paint has them (src/vehicles/paint.ts); the fourth counts in glass only. */
+function coloured(g: THREE.BufferGeometry, at: (i: number) => THREE.Color, solid = 1): THREE.BufferGeometry {
   const n = g.getAttribute('position').count;
   const c = new Float32Array(n * 4);
   for (let i = 0; i < n; i++) {
@@ -79,16 +66,21 @@ function coloured(g: THREE.BufferGeometry, at: (i: number) => THREE.Color): THRE
     c[i * 4] = r;
     c[i * 4 + 1] = green;
     c[i * 4 + 2] = b;
-    c[i * 4 + 3] = 1;
+    c[i * 4 + 3] = solid;
   }
   g.setAttribute('color', new THREE.BufferAttribute(c, 4));
   return g;
 }
 
+function sectionOf(plan: Plan): Section {
+  const { front, tail, doors, axles, from, to } = placed(plan);
+  return { z0: from, z1: to, front: front ? 'cab' : 'open', rear: tail ? 'tail' : 'open', doors, axles, radius: WHEEL, line: '', to: '' };
+}
+
 function* bus(plan: Plan): Steps<Shape> {
-  const { half, front, tail, doors, axles, from, to } = placed(plan);
+  const { half, front, tail, axles, from, to } = placed(plan);
   const m = new Maker();
-  const o: Section = { z0: from, z1: to, front: front ? 'cab' : 'open', rear: tail ? 'tail' : 'open', doors, axles, radius: WHEEL, line: '', to: '' };
+  const o = sectionOf(plan);
   if (front) {
     // line and destination before the dark glass over the windscreen
     const [low, high] = [busNose(o, 2.44) - 0.02, busNose(o, 2.72) - 0.02];
@@ -105,15 +97,22 @@ function* bus(plan: Plan): Steps<Shape> {
   }
   for (const z of axles) for (const x of [-1.12, 1.12]) {
     const out = Math.sign(x);
-    m.drum(x, WHEEL, z, WHEEL, 0.28, 'x', '#141516', '#1a1b1c', 28);
-    m.drum(x + out * 0.012, WHEEL, z, 0.3, 0.28, 'x', '#8d9092', '#9a9d9f', 24);
-    m.drum(x + out * 0.02, WHEEL, z, 0.2, 0.28, 'x', '#55585a', '#5d6062', 20);
-    m.drum(x + out * 0.05, WHEEL, z, 0.1, 0.28, 'x', '#8d9092', '#a4a7a9', 16);
+    // a matt tyre, a rim of painted steel with a deep bowl, hub and nuts
+    m.drum(x, WHEEL, z, WHEEL, 0.28, 'x', matt('#0b0b0c'), matt('#111213'), 28);
+    m.drum(x + out * 0.012, WHEEL, z, 0.29, 0.28, 'x', matt('#4a4e51'), matt('#686d70'), 24);
+    m.drum(x + out * 0.016, WHEEL, z, 0.245, 0.28, 'x', matt('#1b1c1e'), matt('#303335'), 24);
+    m.drum(x + out * 0.024, WHEEL, z, 0.185, 0.28, 'x', matt('#3c4043'), matt('#585d60'), 20);
+    m.drum(x + out * 0.06, WHEEL, z, 0.095, 0.28, 'x', matt('#3c4043'), matt('#4a4e51'), 16);
+    for (let k = 0; k < 8; k++) {
+      const [y, w] = [WHEEL + Math.sin((k / 8) * 2 * Math.PI) * 0.145, z + Math.cos((k / 8) * 2 * Math.PI) * 0.145];
+      const face = x + out * 0.164;
+      m.box(Math.min(face, face + out * 0.02), y - 0.014, w - 0.014, Math.max(face, face + out * 0.02), y + 0.014, w + 0.014, matt('#7d8285'));
+    }
   }
   const more = m.shape();
   const body = yield* bodyOf(o);
   yield;
-  const all: Shape = { ...more, ...body };
+  const all: Shape = { ...more, ...body, inside: roomOf(o) };
   if (more.paint && body.paint) {
     const g = more.paint;
     const was = g.getAttribute('color');
@@ -155,8 +154,8 @@ function farBus(plan: Plan): Shape {
   if (tail) for (const x of [-1.05, 1.05]) m.box(x - 0.07, 0.95, to - 0.02, x + 0.07, 1.45, to + 0.03, { colour: '#ff2010', surface: 'tail' });
   else m.box(-1.17, 0.42, to, 1.17, 2.86, half + 0.05, FOLDS);
   for (const z of axles) for (const x of [-1.12, 1.12]) {
-    m.drum(x, WHEEL, z, WHEEL, 0.28, 'x', '#141516', '#1a1b1c', 12);
-    m.drum(x + Math.sign(x) * 0.02, WHEEL, z, 0.28, 0.28, 'x', '#8d9092', '#9a9d9f', 10);
+    m.drum(x, WHEEL, z, WHEEL, 0.28, 'x', matt('#0b0b0c'), matt('#111213'), 12);
+    m.drum(x + Math.sign(x) * 0.02, WHEEL, z, 0.28, 0.28, 'x', matt('#4a4e51'), matt('#55595c'), 10);
   }
   const shape = m.shape();
   for (const s of ['paint', 'glass', 'lamp', 'tail'] as const) if (shape[s]) whitePoints(shape[s]);
@@ -208,6 +207,8 @@ const each = <T>(make: (p: Plan) => T): Record<keyof typeof PLANS, () => T> => (
 export const busShapes = each((p) => run(bus(p)));
 /** The same in portions: a whole body takes longer than a picture lasts. */
 export const busWork: Readonly<Record<string, () => Steps<Shape>>> = each(bus);
+/** Who sits in a body of a bus, in its own frame: behind the windows that are clear from near by. */
+export const busSeats: Readonly<Record<string, { seats: readonly BusSeat[]; driver: BusSeat | null }>> = Object.fromEntries(Object.entries(PLANS).map(([id, p]) => [id, { seats: seatsIn(sectionOf(p)), driver: driverIn(sectionOf(p)) }]));
 export const farBuses: Readonly<Record<string, () => Shape>> = each(farBus);
 /** Metres from the eye at which the simple shape takes over. */
 export const FAR_FROM = 60;

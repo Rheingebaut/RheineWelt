@@ -1,13 +1,13 @@
 // People in the vehicles: on the seats of the bus he drives, as many as his board says; in the traffic heads and shoulders
 // at the windows of buses, trams and trains, a driver and now and then a fare in the taxis. The town's own figures,
 // frozen as they sit; each look is drawn all at once.
-// The windows of buses and trams are dark and closed: whoever sits there is pressed flat and lies on the pane.
+// The windows of trams are dark and closed: whoever sits there is pressed flat and lies on the pane. In a bus they sit on its seats.
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { FigureLibrary } from '../../../people/library';
 import { Bus } from '../../../traffic/bus';
 import type { Vehicle } from '../../../traffic/sim';
-import { farBuses } from '../../../traffic/stock/buses';
+import { busSeats, farBuses } from '../../../traffic/stock/buses';
 import { LENGTH, type Part, type PartId, type Stock } from '../../../traffic/stock/parts';
 import { REAR } from '../../../vehicles/truck';
 import { SHAPES } from '../../../traffic/stock/view';
@@ -29,6 +29,8 @@ const APART = 0.8;
 /** Seen through dark glass, by day and against the light inside. */
 const BEHIND = { day: new THREE.Color(0.3, 0.32, 0.34), night: new THREE.Color(0.5, 0.4, 0.27) };
 const INSIDE = { day: new THREE.Color(0.8, 0.8, 0.8), night: new THREE.Color(0.35, 0.35, 0.4) };
+/** On the seats of a bus in the street, under its roof by day, under its lamps by night. */
+const SEATED = { day: new THREE.Color(0.42, 0.43, 0.45), night: new THREE.Color(2.6, 2.1, 1.45) };
 /** Feet of driver and fares in a taxi (car_taxi). */
 const TAXI_SEATS = [{ x: -0.36, z: -0.2 }, { x: 0.37, z: 0.78 }, { x: -0.37, z: 0.78 }] as const;
 const TAXI_FEET = 0.0;
@@ -279,6 +281,15 @@ export class Crowd {
         this.m.copy(coach.at);
         coach.seats.forEach((at, k) => {
           if (dice(seed, k + 500) < share) this.put(this.whole, dice(seed, k + 600), at.x, at.y, at.z, 0, 1, INSIDE[night ? 'night' : 'day']);
+        });
+        continue;
+      }
+      const bus = busSeats[part.id];
+      if (bus) {
+        const light = SEATED[night ? 'night' : 'day'];
+        if (bus.driver) this.put(this.whole, dice(seed, 700), bus.driver.x, bus.driver.y, bus.driver.z, 0, 1, light);
+        bus.seats.forEach((at, k) => {
+          if (dice(seed, from + k) < share) this.put(this.whole, dice(seed, from + k + 100), at.x, at.y, at.z, 0, 1, light);
         });
         continue;
       }
