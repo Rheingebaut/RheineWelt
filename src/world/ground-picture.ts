@@ -5,7 +5,10 @@ import { layDrives, planGround, type GroundPlan } from './ground-plan';
 import type { Reasons } from './ground-reason';
 
 /** See `laidIn`. */
-export type LaidAt = (x: number, z: number) => number | null;
+export type LaidAt = ((x: number, z: number) => number | null) & {
+  /** Whether something grows there. */
+  grown?: (x: number, z: number) => boolean;
+};
 
 /** With `tidy` put in order, otherwise only with the drives in it. */
 export function groundPlan(classes: Uint8Array, n: number, metres: number, slabs: readonly Slab[], tidy: boolean, reasons: Reasons | null = null): Pick<GroundPlan, 'classes'> & Partial<GroundPlan> {
@@ -29,10 +32,19 @@ export function laidIn(p: Partial<GroundPlan>, x0: number, z0: number, size: num
   const classes = p.drawn ?? p.classes;
   if (!classes || !angle) return undefined;
   const n = Math.sqrt(classes.length);
-  return (x, z) => {
+  const cell = (x: number, z: number): number => {
     const [i, j] = [Math.floor(((x - x0) / size) * n), Math.floor(((z - z0) / size) * n)];
-    return i < 0 || j < 0 || i >= n || j >= n || classes[j * n + i] !== 2 ? null : angle[j * n + i]!;
+    return i < 0 || j < 0 || i >= n || j >= n ? -1 : j * n + i;
   };
+  const laid: LaidAt = (x, z) => {
+    const k = cell(x, z);
+    return classes[k] === 2 ? angle[k]! : null;
+  };
+  laid.grown = (x, z) => {
+    const c = classes[cell(x, z)] ?? 0;
+    return c > 2 && c < 8;
+  };
+  return laid;
 }
 
 /** For the world that is loaded as a whole. `asked`: the classes for whoever asks what the ground is. */

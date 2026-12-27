@@ -22,11 +22,12 @@ import { kerbstones } from './kerbstones';
 import { ALONG_KERBS, Courses, coursesOf } from './laying';
 import { cutGeometry, type Outline } from './openings';
 import { Drives, PAVING, PAVING_PARS, Quiet, SLABS, STONES, WORKED } from './paving';
-import { seams } from './seams';
+import { seams, type Surface } from './seams';
 import { driveMeshes, pavedDrives } from './drives/mesh';
 import { lowered, type Drive } from './drives/plan';
 import type { LaidAt } from './ground-picture';
 import type { EvenKerbs } from './kerb-line';
+import { GARDEN_PATH, gardenGround } from './dressing/gardens/ground';
 import { refine } from './street-refine';
 import type { Levels } from './levels';
 import { breathe } from './tiles/pace';
@@ -170,6 +171,7 @@ function makeMaterial(part: StreetPart, photo: THREE.Texture, rect: THREE.Vector
     Object.assign(s.uniforms, {
       uPhoto: { value: photo }, uRect: { value: rect }, uKitC: { value: kit.colour }, uKitN: { value: kit.normal },
       uKitMean: { value: kit.means }, uMarks: { value: marks }, uRange: range, uDetail: { value: detailTexture() },
+      ...(real && { uGarden: gardenGround.map, uGardenAt: gardenGround.at }),
     });
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>
@@ -195,6 +197,7 @@ function makeMaterial(part: StreetPart, photo: THREE.Texture, rect: THREE.Vector
       float sLum( vec3 c ) { return dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ); }
       ${NOISE}
       ${real ? PAVING_PARS(KINDS.map((k) => STONES[k] ?? [0, 0, 0, 0])) : ''}
+      ${real ? GARDEN_PATH : ''}
       ${DELIGHT_FN}`;
     const surface = /* glsl */ `
       float far = smoothstep( uRange * ${FADE_FROM.toFixed(2)}, uRange, length( vViewPosition ) );
@@ -216,6 +219,10 @@ function makeMaterial(part: StreetPart, photo: THREE.Texture, rect: THREE.Vector
         sBump = vec3( ( nn.xy * 2.0 - 1.0 ) * vec2( 1.0, -1.0 ) * tint.w, nn.z );
       }
       ${real ? PAVING(KINDS.indexOf('kerb'), KINDS.indexOf('pave_slabs'), ['pave_slabs', 'pave_blocks', 'bank_paved'].map((k) => KINDS.indexOf(k)), KINDS.flatMap((k, i) => (/^road_/.test(k) && k !== 'road_motorway' && !STONES[k] ? [i] : []))) : ''}
+      ${real ? `if ( vKind == ${KINDS.indexOf('bank_grass')} ) { // the path of a garden goes on up to the pavement
+        vec4 path = gardenPath( vXZ, max( fwidth( vXZ.x ), fwidth( vXZ.y ) ) );
+        c = mix( c, path.rgb, path.a ); sBump *= 1.0 - path.a;
+      }${part === 'edge' ? ` if ( vKind == ${KINDS.indexOf('verge_grass')} ) diffuseColor.a *= 1.0 - gardenPath( vXZ, 0.02 ).a;` : ''}` : ''}
       // slow changes of tone against tiling, dirt towards the gutter
       c *= 0.86 + 0.28 * ( sn( vXZ * 0.33 ) * 0.6 + sn( vXZ * 1.7 ) * 0.4 );
       float dirt = vMask.x * ( 0.55 + 0.9 * sn( vXZ * 5.0 ) * sn( vXZ * 1.3 + 7.0 ) );
@@ -287,6 +294,25 @@ function makeMaterial(part: StreetPart, photo: THREE.Texture, rect: THREE.Vector
   };
   m.customProgramCacheKey = () => `street-${part}`;
   return m;
+}
+
+/** The slope behind a pavement is baked paved or green by the photo: where the ground beside it grows, it does too. */
+function banks(s: Surface, grown: ((x: number, z: number) => boolean) | undefined): Surface[] {
+  if (s.kind !== 'bank_paved' || !grown) return [s];
+  const [P, I] = [s.geometry.getAttribute('position'), s.geometry.index!];
+  const [paved, green]: number[][] = [[], []];
+  for (let k = 0; k < I.count; k += 3) {
+    const t = [I.getX(k), I.getX(k + 1), I.getX(k + 2)];
+    const [x, z] = [t.reduce((v, i) => v + P.getX(i), 0) / 3, t.reduce((v, i) => v + P.getZ(i), 0) / 3];
+    (grown(x, z) ? green! : paved!).push(...t);
+  }
+  const part = (index: number[], kind: string): Surface[] => {
+    if (!index.length) return [];
+    const geometry = new THREE.BufferGeometry();
+    for (const [name, a] of Object.entries(s.geometry.attributes)) geometry.setAttribute(name, a);
+    return [{ geometry: geometry.setIndex(index), kind }];
+  };
+  return [...part(paved!, s.kind), ...part(green!, 'bank_grass')];
 }
 
 /** How rusty the ballast is at each corner: full within a metre of the middle of a track, none beyond 2.2 m. */
@@ -611,8 +637,9 @@ export class Streets {
         if (!real) sort(o.geometry, String(o.userData.kind));
       }
     }
+    const pieces = (roads.scene.children as THREE.Mesh[]).flatMap((o) => banks({ geometry: o.geometry, kind: String(o.userData.kind) }, t.laid?.grown));
     if (real) {
-      const baked = [...roads.scene.children, ...marks.scene.children].map((o) => ({ geometry: (o as THREE.Mesh).geometry, kind: String(o.userData.kind) }));
+      const baked = [...pieces, ...(marks.scene.children as THREE.Mesh[]).map((o) => ({ geometry: o.geometry, kind: String(o.userData.kind) }))];
       await breathe();
       quiet = new Quiet(baked.filter((s) => SLABS.test(s.kind)).map((s) => s.geometry), kerbs);
       await breathe();
@@ -626,8 +653,7 @@ export class Streets {
       }
     }
     if (heightAt && isOn('cleanGround')) {
-      const surfaces = (roads.scene.children as THREE.Mesh[]).map((o) => ({ geometry: o.geometry, kind: String(o.userData.kind) }));
-      extra = [...extra, ...(await seams(surfaces, heightAt, t, t.laid, pavedDrives(t.drives ?? [])))];
+      extra = [...extra, ...(await seams(pieces, heightAt, t, t.laid, pavedDrives(t.drives ?? [])))];
     }
     // on ground that is paved already: only there its edges are clean
     if (heightAt && t.laid && t.drives?.length) extra = [...extra, ...driveMeshes(t.drives, heightAt)];

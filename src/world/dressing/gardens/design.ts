@@ -306,7 +306,7 @@ export function designGardens(input: GardenInput): GardenPart {
       if (gate !== null) {
         const w = 0.55 + 0.1 * r(13);
         const foot = houseFront(h, doorU);
-        const edge = frontEdge(h, gate) + 0.6;
+        const edge = frontEdge(h, gate) + (input.onePaving ? 1.6 : 0.6);
         if (Math.abs(gate - doorU) < 0.8) paving.push({ zone: [doorU - w, doorU + w, foot - 0.3, edge], kind: sort });
         else {
           const turn = Math.min(edge, foot + 1.5);
@@ -396,6 +396,13 @@ export function designGardens(input: GardenInput): GardenPart {
       return best;
     }
 
+    /** Whether a drive lies between a place and the front of the house: there it is only lawn. */
+    function beyondDrive(x: number, z: number): boolean {
+      const [fx, fz] = fromAxes(h, 0, h.b + 0.5);
+      for (let f = 0.1; f < 1; f += 0.1) if (ways.some((q) => inside(q, x + (fx - x) * f, z + (fz - z) * f, 0))) return true;
+      return false;
+    }
+
     function paintGround(): void {
       const R = Math.hypot(h.a + h.side, h.b + Math.max(h.back, h.front)) + 1;
       const [i0, i1] = [Math.max(3, Math.floor(h.x - R - p.x0)), Math.min(p.n - 4, Math.ceil(h.x + R - p.x0))];
@@ -405,7 +412,9 @@ export function designGardens(input: GardenInput): GardenPart {
           const k = j * p.n + i;
           // its own cells, and one step on: under the fence, the kerb and into the neighbour's jagged edge
           if (p.owner[k] !== h.n) {
-            if (p.owner[k - 1] !== h.n && p.owner[k + 1] !== h.n && p.owner[k - p.n] !== h.n && p.owner[k + p.n] !== h.n) continue;
+            const by = (d: number): boolean => p.owner[k - d] === h.n || p.owner[k + d] === h.n || p.owner[k - d * p.n] === h.n || p.owner[k + d * p.n] === h.n;
+            // … and with one paving two steps: over the slope up to the pavement
+            if (!by(1) && !(input.onePaving && p.owner[k] === 0 && by(2))) continue;
             if (p.cell[k] === Cell.open && p.owner[k] === 0) continue;
           }
           for (let q = 0; q < 4; q++) {
@@ -453,7 +462,9 @@ export function designGardens(input: GardenInput): GardenPart {
               }
               if (isFront) {
                 const f = w - h.b;
-                if (layout === 'gravel') [pave, kind] = [Math.max(pave, 0.999), pave > 0.5 ? kind : Paving.gravel];
+                const cut = (layout === 'gravel' || layout === 'bed') && input.onePaving && beyondDrive(x, z);
+                if (cut) bed = 0;
+                else if (layout === 'gravel') [pave, kind] = [Math.max(pave, 0.999), pave > 0.5 ? kind : Paving.gravel];
                 else if (layout === 'bed') bed = 1;
                 else {
                   if (wallBed && wall) bed = cover(wallBed - f);

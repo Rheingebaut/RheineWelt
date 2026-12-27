@@ -116,6 +116,26 @@ export const GARDEN_PARS = /* glsl */ `
           return vec3( mod( t.r, 16.0 ), floor( t.r / 16.0 ), mod( t.g, 16.0 ) ) / 15.0;
         }`;
 
+/** For the slopes between pavement and garden (streets.ts): the paving of a garden there, and how much of it. `px`: metres a pixel. */
+export const GARDEN_PATH = /* glsl */ `${GARDEN_PARS}
+        vec4 gardenPath( vec2 xz, float px ) {
+          vec2 gq = ( xz - uGardenAt.xy ) * uGardenAt.z;
+          if ( uGardenAt.w < 0.5 || min( gq.x, gq.y ) < 1.0 || max( gq.x, gq.y ) > ${(N - 1).toFixed(1)} ) return vec4( 0.0 );
+          ivec2 g0 = ivec2( floor( gq - 0.5 ) );
+          vec2 f = fract( gq - 0.5 );
+          vec3 s = mix( mix( gardenCell( g0 ), gardenCell( g0 + ivec2( 1, 0 ) ), f.x ), mix( gardenCell( g0 + ivec2( 0, 1 ) ), gardenCell( g0 + ivec2( 1, 1 ) ), f.x ), f.y );
+          vec2 own = floor( texelFetch( uGarden, ivec2( floor( gq ) ), 0 ).gb * 255.0 + 0.5 );
+          float kind = mod( floor( own.x / 16.0 ), 4.0 ), way = own.y * ${(Math.PI / 512).toFixed(8)};
+          vec2 size = kind < 0.5 ? vec2( 0.5 ) : kind < 1.5 ? vec2( 0.2, 0.1 ) : vec2( 0.4 );
+          vec2 q = mat2( cos( way ), - sin( way ), sin( way ), cos( way ) ) * xz / size;
+          if ( kind > 0.5 && kind < 1.5 ) q.x += 0.5 * mod( floor( q.y ), 2.0 );
+          vec2 e = ( 0.5 - abs( fract( q ) - 0.5 ) ) * size;
+          float each = fract( sin( dot( floor( q ), vec2( 12.9898, 78.233 ) ) ) * 43758.5453 );
+          vec3 stone = ( kind < 0.5 ? vec3( 0.27, 0.265, 0.25 ) : kind < 1.5 ? vec3( 0.205, 0.199, 0.187 ) : kind < 2.5 ? vec3( 0.34, 0.32, 0.28 ) : vec3( 0.3, 0.275, 0.235 ) ) * ( 0.86 + 0.28 * each );
+          float gap = kind > 1.5 && kind < 2.5 ? 0.0 : ( 1.0 - smoothstep( 0.004, 0.009 + px, min( e.x, e.y ) ) ) * ( 1.0 - smoothstep( 0.03, 0.12, px ) );
+          return vec4( mix( stone, vec3( 0.075, 0.08, 0.055 ), gap * 0.8 ), smoothstep( 0.44 - px, 0.56 + px, s.z / max( s.x + s.y + s.z, 0.001 ) ) * step( 0.02, s.x + s.y + s.z ) );
+        }`;
+
 /** Goes after the ground's own colouring: changes c, groundSlope, groundRough, groundShine. `plain`: brick paths have the grey stones of the yards (paving.ts), so that a plot has one paving. */
 export const gardenColour = (plain: boolean): string => /* glsl */ `
           vec2 gq = ( vGroundXZ - uGardenAt.xy ) * uGardenAt.z;
