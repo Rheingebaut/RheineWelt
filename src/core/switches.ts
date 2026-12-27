@@ -220,6 +220,8 @@ const DEFAULTS = {
   carRims: PLAYER,
   /** Trams with the paint, the mirroring windows and the lit windows of the buses (src/traffic/stock/view.ts). */
   tramLook: PLAYER,
+  /** Finer trams from a file: cut windows and doors one looks through, a cabin, bogies, roof gear, bellows that bend (src/traffic/stock/tram-models.ts). */
+  tramModels: PLAYER,
   /** Car windows tinted and clear instead of grey (src/vehicles/paint.ts). */
   carGlass: PLAYER,
   /** A film of road dust on the paint, thick below and behind the wheels; among the traffic every car has its own share (src/vehicles/paint.ts). Off: it greys dark paint. */

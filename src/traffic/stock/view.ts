@@ -2,13 +2,14 @@
 import * as THREE from 'three';
 import { isOn } from '../../core/switches';
 import { operatorName } from '../../core/names';
-import { CarMetal, carPaint, forTraffic, whitePoints } from '../../vehicles/paint';
+import { CarGlass, CarMetal, carPaint, forTraffic, whitePoints } from '../../vehicles/paint';
 import { RoadBeams } from '../../world/night/beams';
 import { lampOn, seedOf, warmUp } from '../../world/night/dark';
 import { busShapes, busWork, FAR_FROM, farBuses, litWindows } from './buses';
 import type { Shape, Surface } from './maker';
-import { LENGTH, type PartId, type Stock } from './parts';
+import { LENGTH, type Part, type PartId, type Stock } from './parts';
 import { sbahnShapes } from './sbahn';
+import { foldShape, folds, loadTrams, tramFile, tramLevel, tramShape, type TramLevel, type TramSurface } from './tram-models';
 import { tramShapes } from './trams';
 
 export const SHAPES: Readonly<Record<PartId, () => Shape>> = { ...tramShapes, ...sbahnShapes, ...busShapes };
@@ -50,6 +51,21 @@ function print(text: string, width: number, most: number, ink: string, font: str
 /** Line and destination: yellow dots on black, or black print on pale cloth in the old trams. */
 export const sign = (text: string, cloth: boolean): THREE.Texture | null => (cloth ? print(text, 384, 368, '#26282a', '42px sans-serif', '#c9ccc8') : print(text, 384, 368, '#d9e02a', '46px sans-serif', '#0b0c0a'));
 
+/** A board that is lit and says nothing: a dim yellow glow, or pale cloth. The finer trams carry no line and no destination. */
+function blank(cloth: boolean): THREE.Texture | null {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  [c.width, c.height] = [256, 32];
+  const g = c.getContext('2d')!;
+  g.fillStyle = cloth ? '#c9ccc8' : '#0b0c0a';
+  g.fillRect(0, 0, c.width, c.height);
+  g.fillStyle = '#4a400e';
+  if (!cloth) g.fillRect(6, 4, 244, 24);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 /** White letters, on nothing or on a ground of their own; the piece they are on gives the colour. */
 function letters(text: string, aspect: number, ground?: string): THREE.Texture | null {
   const width = Math.round(64 * aspect);
@@ -63,6 +79,13 @@ const CAB = 1.7;
 /** On a bus: matt black foil under the name, or the sky in the shiny side washes it out. */
 const nameOnFoil = (): THREE.Material => new THREE.MeshStandardMaterial({ map: letters(operatorName(), 4.9, '#0c0d0e'), vertexColors: true, roughness: 0.95 });
 
+const MODELS = isOn('tramModels');
+/** Folds of bellows in view at once. */
+const MOST_FOLDS = 240;
+const UNLIT = new THREE.Color(0.22, 0.23, 0.24);
+const DULL = new THREE.Color(0.16, 0.16, 0.16);
+/** Bodies of trams with a driver in front. */
+const DRIVEN = /^(low_head|new_head|old_front)$/;
 const TRAMS = isOn('tramLook') ? /^(bus|low_|new_|old_)/ : /^bus/;
 /** Paint, windows and evening light like the cars; the others are plain. */
 const shiny = (id: string): boolean => TRAMS.test(id);
@@ -77,7 +100,12 @@ export class StockView {
   private glass = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.12, metalness: 0.35, emissive: '#ffd79a', emissiveIntensity: 0 });
   /** Buses, and trams with the switch `tramLook`, shine like the cars of the traffic and share their shader programs. */
   private busPaint = Object.assign(carPaint(0xffffff, false), { name: 'livery' });
+  /** The finer low-floor trams are silver: the same paint with metal in it. */
+  private silver = Object.assign(carPaint(0xffffff, true), { name: 'livery', metalness: 0.5 });
   private busGlass = new CarMetal({ roughness: 0.04, metalness: 0 });
+  /** Windows one looks through, the same as in the cars of the traffic. */
+  private clear = MODELS ? new CarGlass({ roughness: 0.03, metalness: 0, color: '#1b2423', opacity: 0.42, depthWrite: false }) : null;
+  private boards = new Map<boolean, THREE.Material>();
   /** Their windows at night, by shape. */
   private lit = new Map<string, THREE.BufferGeometry>();
   private lamp = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
@@ -103,8 +131,10 @@ export class StockView {
   ) {
     this.group.name = 'trams, trains, buses';
     forTraffic(this.busPaint);
+    forTraffic(this.silver);
     this.group.add(this.beams.mesh);
     this.warm();
+    if (MODELS && typeof document !== 'undefined') void loadTrams();
     scene.add(this.group);
   }
 
@@ -126,6 +156,7 @@ export class StockView {
     twin(g, this.glass, 'receive');
     twin(white, this.busPaint, 'both', true);
     twin(white, this.busGlass, 'receive');
+    if (this.clear) twin(white, this.clear, 'receive');
     twin(g, this.lamp, 'none', true);
     twin(g, lettering('0', 1), 'none');
     twin(g, nameOnFoil(), 'none');
@@ -148,12 +179,12 @@ export class StockView {
     }
   }
 
-  private mesh(key: string, geometry: THREE.BufferGeometry, material: () => THREE.Material, shadow: 'both' | 'receive' | 'none'): THREE.InstancedMesh {
+  private mesh(key: string, geometry: THREE.BufferGeometry, material: () => THREE.Material, shadow: 'both' | 'receive' | 'none', most = MOST): THREE.InstancedMesh {
     let mesh = this.meshes.get(key);
     if (!mesh) {
-      mesh = new THREE.InstancedMesh(geometry, material(), MOST);
+      mesh = new THREE.InstancedMesh(geometry, material(), most);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      if (mesh.material === this.busPaint) mesh.setColorAt(0, WHITE);
+      if (mesh.material === this.busPaint || mesh.material === this.silver) mesh.setColorAt(0, WHITE);
       mesh.count = 0;
       mesh.frustumCulled = false; // only bodies in view are put in
       mesh.userData.shadow = shadow;
@@ -178,6 +209,41 @@ export class StockView {
     if (surface === 'tail') mesh.setColorAt(i, tail);
   }
 
+  /** A body of the finer trams. `night` 0 … 1 = how far its lights are on; `i` = its place in the tram. */
+  private fine(part: Part, level: TramLevel, i: number, night: number, braking: boolean): void {
+    const file = tramFile(part);
+    const shape = tramShape(file, level);
+    const add = (surface: string, g: THREE.BufferGeometry, material: () => THREE.Material, shadow: 'both' | 'receive' | 'none', colour?: THREE.Color): void => {
+      const mesh = this.mesh(`${file} ${level} ${surface}`, g, material, shadow);
+      if (mesh.count >= MOST) return;
+      mesh.setMatrixAt(mesh.count, this.m);
+      if (colour) mesh.setColorAt(mesh.count, colour);
+      mesh.count++;
+    };
+    for (const [surface, g] of Object.entries(shape) as [TramSurface, THREE.BufferGeometry][]) {
+      if (surface === 'paint') add(surface, g, () => (part.id.startsWith('old') ? this.busPaint : this.silver), 'both');
+      else if (surface === 'glass') add(surface, g, () => (level === 'far' ? this.busGlass : this.clear!), 'receive');
+      else if (surface === 'lamp') add(surface, g, () => this.lamp, 'none', i ? UNLIT : BRIGHT);
+      else if (surface === 'tail') add(surface, g, () => this.tail, 'none', i ? (braking ? BRIGHT : this.tails.setScalar(0.8 + 0.4 * night)) : DULL);
+      // inside: by day in the light that falls in, in the evening as bright as its own lamps make it
+      else if (surface === 'room' && night > 0) add('room lit', g, () => this.lamp, 'none', this.windows.setRGB(1, 0.86, 0.66).multiplyScalar(0.25 + 0.6 * night));
+      else if (surface === 'room') add(surface, g, () => this.paint, 'receive');
+      else if (surface === 'display') add(surface, g, () => this.board(part.id.startsWith('old')), 'none');
+    }
+    if (level === 'far' && night > 0 && shape.glass) {
+      const key = `${file} far`;
+      let lit = this.lit.get(key);
+      if (!lit) this.lit.set(key, (lit = litWindows(shape.glass, DRIVEN.test(part.id) ? CAB : 0)));
+      add('lit', lit, () => this.lamp, 'none', this.windows.setScalar(night));
+    }
+  }
+
+  private board(cloth: boolean): THREE.Material {
+    let m = this.boards.get(cloth);
+    if (!m) this.boards.set(cloth, (m = new THREE.MeshBasicMaterial({ map: blank(cloth) })));
+    return m;
+  }
+
   update(stock: readonly Stock[], camera: THREE.PerspectiveCamera): void {
     camera.updateMatrixWorld();
     this.frustum.setFromProjectionMatrix(this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
@@ -199,6 +265,17 @@ export class StockView {
         this.e.set(part.back ? -part.pitch : part.pitch, part.heading + (part.back ? Math.PI : 0), 0);
         this.m.compose(this.p.set(part.x, y, part.z), this.q.setFromEuler(this.e), this.one);
         const far = this.eye.setFromMatrixPosition(camera.matrixWorld).distanceTo(this.p) > FAR_FROM;
+        const level = MODELS ? tramLevel(part, this.eye) : null;
+        if (level) {
+          if (night > 0 && i === 0) this.beams.add(part.back ? this.w.makeRotationY(Math.PI).premultiply(this.m) : this.m, -LENGTH[part.id] / 2, night);
+          this.fine(part, level, i, night, v.braking);
+          const next = v.parts[i + 1];
+          if (next?.shown && tramLevel(next, this.eye)) folds(part, next, level, (m) => {
+            const mesh = this.mesh(`folds ${part.id.slice(0, 3)} ${level}`, foldShape(part.id, level).paint!, () => this.busPaint, 'both', MOST_FOLDS);
+            if (mesh.count < MOST_FOLDS) mesh.setMatrixAt(mesh.count++, m);
+          });
+          return;
+        }
         // the first bus far off already has the near one built
         if (busWork[part.id] && !this.shapes.has(part.id) && !this.work.has(part.id)) this.work.set(part.id, busWork[part.id]!());
         const simple = far || this.work.has(part.id) ? farBuses[part.id] : undefined;
@@ -214,7 +291,7 @@ export class StockView {
         for (const [surface, g] of Object.entries(shape) as [Surface, THREE.BufferGeometry][]) this.put(id, surface, g, v.display, lamp, tail);
         if (night > 0 && shiny(id) && shape.glass) {
           let lit = this.lit.get(id);
-          if (!lit) this.lit.set(id, (lit = litWindows(shape.glass, /^(low_head|new_head|old_front)$/.test(id) ? CAB : 0)));
+          if (!lit) this.lit.set(id, (lit = litWindows(shape.glass, DRIVEN.test(id) ? CAB : 0)));
           const mesh = this.mesh(`${id} lit`, lit, () => this.lamp, 'none');
           if (mesh.count < MOST) {
             mesh.setMatrixAt(mesh.count, this.m);
