@@ -13,6 +13,7 @@ When the baked houses of a tile have come in, `deepenFronts` (`index.ts`) goes o
 - Doors and garage doors of the bake are replaced in place by those of `parts.ts`. Where they are is decided by the bake (`choose_front` and `layout_garage` in
   `tools/bake/facade_gen.py`): for a garage the wall that is near a road and faces it, has at least 3.5 m of free ground before it, is 4.5 to 8 m deep behind it and does not lead over lawn.
 - `look.ts` gives the shaders in `src/world/houses.ts` a branch each: brick, plaster, concrete slabs and roof tiles by maths at their true size, dirt by cause, the shade inside
-  openings, and what window panes mirror. The mirror is maths too: the sky comes from the scene's environment, the houses and trees opposite are invented, so a pane does not show the true street.
+  openings, and what window panes mirror. The mirror is maths too, and blurred on purpose: the sky takes the
+  haze colour of the hour, below it lie one soft mass of houses and trees and the street, all invented. No hard outline may come into it: a sharp skyline in the glass reads as a broken pane.
 
 Parts are drawn within `World.detailRange`, like the rest of the near level; beyond it the houses show colour and window grid only.

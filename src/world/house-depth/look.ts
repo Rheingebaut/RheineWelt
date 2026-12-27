@@ -90,26 +90,23 @@ export function wallDepth(s: Shader, name: string, roof: boolean, uvUnit: number
     .replace('#include <aomap_fragment>', air('matterShade', roof ? '0.' : 'exp(-max(vUp, 0.) * .5)'));
 }
 
-/** What stands opposite, as a pane sees it: road, fronts with windows, trees; alpha 0 = the sky. No picture and no pass of its own. */
-const OPPOSITE = /* glsl */ `
-vec4 opposite(vec3 p, vec3 r, vec3 n, vec3 lit, float ground) {
-  vec3 ax = vec3(n.z, 0., -n.x); float k = 21. / max(dot(r, n), .03);
-  vec3 q = p + r * k; float x = dot(q, ax), y = q.y - ground, fw = clamp(max(fwidth(x), fwidth(y)), .01, 6.);
-  float fine = clamp(1.4 - fw * .8, 0., 1.);
-  float lot = floor(x / 13.), h = 7.5 + 4.5 * bh(vec2(lot, 3.)), f = fract(x / 13.);
-  float roof = h + 2.6 * (1. - abs(f - .58) * 2.);
-  vec3 wall = mix(vec3(.62, .58, .5), vec3(.40, .26, .2), step(.7, bh(vec2(lot, 8.)))) * (.75 + .4 * bh(vec2(lot, 5.)));
-  vec2 w = vec2(fract(x / 2.6), fract(y / 2.9));
-  float pane = smoothstep(-fw * .3, .03 + fw * .3, .24 - abs(w.x - .5)) * smoothstep(-fw * .3, .03 + fw * .3, .25 - abs(w.y - .55)) * step(y, h - .4);
-  vec3 c = y > h ? vec3(.17, .09, .07) : mix(wall, vec3(.05, .06, .075), pane * fine + .24 * (1. - fine));
-  if (y < 0.) c = mix(vec3(.10), vec3(.24, .23, .22), smoothstep(-6., 0., y)); // road and pavement
-  float a = y < 0. ? 1. : step(.12, f) * smoothstep(fw, -fw, y - roof);
-  // trees along the kerb, nearer than the houses: a trunk, and a crown one can see through
-  vec3 t = p + r * k * .5; float u = dot(t, ax), ty = t.y - ground, tx = u / 9. + .3, off = (fract(tx) - .5) * 9.;
-  float leafy = bn(vec2(u, ty) * 1.7) * .5 + bn(vec2(u, ty) * 5.) * .5;
-  float crown = smoothstep(.45, .7, leafy + .3 - .4 * length(vec2(off / 3.6, (ty - 7.) / 3.8))) * step(2.5, ty);
-  float tree = max(crown, smoothstep(.24, .14, abs(off)) * step(0., ty) * step(ty, 6.)) * step(.35, bh(vec2(floor(tx), 1.)));
-  return vec4(mix(c, vec3(.075, .068, .055), tree) * lit, max(a, tree));
+/** What a pane mirrors, already blurred: the sky of the hour above, a soft mass of houses and trees in the middle, the street below.
+ *  No outline anywhere: a sharp invented skyline in the glass reads as a broken pane. No picture and no pass of its own. */
+const MIRRORED = /* glsl */ `
+vec3 mirrored(vec3 p, vec3 r, vec3 n, vec3 lit, float ground) {
+  #ifdef USE_FOG
+    float toSun = max(dot(normalize(r.xz + 1e-4), hazeSunAt), 0.);
+    vec3 sky = fogColor * mix(vec3(1.), hazeSunTint, toSun * toSun * toSun * .5) * mix(vec3(2.1, 2.2, 2.3), vec3(1.5, 1.9, 2.4), smoothstep(.05, .9, r.y));
+  #else
+    vec3 sky = lit;
+  #endif
+  vec3 ax = vec3(n.z, 0., -n.x), q = p + r * (21. / max(dot(r, n), .2)); // 21 m to the other side; at flat angles no farther than 100 m
+  float x = dot(q, ax), y = q.y - ground, soft = 4. + min(fwidth(x) + fwidth(y), 6.);
+  vec3 wall = mix(vec3(.42, .39, .35), vec3(.28, .25, .23), bn(vec2(x * .11, 8.)));
+  vec3 c = mix(vec3(.22, .22, .22), wall, smoothstep(-soft, soft, y - 1.)); // road and pavement, then fronts
+  float mass = smoothstep(soft, -soft, y - 6.5 - 3. * bn(vec2(x * .09, 3.)));
+  float trees = .35 * smoothstep(.25, .75, bn(vec2(x, y) * .16 + 5.)) * smoothstep(17., 9., y) * smoothstep(0., 4., y);
+  return mix(mix(sky, c * lit, mass), vec3(.07, .068, .06) * lit, trees);
 }`;
 
 /** Before the room of a shop: a low stage with goods in two rows, each at its own depth, so that they shift against the room when one walks past. */
@@ -139,9 +136,9 @@ vec3 display(vec3 r, vec3 p, vec3 rd, float service, float seed, vec2 wh) {
 /** Kit: doors of steel and wood that age, lamps beside doors, and the shade inside every opening. */
 export function kitDepth(s: Shader): void {
   s.vertexShader = on(on(s.vertexShader, 'common', 'flat varying vec3 vAcross; flat varying float vFoot;'), 'project_vertex', 'vFoot = instanceMatrix[3].y; vAcross = (viewMatrix * modelMatrix * vec4(instanceMatrix[0].xyz, 0.)).xyz;');
-  s.fragmentShader = s.fragmentShader.replace('vec3 shopRoom(', `flat varying vec3 vAcross; flat varying float vFoot;
-${OPPOSITE}
-vec3 shopRoom(`).replace('vec3 room(vec3 p', `${DISPLAY}\nvec3 room(vec3 p`)
+  s.fragmentShader = on(s.fragmentShader, 'fog_pars_fragment', MIRRORED) // it reads the colours of the haze
+    .replace('vec3 shopRoom(', 'flat varying vec3 vAcross; flat varying float vFoot;\nvec3 shopRoom(')
+    .replace('vec3 room(vec3 p', `${DISPLAY}\nvec3 room(vec3 p`)
     // by day the room is dim behind the pane; its lamps count at night
     .replace('kitGlow = r * .35; }', 'r = display(r, vL, normalize(vL - vCamL), step(1.5, vPF.y), vSeed, vWH); kitGlow = r * .16; }')
     .replace('if (vKind > 5.5) {', /* glsl */ `if (vKind > 6.5) {
@@ -170,24 +167,26 @@ vec3 shopRoom(`).replace('vec3 room(vec3 p', `${DISPLAY}\nvec3 room(vec3 p`)
     // painted and stone parts are never one flat tone
     .replace('diffuseColor.rgb = vOwn * vT;', `diffuseColor.rgb = vOwn * vT;
           if (vKind > .5 && vKind < 2.5) diffuseColor.rgb *= (.92 + .16 * bn(vL.xy * vec2(1.7, 2.3) + vSeed * 40. + vFoot * 3.)) * mix(1., .93 + .14 * bn(vL.xy * 60. + vL.z * 40.), clamp(1.6 - length(fwidth(vL)) * 90., 0., 1.));`)
-    // glass: every sash hangs a little differently, and no pane is quite flat
+    // behind the glass it is darker than in the street, and at night an unlit room is all but black; what its lamps give is kitGlow
+    .replace('#include <roughnessmap_fragment>', `if (glass) diffuseColor.rgb *= mix(1., .55, uNight);
+      #include <roughnessmap_fragment>`)
+    // glass: every sash hangs a little differently, each pane in itself is flat
     .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       if (glass) {
         float sash = floor(vL.x / vWH.x * 2. + 3.), a = fract(vSeed * 91.7 + sash * .37), b = fract(vSeed * 47.3 + sash * .61);
-        vec2 bend = vec2(bn(vL.xy * 1.9 + a * 30.), bn(vL.yx * 1.7 + b * 30.)) - .5;
-        normal = normalize(normal + normalize(vAcross) * ((a - .5) * .05 + bend.x * .022) + (viewMatrix * vec4(0., 1., 0., 0.)).xyz * ((b - .5) * .035 + bend.y * .016));
+        normal = normalize(normal + normalize(vAcross) * ((a - .5) * .03) + (viewMatrix * vec4(0., 1., 0., 0.)).xyz * ((b - .5) * .03));
       }`)
-    // two panes mirror a fifth head-on and nearly all at a flat angle: the sky, and before it the houses and trees across the street
+    // two panes mirror a sixth head-on and nearly all at a flat angle (three.js works out the rise)
     .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
       #if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular ) && NUM_DIR_LIGHTS > 0
       if (glass) {
-        material.specularColor = material.specularColorBlended = vec3(vPF.y > .5 ? .12 : .2);
+        material.specularColor = material.specularColorBlended = vec3(.17);
         vec3 pW = cameraPosition - vViewPosition * mat3(viewMatrix);
         vec3 lit = (directionalLights[0].color * max(0., dot(directionalLights[0].direction, -nonPerturbedNormal)) + irradiance) * RECIPROCAL_PI;
-        vec4 street = opposite(pW, reflect(normalize(pW - cameraPosition), inverseTransformDirection(normal, viewMatrix)), inverseTransformDirection(nonPerturbedNormal, viewMatrix), lit, vFoot - 1.2);
-        radiance = mix(radiance, street.rgb, street.a);
+        radiance = mirrored(pW, reflect(normalize(pW - cameraPosition), inverseTransformDirection(normal, viewMatrix)), inverseTransformDirection(nonPerturbedNormal, viewMatrix), lit, vFoot - 1.2);
       }
-      #endif`)    // the sun comes into an opening only as far as lintel and jamb let it: worked out for every pixel, sharp at any distance
+      #endif`)
+    // the sun comes into an opening only as far as lintel and jamb let it: worked out for every pixel, sharp at any distance
     .replace('#include <lights_fragment_begin>', /* glsl */ `#include <lights_fragment_begin>
       if (vL.z < -.004 && vWH.y > .3) {
         vec3 ax = normalize(vAcross), up = (viewMatrix * vec4(0., 1., 0., 0.)).xyz, out3 = cross(ax, up);
