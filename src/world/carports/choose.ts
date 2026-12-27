@@ -217,7 +217,7 @@ function toWall(s: Spot, round: Surroundings): Laid {
 /** The four sides in the rectangle's own axes, one after the other round it. */
 const SIDES = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
 
-/** Which side is open: the one with the nearest road straight out; over a terrace the one that looks at the garden. */
+/** Which side is open: the one with the nearest road out; over a terrace the one that looks at the garden. */
 function set(s: Laid, round: Surroundings): Pick<Carport, 'x' | 'z' | 'rotation' | 'width' | 'depth' | 'left' | 'right' | 'back' | 'terrace' | 'wet' | 'reached'> {
   const sides = SIDES.map(([i, j]) => {
     const [nx, nz] = [s.ux * i - s.uz * j, s.uz * i + s.ux * j];

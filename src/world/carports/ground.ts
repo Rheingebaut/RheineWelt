@@ -1,5 +1,5 @@
-// What stands round a carport, from the map alone: house walls, fences, hedges, and the road straight out from a side.
-// No way is laid here: drives begin at the openings (openings.ts) and are planned on their own. Pure.
+// What stands round a carport, from the map alone: house walls, fences, hedges, and the road out from a side.
+// It only looks whether there is a road; no way is laid here: drives begin at the openings (openings.ts) and are planned on their own. Pure.
 import { CAR_ROAD, type SiteTile } from '../dressing/site';
 import { RingIndex } from '../lines';
 
@@ -15,6 +15,10 @@ export const LOOK = 40;
 const CELL = 8;
 /** A mapped fence in the way may have a gate: it counts as so many metres more. */
 const GATE = 12;
+/** Round one corner: metres ahead to its middle at least and at most, how far then to the side, half its width. The drives' own limits. */
+const TURN = { least: 3, most: 12, far: 34, half: 1.9 };
+/** A straight drive is worth so many metres more way. */
+const CORNER = 6;
 /** A car needs so many metres between what stands left and right. */
 const GAP = 2.4;
 
@@ -62,37 +66,60 @@ export class Surroundings {
     return false;
   }
 
-  /** Metres from a point along (nx, nz) to the edge of the first road met fairly squarely; Infinity = a house first, or none. */
-  private ray(x: number, z: number, nx: number, nz: number): number {
+  /** Metres from a point along (nx, nz) to the edge of the first of these roads met fairly squarely; Infinity = a house first, or none. */
+  private ray(x: number, z: number, nx: number, nz: number, roads: Surroundings['roads'], look = LOOK, gates = true): number {
     let end = Infinity;
-    for (const s of this.roads) {
+    for (const s of roads) {
       const [dx, dz] = [s.bx - s.ax, s.bz - s.az];
       const det = nz * dx - nx * dz;
       const steep = Math.abs(det) / (Math.hypot(dx, dz) || 1);
       if (steep < 0.6) continue;
       const [ox, oz] = [s.ax - x, s.az - z];
       const [t, f] = [(oz * dx - ox * dz) / det, (nx * oz - nz * ox) / det];
-      if (t > 0 && t < LOOK && f >= 0 && f <= 1) end = Math.min(end, Math.max(0, t - s.half / steep));
+      if (t > 0 && t < look && f >= 0 && f <= 1) end = Math.min(end, Math.max(0, t - s.half / steep));
     }
     if (end === Infinity) return end;
-    let shut = false;
-    for (let t = 0.3; t < end; t += 0.3) {
-      if (this.houses.has(x + nx * t, z + nz * t)) return Infinity;
-      shut ||= this.fenced(x + nx * t, z + nz * t, 0.2);
-    }
-    return end + (shut ? GATE : 0);
+    const free = this.free(x, z, nx, nz, end, !gates);
+    if (free < end) return Infinity;
+    return end + (gates && this.free(x, z, nx, nz, end, true) < end ? GATE : 0);
   }
 
-  /** The road straight out from a side `wide` metres long about (x, z), where a car gets through; Infinity = none. */
+  /** Metres along (nx, nz) to a house, or a fence too; at most `far`. */
+  private free(x: number, z: number, nx: number, nz: number, far: number, fences: boolean): number {
+    for (let t = 0.3; t < far; t += 0.3) {
+      const [px, pz] = [x + nx * t, z + nz * t];
+      if (this.houses.has(px, pz) || (fences && this.fenced(px, pz, 0.2))) return t;
+    }
+    return far;
+  }
+
+  /** Metres to a road from a side `wide` metres long about (x, z), straight out or else round one corner, where a car gets through; Infinity = none. */
   out(x: number, z: number, nx: number, nz: number, wide: number): number {
+    const reach = LOOK + 10;
+    const roads = this.roads.filter((r) => Math.min(r.ax, r.bx) < x + reach && Math.max(r.ax, r.bx) > x - reach && Math.min(r.az, r.bz) < z + reach && Math.max(r.az, r.bz) > z - reach);
     const n = Math.max(1, Math.floor(wide / 0.4));
     const seen = Array.from({ length: n + 1 }, (_, k) => {
       const u = (k / n - 0.5) * wide;
-      return this.ray(x - nz * u, z + nx * u, nx, nz);
+      return this.ray(x - nz * u, z + nx * u, nx, nz, roads);
     });
     const room = Math.min(n, Math.ceil(GAP / 0.4 - 0.5));
     let best = Infinity;
     for (let k = 0; k + room <= n; k++) best = Math.min(best, Math.max(...seen.slice(k, k + room + 1)));
+    if (best < Infinity) return best;
+    const free = this.free(x, z, nx, nz, TURN.most + TURN.half + 0.1, true);
+    for (let t = TURN.least; t <= free - TURN.half; t += 0.5)
+      for (const side of [1, -1]) {
+        const [ax, az] = [-nz * side, nx * side];
+        let [far, near] = [0, Infinity];
+        for (const o of [0, -TURN.half, TURN.half, -TURN.half / 2, TURN.half / 2]) {
+          const [px, pz] = [x + nx * (t + o), z + nz * (t + o)];
+          // the yard before the whole side is free too
+          const e = this.free(px - (ax * wide) / 2, pz - (az * wide) / 2, ax, az, wide, true) < wide ? Infinity : this.ray(px + (ax * wide) / 2, pz + (az * wide) / 2, ax, az, roads, TURN.far, false);
+          [far, near] = [Math.max(far, e), Math.min(near, e)];
+          if (e === Infinity) break;
+        }
+        if (far <= near + 3) best = Math.min(best, t + near + CORNER);
+      }
     return best;
   }
 }

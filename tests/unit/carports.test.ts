@@ -117,6 +117,15 @@ describe('choice', () => {
     expect(o!.x).toBeCloseTo(aside!.x + aside!.depth / 2, 5);
   });
 
+  test('it is reached round one corner, but not through a wall', () => {
+    const t = { ...street([0]), roads: [{ class: 'service', width: 4, line: [20, -30, 20, 3] }], barriers: [] as unknown[] };
+    const [c] = chooseCarports([t] as unknown as Tiles);
+    expect(front(c!)[1]).toBeLessThan(-0.9);
+    expect(c!.reached).toBe(true);
+    t.barriers = [{ id: 'w', kind: 'wall', line: [10, -30, 10, 40] }];
+    expect(chooseCarports([t] as unknown as Tiles)[0]!.reached).toBe(false);
+  });
+
   test('beside a house it stands parallel to the wall and touches it', () => {
     const t = street([0]);
     const turn = (x: number, z: number): [number, number] => [x + 0.09 * (z - 11), z - 0.09 * x];
