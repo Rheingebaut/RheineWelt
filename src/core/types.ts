@@ -214,6 +214,8 @@ export interface TileData {
   rails?: RailLine[];
   areas?: AreaShape[];
   points?: MapPoint[];
+  /** Shops, offices, markets: `type` is the value of the map's tag. */
+  pois?: readonly { type?: string; x: number; z: number }[];
   names?: MapName[];
 }
 

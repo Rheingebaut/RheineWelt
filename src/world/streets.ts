@@ -11,6 +11,8 @@
 // Light and shadows come from look.ts. Physics gets `collision.bin` through World.
 import * as THREE from 'three';
 import { isOn } from '../core/switches';
+import { townOf, type TownMap } from './town';
+import { treePits } from './tree-pits';
 import { lowerStreets, settleStreets, type BridgeEdit } from './bridges';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { dataUrl } from '../core/base';
@@ -23,7 +25,9 @@ import { kerbstones } from './kerbstones';
 import { ALONG_KERBS, Courses, coursesOf } from './laying';
 import { cutGeometry, type Outline } from './openings';
 import { PAVING, PAVING_PARS, Quiet, SLABS, STONES, WORKED } from './paving';
-import { seams, type Surface } from './seams';
+import { meetPavements, seams, type Surface } from './seams';
+import { isCleared } from './clearings';
+import { isDriven } from './drives/driven';
 import { crossVerges } from './drives/crossing';
 import { driveMeshes, pavedDrives } from './drives/mesh';
 import { lowered, type Drive } from './drives/plan';
@@ -120,6 +124,9 @@ const LOOKS: Record<string, Look> = {
   // drives with stones of their own (drives/mesh.ts)
   drive_clinker: hard('asphalt_new', 2.1, [0.185, 0.103, 0.075], { order: 2, bump: 0.4 }),
   drive_dark: hard('asphalt_new', 2.1, [0.098, 0.098, 0.1], { order: 2, bump: 0.4 }),
+  // the rows round the pits of trees, and grates in the pedestrian zone (tree-pits.ts)
+  pit_sett: hard('sett', 1.2, [0.27, 0.265, 0.245], { order: 2, bump: 1.1 }),
+  iron: { tex: null, metres: 1, colour: [0.045, 0.042, 0.04], lo: 1, hi: 1, hue: 0, bump: 0, shine: 0.5, order: 3, blur: 5, metal: 0.3 },
 };
 const KINDS = Object.keys(LOOKS);
 const BALLAST = KINDS.indexOf('ballast');
@@ -461,6 +468,8 @@ export interface StreetTileInput {
   /** The tile's ground mesh with the full index of `buildGroundGeometry`; its index is cut down here. */
   ground: THREE.Mesh;
   hide: Uint8Array;
+  /** `roads.glb` with its pavements mended (src/world/mend/); else the baked file is read. */
+  file?: ArrayBuffer;
   /** Left out of the streets: stairs go down there. */
   openings?: readonly Outline[];
   /** Tracks: the ballast is brown with rust near them. */
@@ -474,7 +483,7 @@ export interface StreetTileInput {
   /** Where the ground beside the streets is paved. */
   laid?: LaidAt;
   /** What the map knows of stops and driveways, and the trees near them. */
-  stops?: { roads: readonly RoadLine[]; areas: readonly AreaShape[]; points: readonly PointObject[]; trees: readonly { x: number; z: number }[] };
+  stops?: { roads: readonly RoadLine[]; areas: readonly AreaShape[]; points: readonly PointObject[]; trees: readonly { x: number; z: number; h: number; r: number }[]; buildings: readonly { ring: number[] }[]; pois?: TownMap['pois'] };
 }
 
 /** Chunk of a triangle; whole 2 m terrain cells, so that street and terrain below it always go together. */
@@ -587,7 +596,7 @@ export class Streets {
     const dir = `${this.base}/${t.id}`;
     const real = heightAt !== null && isOn('realPavements');
     const [roads, marks, edges] = await Promise.all([
-      this.loader.loadAsync(`${dir}/roads.glb`), this.loader.loadAsync(`${dir}/markings.glb`),
+      t.file ? this.loader.parseAsync(t.file, '') : this.loader.loadAsync(`${dir}/roads.glb`), this.loader.loadAsync(`${dir}/markings.glb`),
       real && !t.even ? fetch(`${dir}/edges.json`).then((r) => (r.ok ? (r.json() as Promise<StreetEdges>) : null), () => null) : null,
     ]);
     const kerbs = lowered(real ? (t.even ?? edges)?.kerbs ?? [] : [], t.drives ?? []);
@@ -660,6 +669,7 @@ export class Streets {
       pieces.push(...guideStones(pieces, stands));
     }
     if (real && t.drives?.length) pieces.push(...crossVerges(pieces, t.drives));
+    if (real) meetPavements(pieces);
     if (real) {
       const baked = [...pieces, ...(marks.scene.children as THREE.Mesh[]).map((o) => ({ geometry: o.geometry, kind: String(o.userData.kind) }))];
       await breathe();
@@ -681,6 +691,10 @@ export class Streets {
     }
     // on ground that is paved already: only there its edges are clean
     if (heightAt && t.laid && t.drives?.length) extra = [...extra, ...driveMeshes(t.drives, heightAt)];
+    if (real && t.stops && isOn('cleanGround')) {
+      const { roads: ways, areas, buildings, trees, pois } = t.stops;
+      extra = [...extra, ...treePits({ surfaces: pieces, trees: trees.filter((p) => !isCleared(p) && !isDriven(p.x, p.z, true)), kerbs, roads: ways, heightAt: heightAt!, yard: t.laid?.hard, town: townOf({ roads: ways, areas, buildings, pois }) }).surfaces];
+    }
     for (const e of extra) sort(e.geometry, e.kind);
     await breathe();
 

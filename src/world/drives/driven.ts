@@ -34,8 +34,10 @@ function put(id: string, strips: Strip[]): void {
   for (const list of tiles.values()) for (const s of list) squares.add(Math.min(s.ax, s.bx) - s.r, Math.max(s.ax, s.bx) + s.r, Math.min(s.az, s.bz) - s.r, Math.max(s.az, s.bz) + s.r, s);
 }
 
-export function isDriven(x: number, z: number): boolean {
+/** `tree`: a measured tree stays where only the path to a house door passes. */
+export function isDriven(x: number, z: number, tree = false): boolean {
   for (const s of squares.in(squares.of(x), squares.of(z))) {
+    if (tree && s.walk) continue;
     const [dx, dz] = [s.bx - s.ax, s.bz - s.az];
     const t = Math.min(1, Math.max(0, ((x - s.ax) * dx + (z - s.az) * dz) / (dx * dx + dz * dz || 1)));
     if ((s.ax + dx * t - x) ** 2 + (s.az + dz * t - z) ** 2 < (s.r + 0.1) ** 2) return true;

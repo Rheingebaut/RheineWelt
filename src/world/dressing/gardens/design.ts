@@ -84,6 +84,19 @@ type Zone = [u0: number, u1: number, w0: number, w1: number];
 const clamp = (v: number, a: number, b: number): number => Math.max(a, Math.min(b, v));
 /** Share of a cell that lies inside, from the metres to the edge. */
 const cover = (d: number): number => clamp(0.5 + d / PAINT_CELL, 0, 1);
+/** The same over twice the width: between cells the picture is mixed evenly, so the edge comes out as one straight line at any angle. */
+const line = (d: number): number => clamp(0.5 + d / (2 * PAINT_CELL), 0, 1);
+/** Metres from a place outside a house to its wall; inside it none. */
+function toWall(ring: readonly number[], x: number, z: number): number {
+  let [least, within] = [Infinity, false];
+  for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
+    const [ax, az, bx, bz] = [ring[j]!, ring[j + 1]!, ring[i]!, ring[i + 1]!];
+    const f = clamp(((x - ax) * (bx - ax) + (z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2 || 1), 0, 1);
+    least = Math.min(least, Math.hypot(ax + (bx - ax) * f - x, az + (bz - az) * f - z));
+    if (az > z !== bz > z && x < ((bx - ax) * (z - az)) / (bz - az) + ax) within = !within;
+  }
+  return within ? 0 : least;
+}
 
 /** Class of driven ground (src/world/surfaces.ts). */
 const [ASPHALT, PAVED] = [1, 2];
@@ -301,7 +314,10 @@ export function designGardens(input: GardenInput): GardenPart {
     }
     // from the gate to the door
     const doorU = h.door ?? (r(12) - 0.5) * h.a * 0.9;
-    if (shared ? input.onePaving && h.door !== null : h.door !== null || parcel || h.kind !== 'row') {
+    // (a path that the drives have laid already is part of the ground)
+    const laid = h.door !== null && onSlab(...fromAxes(h, h.door, houseFront(h, h.door) + 0.9)) > 0.5;
+    if (laid) booked.push(zoneRect([doorU - 0.7, doorU + 0.7, h.b - 1, h.b + h.front]));
+    else if (shared ? input.onePaving && h.door !== null : h.door !== null || parcel || h.kind !== 'row') {
       const gate = gateNear(h, doorU);
       if (gate !== null) {
         const w = 0.55 + 0.1 * r(13);
@@ -438,7 +454,7 @@ export function designGardens(input: GardenInput): GardenPart {
             }
             if (shared && input.onePaving) {
               // the ground has given its reason for every yard (ground-reason.ts): what is left is lawn, with pebbles under the eaves
-              const c = cover(0.45 - Math.max(Math.abs(u) - h.a, Math.abs(w) - h.b));
+              const c = line(0.45 - toWall(h.ring, x, z));
               if (c > pave) [pave, kind] = [c, Paving.gravel];
             } else if (shared) {
               // one lawn with a calm edge instead of the photo's patches, and paved round the walls
@@ -451,8 +467,9 @@ export function designGardens(input: GardenInput): GardenPart {
             if (!shared) {
               if (e.bed > 0 && !isFront) bed = cover(e.bed - e.d);
               const wall = Math.abs(u) < h.a + 0.2;
-              if (!isFront && wall && w < -h.b && strip !== 'none') {
-                const c = cover(0.5 - (-w - h.b));
+              const foot = input.onePaving ? line(0.5 - toWall(h.ring, x, z)) : cover(0.5 - (-w - h.b));
+              if (!isFront && (input.onePaving ? foot > 0 : wall) && w < -h.b + (input.onePaving ? 0.5 : 0) && strip !== 'none') {
+                const c = foot;
                 if (strip === 'bed') bed = Math.max(bed, c);
                 else if (c > pave) [pave, kind] = [c, Paving.gravel];
               }
@@ -464,7 +481,11 @@ export function designGardens(input: GardenInput): GardenPart {
                 const f = w - h.b;
                 const cut = (layout === 'gravel' || layout === 'bed') && input.onePaving && beyondDrive(x, z);
                 if (cut) bed = 0;
-                else if (layout === 'gravel') [pave, kind] = [Math.max(pave, 0.999), pave > 0.5 ? kind : Paving.gravel];
+                else if (layout === 'gravel' && input.onePaving) {
+                  // it ends in a line: at the corner of the house, and before the neighbour's ground
+                  const g = Math.min(line(f - 0.2), line(e.d - 0.35));
+                  if (g > pave) [pave, kind] = [g, Paving.gravel];
+                } else if (layout === 'gravel') [pave, kind] = [Math.max(pave, 0.999), pave > 0.5 ? kind : Paving.gravel];
                 else if (layout === 'bed') bed = 1;
                 else {
                   if (wallBed && wall) bed = cover(wallBed - f);

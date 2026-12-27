@@ -148,11 +148,12 @@ export const PAVING = (kerb: number, guide: number, slabs: readonly number[], ro
         }
         vec2 m = min( f, 1.0 - f ) * size; // metres to the edge of the stone
         c *= 1.0 - 0.2 * near * ( 1.0 - smoothstep( 0.0, 0.03, min( m.x, m.y ) + 0.012 * ( cloud - 0.5 ) ) );
-        // a stone a little lower than its neighbour lies in the neighbour's shade along one edge; corners are knocked off
-        c *= 1.0 - 0.3 * near * step( 0.62, a ) * ( 1.0 - smoothstep( 0.004, 0.016, d > 0.5 ? f.x * size.x : f.y * size.y ) );
+        // slabs lie flat and level; only small setts differ a little in height and lean. Corners are knocked off
+        float small = step( max( size.x, size.y ), 0.15 );
+        c *= 1.0 - 0.3 * small * near * step( 0.62, a ) * ( 1.0 - smoothstep( 0.004, 0.016, d > 0.5 ? f.x * size.x : f.y * size.y ) );
         c *= 1.0 - 0.45 * near * ( 1.0 - smoothstep( 0.0, 0.006, m.x + m.y - 0.05 * step( 0.88, d ) * wh( cell + 2.0 + step( 0.5, f ) ) ) );
-        // here and there one has sunk at a side or is broken
-        vec2 tilt = ( vec2( a, d ) - 0.5 ) * mix( 0.06, 0.17, step( 0.92, b ) ) * one;
+        // here and there one is broken
+        vec2 tilt = ( vec2( a, d ) - 0.5 ) * 0.06 * small * one;
         if ( a > 0.965 && size.x > 0.25 ) {
           float line = f.y - 0.5 - ( d - 0.5 ) * ( f.x - 0.5 ) * 1.8 - ( sn( vUvM * 21.0 ) - 0.5 ) * 0.16;
           c *= 1.0 - 0.55 * near * ( 1.0 - smoothstep( 0.006, 0.006 + w.y * 1.5, abs( line ) ) );

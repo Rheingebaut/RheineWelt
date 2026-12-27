@@ -136,7 +136,7 @@ export const GARDEN_PATH = /* glsl */ `${GARDEN_PARS}
           return vec4( mix( stone, vec3( 0.075, 0.08, 0.055 ), gap * 0.8 ), smoothstep( 0.44 - px, 0.56 + px, s.z / max( s.x + s.y + s.z, 0.001 ) ) * step( 0.02, s.x + s.y + s.z ) );
         }`;
 
-/** Goes after the ground's own colouring: changes c, groundSlope, groundRough, groundShine. `plain`: brick paths have the grey stones of the yards (paving.ts), so that a plot has one paving. */
+/** Goes after the ground's own colouring: changes c, groundSlope, groundRough, groundShine. `plain`: brick paths have the grey stones of the yards (paving.ts), so that a plot has one paving, and gravel has an edge of stones instead of a frayed one. */
 export const gardenColour = (plain: boolean): string => /* glsl */ `
           vec2 gq = ( vGroundXZ - uGardenAt.xy ) * uGardenAt.z;
           vec2 gdx = dFdx( vGroundXZ ), gdz = dFdy( vGroundXZ );
@@ -173,7 +173,7 @@ export const gardenColour = (plain: boolean): string => /* glsl */ `
 
               // paving with a clean edge
               float paveK = smoothstep( 0.5 - 0.06 - px, 0.5 + 0.06 + px, gs.z / max( any, 0.001 ) );
-              if ( kind > 1.5 && kind < 2.5 ) paveK = smoothstep( 0.35, 0.65, gs.z / max( any, 0.001 ) + fray * 0.3 );
+              ${plain ? '' : 'if ( kind > 1.5 && kind < 2.5 ) paveK = smoothstep( 0.35, 0.65, gs.z / max( any, 0.001 ) + fray * 0.3 );'}
               if ( paveK > 0.0 ) {
                 vec3 stone; float gap = 0.0;
                 if ( kind > 1.5 && kind < 2.5 ) {
@@ -192,6 +192,9 @@ export const gardenColour = (plain: boolean): string => /* glsl */ `
                   stone *= 1.0 + ( d2.a - 0.5 ) * 0.12;
                   stone = mix( stone, vec3( 0.075, 0.08, 0.055 ), gap * 0.8 );
                 }
+                ${plain ? `// gravel lies within a row of narrow stones
+                float rim = kind > 1.5 && kind < 2.5 ? ( 1.0 - smoothstep( 0.05, 0.055 + px, abs( gs.z / max( any, 0.001 ) - 0.55 ) ) ) * ( 1.0 - smoothstep( 0.1, 0.3, px ) ) : 0.0;
+                stone = mix( stone, vec3( 0.27, 0.262, 0.245 ) * ( 0.94 + 0.12 * d2.a ), rim );` : ''}
                 gc = mix( gc, stone * mix( 1.0, grainy, 0.5 ), paveK );
                 gn *= 1.0 - 0.75 * paveK;
                 gr = mix( gr, 0.86, paveK );

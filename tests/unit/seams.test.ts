@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { expect, it } from 'vitest';
-import { outlines, seams } from '../../src/world/seams';
+import { describe, expect, it } from 'vitest';
+import { meetPavements, outlines, seams } from '../../src/world/seams';
 
 /** A level rectangle of two triangles. */
 function slab(x0: number, z0: number, x1: number, z1: number, y = 0.1): THREE.BufferGeometry {
@@ -35,4 +35,20 @@ it('the edging stone lies on slabs that rise towards the kerb, in its full width
   const out = await seams([{ geometry: g, kind: 'pave_slabs' }, { geometry: slab(0, 5, 50, 10), kind: 'road_asphalt' }, { geometry: slab(0, 12, 50, 15), kind: 'verge_grass' }], () => 0, tile);
   const P = out.find((s) => s.kind === 'kerb')!.geometry.getAttribute('position');
   for (let k = 0; k < P.count; k++) if (P.getZ(k) < 11.98) expect(P.getY(k)).toBeGreaterThan(0.1 + (12 - P.getZ(k)) * 0.1);
+});
+
+describe('a path that leads to a pavement', () => {
+  it('goes up to it at its end and nowhere else', () => {
+    const sheet = (kind: string, x0: number, x1: number, y: number): { kind: string; geometry: THREE.BufferGeometry } => {
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute([x0, y, 0, x1, y, 0, x1, y, 3, x0, y, 3], 3));
+      geometry.setIndex([0, 2, 1, 0, 3, 2]);
+      return { kind, geometry };
+    };
+    const [pavement, drive, deck] = [sheet('pave_slabs', 0, 2, 1.07), sheet('drive_sett', 2, 6, 1), sheet('path_asphalt', -3, 0, 2)];
+    expect(meetPavements([pavement, drive, deck])).toBe(2);
+    const P = drive.geometry.getAttribute('position');
+    expect([0, 1, 2, 3].map((k) => Math.round(P.getY(k) * 100))).toEqual([107, 100, 100, 107]);
+    expect(deck.geometry.getAttribute('position').getY(1)).toBe(2);
+  });
 });

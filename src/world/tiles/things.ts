@@ -1,6 +1,7 @@
 // What stands in ONE tile, from its files and those of its neighbours: plants, simple furniture,
 // fences. The rules are those for the whole world at once (vegetation/plant.ts, furniture.ts); they
 // look at most `RIM` metres across the border, so nothing else has to be known. Pure.
+import { townOf } from '../town';
 import type { BoxCollision, GroundAt, KeepOut, KerbLine, PostCollision, TileData } from '../../core/types';
 import { handOver, planBarriers, type BarrierPlan, type BarrierRun } from '../barriers/plan';
 import { placeFurniture } from '../furniture';
@@ -83,16 +84,17 @@ export function makeThings(id: string, round: readonly ThingsFrom[], o: ThingsRu
   const layers = round.map((t) => {
     const mine = t.id === id;
     const d = t.data;
+    const town = mine && d && isOn('realPavements') && isOn('cleanGround') ? townOf({ roads: d.roads ?? [], areas: d.areas ?? [], buildings: d.buildings ?? [], pois: d.pois }) : null;
     const layer = {
       id: t.id,
       species: t.species,
       roads: (d?.roads ?? []).filter((r) => mine || near(r.line)),
       buildings: (d?.buildings ?? []).filter((b) => mine || near(b.ring)),
       areas: (d?.areas ?? []).filter((a) => mine || (a.rings[0] && near(a.rings[0]))),
-      trees: (mine ? (t.near?.trees ?? []) : (t.near?.trees ?? []).filter(inside)).filter((p) => !isCleared(p) && !isDriven(p.x, p.z)),
+      trees: (mine ? (t.near?.trees ?? []) : (t.near?.trees ?? []).filter(inside)).filter((p) => !isCleared(p) && !isDriven(p.x, p.z, true)),
       barriers: mine ? (d?.barriers ?? []) : [],
       points: mine ? (d?.points ?? []).filter((p) => !p.modelled) : [],
-      shrubs: mine ? (t.near?.shrubs ?? []).filter((p) => !isCleared(p) && !isDriven(p.x, p.z)) : [],
+      shrubs: mine ? (t.near?.shrubs ?? []).filter((p) => !isCleared(p) && !isDriven(p.x, p.z) && !town?.(p.x, p.z)) : [],
       invented: mine ? (t.near?.invented ?? []) : [],
     };
     return mine && t.near?.fences ? handOver(layer, t.near.fences) : layer;

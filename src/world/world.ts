@@ -41,6 +41,8 @@ import { lowered, stripsOf, type Drive } from './drives/plan';
 import { drivesOfTile, slabsIn } from './drives/tile';
 import { laidIn, tidyPicture, type LaidAt } from './ground-picture';
 import { EvenKerbs, fixedBy } from './kerb-line';
+import { mended } from './mend';
+import { townOf } from './town';
 import { Levels } from './levels';
 import { GroundInfo, type GroundLook } from './vegetation/ground-info';
 import { plantWorld, type Planted, type PlantStats } from './vegetation/plant';
@@ -342,7 +344,9 @@ export class World implements WorldApi {
     const laid = new Map<string, LaidAt | undefined>();
     const asked = new Map<string, HTMLCanvasElement>();
     const even = new Map<string, EvenKerbs>();
+    const files = new Map<string, ArrayBuffer>();
     for (const f of fetched) {
+      const asBaked = f.road?.edges.kerbs;
       if (isOn('realPavements') && f.road) {
         const e = new EvenKerbs(f.road.edges.kerbs, f.road.edges.parking, f.data?.buildings ?? [], { x0: f.t.x0, z0: f.t.z0, size: manifest.tileSize, fixed: fixedBy(f.data) });
         even.set(f.t.id, e);
@@ -353,13 +357,20 @@ export class World implements WorldApi {
       if (isOn('garageDrives') && f.data) {
         drives.set(f.t.id, await drivesOfTile(base, { ...manifest, even: isOn('realPavements') }, f.t).catch((e: unknown) => (console.warn(`world: no garage drives in ${f.t.id}`, e), [])));
         keepDriven(f.t.id, drives.get(f.t.id)!);
-        f.layer.trees = f.layer.trees.filter((p) => !isDriven(p.x, p.z));
+        f.layer.trees = f.layer.trees.filter((p) => !isDriven(p.x, p.z, true));
         f.layer.shrubs = f.layer.shrubs.filter((p) => !isDriven(p.x, p.z));
       }
       const slabs = slabsIn(drives.get(f.t.id) ?? [], f.t.x0, f.t.z0);
       if (f.surface && (tidy || slabs.length)) {
         const roads = tidy && manifest.roads?.tiles.includes(f.t.id) ? await fetch(`${base}/${manifest.roads.path}/${f.t.id}/roads.glb`).then((r) => (r.ok ? r.arrayBuffer() : null)) : null;
-        const reasons = tidy ? { x0: f.t.x0, z0: f.t.z0, streets: roads, areas: f.data?.areas ?? [], buildings: f.data?.buildings ?? [], roads: f.data?.roads ?? [] } : null;
+        if (roads && f.road) {
+          const m = mended({ file: roads, hide: f.road.hide }, asBaked!, f.data?.buildings ?? [], { x0: f.t.x0, z0: f.t.z0, size: manifest.tileSize }, f.data ? { roads: f.data.roads, areas: f.data.areas ?? [], buildings: f.data.buildings, pois: f.data.pois } : undefined);
+          files.set(f.t.id, m.file);
+          f.road.hide = m.hide as Uint8Array<ArrayBuffer>;
+        }
+        const town = tidy && f.data ? townOf({ roads: f.data.roads, areas: f.data.areas ?? [], buildings: f.data.buildings, pois: f.data.pois }) : null;
+        if (town) f.layer.shrubs = f.layer.shrubs.filter((p) => !town(p.x, p.z));
+        const reasons = tidy ? { x0: f.t.x0, z0: f.t.z0, streets: files.get(f.t.id) ?? roads, areas: f.data?.areas ?? [], buildings: f.data?.buildings ?? [], roads: f.data?.roads ?? [], pois: f.data?.pois } : null;
         const { picture, asked: classes, plan } = tidyPicture(f.surface.image as CanvasImageSource, manifest.tileSize, slabs, tidy, reasons);
         (f.surface as THREE.Texture).image = picture;
         asked.set(f.t.id, classes);
@@ -446,7 +457,7 @@ export class World implements WorldApi {
       this.stats.groundTriangles += (manifest.samples - 1) ** 2 * 2;
       if (streets && f.road) {
         const shore = shoreGeometry((f.data?.water ?? []).filter((w) => !w.modelled), this.groundAt, { x0: f.t.x0, z0: f.t.z0, size: manifest.tileSize });
-        await streets.loadTile({ id: f.t.id, x0: f.t.x0, z0: f.t.z0, size: manifest.tileSize, photo: f.photo, ground, hide: f.road.hide, levels: levels.get(f.t.id), even: even.get(f.t.id), drives: drives.get(f.t.id), laid: laid.get(f.t.id), stops: { roads: f.data?.roads ?? [], areas: f.data?.areas ?? [], points: f.data?.points ?? [], trees: f.layer.trees } }, shore ? [{ geometry: shore, kind: 'path_gravel_edge' }] : [], bridges?.edit(f.t.id) ?? null, this.groundAt);
+        await streets.loadTile({ id: f.t.id, x0: f.t.x0, z0: f.t.z0, size: manifest.tileSize, photo: f.photo, ground, hide: f.road.hide, file: files.get(f.t.id), levels: levels.get(f.t.id), even: even.get(f.t.id), drives: drives.get(f.t.id), laid: laid.get(f.t.id), stops: { roads: f.data?.roads ?? [], areas: f.data?.areas ?? [], points: f.data?.points ?? [], trees: f.layer.trees, buildings: f.data?.buildings ?? [], pois: f.data?.pois } }, shore ? [{ geometry: shore, kind: 'path_gravel_edge' }] : [], bridges?.edit(f.t.id) ?? null, this.groundAt);
         progress(manifest.roads!.bytes / manifest.roads!.tiles.length, 'Straßen');
       }
       // in pieces, so that ground outside the picture is not drawn (after the streets cut their part out)

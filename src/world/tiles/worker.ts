@@ -1,10 +1,11 @@
 // Pictures of a detailed tile, unpacked away from the main thread.
 import { read, serve } from '../files';
-import type { Manifest, TileData } from '../../core/types';
+import type { Manifest, StreetEdges, TileData } from '../../core/types';
 import type { Drive } from '../drives/plan';
 import { drivesOfTile, slabsIn, type DrivesWorld } from '../drives/tile';
 import { groundPlan, painted } from '../ground-picture';
 import type { Reasons } from '../ground-reason';
+import { mended, type StreetFiles } from '../mend';
 import { CLASS_N, readClasses, readColours, type ReadPicture } from '../vegetation/ground-info';
 
 export interface PictureRequest {
@@ -28,6 +29,8 @@ export interface PictureAnswer {
   drives?: Drive[];
   /** With the pictures: where the ground is paved and which way the stones lie (`laidIn`). */
   laid?: { classes: Uint8Array; angle: Uint8Array };
+  /** With the pictures: the streets with their pavements mended (src/world/mend/). */
+  streets?: StreetFiles;
   ticket: number;
   error?: string;
   classes?: Uint8Array;
@@ -54,14 +57,22 @@ const blob = async (url: string): Promise<Blob> => (await read(url)).blob();
 interface Plan {
   ground: ReturnType<typeof groundPlan>;
   drives: Drive[];
+  streets: StreetFiles | null;
 }
 /** A tile is asked for twice, first its classes and then its pictures: the plan of the last few is kept. */
 const plans = new Map<string, Promise<Plan>>();
 const KEPT = 6;
 
-async function reasonsOf({ x0, z0, streets }: NonNullable<PictureRequest['reasons']>, data: Promise<TileData>): Promise<Reasons> {
-  const [d, file] = await Promise.all([data, streets ? read(streets).then((r) => r.arrayBuffer()) : null]);
-  return { x0, z0, streets: file, areas: d.areas ?? [], buildings: d.buildings ?? [], roads: d.roads ?? [] };
+async function streetsOf({ x0, z0, streets }: NonNullable<PictureRequest['reasons']>, data: Promise<TileData>): Promise<StreetFiles | null> {
+  if (!streets) return null;
+  const beside = (name: string): Promise<Response> => read(streets.replace(/[^/]*$/, name));
+  const [d, file, edges, hide] = await Promise.all([data, read(streets).then((r) => r.arrayBuffer()), beside('edges.json').then((r) => r.json() as Promise<StreetEdges>), beside('terrain_hide.bin').then((r) => r.arrayBuffer())]);
+  return mended({ file, hide: new Uint8Array(hide) }, edges.kerbs, d.buildings ?? [], { x0, z0, size: TILE }, { roads: d.roads ?? [], areas: d.areas ?? [], buildings: d.buildings ?? [], pois: d.pois });
+}
+
+async function reasonsOf({ x0, z0 }: NonNullable<PictureRequest['reasons']>, data: Promise<TileData>, streets: Promise<StreetFiles | null>): Promise<Reasons> {
+  const [d, made] = await Promise.all([data, streets]);
+  return { x0, z0, streets: made?.file ?? null, areas: d.areas ?? [], buildings: d.buildings ?? [], roads: d.roads ?? [], pois: d.pois };
 }
 
 function planOf(q: PictureRequest): Promise<Plan> {
@@ -69,16 +80,19 @@ function planOf(q: PictureRequest): Promise<Plan> {
   if (there) return there;
   const made = (async (): Promise<Plan> => {
     const data = q.reasons ? read(`${q.url}/data.json`).then((r) => r.json() as Promise<TileData>) : null;
-    const [file, reasons, drives] = await Promise.all([
+    const mend = q.reasons ? streetsOf(q.reasons, data!) : Promise.resolve(null);
+    mend.catch(() => undefined); // told with the reasons
+    const [file, reasons, drives, streets] = await Promise.all([
       blob(`${q.url}/surface.png`),
-      q.reasons ? reasonsOf(q.reasons, data!).catch((e: unknown) => (console.warn(`world: laid ground of ${q.url} not judged`, e), null)) : null,
+      q.reasons ? reasonsOf(q.reasons, data!, mend).catch((e: unknown) => (console.warn(`world: laid ground of ${q.url} not judged`, e), null)) : null,
       q.drives ? drivesOfTile(q.drives.base, q.drives.world, q.drives.tile).catch((e: unknown) => (console.warn(`world: no garage drives in ${q.url}`, e), [])) : [],
+      mend.catch(() => null),
     ]);
     const upright = await createImageBitmap(file, plain);
     const classes = readClasses(pixels, upright);
     upright.close();
     const slabs = q.drives ? slabsIn(drives, q.drives.tile.x0, q.drives.tile.z0) : [];
-    return { ground: groundPlan(classes, CLASS_N, TILE / CLASS_N, slabs, !!q.tidy, reasons), drives };
+    return { ground: groundPlan(classes, CLASS_N, TILE / CLASS_N, slabs, !!q.tidy, reasons), drives, streets };
   })();
   plans.set(q.url, made);
   made.catch(() => plans.delete(q.url)); // may be tried again
@@ -90,7 +104,7 @@ async function work(q: PictureRequest): Promise<PictureAnswer> {
   const planned = q.surface && (q.tidy || q.drives) ? planOf(q) : null;
   const [surfaceFile, photoFile] = await Promise.all([q.surface && !planned ? blob(`${q.url}/surface.png`) : null, q.classesOnly ? null : blob(`${q.url}/ground.webp`)]);
   const upright = surfaceFile && (await createImageBitmap(surfaceFile, plain));
-  const { ground: plan, drives } = (await planned) ?? { ground: null, drives: [] };
+  const { ground: plan, drives, streets } = (await planned) ?? { ground: null, drives: [], streets: null };
   const classes = plan?.classes ?? readClasses(pixels, upright);
   upright?.close();
   // what is handed over is gone here: the plan keeps its own
@@ -107,7 +121,7 @@ async function work(q: PictureRequest): Promise<PictureAnswer> {
   whole.close();
   const surface = plan ? await createImageBitmap(painted(plan, CLASS_N), { ...plain, imageOrientation: 'flipY' }) : surfaceFile ? await createImageBitmap(surfaceFile, { ...plain, imageOrientation: 'flipY' }) : undefined;
   const laid = plan?.angle && { classes: (plan.drawn ?? classes).slice(), angle: plan.angle.slice() };
-  return { ticket: q.ticket, colours, photo, ...(q.drives && { drives }), ...(surface && { surface }), ...(laid && { laid }) };
+  return { ticket: q.ticket, colours, photo, ...(q.drives && { drives }), ...(surface && { surface }), ...(laid && { laid }), ...(streets && { streets: { file: streets.file.slice(0), hide: streets.hide.slice() } }) };
 }
 
-serve(work, (a) => [...(a.photo ?? []), a.surface, a.classes, a.colours, a.laid?.classes, a.laid?.angle]);
+serve(work, (a) => [...(a.photo ?? []), a.surface, a.classes, a.colours, a.laid?.classes, a.laid?.angle, a.streets?.file, a.streets?.hide]);

@@ -1,7 +1,8 @@
 // The drives of a tile, read and planned, for the picture of the ground (tiles/worker.ts) and for the street kit's worker.
-import type { Manifest, RailLine, RoadLine, StreetEdges, WaterShape } from '../../core/types';
+import type { AreaShape, Manifest, RailLine, RoadLine, StreetEdges, WaterShape } from '../../core/types';
 import { doorsOf } from '../dressing/gardens/doors';
 import { EvenKerbs, fixedBy } from '../kerb-line';
+import { townOf } from '../town';
 import { planDrives, slabsOf, type Drive, type DrivesInput, type Slab } from './plan';
 
 type Place = Pick<Manifest['tiles'][number], 'id' | 'x0' | 'z0'>;
@@ -19,9 +20,12 @@ interface MapPart {
   barriers?: readonly { line: number[]; kind?: string }[];
   rails?: readonly RailLine[];
   water?: readonly WaterShape[];
+  areas?: readonly AreaShape[];
+  /** Shops, offices, markets: `type` is the value of the map's tag. */
+  pois?: readonly { type?: string; x: number; z: number }[];
 }
 /** What a tile brings into its own plan and those of the tiles round it. */
-type Part = Pick<DrivesInput, 'doors' | 'buildings' | 'roads' | 'kerbs'> & { bars: NonNullable<DrivesInput['bars']>; fences: NonNullable<DrivesInput['fences']> };
+type Part = Pick<DrivesInput, 'doors' | 'buildings' | 'roads' | 'kerbs'> & { entries?: DrivesInput['entries']; bars: NonNullable<DrivesInput['bars']>; fences: NonNullable<DrivesInput['fences']> };
 
 let parts: Promise<{ parts: { id: number; name: string }[] }> | null = null;
 
@@ -42,8 +46,12 @@ async function readPart(base: string, m: DrivesWorld, t: Place): Promise<Part> {
     m.roads?.tiles.includes(t.id) ? read(`${base}/${m.roads.path}/${t.id}/edges.json`).then((r) => r.json() as Promise<StreetEdges>) : null,
     read(`${base}/tiles/${t.id}/data.json`).then((r) => r.json() as Promise<MapPart>),
   ]);
+  // in the pedestrian zone the doors open onto paving
+  const town = townOf({ roads: map.roads, areas: map.areas ?? [], buildings: map.buildings, pois: map.pois });
+  const doors = file && kit ? doorsOf(file, kit.parts) : [];
   return {
-    doors: file && kit ? doorsOf(file, kit.parts).filter((d) => d.garage).map((d) => ({ ...d, wide: d.wide || 2.4 })) : [],
+    doors: doors.filter((d) => d.garage).map((d) => ({ ...d, wide: d.wide || 2.4 })),
+    entries: m.even ? doors.filter((d) => !d.garage && !town?.(d.x + d.nx, d.z + d.nz)).map((d) => ({ ...d, wide: d.wide || 1.1 })) : [],
     buildings: map.buildings, roads: map.roads, bars: [...(map.rails ?? []), ...(map.water ?? [])],
     fences: (map.barriers ?? []).filter((b) => /hedge|fence|wall/.test(b.kind ?? '')),
     kerbs: !edges ? [] : m.even ? new EvenKerbs(edges.kerbs, edges.parking, map.buildings, { x0: t.x0, z0: t.z0, size: m.tileSize, fixed: fixedBy(map) }).kerbs : edges.kerbs,
@@ -79,7 +87,7 @@ export function drivesFrom(round: readonly { own: boolean; part: Part }[], at: {
   const all = <K extends keyof Part>(k: K): Part[K] => round.flatMap((r) => r.part[k] as unknown[]) as unknown as Part[K];
   const mine = round.findIndex((r) => r.own);
   const from = round.slice(0, mine).reduce((n, r) => n + r.part.kerbs.length, 0);
-  return planDrives({ doors: all('doors'), buildings: all('buildings'), roads: all('roads'), bars: all('bars'), fences: all('fences'), kerbs: all('kerbs'), own: [from, from + round[mine]!.part.kerbs.length], ...at });
+  return planDrives({ doors: all('doors'), entries: round.flatMap((r) => r.part.entries ?? []), buildings: all('buildings'), roads: all('roads'), bars: all('bars'), fences: all('fences'), kerbs: all('kerbs'), own: [from, from + round[mine]!.part.kerbs.length], ...at });
 }
 
 /** The paving of a tile's drives, metres from its corner. */

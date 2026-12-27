@@ -2,6 +2,8 @@
 // distance; the rules are in tile-plan.ts). It reads a tile's files when the tile or a neighbour is
 // asked for, never the whole world.
 import { EvenKerbs, fixedBy } from '../kerb-line';
+import { mended } from '../mend';
+import { townOf } from '../town';
 import type { InventedFurniture, Manifest, StreetEdges, TileData } from '../../core/types';
 import { handOver, type BarrierFile } from '../barriers/plan';
 import { parseShrubs, parseTrees } from '../layers';
@@ -49,6 +51,7 @@ async function layer(base: string, m: Manifest, t: Manifest['tiles'][number], fe
     roads: data?.roads ?? [],
     buildings: data?.buildings ?? [],
     areas: data?.areas ?? [],
+    pois: data?.pois,
     water: data?.water ?? [],
     rails: data?.rails ?? [],
     mapped: { points: data?.points ?? [], barriers: data?.barriers ?? [] },
@@ -88,8 +91,11 @@ async function read(base: string, m: Manifest, t: Manifest['tiles'][number], fen
     const [mapped, edged] = [layer(base, m, t, fences), dir ? fetchOk(`${dir}/edges.json`).then((r) => r.json() as Promise<StreetEdges>) : null];
     const line = straight && edged ? Promise.all([edged, mapped]).then(([e, map]) => new EvenKerbs(e.kerbs, e.parking, map.buildings, { x0: t.x0, z0: t.z0, size: m.tileSize, fixed: fixedBy(map) })) : null;
     const garages = drives ? drivesOfTile(base, { ...m, even: straight }, t).catch(() => []) : Promise.resolve([]);
+    const file = dir ? bytes(`${dir}/roads.glb`) : null;
+    // the same pavements as in the picture (tiles/worker.ts)
+    const streets = tidy && file && edged ? Promise.all([file, edged, mapped]).then(([f, e, map]) => mended({ file: f, hide: new Uint8Array((m.tileSize / 2) ** 2 / 4) }, e.kerbs, map.buildings, { x0: t.x0, z0: t.z0, size: m.tileSize }, { roads: map.roads, areas: map.areas ?? [], buildings: map.buildings, pois: map.pois }).file) : file;
     // the same reasons for laid ground as in the picture (tiles/worker.ts)
-    const why = tidy && gardens ? Promise.all([mapped, dir ? bytes(`${dir}/roads.glb`) : null]).then(([map, file]): Reasons => ({ x0: t.x0, z0: t.z0, streets: file, areas: map.areas ?? [], buildings: map.buildings, roads: map.roads })) : null;
+    const why = tidy && gardens ? Promise.all([mapped, streets]).then(([map, made]): Reasons => ({ x0: t.x0, z0: t.z0, streets: made, areas: map.areas ?? [], buildings: map.buildings, roads: map.roads, pois: map.pois })) : null;
     // a tile whose houses or classes are missing has gardens without them
     const yards = gardens
       ? Promise.all([
@@ -97,13 +103,13 @@ async function read(base: string, m: Manifest, t: Manifest['tiles'][number], fen
           'surface.png' in t.files ? classes(`${base}/tiles/${t.id}/surface.png`, tidy, garages.then((d) => slabsIn(d, t.x0, t.z0)), why).catch(() => undefined) : undefined,
         ])
       : null;
-    const [map, heights, solid, edges, even, ...streets] = await Promise.all([
+    const [map, heights, solid, edges, even, ...surfaces] = await Promise.all([
       mapped,
       bytes(`${base}/tiles/${t.id}/height.bin`),
       dir ? bytes(`${dir}/collision.bin`) : null,
       edged,
       line,
-      ...surfaceFiles(base, m, t.id).map(bytes),
+      ...surfaceFiles(base, m, t.id).map((url) => (streets && url === `${dir}/roads.glb` ? streets : bytes(url))),
     ]);
     const [doors, ground] = (await yards) ?? [];
     if (doors) map.doors = doors;
@@ -111,11 +117,14 @@ async function read(base: string, m: Manifest, t: Manifest['tiles'][number], fen
     const ways = await garages;
     if (ways.length) {
       const strips = ways.flatMap(stripsOf);
-      const free = (p: { x: number; z: number }): boolean => !strips.some((s) => pointToSegment(p.x, p.z, s.ax, s.az, s.bx, s.bz) < s.r + 0.1);
-      map.trees = map.trees.filter(free);
-      map.shrubs = map.shrubs.filter(free);
+      const free = (tree: boolean) => (p: { x: number; z: number }): boolean => !strips.some((s) => !(tree && s.walk) && pointToSegment(p.x, p.z, s.ax, s.az, s.bx, s.bz) < s.r + 0.1);
+      map.trees = map.trees.filter(free(true));
+      map.shrubs = map.shrubs.filter(free(false));
     }
-    return { layer: map, heights, solid, edges: edges && even ? { ...edges, kerbs: even.kerbs } : edges, even: even ?? undefined, streets, level, drives: ways };
+    // what looked green between the shop fronts is paved
+    const town = tidy ? townOf({ roads: map.roads, areas: map.areas ?? [], buildings: map.buildings, pois: map.pois }) : null;
+    if (town) map.shrubs = map.shrubs.filter((p) => !town(p.x, p.z));
+    return { layer: map, heights, solid, edges: edges && even ? { ...edges, kerbs: even.kerbs } : edges, even: even ?? undefined, streets: surfaces, level, drives: ways };
   } finally {
     const next = queue.shift();
     if (next) next();

@@ -20,9 +20,9 @@ interface Way {
   half: number;
 }
 
-/** Where a drive crosses what belongs to the street; null = it runs onto a street without kerbs, or ends before. */
+/** Where a drive crosses what belongs to the street; null = it runs onto a street without kerbs, or ends before, as a path to a house door does. */
 export function wayAcross(d: Drive): Way | null {
-  if (d.pavement === null) return null;
+  if (d.pavement === null || d.walk) return null;
   const most = Math.max(...d.lanes.map((l) => l.long));
   const lanes = d.lanes.filter((l) => l.long > most - 2.5);
   const [a, b] = [lanes[0]!, lanes[lanes.length - 1]!];

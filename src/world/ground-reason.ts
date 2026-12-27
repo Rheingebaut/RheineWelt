@@ -6,6 +6,7 @@
 import type { Slab } from './drives/plan';
 import { eachRoadTriangle } from './dressing/surface-map';
 import { patches } from './patches';
+import { townOf } from './town';
 
 const [ASPHALT, PAVED, GRAVEL, LAWN, FOREST, SOIL, WATER, BALLAST, HOUSE] = [1, 2, 3, 4, 6, 7, 8, 10, 11];
 /** Classes that may spread over ground without a reason. */
@@ -35,9 +36,11 @@ const RAILS = 9;
 export interface Reasons {
   /** `roads.glb` of the tile. */
   streets: ArrayBuffer | null;
-  areas: readonly { kind: string; rings: number[][] }[];
+  areas: readonly { kind: string; rings: number[][]; name?: string }[];
   buildings: readonly { ring: number[]; fn?: string }[];
-  roads: readonly { line: readonly number[]; width?: number; bridge?: unknown }[];
+  roads: readonly { line: readonly number[]; width?: number; bridge?: unknown; class?: string; surface?: string }[];
+  /** Shops, offices, markets: `type` is the value of the map's tag. */
+  pois?: readonly { type?: string; x: number; z: number }[];
   x0: number;
   z0: number;
 }
@@ -207,6 +210,11 @@ export function reasonGround(picture: Uint8Array, n: number, metres: number, sla
   const deep = distances(n, metres, (k) => !laid(k) || k % n === 0 || k % n === n - 1 || k < n || k >= N2 - n);
   const [court, yard, tarred] = [COURT, YARD, TARRED].map((w) => broad(n, metres, deep, w)) as [ReturnType<typeof broad>, ReturnType<typeof broad>, ReturnType<typeof broad>];
   const out = picture.slice();
+  const town = townOf(r);
+  if (town) for (let k = 0; k < N2; k++) {
+    if (picture[k] === HOUSE || picture[k] === WATER || !town(r.x0 + ((k % n) + 0.5) * metres, r.z0 + (Math.floor(k / n) + 0.5) * metres)) continue;
+    [out[k], tagged[k]] = [PAVED, 1];
+  }
   const gone = new Uint8Array(N2);
   for (let k = 0; k < N2; k++) {
     if (!laid(k) || tagged[k]) continue;

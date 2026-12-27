@@ -14,6 +14,8 @@ export interface SiteTile {
   roads: RoadLine[];
   buildings: { fn?: string; ring: number[] }[];
   areas?: AreaShape[];
+  /** Shops, offices, markets: `type` is the value of the map's tag. */
+  pois?: readonly { type?: string; x: number; z: number }[];
   water?: WaterShape[];
   /** All the map has, also what another module draws (then `points` and `barriers` have only the rest). */
   mapped?: { points: PointObject[]; barriers: BarrierLine[] };

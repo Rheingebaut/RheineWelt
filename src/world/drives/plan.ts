@@ -34,6 +34,8 @@ export interface Drive {
   mouth: { kerb: number; from: number; to: number } | null;
   /** Its stones: those of the yard round it, red clinker or dark concrete. */
   paving: 'yard' | 'clinker' | 'dark';
+  /** The path to a house door: on foot, so no kerb is lowered for it and it ends at the pavement. */
+  walk?: true;
 }
 
 /** An oblong of paving: from the middle of its near side so far along its way, `half` to each side. */
@@ -51,6 +53,8 @@ export interface DrivesInput {
   doors: readonly GarageDoor[];
   /** Where cars drive in under roofs on posts, from whoever builds those; without it the likeliest side is taken. */
   openings?: readonly GarageDoor[];
+  /** House doors: each gets a path to the pavement. */
+  entries?: readonly GarageDoor[];
   buildings: readonly { ring: number[]; fn?: string }[];
   roads: readonly RoadLine[];
   /** Streams and tracks: no drive crosses one. */
@@ -81,6 +85,9 @@ const TURN = { least: 3, most: 12, far: 34 };
 const ROWS = 110;
 const REACH = 60;
 export const CARPORT = /^51009_161/;
+/** Paths to house doors: half their width at least and at most, and metres they go at most. */
+const PATH = { half: 0.65, most: 1.1, far: 26, turn: [1.6, 2.2, 3, 4, 5.5] };
+const WALKED = /^(footway|pedestrian|path|steps|cycleway)/;
 const DRIVEN = /^(primary|secondary|tertiary|unclassified|residential|living_street|service|track)/;
 
 interface Hit {
@@ -128,13 +135,14 @@ export function planDrives(q: DrivesInput): Drive[] {
       return { ...s, n, at: at - long, long, d0: k.depth[i]!, d1: k.depth[i + 1]! };
     });
   });
-  const roads = q.roads.filter((r) => DRIVEN.test(r.class) && !r.bridge && !r.tunnel).flatMap((r) => linesOf(r.line).map((s) => ({ ...s, half: (r.width ?? 3) / 2 })));
+  const linesOn = (of: RegExp) => q.roads.filter((r) => of.test(r.class) && !r.bridge && !r.tunnel).flatMap((r) => linesOf(r.line).map((s) => ({ ...s, half: (r.width ?? 3) / 2 })));
   const bars = (q.bars ?? []).flatMap((b) => (b.tunnel || !b.line ? [] : linesOf(b.line)));
   const index = <S extends Line>(lines: readonly S[]): Squares<S> => {
     const to = new Squares<S>(CELL);
     for (const l of lines) addTo(to, l);
     return to;
   };
+  const roads = linesOn(DRIVEN);
   const [kerbsAt, roadsAt, barsAt, fencesAt] = [index(kerbs), index(roads), index(bars), index((q.fences ?? []).flatMap((f) => linesOf(f.line)))];
   /** What lies in the squares that a ray goes through. */
   const along = <S>(of: Squares<S>, x: number, z: number, nx: number, nz: number, far: number): Set<S> => {
@@ -150,7 +158,7 @@ export function planDrives(q: DrivesInput): Drive[] {
   };
 
   /** The way out from a point before the door; `free` = metres to what stands in it. */
-  const look = (x: number, z: number, nx: number, nz: number, far = FAR, fenced = false): { free: number; hit: Hit | null } => {
+  const look = (x: number, z: number, nx: number, nz: number, far = FAR, fenced = false, roadsOn = roadsAt): { free: number; hit: Hit | null } => {
     let free = 0.3;
     while (free < far && !houses.has(x + nx * free, z + nz * free)) free += 0.25;
     for (const of of fenced ? [barsAt, fencesAt] : [barsAt]) for (const s of along(of, x, z, nx, nz, free)) free = Math.min(free, cross(x, z, nx, nz, s, far)?.t ?? far);
@@ -163,7 +171,7 @@ export function planDrives(q: DrivesInput): Drive[] {
       const deep = s.d0 + (s.d1 - s.d0) * c.f;
       hit = { end: Math.max(0, c.t - Math.max(0.17, deep) / c.steep + 0.06), pavement: deep, kerb: { n: s.n, at: s.at + s.long * c.f } };
     }
-    for (const s of along(roadsAt, x, z, nx, nz, free)) {
+    for (const s of along(roadsOn, x, z, nx, nz, free)) {
       const c = cross(x, z, nx, nz, s, far);
       if (!c || c.steep < 0.5 || c.t >= free) continue;
       // a kerb lies before the middle of its road: only roads without one count here
@@ -175,7 +183,7 @@ export function planDrives(q: DrivesInput): Drive[] {
     }
     // a street may also simply end here, beside its middle line
     if (!hit) {
-      for (const s of along(roadsAt, x, z, nx, nz, free)) {
+      for (const s of along(roadsOn, x, z, nx, nz, free)) {
         for (const [px, pz] of [[s.ax, s.az], [s.bx, s.bz]] as const) {
           const [t, aside] = [(px - x) * nx + (pz - z) * nz, Math.abs((pz - z) * nx - (px - x) * nz)];
           const end = t - Math.sqrt(Math.max(0, s.half ** 2 - aside ** 2)) + 0.25;
@@ -238,6 +246,64 @@ export function planDrives(q: DrivesInput): Drive[] {
     ];
   };
 
+  /** From every house door to the pavement: straight on, or where nothing lies ahead with one corner before the house. */
+  function paths(entries: readonly GarageDoor[]): Drive[] {
+    const waysAt = index([...roads, ...linesOn(WALKED)]);
+    const driven = out.flatMap((d) => slabsOf(d).map((s) => ({ s, d })));
+    const made: Drive[] = [];
+    for (const e of entries) {
+      if (!within(e, REACH)) continue;
+      const { nx, nz } = e;
+      const [ax, az] = [-nz, nx];
+      const half = Math.min(PATH.most, Math.max(PATH.half, e.wide / 2 + 0.1));
+      const [px, pz] = [e.x + nx * 0.9, e.z + nz * 0.9];
+      const on = (s: Slab): boolean => {
+        const [dx, dz] = [px - s.x, pz - s.z];
+        const t = dx * s.nx + dz * s.nz;
+        return t > 0 && t < s.long && Math.abs(dz * s.nx - dx * s.nz) < s.half;
+      };
+      if (driven.some(({ s }) => on(s))) continue;
+      // its stones: those of the drive beside it
+      const paving = driven.find(({ s }) => Math.hypot(s.x - e.x, s.z - e.z) < 9 && Math.abs(s.nx * nx + s.nz * nz) > 0.9)?.d.paving ?? 'yard';
+      const strip = (x: number, z: number, wx: number, wz: number, far: number, fenced: boolean): { lanes: Lane[]; hits: Hit[] } | null => {
+        const lanes: Lane[] = [];
+        const hits: Hit[] = [];
+        for (const o of [-1, -1 / 3, 1 / 3, 1]) {
+          const [lx, lz] = [x - wz * half * o, z + wx * half * o];
+          const { hit } = look(lx, lz, wx, wz, far, fenced, waysAt);
+          if (!hit) return null;
+          lanes.push({ x: lx, z: lz, long: hit.end });
+          hits.push(hit);
+        }
+        const ends = hits.map((h) => h.end);
+        return Math.max(...ends) - Math.min(...ends) < 1.5 && hits.every((h) => h.kerb?.n === hits[0]!.kerb?.n) ? { lanes, hits } : null;
+      };
+      const path = (w: { lanes: Lane[]; hits: Hit[] }, wx: number, wz: number): Drive => ({ garages: 0, nx: wx, nz: wz, lanes: w.lanes, pavement: w.hits[1]!.pavement, mouth: null, paving, walk: true });
+      const ahead = strip(e.x, e.z, nx, nz, PATH.far, false);
+      if (ahead) {
+        if (ahead.hits[1]!.end > 0.5) made.push(path(ahead, nx, nz));
+        continue;
+      }
+      let best: { cost: number; t: number; w: NonNullable<ReturnType<typeof strip>>; side: number } | null = null;
+      const { free } = look(e.x, e.z, nx, nz, 8, true, waysAt);
+      for (const t of PATH.turn) {
+        if (t + half > free) break;
+        for (const side of [1, -1]) {
+          const w = strip(e.x + nx * t, e.z + nz * t, ax * side, az * side, PATH.far, true);
+          const cost = w ? w.hits[1]!.end + t : Infinity;
+          if (w && cost < (best?.cost ?? Infinity) - 1e-6) best = { cost, t, w, side };
+        }
+      }
+      if (!best) continue;
+      const long = best.t + half - UNDER.road;
+      made.push(
+        { garages: 0, nx, nz, lanes: [-1, -1 / 3, 1 / 3, 1].map((o) => ({ x: e.x + ax * half * o, z: e.z + az * half * o, long })), pavement: null, mouth: null, paving, walk: true },
+        path(best.w, ax * best.side, az * best.side),
+      );
+    }
+    return made;
+  }
+
   const ports = q.openings ?? carports(q.buildings.filter((b) => within({ x: b.ring[0]!, z: b.ring[1]! }, ROWS)), look);
   const doors = [...q.doors, ...ports].filter((d) => within(d, ROWS));
   const out: Drive[] = [];
@@ -294,6 +360,7 @@ export function planDrives(q: DrivesInput): Drive[] {
       paving: pavingOf(first, row.length),
     });
   }
+  if (q.entries?.length) out.push(...paths(q.entries));
   return q.own ? out.filter((d) => stripsOf(d).some((s) => touches(s, q))) : out;
 }
 
@@ -392,11 +459,11 @@ export function slabsOf(d: Drive): Slab[] {
 }
 
 /** The drive and its mouth on the road as strips: from, to and half the width. Nothing is put there. */
-export function stripsOf(d: Drive): { ax: number; az: number; bx: number; bz: number; r: number; drive: true }[] {
-  const over = (d.pavement ?? 0) + 1.2;
+export function stripsOf(d: Drive): { ax: number; az: number; bx: number; bz: number; r: number; drive: true; walk?: true }[] {
+  const over = d.walk ? 0 : (d.pavement ?? 0) + 1.2;
   const most = Math.max(...d.lanes.map((l) => l.long));
   return d.lanes.map((l) => {
     const end = l.long > most - 2.5 ? l.long + over : l.long;
-    return { ax: l.x, az: l.z, bx: l.x + d.nx * end, bz: l.z + d.nz * end, r: STRIP * 0.55, drive: true };
+    return { ax: l.x, az: l.z, bx: l.x + d.nx * end, bz: l.z + d.nz * end, r: d.walk ? 0.5 : STRIP * 0.55, drive: true, ...(d.walk && { walk: true as const }) };
   });
 }

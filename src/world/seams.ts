@@ -21,6 +21,8 @@ const enum Lies {
   own = 3,
 }
 const HARD = /^(pave_|guide_|drive_(asphalt|concrete|paving|sett)|path_(paving|asphalt|concrete|sett))/;
+/** Streets in a town: where one ends without a kerb, an edging row holds its asphalt. */
+const STREET = /^road_(asphalt|asphalt_quiet|paving|concrete|sett)$/;
 const lies = (kind: string): Lies => (HARD.test(kind) ? Lies.hard : /^(verge|bank)_/.test(kind) ? Lies.green : Lies.own);
 
 const CELL = 0.25;
@@ -179,7 +181,7 @@ class Band {
 /** The seams of one tile: further surfaces for `Streets.loadTile`. */
 export async function seams(surfaces: readonly Surface[], heightAt: HeightAt, tile: { x0: number; z0: number; size: number }, laid?: LaidAt, drive?: (x: number, z: number) => Drive | null): Promise<Surface[]> {
   const cover = new Cover(tile.x0, tile.z0, tile.size);
-  const [hard, slopes]: THREE.BufferGeometry[][] = [[], []];
+  const [hard, slopes, streets]: THREE.BufferGeometry[][] = [[], [], []];
   const paving = new LyingOn();
   for (const { geometry, kind } of surfaces) {
     if (kind.endsWith('_edge')) continue;
@@ -189,13 +191,14 @@ export async function seams(surfaces: readonly Surface[], heightAt: HeightAt, ti
       paving.add(geometry);
     }
     else if (kind === 'bank_grass') slopes!.push(geometry);
+    else if (STREET.test(kind) && isOn('realPavements')) streets!.push(geometry);
     await breathe();
   }
   const [stone, worn, fringe] = [new Band('kerb'), new Band(isOn('realPavements') ? 'worn_earth_edge' : 'path_earth_edge'), new Band('verge_grass_edge')];
   // beside clean slabs a dark joint where the lawn begins, not a band of brown earth
   const [strong, weak, reach] = isOn('realPavements') ? [0.5, 0.3, 0.14] : [1, 0.7, WORN];
   const yards = new Map<string, Band>();
-  for (const [list, isHard] of [[hard!, true], [slopes!, false]] as const) {
+  for (const [list, isHard] of [[hard!, true], [streets!, true], [slopes!, false]] as const) {
     for (const line of outlines(list)) {
       await breathe();
       const points = even(line);
@@ -278,4 +281,30 @@ export async function seams(surfaces: readonly Surface[], heightAt: HeightAt, ti
     }
   }
   return [...stone.done(), ...worn.done(), ...fringe.done(), ...[...yards.values()].flatMap((b) => b.done())];
+}
+
+/** How near a corner of a path must lie to a pavement to belong to its edge, and the highest step it goes up, metres. */
+const MEETS = 0.16;
+const RISE = 0.2;
+
+/** Paths and drives are baked on the open ground, a few centimetres below the pavement they lead to; the lawn's slope came through the joint as a green zigzag. Their corners at a pavement go up to it, in place. */
+export function meetPavements(surfaces: readonly Surface[]): number {
+  const pavement = new LyingOn();
+  for (const { geometry, kind } of surfaces) if (/^(pave_|guide_)/.test(kind) && !kind.endsWith('_edge')) pavement.add(geometry);
+  const round = Array.from({ length: 8 }, (_, i) => [Math.cos((i * Math.PI) / 4) * MEETS, Math.sin((i * Math.PI) / 4) * MEETS] as const);
+  let raised = 0;
+  for (const { geometry, kind } of surfaces) {
+    if (!/^(path_|drive_)/.test(kind)) continue;
+    const P = geometry.getAttribute('position');
+    for (let k = 0; k < P.count; k++) {
+      const [x, y, z] = [P.getX(k), P.getY(k), P.getZ(k)];
+      let top = pavement.at(x, z);
+      for (const [dx, dz] of round) top = Math.max(top, pavement.at(x + dx, z + dz));
+      if (top <= y + 0.002 || top > y + RISE) continue;
+      P.setY(k, top);
+      raised++;
+    }
+    P.needsUpdate = true;
+  }
+  return raised;
 }

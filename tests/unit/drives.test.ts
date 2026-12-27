@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { driveMeshes, pavedDrives } from '../../src/world/drives/mesh';
 import type { KerbLine, RoadLine } from '../../src/core/types';
 import { planDrives, slabsOf, type Drive, type GarageDoor } from '../../src/world/drives/plan';
+import { wayAcross } from '../../src/world/drives/crossing';
 import { planGround } from '../../src/world/ground-plan';
 
 const N = 128;
@@ -115,5 +116,31 @@ describe('the plan of drives', () => {
     const [south] = planDrives({ ...both, z0: 100, own: [1, 2] });
     expect(slabsOf(south!)).toEqual(slabsOf(north!));
     expect([north!.mouth, south!.mouth?.kerb]).toEqual([null, 0]);
+  });
+});
+
+describe('paths to house doors', () => {
+  const kerb = { line: [0, 40, 60, 40], top: [0.12, 0.12], depth: [3, 3], drops: [], behind: 'pavement' } as unknown as KerbLine;
+  const road = { line: [0, 43, 60, 43], class: 'residential', width: 6 } as unknown as RoadLine;
+  const at = { buildings: [{ ring: [20, 12, 40, 12, 40, 20, 20, 20] }], roads: [road], kerbs: [kerb], x0: 0, z0: 0, size: 60 };
+  const door = { x: 30, z: 20, nx: 0, nz: 1, wide: 1 };
+  it('go straight to the back of the pavement, and no kerb is lowered for them', () => {
+    const [path, ...more] = planDrives({ ...at, doors: [], entries: [door] });
+    expect(more).toEqual([]);
+    expect(path).toMatchObject({ walk: true, mouth: null, garages: 0 });
+    for (const l of path!.lanes) expect(20 + l.long).toBeCloseTo(37, 0);
+    expect(slabsOf(path!)[0]!.half).toBeCloseTo(0.65);
+    expect(wayAcross(path!)).toBeNull();
+  });
+  it('are not laid over a drive, nor where the door opens onto the pavement', () => {
+    const garage: GarageDoor = { x: 30.5, z: 20, nx: 0, nz: 1, wide: 2.6 };
+    expect(planDrives({ ...at, doors: [garage], entries: [door] }).filter((d) => d.walk)).toEqual([]);
+    expect(planDrives({ ...at, doors: [], entries: [{ ...door, z: 36.8 }] })).toEqual([]);
+  });
+  it('turn once where nothing lies ahead', () => {
+    const paths = planDrives({ ...at, doors: [], entries: [{ x: 40, z: 16, nx: 1, nz: 0, wide: 1 }] });
+    expect(paths).toHaveLength(2);
+    expect(paths[1]!.nz).toBeCloseTo(1);
+    expect(paths.every((d) => d.walk)).toBe(true);
   });
 });

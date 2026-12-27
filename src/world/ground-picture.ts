@@ -8,6 +8,8 @@ import type { Reasons } from './ground-reason';
 export type LaidAt = ((x: number, z: number) => number | null) & {
   /** Whether something grows there. */
   grown?: (x: number, z: number) => boolean;
+  /** Whether it is paved or tarred. */
+  hard?: (x: number, z: number) => boolean;
 };
 
 /** With `tidy` put in order, otherwise only with the drives in it. */
@@ -43,6 +45,10 @@ export function laidIn(p: Partial<GroundPlan>, x0: number, z0: number, size: num
   laid.grown = (x, z) => {
     const c = classes[cell(x, z)] ?? 0;
     return c > 2 && c < 8;
+  };
+  laid.hard = (x, z) => {
+    const c = classes[cell(x, z)];
+    return c === 1 || c === 2;
   };
   return laid;
 }
