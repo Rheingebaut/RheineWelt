@@ -157,8 +157,13 @@ function spread(classes: Uint8Array, n: number, open: (k: number) => boolean, fr
 /** Metres: gravel narrower than this beside a path is the path's ragged hem. */
 const HEM = 4;
 
+/** Laid out by a gardener: its shapes are curves, not plots along houses. */
+const PARK = /^(park|garden|cemetery)$/;
+
 export interface Reasoned {
   picture: Uint8Array;
+  /** 1 in parks. */
+  park: Uint8Array;
   /** What a street covers there, 0 where nothing does: for whoever asks what the ground is, not how it is drawn. */
   street: Uint8Array;
 }
@@ -172,6 +177,8 @@ export function reasonGround(picture: Uint8Array, n: number, metres: number, sla
     const to = TAGGED.test(a.kind) ? tagged : WORK.test(a.kind) ? work : null;
     if (to && a.rings[0]) paint(a.rings[0], to);
   }
+  const park = new Uint8Array(N2);
+  for (const a of r.areas) if (PARK.test(a.kind) && a.rings[0]) paint(a.rings[0], park);
   for (const b of r.buildings) if (!SHED.test(b.fn ?? '') && (HOME.test(b.fn ?? '31001_1000') || size(b.ring) > SMALL)) paint(b.ring, HOME.test(b.fn ?? '31001_1000') ? home : other);
   for (const s of slabs) {
     const [ax, az] = [-s.nz * s.half, s.nx * s.half];
@@ -214,5 +221,5 @@ export function reasonGround(picture: Uint8Array, n: number, metres: number, sla
   spread(out, n, (k) => gone[k] === 1, (c) => GREEN[c] === 1, LAWN);
   // below the streets
   spread(out, n, (k) => cover[k]! > 0 && picture[k] !== HOUSE && picture[k] !== WATER, (c) => c !== HOUSE && c !== WATER && c !== SOIL, LAWN);
-  return { picture: out, street: cover.map((c) => CLASS[c]!) };
+  return { picture: out, park, street: cover.map((c) => CLASS[c]!) };
 }

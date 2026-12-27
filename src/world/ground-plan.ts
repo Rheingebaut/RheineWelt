@@ -271,8 +271,12 @@ export function planGround(raw: Uint8Array, n: number, metres: number, slabs: re
   const m = n + 2 * MARGIN;
   const wide = new Uint8Array(m * m);
   const at = (v: number): number => Math.min(n - 1, Math.max(0, v - MARGIN));
-  for (let y = 0; y < m; y++) for (let x = 0; x < m; x++) wide[y * m + x] = picture[at(y) * n + at(x)]!;
-  const plan = straighten(wide, m, metres, slabs.map((s) => ({ ...s, x: s.x + MARGIN * metres, z: s.z + MARGIN * metres })));
+  const curved = new Uint8Array(m * m);
+  for (let y = 0; y < m; y++) for (let x = 0; x < m; x++) {
+    const k = at(y) * n + at(x);
+    [wide[y * m + x], curved[y * m + x]] = [picture[k]!, reasoned?.park[k] ?? 0];
+  }
+  const plan = straighten(wide, curved, m, metres, slabs.map((s) => ({ ...s, x: s.x + MARGIN * metres, z: s.z + MARGIN * metres })));
   const crop = (a: Uint8Array): Uint8Array => {
     const out = new Uint8Array(n * n);
     for (let y = 0; y < n; y++) out.set(a.subarray((y + MARGIN) * m + MARGIN, (y + MARGIN) * m + MARGIN + n), y * n);
@@ -283,10 +287,14 @@ export function planGround(raw: Uint8Array, n: number, metres: number, slabs: re
   return { classes: classes.map((c, k) => (c === HOUSE || c === 8 ? c : reasoned.street[k] || c)), drawn: classes, angle, distance };
 }
 
+/** Metres an outline in a park may leave its true line. */
+const CURVED = 0.2;
+
 /** Pixels round the picture while its outlines are drawn. */
 const MARGIN = 16;
 
-function straighten(picture: Uint8Array, n: number, metres: number, slabs: readonly Slab[]): Pick<GroundPlan, 'classes' | 'angle' | 'distance'> {
+/** `curved`: where outlines keep their curves. */
+function straighten(picture: Uint8Array, curved: Uint8Array, n: number, metres: number, slabs: readonly Slab[]): Pick<GroundPlan, 'classes' | 'angle' | 'distance'> {
   const N2 = n * n;
   const classes = picture.slice();
   const few = PATCH / (metres * metres);
@@ -300,7 +308,8 @@ function straighten(picture: Uint8Array, n: number, metres: number, slabs: reado
     laid[k] = k % n && !BUILT[picture[k]!] && !GROWN[picture[k]!] ? last : BUILT[picture[k]!]!;
   }
   let f = blur(laid, n, 2);
-  for (let k = 0; k < N2; k++) f[k] = f[k]! > 0.5 ? 1 : 0;
+  // … but in a park a narrow band is a path of the map, not grain of the photo
+  for (let k = 0; k < N2; k++) f[k] = (curved[k] ? laid[k]! : f[k]!) > 0.5 ? 1 : 0;
   patches(f.slice(), n, () => true, (pixels, v) => {
     let go = pixels.length < few;
     if (!go && v && pixels.length < ISLAND / (metres * metres)) go = !pixels.some((k) => picture[k] === 1 || picture[k] === HOUSE);
@@ -310,7 +319,11 @@ function straighten(picture: Uint8Array, n: number, metres: number, slabs: reado
 
   // ---- its outline in straight lines, and how far away it is
   const houses = directions(picture, n);
-  const lines = outlines(f, n).map((l) => square(simple(l, STRAIGHT / metres), houses.at, metres));
+  const lines = outlines(f, n).map((l) => {
+    let inPark = 0;
+    for (let i = 0; i < l.length; i += 2) inPark += curved[Math.min(n - 1, Math.max(0, Math.round(l[i + 1]!))) * n + Math.min(n - 1, Math.max(0, Math.round(l[i]!)))]!;
+    return inPark > l.length / 4 ? simple(l, CURVED / metres) : square(simple(l, STRAIGHT / metres), houses.at, metres);
+  });
   const side = new Uint8Array(N2);
   const crossings: number[][] = Array.from({ length: n }, () => []);
   const near = new Float32Array(N2).fill(REACH);
