@@ -148,6 +148,14 @@ describe('tram', () => {
     expect(g.boundingBox!.min.z).toBeCloseTo(-1.75, 0);
   });
 
+  it('has no pit where its own surface meets the street as it is', () => {
+    const half = strip(0, [[-2, 0.1, 0], [2, 0.1, 4]], 1.5);
+    half.setIndex(Array.from(half.index!.array).slice(0, half.index!.count / 2));
+    const { surfaces } = lay({ kind: 'bank_paved', geometry: half }, { kind: 'road_asphalt', geometry: strip(0, [[-6, 0, 0], [6, 0, 12]], 1.5) });
+    const low = surfaces.filter((q) => /^(road|track_sett)/.test(q.kind)).flatMap(({ geometry: g }) => Array.from(g.index!.array, (i) => g.getAttribute('position').getY(i)));
+    expect(Math.min(...low)).toBeGreaterThan(39.8);
+  });
+
   it('runs on to the edge of the tile and is cut there', () => {
     const out = run([...tram(), { kind: 'bank_paved', geometry: strip(0, [[-2, 0.1, 0], [2, 0.1, 4]], 1.5) }], { x0: 0, z0: -15, size: 30 });
     const drawn = out.surfaces.filter((q) => q.kind === 'track_sett').flatMap(({ geometry: g }) => Array.from(g.index!.array, (i) => g.getAttribute('position').getX(i)));
@@ -167,6 +175,8 @@ describe('what stands in the way of a tram', () => {
     expect(gone({ x: 20, z: 3, nx: 0, nz: -1 })).toBe(true); // the island lies towards the track
     expect(gone({ x: 20, z: 3, nx: 0, nz: 1 })).toBe(false); // the pavement lies away from it
     expect(gone({ x: 20, z: 9, nx: 0, nz: -1 })).toBe(false);
+    // an island between two tracks, seen from the nearer one
+    expect(kerbGone([...tram, { class: 'tram', line: [0, 5.5, 50, 5.5] }])({ x: 20, z: 1.9, nx: 0, nz: 1 })).toBe(true);
   });
 
   it('knows where trams run, and leaves railways, old sidings and tunnels alone', () => {

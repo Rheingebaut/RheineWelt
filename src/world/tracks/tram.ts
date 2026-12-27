@@ -73,7 +73,7 @@ function stationsOf(lefts: readonly { e: Along; line: Line }[], half: number): {
     let it = seen.get(key);
     if (!it) {
       const n = mitre(p, e);
-      seen.set(key, (it = { x: p[0] + n[0] * (half + RAIL_AT), z: p[1] + n[1] * (half + RAIL_AT), n, s, y: y - RAIL_UP, line, beside: [], bed: 'street', street: '', room: [OWN, OWN], own: false, road: 0, wide: [CLEAR, CLEAR], edge: [0, 0], next: ['ground', 'ground'] }));
+      seen.set(key, (it = { x: p[0] + n[0] * (half + RAIL_AT), z: p[1] + n[1] * (half + RAIL_AT), n, s, y: y - RAIL_UP, line, beside: [], bed: 'street', street: '', room: [OWN, OWN], own: false, road: 0, wide: [CLEAR, CLEAR], edge: [y - RAIL_UP, y - RAIL_UP], next: ['ground', 'ground'] }));
     }
     return it;
   };
@@ -424,7 +424,8 @@ export function* tram(items: readonly Surface[], out: Surface[], near: Near[], l
       const [ox, oz] = from.get(kind) ?? [0, 0];
       const lead = !!other(piece.a, 5) && !!other(piece.b, 5);
       const row = (q: Station): number[] => SPOTS.map((f) => {
-        const t = f * (f < 0 ? q.wide[0] : q.wide[1]);
+        // two beds overlap a little, their stones go through; else a crack shows in a bend
+        const t = f * (f < 0 ? q.wide[0] : q.wide[1]) + (Math.abs(f) === 1 && s.next[f < 0 ? 0 : 1] === 'track' ? f * 0.1 : 0);
         const [x, z] = across(q, t);
         const [u, v] = kind === 'track_sett' ? stones(q === half ? s : q, x, z, lead) : [x + ox, z + oz];
         return m.corner(x, heightOf(q, t) + (s.bed === 'ballast' ? COARSE : 0), z, 0, 1, 0, u, v);

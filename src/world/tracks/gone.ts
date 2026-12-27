@@ -10,15 +10,8 @@ export function sweptBy(rails: readonly Line[], most = 1.6): (x: number, z: numb
   return (x, z) => track(x, z) !== null;
 }
 
-/** `n` = from the kerb to the raised side. An island goes when a tram runs on its side of the kerb close by. */
+/** `n` = from the kerb to the raised side. An island goes when a tram runs over its kerb, or on its side of the kerb close by. */
 export function kerbGone(rails: readonly Line[]): (k: { x: number; z: number; nx: number; nz: number }) => boolean {
-  const trams = rails.filter((r) => /^(tram|light_rail)$/.test(r.class ?? '') && !r.tunnel);
-  if (!trams.length) return () => false;
-  const track = nearestTrack(trams, 4.6);
-  return ({ x, z, nx, nz }) => {
-    const t = track(x, z);
-    if (!t) return false;
-    const [dx, dz] = [t.at[0] - x, t.at[1] - z];
-    return Math.hypot(dx, dz) < 1.6 || dx * nx + dz * nz > 0;
-  };
+  const [over, behind] = [sweptBy(rails), sweptBy(rails, 2.4)];
+  return ({ x, z, nx, nz }) => over(x, z) || behind(x + nx * 2.3, z + nz * 2.3);
 }
