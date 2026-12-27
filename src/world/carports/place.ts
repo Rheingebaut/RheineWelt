@@ -38,12 +38,12 @@ export function carsUnder(list: readonly Carport[], cars: CarCatalogue, groundAt
     const s = standing(c, groundAt);
     if (!s) continue;
     const { opening } = fitCarport(c, s.ground, true);
-    const fit = sorts.filter(([, m]) => m.size[0] + 0.5 <= opening.width && m.size[1] + 0.2 <= opening.height && m.size[2] <= c.depth - 0.2);
+    const fit = sorts.filter(([, m]) => m.size[0] + 0.5 <= opening.width && m.size[1] + 0.2 <= opening.height && m.size[2] + 0.35 <= opening.depth);
     if (!fit.length) continue;
     const [model, m] = fit[Math.floor(hash(c.seed * 71, 5) * fit.length)]!;
     const [fx, fz] = [-Math.sin(c.rotation), -Math.cos(c.rotation)];
     // to one side where two would fit, its tail or nose near the opening
-    const aside = opening.width > 4.6 ? -opening.width / 4 : 0;
+    const aside = opening.x + (opening.width > 4.6 ? -opening.width / 4 : 0);
     const ahead = c.depth / 2 - m.size[2] / 2 - 0.15;
     const [x, z] = [c.x + fx * ahead + Math.cos(c.rotation) * aside, c.z + fz * ahead - Math.sin(c.rotation) * aside];
     const way = hash(c.seed * 91, 1) < 0.7 ? -1 : 1; // most drive in nose first

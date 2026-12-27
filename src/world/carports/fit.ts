@@ -26,8 +26,8 @@ export interface Body {
 export interface Layout {
   parts: Placement[];
   bodies: Body[];
-  /** The way in between the posts: metres across and high. */
-  opening: { width: number; height: number };
+  /** Room for a car: middle across, metres across, high, and from the front edge of the roof to the first thing behind. */
+  opening: { x: number; width: number; height: number; depth: number };
 }
 /** Height of the ground at a place in the carport's own axes, over its highest point (so ≤ 0). */
 export type Ground = (x: number, z: number) => number;
@@ -184,9 +184,13 @@ export function fitCarport(c: Carport, ground: Ground, plain = false): Layout {
       if (p.turn) p.turn = [-p.turn[0], p.turn[1], -p.turn[2]];
     }
     for (const b of m.bodies) b.at[0] = -b.at[0];
+    opening.x = -opening.x;
   }
   return { parts: m.parts, bodies: m.bodies, opening };
 }
+
+/** The way between two rows of posts `thick` metres thick. */
+const between = (xs: readonly [number, number], thick: number): { x: number; width: number } => ({ x: (xs[0] + xs[1]) / 2, width: xs[1] - xs[0] - thick });
 
 type Build = (m: Maker) => Layout['opening'];
 
@@ -275,7 +279,7 @@ const BUILD: Record<Carport['kind'], Build> = {
     if (!c.left && m.chance(4) < 0.35) sideWall(m, sort, -1, f.xs[0], from, f.zs[last]!, high, tint);
     if (!c.back && m.chance(5) < 0.8) m.wall(sort, [f.xs[1], f.zs[last]! + 0.075], [f.xs[0], f.zs[last]! + 0.075], 0.06, high, tint);
     if (!c.right) m.gutter(1, y - 0.0 - flipFall / 2 + 0.03, f.xs[1], f.zs[last]!, ZINC);
-    return { width: f.xs[1] - f.xs[0] - 0.12, height: CLEAR - 0.05 };
+    return { ...between(f.xs, 0.12), height: CLEAR - 0.05, depth: D - 0.35 };
   },
 
   /** Black timber under a tiled saddle roof, a shed across the back where there is room. */
@@ -340,7 +344,7 @@ const BUILD: Record<Carport['kind'], Build> = {
         else if (!c.left) m.put('window', [x0 - 0.12, 1.55, mid], times(tint, 1.6), undefined, [Q, 0, 0]);
       }
     } else if (!c.back) m.wall('upright', [f.xs[1], last + 0.08], [f.xs[0], last + 0.08], 0.05, top, tint);
-    return { width: f.xs[1] - f.xs[0] - 0.14, height: CLEAR - 0.05 };
+    return { ...between(f.xs, 0.14), height: CLEAR - 0.05, depth: shed ? last - shed + D / 2 - 0.15 : D - 0.35 };
   },
 
   /** Thin flat roof on square steel tubes, frosted panes on one side. */
@@ -392,7 +396,7 @@ const BUILD: Record<Carport['kind'], Build> = {
       m.put('downpipe', [x + side * 0.1, (g + low) / 2, z + 0.06], ZINC, [0, low - g, 0]);
       for (const f of [0.15, 0.75]) m.put('bracket', [x + side * 0.1, g + (low - g) * f, z + 0.06], ZINC);
     }
-    return { width: xs[1] - xs[0] - 0.1, height: CLEAR };
+    return { ...between(xs, 0.1), height: CLEAR, depth: D - 0.25 };
   },
 
   /** Corrugated plastic bent over galvanised tubes. */
@@ -420,7 +424,7 @@ const BUILD: Record<Carport['kind'], Build> = {
         m.put('steel', [at, eaves + 0.05 + rise * 0.45, z], [0.42, 0.43, 0.44], [0.025, rise * 0.88, 0.025]);
       }
     }
-    return { width: xs[1] - xs[0] - 0.06, height: eaves };
+    return { ...between(xs, 0.06), height: eaves, depth: D };
   },
 
   /** Precast concrete of the 1970s: three ribbed walls, a slab with a parapet that rain has blackened. */
@@ -464,7 +468,7 @@ const BUILD: Record<Carport['kind'], Build> = {
       if (!c.right) runs([W / 2 + o - 0.01, 0, -D / 2], [W / 2 + o - 0.01, 0, D / 2], -Q, 80);
       for (const k of [-1, 1]) m.bar('rail', [-W / 2, high + 0.005, k * (D / 2 - 0.04)], [W / 2, high + 0.005, k * (D / 2 - 0.04)], 0.02, 0.15, [0.06, 0.06, 0.06]);
     }
-    return { width: W > 5 ? W / 2 - 0.25 : W - 0.35, height: top };
+    return { ...(W > 5 ? between([x0, 0], 0.2) : between([x0, x1], 0.2)), height: top, depth: D - 0.25 };
   },
 
   /** Timber under a roof of stonecrop and grass, boarded at the back and on one side, a trellis on the other. */
@@ -513,7 +517,8 @@ const BUILD: Record<Carport['kind'], Build> = {
       m.bodies.push({ at: [x, CLEAR / 2, (a + b) / 2], half: [0.04, CLEAR / 2, (b - a) / 2] });
     }
     // room beside a car: a stand for bicycles
-    if (m.close && W > 4.1 && D > 4.5) for (let i = 0; i < 4; i++) m.put('hoop', [f.xs[1] - 0.45, Math.max(-1.2, m.ground(f.xs[1] - 0.45, last - 0.5 - i * 0.5)), last - 0.5 - i * 0.5], [1, 1, 1], undefined, [Q, 0, 0]);
-    return { width: f.xs[1] - f.xs[0] - 0.13, height: CLEAR - 0.05 };
+    const stand = W > 4.1 && D > 4.5;
+    if (m.close && stand) for (let i = 0; i < 4; i++) m.put('hoop', [f.xs[1] - 0.45, Math.max(-1.2, m.ground(f.xs[1] - 0.45, last - 0.5 - i * 0.5)), last - 0.5 - i * 0.5], [1, 1, 1], undefined, [Q, 0, 0]);
+    return { ...between([f.xs[0], f.xs[1] - (stand ? 0.85 : 0)], 0.13), height: CLEAR - 0.05, depth: D - 0.4 };
   },
 };

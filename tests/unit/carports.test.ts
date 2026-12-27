@@ -2,14 +2,15 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { chooseCarports, fits, KINDS, NEIGHBOURS, type Carport, type CarportKind } from '../../src/world/carports/choose';
 import { fitCarport } from '../../src/world/carports/fit';
-import { carportBodies } from '../../src/world/carports/place';
+import { carportBodies, carsUnder } from '../../src/world/carports/place';
 
 const carport = (kind: CarportKind, width: number, depth: number, more: Partial<Carport> = {}): Carport => ({
   id: 'c', tile: 't', ring: [], x: 0, z: 0, rotation: 0, width, depth, kind, left: false, right: false, back: false, terrace: false, seed: 0.37, wear: 0.4, ...more,
 });
 const flat = (): number => 0;
 const SIZES = [[2.6, 5], [3.4, 6.2], [5.6, 5.8], [3.2, 9.5], [6.8, 7.4]] as const;
-const cars = Object.values((JSON.parse(readFileSync('public/models/vehicles/parked.json', 'utf8')) as { models: Record<string, { size: number[] }> }).models);
+const catalogue = JSON.parse(readFileSync('public/models/vehicles/parked.json', 'utf8')) as Parameters<typeof carsUnder>[1];
+const cars = Object.values(catalogue.models);
 
 /** A street with a row of roofs on posts beside a road. */
 const street = (ids: number[]) => ({
@@ -46,6 +47,23 @@ describe('fitting', () => {
   test('every post goes down to its own ground', () => {
     const slope = (x: number): number => Math.min(0, -0.1 * (x + 2));
     for (const p of fitCarport(carport('timber', 3.4, 6), (x) => slope(x)).parts.filter((q) => q.part === 'post')) expect(p.at[1] - p.size![1] / 2).toBeCloseTo(slope(p.at[0]) + 0.05, 5);
+  });
+
+  test('a car under it stands clear of posts, walls and shed', () => {
+    const stood = new Map<string, number>();
+    for (const kind of KINDS) for (const [w, d] of [...SIZES, [4.6, 6.8], [4.6, 7.2], [5.4, 5.6]] as const) for (let i = 0; i < 60; i++) for (const left of [false, true]) {
+      const c = carport(kind, w, d, { seed: (i + 0.5) / 60, left });
+      if (!fits(kind, c)) continue;
+      for (const car of carsUnder([c], catalogue, flat)) {
+        stood.set(kind, (stood.get(kind) ?? 0) + 1);
+        const [cw, , cl] = catalogue.models[car.model]!.size;
+        for (const b of fitCarport(c, flat).bodies) {
+          const apart = Math.max(Math.abs(b.at[0] - car.x) - b.half[0] - cw! / 2, Math.abs(b.at[2] - car.z) - b.half[2] - cl! / 2);
+          expect(apart, `${kind} ${w} × ${d} ${car.model}`).toBeGreaterThan(0.05);
+        }
+      }
+    }
+    for (const kind of KINDS) expect(stood.get(kind) ?? 0, kind).toBeGreaterThan(5);
   });
 
   test('solid parts stand where the carport stands', () => {
