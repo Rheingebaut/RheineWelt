@@ -23,6 +23,7 @@ import { ALONG_KERBS, Courses, coursesOf } from './laying';
 import { cutGeometry, type Outline } from './openings';
 import { Drives, PAVING, PAVING_PARS, Quiet, SLABS, STONES, WORKED } from './paving';
 import { seams, type Surface } from './seams';
+import { crossVerges } from './drives/crossing';
 import { driveMeshes, pavedDrives } from './drives/mesh';
 import { lowered, type Drive } from './drives/plan';
 import type { LaidAt } from './ground-picture';
@@ -638,6 +639,7 @@ export class Streets {
       }
     }
     const pieces = (roads.scene.children as THREE.Mesh[]).flatMap((o) => banks({ geometry: o.geometry, kind: String(o.userData.kind) }, t.laid?.grown));
+    if (real && t.drives?.length) pieces.push(...crossVerges(pieces, t.drives));
     if (real) {
       const baked = [...pieces, ...(marks.scene.children as THREE.Mesh[]).map((o) => ({ geometry: o.geometry, kind: String(o.userData.kind) }))];
       await breathe();

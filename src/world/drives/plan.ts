@@ -76,7 +76,7 @@ const WAY = 2;
 const LANE = 1.6;
 const OFFSETS = [-LANE - 0.3, -LANE, -LANE / 2, 0, LANE / 2, LANE, LANE + 0.3];
 /** From the doors to its middle at least and at most, and how far it goes beyond the row. */
-const TURN = { least: 3, most: 12, far: 28 };
+const TURN = { least: 3, most: 12, far: 34 };
 /** Metres round the tile in which doors are looked at (rows go on), and from where a drive can reach in. */
 const ROWS = 110;
 const REACH = 60;
