@@ -30,6 +30,7 @@ import { Dressing, DressingPlanner, cutOutlines } from '../dressing';
 import { neighbourhood } from '../dressing/tile-plan';
 import { isDriven, keepDriven } from '../drives/driven';
 import { laidIn } from '../ground-picture';
+import { EvenKerbs } from '../kerb-line';
 import { Levels } from '../levels';
 import type { KeepFree } from '../dressing/site';
 import { buildGroundGeometry, chunkGround } from '../ground';
@@ -351,7 +352,7 @@ export class TileStream {
     // 2. roads of the whole city, and the ground: exact round the player, roughly elsewhere
     this.near = new NearStore(base, m, {
       fences: isOn('barriers'),
-      kerbs: !planner || isOn('levelStreets'),
+      kerbs: !planner || isOn('levelStreets') || isOn('realPavements'),
       ways: this.far.ways.size ? this.far.ways : null,
       classes: async (t) => {
         if (!('surface.png' in t.files)) return null;
@@ -510,6 +511,11 @@ export class TileStream {
   /** The files of a tile are there: its ground is exact and solid from now on. */
   private come(t: Tile, f: NearFiles): void {
     const { host, sink, manifest: m } = this;
+    if (isOn('realPavements') && f.road && f.kerbs.length) {
+      f.even = new EvenKerbs(f.kerbs, f.parking ?? [], t.data?.buildings ?? [], { x0: t.x0, z0: t.z0, size: m.tileSize });
+      f.kerbs = f.even.kerbs;
+      f.road.solid = { ...f.road.solid, vertices: f.even.move(f.road.solid.vertices) };
+    }
     if (isOn('levelStreets') && f.road && t.data) {
       f.levels = new Levels({ x0: t.x0, z0: t.z0, size: m.tileSize, heights: f.heights.heights, roads: t.data.roads, kerbs: f.kerbs });
       f.heights = { ...f.heights, heights: f.levels.heights };
@@ -921,7 +927,7 @@ export class TileStream {
     if (!isOn('garageDrives') || !houses || !roads) return undefined;
     // only what is asked of the lists of tiles: they are long, and every message copies them
     const only = <T extends { tiles: string[] }>(l: T): T => ({ ...l, tiles: l.tiles.filter((t) => t === id) });
-    return { base: new URL(this.base, location.href).href, world: { houses: only(houses), roads: only(roads), tileSize }, tile: { id, x0, z0 } };
+    return { base: new URL(this.base, location.href).href, world: { houses: only(houses), roads: only(roads), tileSize, even: isOn('realPavements') }, tile: { id, x0, z0 } };
   }
 
   private pictures(t: Tile): Promise<PictureAnswer> {
@@ -1012,7 +1018,7 @@ export class TileStream {
     if (streets && files.road) {
       const shore = shoreGeometry(t.data?.water ?? [], level.now ? (x, z) => level.now!.groundAt(x, z) ?? host.field.groundAt(x, z) : host.field.groundAt, { x0: t.x0, z0: t.z0, size: m.tileSize });
       streets.into = root;
-      await streets.loadTile({ id: t.id, x0: t.x0, z0: t.z0, size: m.tileSize, photo, ground, hide: files.road.hide, openings, rails: t.data?.rails ?? [], levels: files.levels, drives: p.drives, laid: p.laid && laidIn(p.laid, t.x0, t.z0, m.tileSize) }, shore ? [{ geometry: shore, kind: 'path_gravel_edge' }] : [], leaveOut(bridges?.edit(t.id) ?? null, streetEdit(t.id)), host.field.groundAt);
+      await streets.loadTile({ id: t.id, x0: t.x0, z0: t.z0, size: m.tileSize, photo, ground, hide: files.road.hide, openings, rails: t.data?.rails ?? [], levels: files.levels, even: files.even, drives: p.drives, laid: p.laid && laidIn(p.laid, t.x0, t.z0, m.tileSize) }, shore ? [{ geometry: shore, kind: 'path_gravel_edge' }] : [], leaveOut(bridges?.edit(t.id) ?? null, streetEdit(t.id)), host.field.groundAt);
       streets.into = null;
       await breathe();
     }

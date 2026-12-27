@@ -1,6 +1,7 @@
 // Decides away from the main thread what stands where in the streets, one tile at a time (loading by
 // distance; the rules are in tile-plan.ts). It reads a tile's files when the tile or a neighbour is
 // asked for, never the whole world.
+import { EvenKerbs } from '../kerb-line';
 import type { InventedFurniture, Manifest, StreetEdges, TileData } from '../../core/types';
 import { handOver, type BarrierFile } from '../barriers/plan';
 import { parseShrubs, parseTrees } from '../layers';
@@ -15,7 +16,7 @@ import { TilePlanner, neighbourhood, type Books, type Crossings, type TileFiles,
 
 export type PlanRequest =
   /** Which world; reading begins with the ground round the tiles in `first`. */
-  | { base: string; manifest: Manifest; first: string[]; fences: boolean; gardens?: boolean; level?: boolean; drives?: boolean; tidy?: boolean }
+  | { base: string; manifest: Manifest; first: string[]; fences: boolean; gardens?: boolean; level?: boolean; even?: boolean; drives?: boolean; tidy?: boolean }
   /** What everything is chosen from. */
   | { books: Books }
   | { plan: string };
@@ -77,14 +78,15 @@ async function classes(url: string, tidy: boolean, drives: Promise<readonly Slab
 }
 let parts: Promise<{ parts: { id: number; name: string }[] }> | null = null;
 
-async function read(base: string, m: Manifest, t: Manifest['tiles'][number], fences: boolean, gardens: boolean, level: boolean, drives: boolean, tidy: boolean): Promise<TileFiles> {
+async function read(base: string, m: Manifest, t: Manifest['tiles'][number], fences: boolean, gardens: boolean, level: boolean, drives: boolean, tidy: boolean, straight: boolean): Promise<TileFiles> {
   if (reading >= AT_ONCE) await new Promise<void>((r) => queue.push(r));
   else reading++;
   try {
     const bytes = (url: string): Promise<ArrayBuffer> => fetchOk(url).then((r) => r.arrayBuffer());
     const dir = m.roads?.tiles.includes(t.id) ? `${base}/${m.roads.path}/${t.id}` : null;
     const [mapped, edged] = [layer(base, m, t, fences), dir ? fetchOk(`${dir}/edges.json`).then((r) => r.json() as Promise<StreetEdges>) : null];
-    const garages = drives ? Promise.all([mapped, edged]).then(([map, edges]) => drivesOfTile(base, m, t, map, edges?.kerbs)).catch(() => []) : Promise.resolve([]);
+    const line = straight && edged ? Promise.all([edged, mapped]).then(([e, map]) => new EvenKerbs(e.kerbs, e.parking, map.buildings, { x0: t.x0, z0: t.z0, size: m.tileSize })) : null;
+    const garages = drives ? Promise.all([mapped, line ?? edged]).then(([map, edges]) => drivesOfTile(base, m, t, map, edges?.kerbs)).catch(() => []) : Promise.resolve([]);
     // a tile whose houses or classes are missing has gardens without them
     const yards = gardens
       ? Promise.all([
@@ -92,11 +94,12 @@ async function read(base: string, m: Manifest, t: Manifest['tiles'][number], fen
           'surface.png' in t.files ? classes(`${base}/tiles/${t.id}/surface.png`, tidy, garages.then((d) => slabsIn(d, t.x0, t.z0))).catch(() => undefined) : undefined,
         ])
       : null;
-    const [map, heights, solid, edges, ...streets] = await Promise.all([
+    const [map, heights, solid, edges, even, ...streets] = await Promise.all([
       mapped,
       bytes(`${base}/tiles/${t.id}/height.bin`),
       dir ? bytes(`${dir}/collision.bin`) : null,
       edged,
+      line,
       ...surfaceFiles(base, m, t.id).map(bytes),
     ]);
     const [doors, ground] = (await yards) ?? [];
@@ -109,7 +112,7 @@ async function read(base: string, m: Manifest, t: Manifest['tiles'][number], fen
       map.trees = map.trees.filter(free);
       map.shrubs = map.shrubs.filter(free);
     }
-    return { layer: map, heights, solid, edges, streets, level, drives: ways };
+    return { layer: map, heights, solid, edges: edges && even ? { ...edges, kerbs: even.kerbs } : edges, even: even ?? undefined, streets, level, drives: ways };
   } finally {
     const next = queue.shift();
     if (next) next();
@@ -125,10 +128,10 @@ const answer = (a: PlanAnswer): void => (self as unknown as { postMessage(m: Pla
 self.onmessage = (e: MessageEvent<PlanRequest>) => {
   const q = e.data;
   if ('base' in q) {
-    const { base, manifest: m, fences, gardens = false, level = false, drives = false, tidy = false } = q;
+    const { base, manifest: m, fences, gardens = false, level = false, drives = false, tidy = false, even = false } = q;
     const crossings = m.bridges ? fetchOk(`${base}/${m.bridges.path}/crossings.json`).then((r) => r.json() as Promise<Crossings>) : Promise.resolve(null);
     crossings.catch(() => undefined); // told with the first plan
-    planner = new TilePlanner(m, (t) => read(base, m, t, fences, gardens, level, drives, tidy), crossings, new Promise((r) => (books = r)));
+    planner = new TilePlanner(m, (t) => read(base, m, t, fences, gardens, level, drives, tidy, even), crossings, new Promise((r) => (books = r)));
     for (const t of m.tiles) if (q.first.includes(t.id)) for (const o of neighbourhood(m.tiles, t, m.tileSize)) planner.ground(o).catch(() => undefined);
   } else if ('books' in q) books(q.books);
   else {

@@ -1,10 +1,14 @@
 // The drives of a tile, read and planned, for the picture of the ground (tiles/worker.ts) and for the street kit's worker.
 import type { KerbLine, Manifest, RailLine, RoadLine, StreetEdges, WaterShape } from '../../core/types';
 import { doorsOf } from '../dressing/gardens/doors';
+import { EvenKerbs } from '../kerb-line';
 import { planDrives, slabsOf, type Drive, type Slab } from './plan';
 
 /** What is needed of the manifest. */
-export type DrivesWorld = Pick<Manifest, 'houses' | 'roads' | 'tileSize'>;
+export type DrivesWorld = Pick<Manifest, 'houses' | 'roads' | 'tileSize'> & {
+  /** Kerbs without their jags (kerb-line.ts): only where they are read here. */
+  even?: boolean;
+};
 
 interface MapPart {
   roads: readonly RoadLine[];
@@ -26,7 +30,7 @@ export async function drivesOfTile(base: string, m: DrivesWorld, t: Pick<Manifes
   const [file, kit, edges] = await Promise.all([
     read(`${base}/${m.houses.path}/${t.id}/instances.bin`).then((r) => r.arrayBuffer()),
     (parts ??= read(`${base}/${m.houses.path}/kit/kit.json`).then((r) => r.json() as Promise<{ parts: { id: number; name: string }[] }>)),
-    kerbs ? { kerbs } : read(`${base}/${m.roads.path}/${t.id}/edges.json`).then((r) => r.json() as Promise<StreetEdges>),
+    kerbs ? { kerbs } : read(`${base}/${m.roads.path}/${t.id}/edges.json`).then((r) => r.json() as Promise<StreetEdges>).then((e) => (m.even ? new EvenKerbs(e.kerbs, e.parking, map.buildings, { x0: t.x0, z0: t.z0, size: m.tileSize }) : e)),
   ]);
   return planDrives({
     doors: doorsOf(file, kit.parts).filter((d) => d.garage).map((d) => ({ ...d, wide: d.wide || 2.4 })),

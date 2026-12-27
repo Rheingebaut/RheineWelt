@@ -24,6 +24,7 @@ import { Drives, PAVING, PAVING_PARS, Quiet, SLABS, STONES, WORKED } from './pav
 import { seams } from './seams';
 import { lowered, type Drive } from './drives/plan';
 import type { LaidAt } from './ground-picture';
+import type { EvenKerbs } from './kerb-line';
 import type { Levels } from './levels';
 import { breathe } from './tiles/pace';
 import { DELIGHT_FN, SURFACE_LOOK, detailTexture, loadStack, type GroundKit, type SurfaceClass } from './surfaces';
@@ -420,6 +421,8 @@ export interface StreetTileInput {
   openings?: readonly Outline[];
   /** Tracks: the ballast is brown with rust near them. */
   rails?: readonly RailLine[];
+  /** The kerbs without their jags: carriageway and paving go with them. */
+  even?: EvenKerbs;
   /** How the ground was laid even: the streets go up and down with it. */
   levels?: Levels;
   /** Drives of garages: the kerb is lowered there. */
@@ -539,9 +542,9 @@ export class Streets {
     const real = heightAt !== null && isOn('realPavements');
     const [roads, marks, edges] = await Promise.all([
       this.loader.loadAsync(`${dir}/roads.glb`), this.loader.loadAsync(`${dir}/markings.glb`),
-      real ? fetch(`${dir}/edges.json`).then((r) => (r.ok ? (r.json() as Promise<StreetEdges>) : null), () => null) : null,
+      real && !t.even ? fetch(`${dir}/edges.json`).then((r) => (r.ok ? (r.json() as Promise<StreetEdges>) : null), () => null) : null,
     ]);
-    const kerbs = lowered(edges?.kerbs ?? [], t.drives ?? []);
+    const kerbs = lowered(real ? (t.even ?? edges)?.kerbs ?? [] : [], t.drives ?? []);
     const drives = kerbs.length ? new Drives(kerbs) : null;
     let quiet: Quiet | null = null;
     const parts: Record<StreetPart, Piece[][]> = { solid: [], edge: [], mark: [] };
@@ -578,6 +581,15 @@ export class Streets {
     for (const gltf of [roads, marks]) {
       for (const o of gltf.scene.children as THREE.Mesh[]) {
         await breathe();
+        if (t.even) {
+          const P = o.geometry.getAttribute('position');
+          for (let k = 0; k < P.count; k++) {
+            const [x, z] = [P.getX(k), P.getZ(k)];
+            const [dx, dz] = t.even.shift(x, z);
+            if (dx || dz) P.setXYZ(k, x + dx, P.getY(k), z + dz);
+          }
+          P.needsUpdate = true;
+        }
         if (t.levels) {
           const [P, { laid, open }, loose] = [o.geometry.getAttribute('position'), t.levels, onGround.test(String(o.userData.kind))];
           for (let k = 0; k < P.count; k++) P.setY(k, loose ? P.getY(k) + open(P.getX(k), P.getZ(k)) : laid(P.getX(k), P.getY(k), P.getZ(k)));

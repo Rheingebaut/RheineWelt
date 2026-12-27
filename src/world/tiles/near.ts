@@ -9,8 +9,9 @@
 import { parseBuildingCollision, type HeightTile } from '../heightgrid';
 import { breathe } from './pace';
 import type { Triangles } from './solids';
-import type { InventedFurniture, KerbLine, Manifest, PointObject, StreetEdges } from '../../core/types';
+import type { InventedFurniture, KerbLine, Manifest, ParkingRow, PointObject, StreetEdges } from '../../core/types';
 import type { Levels } from '../levels';
+import type { EvenKerbs } from '../kerb-line';
 import type { BarrierFile } from '../barriers/plan';
 import { parseShrubs, parseTrees, type ShrubRecord, type TreeRecord } from '../layers';
 
@@ -29,6 +30,9 @@ export interface NearFiles {
   invented: PointObject[];
   fences: BarrierFile | null;
   kerbs: KerbLine[];
+  parking?: ParkingRow[];
+  /** The kerbs without their jags, and what moved with them (switch `realPavements`). */
+  even?: EvenKerbs;
   /** How the ground was laid even (switch `levelStreets`). */
   levels?: Levels;
   /** Ground classes; null = the tile has none, or it was read in a hurry (`whole` tells). */
@@ -110,6 +114,7 @@ export class NearStore {
     const there = this.known.get(t.id);
     if (there) return Object.assign(there, whole ? { classes, whole } : {}); // read in a hurry meanwhile
     const [trees, shrubs, furniture, fences, edges, height, walls, solid, hide, ways] = files;
+    const { kerbs = [], parking = [] } = json<StreetEdges>(edges!) ?? {};
     const made: NearFiles = {
       heights: this.heights(t, height ?? null),
       walls: walls ? triangles(walls) : null,
@@ -119,7 +124,8 @@ export class NearStore {
       shrubs: shrubs ? parseShrubs(shrubs, t.x0, t.z0) : [],
       invented: json<InventedFurniture>(furniture!)?.points ?? [],
       fences: json<BarrierFile>(fences!),
-      kerbs: json<StreetEdges>(edges!)?.kerbs ?? [],
+      kerbs,
+      parking,
       classes, whole,
     };
     this.known.set(t.id, made);

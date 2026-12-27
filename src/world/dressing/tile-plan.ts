@@ -14,6 +14,7 @@ import type { Weeds } from './place-weeds';
 import type { GardenPart } from './gardens/design';
 import type { SignBook } from './sign-facts';
 import { lowered, slabsOf, stripsOf, type Drive, type Slab } from '../drives/plan';
+import { EvenKerbs } from '../kerb-line';
 import { Levels } from '../levels';
 import type { KeepFree, SiteTile, readDecks } from './site';
 import { SurfaceMap } from './surface-map';
@@ -77,6 +78,8 @@ export interface TileFiles {
   edges: StreetEdges | null;
   /** Streets are laid even (switch `levelStreets`). */
   level?: boolean;
+  /** What moved when the kerbs lost their jags; `edges` holds them already. */
+  even?: EvenKerbs;
   drives?: Drive[];
   /** `roads.glb` and `bridges.glb`. */
   streets: ArrayBuffer[];
@@ -111,6 +114,7 @@ export class TilePlanner {
       let raised: RaisedGround | null = null;
       let heights = new Float32Array(f.heights);
       const solid = f.solid && parseBuildingCollision(f.solid);
+      if (f.even && solid) solid.vertices = f.even.move(solid.vertices);
       if (f.level && solid) {
         const levels = new Levels({ x0: t.x0, z0: t.z0, size: this.manifest.tileSize, heights, roads: f.layer.roads, kerbs: f.edges?.kerbs ?? [] });
         heights = levels.heights as Float32Array<ArrayBuffer>;
