@@ -9,7 +9,7 @@ import math
 import bpy
 import numpy as np
 
-CELL, VIEWS, OVER = 192, 8, 2
+CELL, VIEWS, OVER = 160, 8, 2  # about as many pixels as a tree has on the screen where the card takes over
 
 
 class Studio:
