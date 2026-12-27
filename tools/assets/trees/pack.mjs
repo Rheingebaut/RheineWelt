@@ -34,7 +34,7 @@ for (const id of readdirSync(WORK).filter((f) => f.endsWith('.json')).map((f) =>
   manifest.species[id] = {
     latin: info.latin, kind: 'broadleaf', file: `trees/models/${id}.glb`, bytes, twigs: info.twigs, scale: [0.6, 1.4], naturalHeight: info.height,
     variants: info.variants.map((v) => ({
-      id: v.id, size: v.size, height: v.height, crownRadius: v.crownRadius, triangles: v.triangles, nodes: [0, 1, 2].map((l) => `${v.id}_${l}`), impostor: { row: -1, size: v.far ?? v.height },
+      id: v.id, size: v.size, shape: v.shape, height: v.height, crownRadius: v.crownRadius, triangles: v.triangles, nodes: [0, 1, 2].map((l) => `${v.id}_${l}`), impostor: { row: -1, size: v.far ?? v.height },
       // plant.ts takes 0.25 m off to get the trunk itself
       camera: { shape: 'cylinder', trunkRadius: +(v.trunk + 0.25).toFixed(2), crownFrom: v.crownFrom, crownTo: v.height, crownRadius: v.crownRadius, leafFrom: v.leafFrom },
     })),
