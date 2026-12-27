@@ -8,7 +8,7 @@ import { geometryOf } from '../meshes';
 import { lampHeads } from '../night/glow';
 import { setTrodden } from '../vegetation/trodden';
 import type { World } from '../world';
-import { modelsNow } from './benrath/load';
+import { modelsNow, paneMaterial } from './benrath/load';
 import { fitOf, wing, type Fit } from './benrath/plan';
 import { buildPlatform, hands, reach, type Built } from './build';
 import { buildWay } from './build-ways';
@@ -30,7 +30,7 @@ interface Place {
   x: number;
   z: number;
   r: number;
-  here: { root: THREE.Group; hands: THREE.Mesh; minute: number; lights: THREE.Object3D[]; fit: { x: number; z: number; near: THREE.Mesh; far: THREE.Mesh } | null } | null;
+  here: { root: THREE.Group; hands: THREE.Mesh; minute: number; lights: THREE.Object3D[]; fit: { x: number; z: number; near: THREE.Mesh; far: THREE.Mesh; panes: THREE.Mesh } | null } | null;
 }
 
 interface WayIn {
@@ -84,7 +84,7 @@ export class Stations {
       const { fit } = o.here;
       if (fit) {
         fit.near.visible = Math.hypot(eye.x - fit.x, eye.z - fit.z) < FINE;
-        fit.far.visible = !fit.near.visible;
+        fit.far.visible = !(fit.panes.visible = fit.near.visible);
       }
       const minute = minuteOfDay();
       if (away < 60 && minute !== o.here.minute) {
@@ -147,11 +147,11 @@ export class Stations {
     const minute = minuteOfDay();
     const clock = mesh(hands(o.p, minute), kit, 'none');
     const models = fit && modelsNow();
-    const [near, far] = [models?.get(`near${fit?.name}`), models?.get(`far${fit?.name}`)];
+    const [near, far, panes] = ['near', 'far', 'pane'].map((part) => models?.get(`${part}${fit?.name}`));
     let own: NonNullable<Place['here']>['fit'] = null;
-    if (fit && near && far) {
+    if (fit && near && far && panes) {
       const t = (fit.canopy[0] + fit.canopy[3]) / 2;
-      own = { ...worldOf(o.p, t, wing(fit, t).mid), near: mesh(near, kit, 'both'), far: mesh(far, kit, 'both') };
+      own = { ...worldOf(o.p, t, wing(fit, t).mid), near: mesh(near, kit, 'both'), far: mesh(far, kit, 'both'), panes: mesh(panes, paneMaterial(), 'none') };
       own.far.visible = false;
     }
     const lamps = built.halos.length / 3;
@@ -200,7 +200,7 @@ export class Stations {
   private strike(o: Place): void {
     this.group.remove(o.here!.root);
     // the models stay for the next time
-    if (o.here!.fit) o.here!.root.remove(o.here!.fit.near, o.here!.fit.far);
+    if (o.here!.fit) o.here!.root.remove(o.here!.fit.near, o.here!.fit.far, o.here!.fit.panes);
     o.here!.root.traverse((q) => (q as THREE.Mesh).geometry?.dispose());
     this.world.raise(o.id, null);
     setTrodden(o.id, []);

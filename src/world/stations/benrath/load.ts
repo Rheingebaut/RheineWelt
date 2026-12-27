@@ -4,24 +4,29 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { dataUrl } from '../../../core/base';
+import { CarGlass } from '../../../vehicles/paint';
 
 const FILES = ['canopy', 'openings', 'lifts'];
 export type Models = Map<string, THREE.BufferGeometry>;
 
+/** The panes of the lifts wear the window glass of the cars, whose program is always there: it mirrors the sky over a street and
+ *  covers the more the flatter one looks. */
+let panes: THREE.Material | null = null;
+export const paneMaterial = (): THREE.Material => (panes ??= new CarGlass({ name: 'glass', color: 0xffffff, roughness: 0.03, depthWrite: false }));
+
 /** The file is small (kit.py): places as whole numbers, the roots of the colours, and as their fourth part how strongly the
- *  point shines at night. */
-function open(g: THREE.BufferGeometry, scale: number, from: readonly number[]): THREE.BufferGeometry {
+ *  point shines at night, or how much a pane covers. */
+function open(g: THREE.BufferGeometry, scale: number, from: readonly number[], pane: boolean): THREE.BufferGeometry {
   const [p, c] = [g.getAttribute('position'), g.getAttribute('color')];
-  const [place, colour, glow] = [new Float32Array(c.count * 3), new Uint16Array(c.count * 3), new Uint16Array(c.count)];
+  const each = pane ? 4 : 3;
+  const [place, colour, glow] = [new Float32Array(c.count * 3), new Uint16Array(c.count * each), new Uint16Array(c.count)];
   for (let i = 0; i < c.count; i++) {
-    for (let k = 0; k < 3; k++) {
-      place[i * 3 + k] = p.getComponent(i, k) * scale + from[k]!;
-      colour[i * 3 + k] = Math.round(c.getComponent(i, k) ** 2 * 65535);
-    }
+    for (let k = 0; k < 3; k++) place[i * 3 + k] = p.getComponent(i, k) * scale + from[k]!;
+    for (let k = 0; k < each; k++) colour[i * each + k] = Math.round(c.getComponent(i, k) ** 2 * 65535);
     glow[i] = Math.round(c.getW(i) ** 2 * 65535);
   }
   g.setAttribute('position', new THREE.BufferAttribute(place, 3));
-  g.setAttribute('color', new THREE.BufferAttribute(colour, 3, true));
+  g.setAttribute('color', new THREE.BufferAttribute(colour, each, true));
   g.setAttribute('aGlow', new THREE.BufferAttribute(glow, 1, true));
   return g;
 }
@@ -33,7 +38,7 @@ async function read(): Promise<Models> {
     // one node for each mesh, in the same order
     const { nodes } = gltf.parser.json as { nodes: { name: string; scale: number[]; translation: number[] }[] };
     for (const [i, { name, scale, translation }] of nodes.entries()) {
-      const g = open(((await gltf.parser.getDependency('mesh', i)) as THREE.Mesh).geometry, scale[0]!, translation);
+      const g = open(((await gltf.parser.getDependency('mesh', i)) as THREE.Mesh).geometry, scale[0]!, translation, name.startsWith('pane'));
       found.set(name, [...(found.get(name) ?? []), g]);
     }
   }
