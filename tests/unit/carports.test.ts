@@ -58,7 +58,7 @@ describe('fitting', () => {
 
 describe('choice', () => {
   type Tiles = Parameters<typeof chooseCarports>[0];
-  const choose = (ids: number[], not = new Set<string>()): Carport[] => chooseCarports([street(ids)] as unknown as Tiles, not as Parameters<typeof chooseCarports>[1]);
+  const choose = (ids: number[], not = new Set<string>()): Carport[] => chooseCarports([street(ids)] as unknown as Tiles, not as unknown as Parameters<typeof chooseCarports>[1]);
 
   test('neighbours differ, and the order of the list changes nothing', () => {
     const list = choose([0, 1, 2, 3, 4, 5]);
@@ -73,6 +73,6 @@ describe('choice', () => {
     const t = street([0, 5]);
     t.buildings[0]!.ring = [0, 8, 1.2, 8, 1.2, 9, 0, 9];
     t.buildings[1]!.ring = [45, 8, 65, 8, 65, 30, 45, 30];
-    expect(chooseCarports([t] as unknown as Tiles, new Set() as Parameters<typeof chooseCarports>[1])).toHaveLength(0);
+    expect(chooseCarports([t] as unknown as Tiles, new Set<never>() as unknown as Parameters<typeof chooseCarports>[1])).toHaveLength(0);
   });
 });
