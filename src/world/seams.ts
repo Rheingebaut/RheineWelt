@@ -5,7 +5,7 @@
 // streets have already (streets.ts): nothing new for the graphics card but some triangles. Only for the eye, not for physics.
 import * as THREE from 'three';
 import { isOn } from '../core/switches';
-import { DRIVE_KINDS, drivePattern } from './drives/mesh';
+import { DRIVE_KINDS, drivePattern, driveRows } from './drives/mesh';
 import type { Drive } from './drives/plan';
 import type { LaidAt } from './ground-picture';
 import { geometryOf } from './meshes';
@@ -248,7 +248,7 @@ export async function seams(surfaces: readonly Surface[], heightAt: HeightAt, ti
             const turn = (way * Math.PI) / 512;
             const [nx, nz] = own ? [own.nx, own.nz] : [Math.cos(turn), Math.sin(turn)];
             // the same stones as the ground's shader draws beside it: across and along by the same turned axes
-            const uv = slope.map(([x, , z]) => drivePattern(nx, nz, x, z));
+            const uv = slope.map(([x, , z]) => (own ? driveRows : drivePattern)(nx, nz, x, z));
             yards.get(kind)!.row(slope, uv, slope.map(() => [0, 1] as const), yardWay === (own ?? way));
             yardWay = own ?? way;
           } else yardWay = null;

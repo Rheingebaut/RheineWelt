@@ -18,6 +18,9 @@ export interface Course {
   deep: number;
 }
 
+/** Where the counting along a kerb starts: the wear drawn by these numbers (paving.ts) shall differ from street to street. Whole slabs of 30 and of 50 cm, in pairs because of the bond. */
+const startOf = (c: Course): number => 3 * Math.floor(Math.abs(Math.sin(c.x * 0.37 + c.z * 0.73)) * 400);
+
 /** Laid along the kerb; all other paving keeps its baked direction. */
 export const ALONG_KERBS = /^(pave_|bank_paved)/;
 /** The kerb may bend so far away from its straight stretch, metres. */
@@ -150,14 +153,35 @@ export class Courses {
       return there;
     };
     const [pos, nrm, uv, uv1, idx]: number[][] = [[], [], [], [], []];
-    const at = new Map<string, number>();
+    const there = new Map<number, number>();
+    /** A corner that stays: once per field. */
+    const keep = (k: number, n: number): number => {
+      const name = k * (this.list.length + 1) + n + 1;
+      let at = there.get(name);
+      if (at === undefined) {
+        at = pos.length / 3;
+        const [x, z, c] = [P.getX(k), P.getZ(k), this.list[n]];
+        pos.push(x, P.getY(k), z);
+        nrm.push(N.getX(k), N.getY(k), N.getZ(k));
+        if (c) uv.push(across(c, x, z) - STONE.back, startOf(c) + along(c, x, z));
+        else uv.push(U.getX(k), U.getY(k));
+        uv1.push(M.getX(k), M.getY(k));
+        there.set(name, at);
+      }
+      return at;
+    };
     /** A corner as shares of the three corners of its triangle. */
     type Spot = [number, number, number];
     for (let t = 0; t < I.count; t += 3) {
       const v = [I.getX(t), I.getX(t + 1), I.getX(t + 2)] as const;
       const fields = [...new Set([...v.map((k) => field[k]!), ...between(v[0], v[1]), ...between(v[1], v[2]), ...between(v[2], v[0])])].filter((n) => n >= 0);
+      if (fields.length < 2) {
+        const n = fields[0] ?? -1;
+        idx.push(keep(v[0], n), keep(v[1], n), keep(v[2], n));
+        continue;
+      }
       const mix = (f: (k: number) => number, s: Spot): number => f(v[0]) * s[0] + f(v[1]) * s[1] + f(v[2]) * s[2];
-      for (const n of fields.length ? fields : [-1]) {
+      for (const n of fields) {
         let ring: Spot[] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
         for (const o of fields) {
           if (o === n) continue;
@@ -179,19 +203,16 @@ export class Courses {
           ring = next;
         }
         if (ring.length < 3) continue;
-        const c = this.list[n];
+        const c = this.list[n]!;
         const corner = ring.map((s) => {
           const whole = s.indexOf(1);
-          const name = whole >= 0 ? `${v[whole]}_${n}` : '';
-          const there = name && at.get(name);
-          if (there !== '' && there !== undefined) return there;
+          if (whole >= 0) return keep(v[whole]!, n);
           const k = pos.length / 3;
           const [x, z] = [mix((i) => P.getX(i), s), mix((i) => P.getZ(i), s)];
           pos.push(x, mix((i) => P.getY(i), s), z);
           nrm.push(mix((i) => N.getX(i), s), mix((i) => N.getY(i), s), mix((i) => N.getZ(i), s));
-          uv.push(...(c ? [across(c, x, z) - STONE.back, along(c, x, z)] : [mix((i) => U.getX(i), s), mix((i) => U.getY(i), s)]));
+          uv.push(across(c, x, z) - STONE.back, startOf(c) + along(c, x, z));
           uv1.push(mix((i) => M.getX(i), s), mix((i) => M.getY(i), s));
-          if (name) at.set(name, k);
           return k;
         });
         for (let i = 1; i + 1 < corner.length; i++) idx.push(corner[0]!, corner[i]!, corner[i + 1]!);

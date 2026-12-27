@@ -38,7 +38,9 @@ it('rows of slabs run along the kerb and are counted from the back of its stones
   new Courses(coursesOf([kerb([0, 100, 15, 100.05, 40, 100])])).lay(g);
   for (const t of triangles(g)) t.p.forEach(([x, z], c) => {
     expect(t.uv[c]![0]).toBeCloseTo(z! - 100 - STONE.back, 4);
-    expect(t.uv[c]![1]).toBeCloseTo(x!, 4);
+    // whole pairs of slabs from the start of the kerb
+    const pairs = (t.uv[c]![1]! - x!) / 3;
+    expect(pairs).toBeCloseTo(Math.round(pairs), 3);
   });
 });
 

@@ -16,6 +16,9 @@ export const DRIVE_KINDS = { yard: null, clinker: 'drive_clinker', dark: 'drive_
 /** Where the stones of a drive lie: across and along its way. Set by the place alone, so that neighbouring surfaces agree. */
 export const drivePattern = (nx: number, nz: number, x: number, z: number): [across: number, along: number] => [nx * z - nz * x, nx * x + nz * z];
 
+/** The same for the stones of a drive: unbroken joints run across the way, or wheels would push the rows apart. */
+export const driveRows = (nx: number, nz: number, x: number, z: number): [across: number, along: number] => [nx * x + nz * z, nz * x - nx * z];
+
 const inside = (s: Slab, x: number, z: number): boolean => {
   const [dx, dz] = [x - s.x, z - s.z];
   const t = dx * s.nx + dz * s.nz;
@@ -86,7 +89,7 @@ export function driveMeshes(drives: readonly Drive[], heightAt: (x: number, z: n
       const [rows, columns] = [Math.ceil(s.long / STEP), Math.ceil((2 * s.half) / STEP)];
       sheets.get(kind)!.add(rows, columns, (r, c) => {
         const [x, z] = spot((s.long * r) / rows, -s.half + (2 * s.half * c) / columns);
-        return { p: high(x, z, LEVEL), uv: drivePattern(d.nx, d.nz, x, z), dirt: r ? 0 : 0.35 };
+        return { p: high(x, z, LEVEL), uv: driveRows(d.nx, d.nz, x, z), dirt: r ? 0 : 0.35 };
       });
       for (const side of [-1, 1]) {
         // no stones where the paving goes on beside
