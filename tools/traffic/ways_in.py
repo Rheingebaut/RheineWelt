@@ -430,6 +430,8 @@ def benrath_today():
     for (p, q), (m, n) in zip(zip(line, line[1:]), zip(side, side[1:])):
         k = 1.35 / half
         w.gone.append([round(v, 2) for v in (p[0] + m[0] * k, p[1] + m[1] * k, q[0] + n[0] * k, q[1] + n[1] * k, q[0] - n[0] * k, q[1] - n[1] * k, p[0] - m[0] * k, p[1] - m[1] * k)])
+    # and their ends at the wall of the building and over the corner of the tunnel
+    w.gone += [[668.2, -999.2, 672.0, -1000.9, 670.2, -1003.6, 666.9, -1002.2], [671.0, -1002.4, 676.0, -1002.4, 676.0, -1006.4, 671.0, -1006.4]]
     front = ("Bahnhofsvorplatz, durch die Halle", [(643.0, -1001.85), (648.0, -1001.85), (652.5, -1002.4), (657.5, -1004.1), (664.2, -1004.1), (666.6, -1004.1), (669.8, -1005.2)])
     ramp = ("Bahnhofsvorplatz, Rampe um das Gebäude", [(674.5, -977.0), *line, (669.0, -1003.2), (670.4, -1005.4)])
     east = ("Max-Schmeling-Straße", [at(v, 0) for v in (-5, start, 2.2, 3.8, 8.2, 18.2, 23.0, 25.4)])

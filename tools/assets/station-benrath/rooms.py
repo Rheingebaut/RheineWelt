@@ -134,9 +134,12 @@ def lamplight(part, lamps, reach=7.0, base=.05, share_at=lambda p: 1):
     tree = BVHTree.FromPolygons(verts, polys)
     spots = [(V(p), k) for p, k in lamps]
     seen = {}
+    #: thin things that lie on a level floor stay as dark as that floor, which the lamps light less
+    level = [h + .0235 - BASE for h in {room.f[0] for room in ROOMS if max(room.f) - min(room.f) < .02}]
     for f in part.faces:
         if f[0][4] > .5:
             continue
+        lies = f[0][1][1] > .99 and any(all(abs(c[0][1] - h) < .004 for c in f) for h in level)
         mid = sum((V(c[0]) for c in f), V((0, 0, 0))) / len(f)
         for i, (p, n, uv, c, g) in enumerate(f):
             key = tuple(round(x, 2) for x in (*p, *n))
@@ -153,7 +156,7 @@ def lamplight(part, lamps, reach=7.0, base=.05, share_at=lambda p: 1):
                     if cos > -.4 and tree.ray_cast(o, d / r, r - .16)[0] is None:
                         got += k * share / (r * r + .8) * (1 - (r / reach) ** 2)
                 seen[key] = min(2.4, got) * share_at(p)
-            f[i] = (p, n, uv, c, g + seen[key])
+            f[i] = (p, n, uv, c, g + seen[key] * (.22 if lies else 1))
 
 
 def concrete_uv(uv):
