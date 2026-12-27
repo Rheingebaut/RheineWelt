@@ -40,10 +40,13 @@ const MATERIAL: Record<string, string> = {
   concrete: `vec2 id, fall; float in1 = stone(at, vec2(3., 1.4), 0., .02, fw2, id, fall), near = seen(.02, fw), mid = seen(.1, fw);
     c = vColor.rgb * (.95 + .1 * bh(id + floor(age * 97.))) * (1. + near * .14 * (bn(at * 55.) - .5) + mid * .12 * (bn(at * 5.) - .5));
     c *= mix(1. - .5 * mid, 1., in1); fall1 = fall * .5 * mid + grainFall(at * 60.) * .3 * near;`,
-  // pantiles: rows of 34 cm that lie over each other, waves of 21 cm
-  tiles: `float nx = seen(.05, fw2.x), ny = seen(.16, fw2.y); vec2 q = vec2(at.x / .213, at.y / .34), id = floor(q), f = fract(q);
-    float wave = -cos(f.x * 6.2832);
-    c = vColor.rgb * (1. + min(nx, ny) * .32 * (bh(id + floor(age * 97.)) - .5) + ny * .1 * (bh(vec2(id.y, age)) - .5)) * (1. + nx * .16 * wave) * mix(.93, .5 + .5 * smoothstep(0., .13, f.y), ny);
+  // pantiles: rows of 34 cm that lie over each other, waves of 21 cm. Each measure fades by itself: first the single tile, then the waves,
+  // then the rows, and last bands of three rows, so that a roof keeps its courses to about 80 m and is a plain tone beyond
+  tiles: `float nx = seen(.05, fw2.x), ny = seen(.16, fw2.y), waves = seen(.213, fw2.x), rows = seen(.34, fw2.y), bands = seen(1.02, fw2.y);
+    vec2 q = vec2(at.x / .213, at.y / .34), id = floor(q), f = fract(q); float wave = -cos(f.x * 6.2832);
+    c = vColor.rgb * (1. + min(nx, ny) * .32 * (bh(id + floor(age * 97.)) - .5) + rows * .12 * (bh(vec2(id.y, age)) - .5)) * (1. + waves * .16 * wave);
+    c *= mix(mix(.93, .93 - .20 * cos(f.y * 6.2832 - .6), rows), .5 + .5 * smoothstep(0., .13, f.y), ny);
+    c *= 1. + (1. - ny) * bands * (.16 * (bh(vec2(floor(q.y / 3.), age * 7.)) - .5) - .09 * cos(q.y / 3. * 6.2832));
     fall1 = vec2(-sin(f.x * 6.2832) * .6 * nx, (1. - smoothstep(.0, .12, f.y)) * -.5 * ny);`,
   slate: `vec2 id, fall; float in1 = stone(at, vec2(.25, .2), .5, .006, fw2, id, fall), mid = seen(.16, fw);
     c = vColor.rgb * (1. + mid * .4 * (bh(id + floor(age * 97.)) - .5)) * mix(1., .6 + .4 * in1, mid);
