@@ -117,11 +117,13 @@ export function* railway(items: readonly Surface[], out: Surface[], near: Near[]
     if (t) inStreet.push({ x: s.x, z: s.z, y: t.y, s });
   }
   // the strip of grass along that street goes on over the track: there the rails lie in the soil
-  const green = yield* topOf(items.filter((i) => i.kind === 'verge_grass'), plates.map((s): P2 => [s.x, s.z]), 1);
+  const green = yield* topOf(items.filter((i) => /^(verge|bank|kerb)/.test(i.kind) && !i.kind.endsWith('_edge')), plates.map((s): P2 => [s.x, s.z]), 1);
   const roads = new Grid(5, inStreet);
+  const known = new Set(inStreet.map((c) => c.s));
   const inGrass = inStreet.length ? plates.flatMap((s) => {
+    if (known.has(s)) return [];
     const t = green(s.x, s.z);
-    return t && Math.abs(t.y - s.y) < 0.35 && !inStreet.some((c) => c.s === s) && roads.nearest(s.x, s.z, 5) ? [{ x: s.x, z: s.z, y: t.y, s }] : [];
+    return t && Math.abs(t.y - s.y) < 0.35 && roads.nearest(s.x, s.z, 5) ? [{ x: s.x, z: s.z, y: t.y, s }] : [];
   }) : [];
   inStreet.push(...inGrass);
   yield;

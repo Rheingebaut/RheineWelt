@@ -141,9 +141,14 @@ export function bed(some: readonly Sleeper[], grid: Grid<Sleeper>, form: Form, o
   const m = new Mesh();
   const low = form.sleeper - RAILWAY.sleeper;
   type Ring = number[];
+  // between two tracks the bed goes on: the coarse surface with its long triangles would show there
+  const beside = (s: Sleeper, side: number): number => (grid.nearest(s.x + s.dz * side * 5.2, s.z - s.dx * side * 5.2, 1.9) ? 0.9 : 0);
+  const reach = new Map<Sleeper, readonly [number, number]>();
+  const wider = (s: Sleeper): readonly [number, number] => reach.get(s) ?? (reach.set(s, [beside(s, -1), beside(s, 1)]), reach.get(s)!);
   const ring = (s: Sleeper, x: number, z: number): Ring => BED.map(([t0, up], k) => {
     // beside a longer sleeper the shoulder moves out with it
-    const t = t0 < -1 ? t0 + s.lo + HALF : t0 > 1 ? t0 + s.hi - HALF : t0;
+    const more = k === 0 ? -wider(s)[0] : k === BED.length - 1 ? wider(s)[1] : 0;
+    const t = (t0 < -1 ? t0 + s.lo + HALF : t0 > 1 ? t0 + s.hi - HALF : t0) + more;
     const [cx, cz] = [s.dz, -s.dx];
     const [before, after] = [BED[Math.max(0, k - 1)]!, BED[Math.min(BED.length - 1, k + 1)]!];
     const slope = (after[1] - before[1]) / (after[0] - before[0]);

@@ -75,7 +75,7 @@ export function trackGlsl(indexOf: (kind: string) => number): TrackGlsl {
         vec3 beam = mix( vec3( 0.062, 0.045, 0.033 ), vec3( 0.14, 0.118, 0.095 ), sh( vec2( id, 4.0 ) ) * 0.6 + 0.4 * grain ) * ( 0.6 + 0.6 * grain );
         beam *= 1.0 - 0.6 * smoothstep( 0.8, 0.9, sn( vec2( vUvM.x * 3.1 + id, fract( vUvM.y ) * 24.0 + 3.0 ) ) );
         c = mix( stone, beam, wood );
-        float stain = exp( - x * x / 0.03 ) * ( 0.5 + 0.7 * sn( vec2( vUvM.x * 14.0, id * 3.1 ) ) );
+        float stain = exp( - x * x / 0.04 ) * ( 0.65 + 0.7 * sn( vec2( vUvM.x * 14.0, id * 3.1 ) ) );
         c = mix( c, vec3( 0.12, 0.071, 0.043 ), clamp( stain, 0.0, 0.8 ) * ( 1.0 - 0.5 * wood ) );
         c = mix( c, vec3( 0.062, 0.041, 0.03 ) * ( 0.7 + 0.7 * sn( vXZ * 40.0 ) ), step( 0.5, vMask.y ) );
       }
