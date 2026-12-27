@@ -1,6 +1,7 @@
 // The two pictures of all stations: one with everything that is written, painted or patterned, one with the paving. Both
 // are drawn here and use the shader program of the Christmas markets. Plain lettering, no company's sign.
 import * as THREE from 'three';
+import { isOn } from '../../core/switches';
 import { glowMaterial } from '../market/look';
 import type { Rect } from '../market/shape';
 import { STATIONS } from './plan';
@@ -64,6 +65,7 @@ function paint(): HTMLCanvasElement {
     p.fillStyle = `rgb(${light * 0.4},${light * 0.4},${light * 0.4})`;
     p.fillRect(590, 54 + i * 20, 200, 6);
   }
+  if (isOn('stationBenrath')) boards(p);
   // name boards
   p.textAlign = 'center';
   p.textBaseline = 'middle';
@@ -76,6 +78,32 @@ function paint(): HTMLCanvasElement {
     p.fillText(s.name, x + 256, y + ROW / 2 + 2, 478);
   });
   return c;
+}
+
+/** Old painted boards under a canopy, seen from below, twice: from the middle (left) to the edge of a wing. The places are those of
+ *  tools/assets/station-benrath/kit.py. */
+function boards(p: CanvasRenderingContext2D): void {
+  let seed = 5;
+  const rnd = (): number => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (const y of [728, 860]) {
+    const w = 32;
+    for (let x = 0; x < SIZE; x += w) {
+      const v = 214 + rnd() * 34;
+      p.fillStyle = `rgb(${v},${v},${v - 2})`;
+      p.fillRect(x, y, w, 128);
+      for (let k = 0; k < 5; k++) {
+        p.fillStyle = `rgba(86,82,74,${0.03 + rnd() * 0.09})`;
+        p.fillRect(x + rnd() * (w - 3), y, 1 + rnd() * 2, 128);
+      }
+      // paint that came off
+      if (rnd() < 0.14) {
+        p.fillStyle = `rgba(112,98,78,${0.15 + rnd() * 0.25})`;
+        p.fillRect(x + 4 + rnd() * (w - 14), y + rnd() * 100, 3 + rnd() * 6, 8 + rnd() * 26);
+      }
+      p.fillStyle = 'rgba(46,42,36,.62)';
+      p.fillRect(x, y, 2.6, 128);
+    }
+  }
 }
 
 /** Slabs of 50 cm, four by four. */

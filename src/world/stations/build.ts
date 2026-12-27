@@ -2,6 +2,7 @@
 // height of its first end. Every piece of furniture faces −z at heading 0, its foot at y = 0.
 import * as THREE from 'three';
 import { rgb, Shape, type Rgb } from '../market/shape';
+import { fitOf, hanging } from './benrath/plan';
 import { PICTURE, SLABS } from './look';
 import { guarded, lengthOf, ramps, surface, topAt, walls, type P3, type Platform } from './plan';
 
@@ -40,7 +41,9 @@ export function buildPlatform(p: Platform, name: string): Built {
   for (const e of p.edges) edge(s, p, e, to);
   const halos: number[] = [];
   const pools: Built['pools'] = [];
+  const fit = fitOf(p);
   for (const [kind, t, u, turn] of p.items) {
+    if (fit && kind === 'low') continue;
     const y = topAt(p, t) - base;
     s.place(u, y, -t, (-turn * Math.PI) / 180);
     if (kind === 'board') board(s, name);
@@ -55,6 +58,11 @@ export function buildPlatform(p: Platform, name: string): Built {
       halos.push(u, y + h - 0.1, -t);
       pools.push([u, y + 0.03, -t, 3.2]);
     }
+  }
+  for (const [t, h, u] of fit ? hanging(fit) : []) {
+    const y = topAt(p, t) - base;
+    halos.push(u, y + h, -t);
+    pools.push([u, y + 0.03, -t, 3]);
   }
   return { body: s.geometry(), ground: paved(p, to), halos, pools };
 }

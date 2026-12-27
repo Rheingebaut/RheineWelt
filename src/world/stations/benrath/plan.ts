@@ -1,0 +1,69 @@
+// What Benrath station has beyond the plan of all stations (switch `stationBenrath`): canopies over the middle of both
+// platforms with their columns, screens, clocks and lifts. Places in content/traffic/rails/benrath.json of the region, which
+// the Blender scripts (tools/assets/station-benrath/) read too. Pure, no pictures in here.
+import data from '@region/content/traffic/rails/benrath.json';
+import type { BoxCollision, PostCollision } from '../../../core/types';
+import { isOn } from '../../../core/switches';
+import { headingOf, topAt, worldOf, type P3, type Platform } from '../plan';
+
+export interface Fit {
+  /** Which of the models: `near34`, `far34` … */
+  name: string;
+  /** Start of the canopy, its left and right edge there, and the same at its end. */
+  canopy: [number, number, number, number, number, number];
+  /** Along the axis, and where its two columns stand if it has not the one in the middle. */
+  frames: number[][];
+  /** Glass screens: from, to. */
+  screens: [number, number][];
+  /** Hanging clocks: t, u, height of the middle over the platform. */
+  clocks: [number, number, number][];
+  lift: { kind: string; t: number; u: number; half: [number, number]; high: number };
+}
+const FITS = data.platforms as unknown as Record<string, Fit>;
+
+export const fitOf = (p: Platform): Fit | null => (isOn('stationBenrath') ? FITS[p.id] ?? null : null);
+/** Outlines of the flat roofs of the baked world that the canopies stand for. */
+export const goneRoofs = (): number[][] => (isOn('stationBenrath') ? data.gone : []);
+
+/** Heights of the boards over the platform, middle and edge: as in canopy.py. */
+const LOW = 3.45;
+const HIGH = 4.02;
+const SCREEN = 2.25;
+
+/** Middle of the canopy at t, and half its width. */
+export function wing(f: Fit, t: number): { mid: number; half: number } {
+  const [t0, l0, r0, t1, l1, r1] = f.canopy;
+  const k = (t - t0) / (t1 - t0);
+  const [l, r] = [l0 + (l1 - l0) * k, r0 + (r1 - r0) * k];
+  return { mid: (l + r) / 2, half: (r - l) / 2 };
+}
+
+/** Where the columns stand: t, u. */
+export const columns = (f: Fit): [number, number][] => f.frames.flatMap(([t, ...us]) => (us.length ? us : [wing(f, t!).mid]).map((u): [number, number] => [t!, u]));
+
+/** What stops him, in the world's frame; the roof is a surface: the camera stays below it. */
+export function solidFit(p: Platform, f: Fit): { posts: PostCollision[]; boxes: BoxCollision[]; roof: [P3, P3, P3][] } {
+  const rotation = headingOf(p);
+  const box = (t: number, u: number, hx: number, hz: number, high: number): BoxCollision => ({ ...worldOf(p, t, u), y0: topAt(p, t) - 0.1, y1: topAt(p, t) + high, hx, hz, rotation });
+  const boxes = f.screens.flatMap(([a, b]) => {
+    const m = (a + b) / 2;
+    const { mid } = wing(f, m);
+    return [box(m, mid, 0.05, (b - a) / 2, SCREEN), ...[a, m, b].map((t) => box(t, mid, 1.38, 0.05, SCREEN))];
+  });
+  const [t0, , , t1] = f.canopy;
+  const at = (t: number, side: number): P3 => {
+    const { mid, half } = wing(f, t);
+    return [t, topAt(p, t) + (side ? HIGH : LOW), mid + side * half];
+  };
+  return {
+    posts: columns(f).map(([t, u]) => ({ ...worldOf(p, t, u), y0: topAt(p, t) - 0.2, y1: topAt(p, t) + LOW, radius: 0.17 })),
+    boxes,
+    roof: [-1, 1].flatMap((s): [P3, P3, P3][] => [[at(t0, 0), at(t0, s), at(t1, s)], [at(t0, 0), at(t1, s), at(t1, 0)]]),
+  };
+}
+
+/** The hanging lamps: t, height over the platform, u. */
+export const hanging = (f: Fit): P3[] => f.frames.flatMap(([t]) => [-0.52, 0.52].map((d): P3 => {
+  const { mid, half } = wing(f, t!);
+  return [t! + 0.16, LOW + (HIGH - LOW) * Math.abs(d) - 0.91, mid + d * half];
+}));

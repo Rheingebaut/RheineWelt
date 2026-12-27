@@ -1,6 +1,7 @@
 // The ways into the stations: underpasses, stairs, lifts (content/traffic/rails/ways-in.json of the region, made by
 // tools/traffic/ways_in.py). Works out where walls stand; the picture and the solids are both made from the same faces.
 // Pure, no pictures in here.
+import { goneRoofs } from './benrath/plan';
 import data from '@region/content/traffic/rails/ways-in.json';
 import type { BoxCollision } from '../../core/types';
 import { Openings, inside, type Outline } from '../openings';
@@ -205,7 +206,7 @@ export function solidWay(way: Way): { ground: Solid; walls: Solid; boxes: BoxCol
 
 /** Where the ground of the world is open for them, and the floors below it. */
 export function openings(): Openings {
-  const made = new Openings(WAYS.flatMap((w) => w.open.map(pairs)), WAYS.flatMap((w) => w.clear.map(pairs)), WAYS.flatMap((w) => w.gone),
+  const made = new Openings(WAYS.flatMap((w) => w.open.map(pairs)), WAYS.flatMap((w) => w.clear.map(pairs)), [...WAYS.flatMap((w) => w.gone), ...goneRoofs()],
     WAYS.flatMap((w) => w.doors.map(([x, z, ux, uz, a, b, y0, y1]) => ({ structure: w.station, centre: [x!, z!], along: [ux!, uz!], half: [a!, b!], y: [y0!, y1!] }) as const)));
   for (const w of WAYS) made.floors.add(solidWay(w).ground, `${w.station} ${w.name}`);
   return made;

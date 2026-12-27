@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import type { BoxCollision, PostCollision } from '../../core/types';
 import data from '@region/content/traffic/rails/stations.json';
+import { fitOf, solidFit } from './benrath/plan';
 import { arrives, cutsFree, inCut, lifted, wallFoot } from './ways';
 
 export type Kind = 'board' | 'clock' | 'case' | 'shelter' | 'bench' | 'bin' | 'lamp' | 'low';
@@ -184,7 +185,14 @@ export function solids(p: Platform): { ground: Solid; walls: Solid; posts: PostC
   const r = ramps(p);
   const posts: PostCollision[] = [];
   const boxes: BoxCollision[] = [];
+  const fit = fitOf(p);
+  const more = fit && solidFit(p, fit);
+  if (more) {
+    posts.push(...more.posts);
+    boxes.push(...more.boxes);
+  }
   for (const [kind, t, u, turn] of p.items) {
+    if (fit && kind === 'low') continue;
     const y = topAt(p, t);
     const rotation = headingOf(p) - (turn * Math.PI) / 180;
     const post = (side: number, radius: number, height: number): void => {
@@ -205,7 +213,7 @@ export function solids(p: Platform): { ground: Solid; walls: Solid; posts: PostC
   // an edge as high as the paving would catch the foot of who walks there
   const flush = ([t, y, u]: P3): P3 => [t, y > topAt(p, t) - 0.03 && y < topAt(p, t) + 0.03 ? y - 0.06 : y, u];
   const stops = [...walls(p), ...r.side].map((q) => q.map(flush) as Tri);
-  return { ground: mesh([...surface(p), ...r.top]), walls: mesh(stops), posts, boxes };
+  return { ground: mesh([...surface(p), ...r.top]), walls: mesh(more ? [...stops, ...more.roof] : stops), posts, boxes };
 }
 
 /** Grass keeps off it: circles along the platform. */

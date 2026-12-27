@@ -8,6 +8,8 @@ import { geometryOf } from '../meshes';
 import { lampHeads } from '../night/glow';
 import { setTrodden } from '../vegetation/trodden';
 import type { World } from '../world';
+import { modelsNow } from './benrath/load';
+import { fitOf, wing, type Fit } from './benrath/plan';
 import { buildPlatform, hands, reach, type Built } from './build';
 import { buildWay } from './build-ways';
 import { stationMaterials } from './look';
@@ -17,6 +19,8 @@ import { bare, solidWay, WAYS, type Way } from './ways';
 /** Metres from the end of a platform at which it comes, and at which it goes again. */
 const COMES = 420;
 const GOES = 480;
+/** Metres from the middle of a canopy within which it has all its parts. */
+const FINE = 130;
 
 interface Place {
   id: string;
@@ -26,7 +30,7 @@ interface Place {
   x: number;
   z: number;
   r: number;
-  here: { root: THREE.Group; hands: THREE.Mesh; minute: number; lights: THREE.Object3D[] } | null;
+  here: { root: THREE.Group; hands: THREE.Mesh; minute: number; lights: THREE.Object3D[]; fit: { x: number; z: number; near: THREE.Mesh; far: THREE.Mesh } | null } | null;
 }
 
 interface WayIn {
@@ -63,7 +67,10 @@ export class Stations {
       if (!o.here) {
         // one per picture, and only where the world has ground
         if (!built && away < COMES && this.world.groundAt(o.x, o.z) !== null) {
-          this.raise(o);
+          const fit = fitOf(o.p);
+          // its models first, so that nothing is built twice
+          if (fit && !modelsNow()) continue;
+          this.raise(o, fit);
           built = true;
         }
         continue;
@@ -74,6 +81,11 @@ export class Stations {
       }
       const dark = this.world.night.value > 0;
       for (const l of o.here.lights) l.visible = dark;
+      const { fit } = o.here;
+      if (fit) {
+        fit.near.visible = Math.hypot(eye.x - fit.x, eye.z - fit.z) < FINE;
+        fit.far.visible = !fit.near.visible;
+      }
       const minute = minuteOfDay();
       if (away < 60 && minute !== o.here.minute) {
         o.here.hands.geometry.dispose();
@@ -117,7 +129,7 @@ export class Stations {
     w.root = null;
   }
 
-  private raise(o: Place): void {
+  private raise(o: Place, fit: Fit | null): void {
     const { kit, ground } = stationMaterials(this.world.night, this.anisotropy);
     const built = buildPlatform(o.p, o.name);
     const root = new THREE.Group();
@@ -134,6 +146,14 @@ export class Stations {
     mesh(built.ground, ground, 'receive');
     const minute = minuteOfDay();
     const clock = mesh(hands(o.p, minute), kit, 'none');
+    const models = fit && modelsNow();
+    const [near, far] = [models?.get(`near${fit?.name}`), models?.get(`far${fit?.name}`)];
+    let own: NonNullable<Place['here']>['fit'] = null;
+    if (fit && near && far) {
+      const t = (fit.canopy[0] + fit.canopy[3]) / 2;
+      own = { ...worldOf(o.p, t, wing(fit, t).mid), near: mesh(near, kit, 'both'), far: mesh(far, kit, 'both') };
+      own.far.visible = false;
+    }
     const lamps = built.halos.length / 3;
     const lights: THREE.Object3D[] = [];
     if (lamps) {
@@ -151,7 +171,7 @@ export class Stations {
     this.physics.addObjects(o.id, s.posts, s.boxes);
     this.world.raise(o.id, s.ground);
     setTrodden(o.id, paved(o.p));
-    o.here = { root, hands: clock, minute, lights };
+    o.here = { root, hands: clock, minute, lights, fit: own };
   }
 
   /** Round light on the paving under a lamp. */
@@ -179,6 +199,8 @@ export class Stations {
 
   private strike(o: Place): void {
     this.group.remove(o.here!.root);
+    // the models stay for the next time
+    if (o.here!.fit) o.here!.root.remove(o.here!.fit.near, o.here!.fit.far);
     o.here!.root.traverse((q) => (q as THREE.Mesh).geometry?.dispose());
     this.world.raise(o.id, null);
     setTrodden(o.id, []);
