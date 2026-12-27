@@ -2,14 +2,15 @@
 # requires-python = ">=3.11"
 # dependencies = ["pillow>=11", "numpy>=2", "scipy>=1.14"]
 # ///
-"""Makes the pictures of the model trees: bark (colour + normal) and sheets of twigs, bare and in leaf.
+"""Makes the sheets of twigs of the model trees, bare and in leaf. (Bark is reckoned: bark.py.)
 
-  uv run tools/assets/trees/pictures.py <folder with leaf_twig_*.png ...> <folder with p_bark_*.png> [out]
+  uv run tools/assets/trees/pictures.py <folder with leaf_twig_*.png ...> [out] [names,...]
 
 The sources are generated pictures (CREDITS.md). A sheet has 4 x 2 tiles; every tile is one spray that grows up from the
 middle of its lower edge. Tiles 0-4: a spray of about a metre for near trees. Tiles 5-7: a whole bough for the far levels.
 Colour sheets hold their own small levels (level 0 left, the rest stacked at its right side): each level keeps the share of
-the picture that is covered, so far crowns do not thin out.
+the picture that is covered, so far crowns do not thin out. Averaged twigs would be a haze: the small levels of the bare
+sheets keep the strongest strands, a pixel wide, and drop the rest (`crisp`).
 """
 import json, math, sys
 from pathlib import Path
@@ -17,8 +18,8 @@ import numpy as np
 from PIL import Image, ImageDraw
 from scipy import ndimage as nd
 
-LEAVES, BARK = Path(sys.argv[1]), Path(sys.argv[2])
-OUT = Path(sys.argv[3] if len(sys.argv) > 3 else Path(__file__).parents[3] / 'public/vegetation/trees')
+LEAVES = Path(sys.argv[1])
+OUT = Path(sys.argv[2] if len(sys.argv) > 2 else Path(__file__).parents[3] / 'public/vegetation/trees')
 (OUT / 'textures').mkdir(parents=True, exist_ok=True)
 T = 512
 lin = lambda c: np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
@@ -170,6 +171,14 @@ def spray(R, twigs, st, big: bool) -> Tile:
     return t
 
 
+def crisp(a, strength=(1.5, 1.05)):
+    """An averaged level with its strands back: what stands out from its surroundings is kept, the haze between goes; the same cover."""
+    whole = float(a.mean()); near = nd.gaussian_filter(a, strength[0]); e = np.clip(a - strength[1] * near, 0, None); lo, hi = 0.0, 60.0
+    for _ in range(24):
+        m = (lo + hi) / 2; lo, hi = (m, hi) if float(np.clip(e * m, 0, 0.92).mean()) < whole else (lo, m)
+    return np.clip(e * hi, 0, 0.92)
+
+
 def level_cover(a, cutoff=0.4): return float((a > cutoff).mean())
 
 
@@ -203,6 +212,7 @@ def sheet(name: str, twigs, st, seed: int, light=1.0, target=None):
             for _ in range(16):
                 m = (lo + hi) / 2; lo, hi = (m, hi) if level_cover(la * m) < whole else (lo, m)
             out = np.clip(la * hi, 0, 1)
+        elif h >= 8: out = crisp(la)
         strip[y:y + h, x:x + w, :3] = col; strip[y:y + h, x:x + w, 3] = out
         cov.append(round(level_cover(out) if st['solid'] else float(out.mean()), 3)); y += h
     Image.fromarray((np.clip(strip, 0, 1) * 255 + 0.5).astype('uint8'), 'RGBA').save(OUT / f'textures/{name}.webp', quality=86, alpha_quality=95, exact=True, method=5)
@@ -228,42 +238,8 @@ def sheet(name: str, twigs, st, seed: int, light=1.0, target=None):
     print(name, 'cover near/bough %.3f %.3f' % near, 'levels', cov)
 
 
-def bark(name: str, src: str, target: float, tint=(1, 1, 1), turn=False, relief=3.0, contrast=1.0, zoom=1.0):
-    a = np.asarray(Image.open(BARK / f'p_bark_{src}.png').convert('RGB'), float) / 255
-    if turn: a = np.rot90(a).copy()
-    N = 1024
-    if zoom != 1.0:
-        k = int(a.shape[0] / zoom); a = np.asarray(Image.fromarray((a[:k, :k] * 255).astype('uint8')).resize((N, N), Image.Resampling.LANCZOS), float) / 255
-    a = lin(a)
-    # no light in the picture: slow brightness goes, the grain stays
-    L = a.mean(-1); slow = nd.gaussian_filter(L, 90, mode='reflect'); a = a * (L.mean() / slow)[..., None]
-    # joins to itself: the picture shifted by half fades in towards the rim
-    for ax in (0, 1):
-        s = np.roll(a, N // 2, ax); d = np.abs(np.arange(N) - N / 2 + 0.5) / (N / 2)
-        w = np.clip((d - 0.72) / 0.24, 0, 1); w = w * w * (3 - 2 * w)
-        w = w[:, None, None] if ax == 0 else w[None, :, None]
-        a = a * (1 - w) + s * w
-    m = a.mean((0, 1)); a = np.clip(m * (np.clip(a, 1e-4, None) / m) ** contrast, 0, 1) * np.array(tint)
-    a *= target / float((a @ np.array([0.2126, 0.7152, 0.0722])).mean())
-    a = np.clip(a, 0.012, 0.8)
-    H = nd.gaussian_filter(np.log(a.mean(-1)), 1.3, mode='wrap')
-    gx = np.roll(H, -1, 1) - np.roll(H, 1, 1); gy = np.roll(H, -1, 0) - np.roll(H, 1, 0)
-    n = np.dstack([-gx * relief, gy * relief, np.ones_like(H)]); n /= np.linalg.norm(n, axis=-1, keepdims=True)
-    n = n.reshape(512, 2, 512, 2, 3).mean((1, 3))
-    Image.fromarray((srgb(a) * 255 + 0.5).astype('uint8')).save(OUT / f'textures/bark_{name}.webp', quality=84, method=5)
-    Image.fromarray(((n * 0.5 + 0.5) * 255 + 0.5).astype('uint8')).save(OUT / f'textures/bark_{name}_n.webp', quality=82, method=5)
-    print('bark', name, 'mean', round(float((a @ np.array([0.2126, 0.7152, 0.0722])).mean()), 3))
-
-
-only = set(sys.argv[4].split(',')) if len(sys.argv) > 4 else None
+only = set(sys.argv[3].split(',')) if len(sys.argv) > 3 else None
 want = lambda k: only is None or k in only
-# reflectance (linear mean) of each bark; a wet winter trunk is darker, the weather of the game sees to that
-for k, a in {
-    'lime': ('lime', 0.13, (1.0, 0.97, 0.9), False, 2.2, 1.35), 'maple': ('lime', 0.12, (1.06, 0.98, 0.86), False, 2.6, 1.7, 1.5),
-    'oak': ('oak', 0.12, (1.02, 0.98, 0.9), False, 1.6, 0.85), 'chestnut': ('oak', 0.115, (1.1, 0.96, 0.84), False, 1.2, 0.6, 1.4),
-    'plane': ('plane', 0.26, (1, 1, 1), False, 0.8, 0.9), 'beech': ('beech', 0.2, (1, 1, 0.97), False, 0.8, 0.8), 'birch': ('birch', 0.5, (1, 0.98, 0.94), True, 0.8, 1.0),
-}.items():
-    if want('bark'): bark(k, *a)
 ST = dict(angle=0.75, crooked=0.05, thick=0.011, wood=(0.36, 0.31, 0.27), step=0.045, twig=0.36, metres=0.95, solid=True)
 for k, (src, light, extra) in {
     'lime': ('leaf_twig_linden', 0.075, dict(twig=0.4)), 'maple': ('leaf_twig_maple', 0.07, dict(twig=0.42)), 'oak': ('leaf_twig_oak', 0.07, dict(twig=0.34, crooked=0.09)),
