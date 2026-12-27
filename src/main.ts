@@ -348,7 +348,7 @@ async function boot(): Promise<void> {
    */
   const DETAIL = {
     low: { houses: 90, trees: 0.55, cars: 24, grass: 0.5, grassReach: 26, landmarks: 0.35, people: 0.6 },
-    medium: { houses: 140, trees: 0.65, cars: 40, grass: 0.8, grassReach: 45, landmarks: 0.5, people: 0.85 },
+    medium: { houses: 140, trees: 0.65, cars: 40, grass: 0.8, grassReach: 40, landmarks: 0.5, people: 0.85 },
     high: { houses: 220, trees: 1, cars: 60, grass: 1, grassReach: 60, landmarks: 1, people: 1.25 },
   };
   const headlight = new Headlight(scene);

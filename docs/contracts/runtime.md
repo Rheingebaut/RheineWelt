@@ -263,7 +263,9 @@ Props are drawn per cell of 80 m; a cell changes its detail level as a whole (`s
 `src/world/vegetation/` draws the files in `public/vegetation/` (made by
 `tools/assets/vegetation-viewer`); if they are missing the game runs without plants.
 - Three mesh levels and a far card per tree, chosen by distance and tree height (`LEVELS` in
-  `forest.ts`); grass within 30 m (`GRASS` in `grass.ts`).
+  `forest.ts`); grass within 26, 40 or 60 m by quality (`GRASS` in `grass.ts`, `DETAIL` in `main.ts`). It keeps off the
+  streets as they are drawn (`src/world/street-cover.ts`) and gets lower towards every border.
+- Cars, parked and driving, keep their full model down to 40 drawn pixels of height (`src/world/near-cars.ts`).
 - World hangs an object marked `isLOD` into the scene (`ViewDriven` in `world.ts`); three.js calls
   its `update(camera)` once per picture. Nobody else has to call the plants or the props.
 - Shadows: plants near the camera cast through extra light meshes that exist only in the shadow

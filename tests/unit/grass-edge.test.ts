@@ -16,7 +16,8 @@ it('street cover: hard wins over green, heights of a verge run evenly, a tile go
   const c = new StreetCover();
   c.paint('a', plate(-3, -3, 3, 3, (x) => 40 + x * 0.1), [0, 3], Cover.green);
   c.paint('a', plate(1, -3, 5, 3), [0, 3], Cover.hard);
-  expect([c.at(-1, 0), c.at(0.9, 0), c.at(1.1, 0), c.at(4.9, 0), c.at(5.1, 0)]).toEqual([Cover.green, Cover.green, Cover.hard, Cover.hard, Cover.none]);
+  // squares lie round multiples of 25 cm: a border may reach 12.5 cm too far, never too short
+  expect([c.at(-1, 0), c.at(0.8, 0), c.at(1.1, 0), c.at(4.9, 0), c.at(5.2, 0)]).toEqual([Cover.green, Cover.green, Cover.hard, Cover.hard, Cover.none]);
   for (const x of [-2.2, -0.13, 0.4]) expect(c.greenHeight(x, 0.3)).toBeCloseTo(40 + x * 0.1, 1);
   c.forget('a');
   expect(c.at(-1, 0)).toBe(Cover.none);

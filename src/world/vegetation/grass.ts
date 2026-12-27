@@ -34,7 +34,7 @@ export interface GrassWorld {
  * picture for laying out new chunks. `near`, `middle`: up to where blades have three pieces and two. `knee`: where half of
  * the tufts are left, as a share of `radius`.
  */
-export const GRASS = { chunk: 3, radius: 30, edge: 0.4, layMs: 1, near: 5, middle: 14, knee: 0.21, tuftsPerM2: 210, sowPerM2: { lawn: 1, meadow: 0.55, forest: 0.12 }, /** Share of the tufts that stand at all (quality setting). */ share: 1 }
+export const GRASS = { chunk: 3, radius: 30, edge: 0.4, layMs: 1, near: 3.5, middle: 9, knee: 0.21, tuftsPerM2: 210, sowPerM2: { lawn: 1, meadow: 0.55, forest: 0.12 }, /** Share of the tufts that stand at all (quality setting). */ share: 1 }
 
 /**
  * Worn spots in lawns, 0 (full turf) to 1 (bare earth). Waves whose lengths share no common
