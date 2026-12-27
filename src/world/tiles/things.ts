@@ -5,7 +5,10 @@ import type { BoxCollision, GroundAt, KeepOut, KerbLine, PostCollision, TileData
 import { handOver, planBarriers, type BarrierPlan, type BarrierRun } from '../barriers/plan';
 import { placeFurniture } from '../furniture';
 import { isCleared } from '../clearings';
+import { isOn } from '../../core/switches';
 import { isDriven } from '../drives/driven';
+import { isStand } from '../stops';
+import { keepWays } from '../ways-kept';
 import { busNear } from '../line-ways';
 import { railBarriers } from '../roads';
 import type { PropInstance } from '../props';
@@ -63,6 +66,7 @@ const keepsOut = (r: BarrierRun): boolean => r.from === 'map' && !/^(guard|tube|
 /** `round`: the tile and its neighbours, in the order of the manifest. */
 export function makeThings(id: string, round: readonly ThingsFrom[], o: ThingsRules): Things {
   const own = round.find((t) => t.id === id)!;
+  if (isOn('realPavements')) for (const t of round) if (t.near) keepWays(t.id, t.near.even?.kerbs ?? t.near.kerbs, t.data);
   const [x0, z0, x1, z1] = [own.x0 - RIM, own.z0 - RIM, own.x0 + o.size + RIM, own.z0 + o.size + RIM];
   const inside = (p: { x: number; z: number }): boolean => p.x >= x0 && p.x <= x1 && p.z >= z0 && p.z <= z1;
   /** Does the box round a line [x, z, …] touch the tile with its rim? */
@@ -103,7 +107,7 @@ export function makeThings(id: string, round: readonly ThingsFrom[], o: ThingsRu
     mine.shrubs = [...mine.shrubs, ...green.shrubs];
   }
   const planted = o.vegetation && plantWorld(layers, o.vegetation, o.groundAt, o.classAt, id);
-  const fences = own.near?.fences ? planBarriers(own.near.fences, o.standAt, o.open) : null;
+  const fences = own.near?.fences ? planBarriers(own.near.fences, o.standAt, o.open, isStand) : null;
   const [plants, street] = [planted?.tiles[0], furniture.tiles.find((t) => t.id === id)!];
   return {
     posts: [...(plants?.posts ?? []), ...street.posts, ...(fences?.posts ?? [])],

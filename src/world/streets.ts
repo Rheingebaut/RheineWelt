@@ -32,7 +32,7 @@ import type { EvenKerbs } from './kerb-line';
 import { GARDEN_PATH, gardenGround } from './dressing/gardens/ground';
 import { refine } from './street-refine';
 import { driveways, layDriveways } from './driveways';
-import { guideStones, keepStands, paveStands, standsOf } from './stops';
+import { bankStands, guideStones, keepStands, paveStands, standsOf } from './stops';
 import type { Levels } from './levels';
 import { breathe } from './tiles/pace';
 import { DELIGHT_FN, SURFACE_LOOK, detailTexture, loadStack, type GroundKit, type SurfaceClass } from './surfaces';
@@ -655,6 +655,7 @@ export class Streets {
       const paved = paveStands(pieces, stands, t.stops.trees);
       for (const s of paved) if (ALONG_KERBS.test(s.kind)) courses?.lay(s.geometry);
       pieces.push(...paved);
+      if (heightAt) pieces.push(...bankStands(pieces, stands, heightAt));
       pieces.push(...layDriveways(pieces, bands));
       pieces.push(...guideStones(pieces, stands));
     }

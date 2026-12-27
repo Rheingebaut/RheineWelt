@@ -7,6 +7,7 @@ import { TREE_CONIFER, type ShrubRecord, type TreeRecord } from '../layers';
 import { RingIndex, RoadIndex } from '../lines';
 import { onPlatform } from '../stations/plan';
 import type { TreePlacement } from './forest';
+import { isDriven } from '../drives/driven';
 import { alongLine, chainCells, fillArea, hedgeWidth, type HedgePiece } from './hedges';
 import { pickTree, pruneForStreet, type Setting, type VegetationManifest } from './pick-tree';
 
@@ -194,6 +195,7 @@ export function plantGardens(plants: readonly GardenPlant[], manifest: Vegetatio
 }
 
 const crossing = (ways: RoadIndex) => (x: number, z: number): boolean => {
+  if (isDriven(x, z)) return true;
   const w = ways.nearest(x, z, 6);
   return w !== null && w.distance < w.road.width / 2 - 0.3;
 };

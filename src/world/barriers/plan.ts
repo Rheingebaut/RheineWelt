@@ -80,11 +80,13 @@ const THICK = 0.1;
 const BOX = 10;
 const RISE = 0.5;
 
-export function planBarriers(file: Pick<BarrierFile, 'runs' | 'pieces'>, groundAt: GroundAt, open?: (x: number, z: number) => boolean): BarrierPlan {
+export function planBarriers(file: Pick<BarrierFile, 'runs' | 'pieces'>, groundAt: GroundAt, open?: (x: number, z: number) => boolean, boarding?: (x: number, z: number) => boolean): BarrierPlan {
   const out: BarrierPlan = { panels: [], pieces: [], boxes: [], posts: [] };
   for (const run of file.runs) {
     const sort = SORTS[run.t];
     if (!sort) continue;
+    // a guard rail that is only a guess does not run between a bus and the people who wait for it
+    const free = run.t === 'guard' && run.from !== 'map' && boarding ? (x: number, z: number): boolean => boarding(x, z) || (open?.(x, z) ?? false) : open;
     for (let i = 0; i + 3 < run.line.length; i += 2) {
       const [ax, az, bx, bz] = [run.line[i]!, run.line[i + 1]!, run.line[i + 2]!, run.line[i + 3]!];
       const length = Math.hypot(bx - ax, bz - az);
@@ -103,7 +105,7 @@ export function planBarriers(file: Pick<BarrierFile, 'runs' | 'pieces'>, groundA
       const n = Math.max(1, Math.round(length / sort.length));
       const joints = Array.from({ length: n + 1 }, (_, k) => at((k / n) * length));
       /** A stair or a way goes down there: no fence across it. */
-      const gap = Array.from({ length: n }, (_, k) => open !== undefined && [0, 0.25, 0.5, 0.75, 1].some((f) => open(ax + ((bx - ax) * (k + f)) / n, az + ((bz - az) * (k + f)) / n)));
+      const gap = Array.from({ length: n }, (_, k) => free !== undefined && [0, 0.25, 0.5, 0.75, 1].some((f) => free(ax + ((bx - ax) * (k + f)) / n, az + ((bz - az) * (k + f)) / n)));
       let from = 0; // first joint of the solid box being built
       for (let k = 0; k < n; k++) {
         if (gap[k]) {

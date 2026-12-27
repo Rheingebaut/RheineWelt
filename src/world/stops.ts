@@ -2,6 +2,7 @@
 // often have a strip of grass there. The strip takes the slabs of the pavement next to it, a tree in it keeps a square of its own.
 // Guiding stones for blind people run along the kerb and across to the front door. The posts stay where they are: the ground comes to
 // them. Pure; `realPavements`.
+import * as THREE from 'three';
 import type { AreaShape, KerbLine, PointObject } from '../core/types';
 import { partInside } from './clip';
 import { cutGeometry, inside, type Outline } from './openings';
@@ -16,6 +17,8 @@ export interface Stand {
   deep: number[];
   /** Point of the line where the front door opens. */
   door: number;
+  /** No pavement here: a bank of grass behind the kerb. */
+  bank: boolean;
 }
 
 /** Metres: how far a platform or post may stand from its kerb; how long a bus is where the map knows no platform; from the post to the front of the bus. */
@@ -24,11 +27,16 @@ const BUS = 13;
 const FRONT = 1;
 /** Shorter pieces of kerb than this are not worth paving. */
 const LEAST = 4;
+/** A platform or post may be drawn so far onto the road. */
+const ONTO = 0.8;
 /** A tree keeps a square of so many metres. */
 const PIT = 1.5;
 /** Guiding stones, metres: width of the strip, square at the door (along, away from the kerb), its distance from the kerb line; and the door behind the front of the bus. */
 const GUIDE = { wide: 0.6, long: 1.2, deep: 0.9, off: 0.5, door: 2 };
 const STEP = 1;
+/** Paving on a bank begins behind the kerbstone and lies so high above the ground, metres. */
+const BEHIND = 0.12;
+const LIFT = 0.03;
 const GAP = 3;
 
 interface Foot {
@@ -92,18 +100,18 @@ function standOn(id: string, k: KerbLine, from: number, to: number, reach: numbe
     return [-(r[1] - p[1]) / l, (r[0] - p[0]) / l];
   });
   const step = (b - a) / (n - 1);
-  return { id, line, out, deep, door: Math.max(0, Math.min(n - 1, Math.round((front - GUIDE.door - a) / step))) };
+  return { id, line, out, deep, door: Math.max(0, Math.min(n - 1, Math.round((front - GUIDE.door - a) / step))), bank: k.behind === 'bank' };
 }
 
 /** The stands of a tile. Kerbs run with the paving to their right as traffic does, so the front of a bus is the end of the line. */
 export function standsOf(kerbs: readonly KerbLine[], areas: readonly AreaShape[], points: readonly PointObject[]): Stand[] {
-  const paved = kerbs.filter((k) => k.behind === 'pavement');
   const shelters = points.filter((p) => p.kind === 'shelter' && p.type === 'public_transport');
   const beside = (x: number, z: number): { k: KerbLine; foot: Foot } | null => {
     let best: { k: KerbLine; foot: Foot } | null = null;
-    for (const k of paved) {
+    for (const k of kerbs) {
       const foot = footOn(k.line, x, z);
-      if (Math.abs(foot.d) < Math.abs(best?.foot.d ?? NEAR)) best = { k, foot };
+      // on its own side of the road, not on the one across
+      if (foot.d > -ONTO && Math.abs(foot.d) < Math.abs(best?.foot.d ?? NEAR)) best = { k, foot };
     }
     return best;
   };
@@ -144,8 +152,8 @@ export const groundOf = (s: Stand): Outline[] => strips(s, () => 0, (q) => s.dee
 
 /** Turns the grass of the stands into slabs, in place: gives the new pieces, to be laid like the pavement. The whole stand is a kind of its own, without the trenches and patches of other pavements. */
 export function paveStands(surfaces: readonly Surface[], stands: readonly Stand[], trees: readonly { x: number; z: number }[]): Surface[] {
-  const verges = surfaces.filter((s) => /^(verge_|pave_slabs$)/.test(s.kind));
-  const all = stands.flatMap(groundOf);
+  const verges = surfaces.filter((s) => /^(verge_|bank_grass|pave_slabs$)/.test(s.kind));
+  const all = stands.filter((s) => !s.bank).flatMap(groundOf);
   if (!verges.length || !all.length) return [];
   const pits = stands.flatMap(({ line: [first], out: [n] }) => {
     if (!first || !n) return [];
@@ -173,6 +181,37 @@ export function paveStands(surfaces: readonly Surface[], stands: readonly Stand[
     }
   }
   for (const { geometry } of verges) cutGeometry(geometry, all);
+  return made;
+}
+
+/** Paving for the stands on a bank, where the streets have no pavement to go on with: it lies on the ground, whose grass goes. */
+export function bankStands(surfaces: readonly Surface[], stands: readonly Stand[], heightAt: (x: number, z: number) => number | null): Surface[] {
+  const made: Surface[] = [];
+  for (const s of stands) {
+    if (!s.bank) continue;
+    const holes = groundOf(s);
+    for (const { geometry, kind } of surfaces) if (/^(bank_|verge_)/.test(kind)) cutGeometry(geometry, holes);
+    const ACROSS = Math.max(2, Math.ceil(Math.max(...s.deep) / 0.5));
+    const [pos, uv, mask, index]: [number[], number[], number[], number[]] = [[], [], [], []];
+    let along = 0;
+    s.line.forEach(([x, z], q) => {
+      if (q) along += Math.hypot(x - s.line[q - 1]![0], z - s.line[q - 1]![1]);
+      for (let c = 0; c <= ACROSS; c++) {
+        const d = BEHIND + ((s.deep[q]! - BEHIND) * c) / ACROSS;
+        const [px, pz] = [x + s.out[q]![0] * d, z + s.out[q]![1] * d];
+        pos.push(px, (heightAt(px, pz) ?? 0) + LIFT, pz);
+        uv.push(d, along);
+        mask.push(0.1, 1);
+        if (!q || !c) continue;
+        const [k, w] = [q * (ACROSS + 1) + c, ACROSS + 1];
+        index.push(k - w - 1, k - w, k - 1, k - 1, k - w, k);
+      }
+    });
+    const geometry = new THREE.BufferGeometry();
+    for (const [name, list, size] of [['position', pos, 3], ['uv', uv, 2], ['uv1', mask, 2]] as const) geometry.setAttribute(name, new THREE.Float32BufferAttribute(list, size));
+    geometry.setIndex(index).computeVertexNormals();
+    made.push({ geometry, kind: 'pave_stand' });
+  }
   return made;
 }
 

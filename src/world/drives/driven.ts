@@ -1,15 +1,35 @@
 // Where drives lie (plan.ts): no tree, shrub, grass or fence stands on one.
 import { Squares } from '../lines';
+import type { Outline } from '../openings';
 import { stripsOf, type Drive } from './plan';
 
-type Strip = ReturnType<typeof stripsOf>[number];
+type Strip = Omit<ReturnType<typeof stripsOf>[number], 'drive'>;
 const tiles = new Map<string, Strip[]>();
 let squares = new Squares<Strip>(8);
 
+/** Mapped driveways across a pavement (driveways.ts), said before the plants of a tile too: hedges and shrubs are partly guesses, the driveway is not. `on` = so far beyond its end nothing stands in the way, metres. */
+export function keepBands(id: string, bands: readonly Outline[], on = 0.8): void {
+  put(
+    `${id} bands`,
+    bands.flatMap(([a, b, c, d]) => {
+      const n = Math.max(1, Math.ceil(Math.hypot(b![0] - a![0], b![1] - a![1]) / 2));
+      const [wide, long] = [Math.hypot(b![0] - a![0], b![1] - a![1]), Math.hypot(d![0] - a![0], d![1] - a![1]) || 1];
+      return Array.from({ length: n }, (_, i): Strip => {
+        const f = (i + 0.5) / n;
+        const [ax, az, bx, bz] = [a![0] + (b![0] - a![0]) * f, a![1] + (b![1] - a![1]) * f, d![0] + (c![0] - d![0]) * f, d![1] + (c![1] - d![1]) * f];
+        return { ax, az, bx: bx + ((bx - ax) / long) * on, bz: bz + ((bz - az) / long) * on, r: wide / n / 2 };
+      });
+    }),
+  );
+}
+
 /** The drives of a tile, said before its plants and fences are planned; none = forgotten. */
 export function keepDriven(id: string, drives: readonly Drive[]): void {
-  if (!drives.length && !tiles.has(id)) return;
-  tiles.set(id, drives.flatMap(stripsOf));
+  put(id, drives.flatMap(stripsOf));
+}
+function put(id: string, strips: Strip[]): void {
+  if (!strips.length && !tiles.has(id)) return;
+  tiles.set(id, strips);
   squares = new Squares<Strip>(8);
   for (const list of tiles.values()) for (const s of list) squares.add(Math.min(s.ax, s.bx) - s.r, Math.max(s.ax, s.bx) + s.r, Math.min(s.az, s.bz) - s.r, Math.max(s.az, s.bz) + s.r, s);
 }

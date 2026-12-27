@@ -36,6 +36,7 @@ import { loadVegetation, Vegetation } from './vegetation';
 import type { Kept } from './tiles/course';
 import { TileStream, type TileSink } from './tiles/stream';
 import { isDriven, keepDriven } from './drives/driven';
+import { keepWays } from './ways-kept';
 import { lowered, stripsOf, type Drive } from './drives/plan';
 import { drivesOfTile, slabsIn } from './drives/tile';
 import { laidIn, tidyPicture, type LaidAt } from './ground-picture';
@@ -346,6 +347,7 @@ export class World implements WorldApi {
         const e = new EvenKerbs(f.road.edges.kerbs, f.road.edges.parking, f.data?.buildings ?? [], { x0: f.t.x0, z0: f.t.z0, size: manifest.tileSize, fixed: fixedBy(f.data) });
         even.set(f.t.id, e);
         f.road.edges = { ...f.road.edges, kerbs: e.kerbs };
+        keepWays(f.t.id, e.kerbs, f.data);
         f.road.solid = { ...f.road.solid, vertices: e.move(f.road.solid.vertices) };
       }
       if (isOn('garageDrives') && f.data) {

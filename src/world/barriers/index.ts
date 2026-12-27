@@ -1,5 +1,6 @@
 // Fences, walls, guard rails, railings and gates (docs/contracts/world.md, `barriers/`). Behind the
 // switch `barriers`; hedges by rule go to the vegetation, bollards stay with the street furniture.
+import { isStand } from '../stops';
 import type { BarrierLine, GroundAt, Manifest, MapPoint } from '../../core/types';
 import { type BarrierFile, type BarrierPlan, handOver, planBarriers } from './plan';
 
@@ -36,7 +37,7 @@ export class Barriers {
   plan(id: string, groundAt: GroundAt): BarrierPlan | null {
     const f = this.files.get(id);
     if (!f) return null;
-    const plan = planBarriers(f, groundAt);
+    const plan = planBarriers(f, groundAt, undefined, isStand);
     this.plans.set(id, plan);
     return plan;
   }
