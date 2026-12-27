@@ -5,7 +5,7 @@ import { isOn } from '../../core/switches';
 import type { Placed } from './catalogue';
 import type { LayerItem, LayerModel } from './layer';
 import type { SignBook } from './sign-facts';
-import { BACK, FITS, OUTLINES, fittings, kitModels, leanOf, outlineOfSign, sheet, signKit, slackOf, type Outline } from './sign-kit';
+import { BACK, FITS, OUTLINES, fittings, kitModels, outlineOfSign, sheet, signKit, slackOf, type Outline } from './sign-kit';
 
 /** Metres up to which plates and posts are drawn; the simple plate (no clamps) begins at NEAR. */
 const NEAR = 25;
@@ -148,11 +148,7 @@ export function postModels(): Map<string, LayerModel> {
 
 type MatrixOf = (o: Placed) => THREE.Matrix4;
 /** Foot of the object without the stretch that belongs to its solid body. */
-export const footOfSign = (o: Placed, matrixOf: MatrixOf): THREE.Matrix4 => {
-  const m = matrixOf({ ...o, scaleX: 1 });
-  // only a single thin post gets pushed askew
-  return signKit() && o.signs?.posts.length === 1 && !o.signs.arm ? m.multiply(leanOf(...spot(o))) : m;
-};
+export const footOfSign = (o: Placed, matrixOf: MatrixOf): THREE.Matrix4 => matrixOf({ ...o, scaleX: 1 });
 /** Two numbers that stay with a sign when it falls: its name says where it stood. */
 const spot = (o: Placed): [number, number] => [...o.id].reduce<[number, number]>(([a, b], c, i) => (i % 2 ? [a, (b * 31 + c.charCodeAt(0)) % 997] : [(a * 31 + c.charCodeAt(0)) % 997, b]), [7, 13]);
 const turnOf = (o: Placed, i: number): number => o.signs!.faces[i]!.turn + (signKit() ? slackOf(...spot(o), i, o.signs!.arm ? 2 : o.signs!.posts.length) : 0);

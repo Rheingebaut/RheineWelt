@@ -629,6 +629,9 @@ export function placeKit(site: Site, kit: StreetCatalogue, shelters: Map<string,
       const over = s.signs.height + 0.1;
       s.blades = blades.map((b, i) => ({ ...b, y: over + 0.3 * (blades.length - 1 - i) }));
       s.signs.height = over + 0.3 * (blades.length - 1) + 0.14;
+      // whoever sets a street-name post sets it upright
+      delete s.pitch;
+      delete s.roll;
       stats.placed['sign-street-post'] = (stats.placed['sign-street-post'] ?? 1) - 1;
     }
   }

@@ -150,12 +150,6 @@ export function kitModels(shapes: SignKit): Map<string, LayerModel> {
   return new Map([['post', post(150)], ['mast', post(450)], small('rail', 60), small('clamp'), small('cap'), small('foot'), small('flange', 80), small('blade', 45), small('grip')]);
 }
 
-/** Where a post was pushed: one in six leans away from the road, on whose right it stands; the others are only not quite upright. */
-export function leanOf(x: number, z: number): THREE.Matrix4 {
-  const [a, b, c] = [hash(x, z + 3.1), hash(x + 5.7, z), hash(x + 1.9, z + 7.3)];
-  const pushed = a < 0.16 ? 0.03 + 0.03 * b : 0.016 * (b - 0.5);
-  return new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0.018 * (c - 0.5), 0, pushed));
-}
 /** A clamp gives way in the wind: most faces are a little off, few clearly. Boards on two posts cannot turn. */
 export const slackOf = (x: number, z: number, face: number, posts: number): number => (posts > 1 ? 0 : hash(x + face * 2.3, z + 11.9) < 0.1 ? 0.2 * (hash(x, z + 1.7) - 0.5) + (hash(x + 9.1, z) < 0.5 ? -0.09 : 0.09) : 0.06 * (hash(x + 4.4, z + face) - 0.5));
 
