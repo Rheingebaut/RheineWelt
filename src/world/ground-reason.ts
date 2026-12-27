@@ -154,6 +154,9 @@ function spread(classes: Uint8Array, n: number, open: (k: number) => boolean, fr
   for (let k = 0; k < n * n; k++) if (todo[k]) classes[k] = else_;
 }
 
+/** Metres: gravel narrower than this beside a path is the path's ragged hem. */
+const HEM = 4;
+
 export interface Reasoned {
   picture: Uint8Array;
   /** What a street covers there, 0 where nothing does: for whoever asks what the ground is, not how it is drawn. */
@@ -189,7 +192,8 @@ export function reasonGround(picture: Uint8Array, n: number, metres: number, sla
   const toRails = distances(n, metres, (k) => cover[k] === Cover.track || (picture[k] === BALLAST && !cover[k]));
 
   const laid = (k: number): boolean => !cover[k] && (picture[k] === ASPHALT || picture[k] === PAVED);
-  const deep = distances(n, metres, (k) => !laid(k));
+  // the rim ends a yard too: the tile beside it cannot know how it goes on here
+  const deep = distances(n, metres, (k) => !laid(k) || k % n === 0 || k % n === n - 1 || k < n || k >= N2 - n);
   const [court, yard, tarred] = [COURT, YARD, TARRED].map((w) => broad(n, metres, deep, w)) as [ReturnType<typeof broad>, ReturnType<typeof broad>, ReturnType<typeof broad>];
   const out = picture.slice();
   const gone = new Uint8Array(N2);
@@ -202,6 +206,11 @@ export function reasonGround(picture: Uint8Array, n: number, metres: number, sla
     else if (homely ? !court(k) : !yard(k)) gone[k] = 1;
     else if (tarred(k)) out[k] = ASPHALT;
   }
+  // the photo's own copy of a gravel path, wider and more ragged than the path that is drawn; squares of gravel stay
+  const loose = (k: number): boolean => !cover[k] && picture[k] === GRAVEL;
+  const square = broad(n, metres, distances(n, metres, (k) => !loose(k)), HEM);
+  const toPath = distances(n, metres, (k) => cover[k] === Cover.gravel || cover[k] === Cover.earth);
+  for (let k = 0; k < N2; k++) if (loose(k) && !tagged[k] && toPath[k]! < HEM && !square(k)) gone[k] = 1;
   spread(out, n, (k) => gone[k] === 1, (c) => GREEN[c] === 1, LAWN);
   // below the streets
   spread(out, n, (k) => cover[k]! > 0 && picture[k] !== HOUSE && picture[k] !== WATER, (c) => c !== HOUSE && c !== WATER && c !== SOIL, LAWN);

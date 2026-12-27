@@ -265,9 +265,29 @@ export function layDrives(picture: Uint8Array, n: number, metres: number, slabs:
 
 /** `metres` = size of a pixel. `slabs`: drives, see `layDrives`; `reasons`: what ground-reason.ts goes by, without it all laid ground stays. */
 export function planGround(raw: Uint8Array, n: number, metres: number, slabs: readonly Slab[] = [], reasons: Reasons | null = null): GroundPlan {
-  const N2 = n * n;
   const reasoned = reasons && reasonGround(raw, n, metres, slabs, reasons);
   const picture = layDrives(reasoned?.picture ?? raw, n, metres, slabs);
+  // with a margin that goes on as the rim is: an outline that is straightened there would turn over whole rows
+  const m = n + 2 * MARGIN;
+  const wide = new Uint8Array(m * m);
+  const at = (v: number): number => Math.min(n - 1, Math.max(0, v - MARGIN));
+  for (let y = 0; y < m; y++) for (let x = 0; x < m; x++) wide[y * m + x] = picture[at(y) * n + at(x)]!;
+  const plan = straighten(wide, m, metres, slabs.map((s) => ({ ...s, x: s.x + MARGIN * metres, z: s.z + MARGIN * metres })));
+  const crop = (a: Uint8Array): Uint8Array => {
+    const out = new Uint8Array(n * n);
+    for (let y = 0; y < n; y++) out.set(a.subarray((y + MARGIN) * m + MARGIN, (y + MARGIN) * m + MARGIN + n), y * n);
+    return out;
+  };
+  const [classes, angle, distance] = [crop(plan.classes), crop(plan.angle), crop(plan.distance)];
+  if (!reasoned) return { classes, angle, distance };
+  return { classes: classes.map((c, k) => (c === HOUSE || c === 8 ? c : reasoned.street[k] || c)), drawn: classes, angle, distance };
+}
+
+/** Pixels round the picture while its outlines are drawn. */
+const MARGIN = 16;
+
+function straighten(picture: Uint8Array, n: number, metres: number, slabs: readonly Slab[]): Pick<GroundPlan, 'classes' | 'angle' | 'distance'> {
+  const N2 = n * n;
   const classes = picture.slice();
   const few = PATCH / (metres * metres);
   // ---- laid or grown, without what is narrower than about a metre and a half
@@ -374,8 +394,7 @@ export function planGround(raw: Uint8Array, n: number, metres: number, slabs: re
     const way = houses.at(s.x / metres - 0.5, s.z / metres - 0.5);
     if (way !== null) over(s, n, metres, 0, (k) => (angle[k] = angleByte(way)));
   }
-  if (!reasoned) return { classes, angle, distance };
-  return { classes: classes.map((c, k) => (c === HOUSE || c === 8 ? c : reasoned.street[k] || c)), drawn: classes, angle, distance };
+  return { classes, angle, distance };
 }
 
 const angleByte = (way: number): number => Math.round((way / (Math.PI / 2) + 1) * 256) & 255;

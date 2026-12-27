@@ -67,3 +67,11 @@ it('below a street the lawn beside it is drawn, and whoever asks gets the street
     expect([at(r.picture, 50, 50), at(r.picture, 39, 50), at(r.street, 50, 50), at(r.street, 39, 50)], kind).toEqual([LAWN, LAWN, cls, 0]);
   }
 });
+
+it('the ragged hem of gravel beside a drawn path goes, a square of gravel stays', () => {
+  const p = new Uint8Array(N * N).fill(LAWN);
+  put(p, 38, 38, 62, 62, 3);
+  put(p, 62, 40, 80, 60, 3);
+  const { picture } = reasonGround(p, N, M, [], { ...none, streets: street('path_gravel') });
+  expect([at(picture, 39, 50), at(picture, 50, 39), at(picture, 70, 50)]).toEqual([LAWN, LAWN, 3]);
+});
