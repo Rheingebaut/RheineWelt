@@ -5,7 +5,7 @@ Both stand on any wall-like frame that has `at(s, y, n)` and `dir(s, y, n)` (she
 one looks at it, y up, n out of it.
   ticket_machine(part, screen, side, s, floor, seed)   .95 m wide from s on, .72 m deep, 1.92 m high; its screen goes to the
                                                        mesh `screen`, whose places in the picture are 0 ... 1 over the whole screen
-  validator(part, side, s, n, floor)                   a post at s, n that looks along n"""
+  validator(part, side, s, n, floor, fine)             a post at s, n that looks along n; fine: from near"""
 import math
 import random
 
@@ -182,20 +182,116 @@ def wear(m, F, L, R, rnd):
         m.flat((x, x + rnd.uniform(.03, .1), y, y + rnd.uniform(.003, .008)), F - .012, rnd.choice((0x767b7d, 0x33373a)))
 
 
-def validator(part, side, s, n, floor, colour=0xdb6418):
-    """Round post on a plate with bolts, a box of 23 x 42 cm with a grey field, a small display, two keys and a mouth."""
-    m = Stand(part, side, s, floor, n)
-    m.box((-.12, .12, 0, .012), -.12, .12, GALV, skip='b')
-    for x in (-.09, .09):
-        for z in (-.09, .09):
-            m.box((x - .012, x + .012, .012, .03), z - .012, z + .012, STEEL, skip='b')
-    part.tube(m.at(0, .012, 0), m.at(0, 1.0, 0), .05, .05, 10, 0x8a9194)
-    a, b, c, d, f = -.115, .115, .98, 1.40, .1
-    m.box((a, b, c, d), -.1, f - .014, colour, skip='f')
-    m.panel((a, b, c, d), f, colour, r=.014)
-    m.box((-.09, .09, 1.165, 1.385), f, f + .006, 0x9aa1a4)
-    m.slot((-.055, .055, 1.335, 1.368), f + .006, frame=0x6b7174)
-    m.flat((-.06, .06, 1.255, 1.31), f + .009, 0x6f7f6a, glow=.7)
-    for x in (-.05, .012):
-        m.box((x, x + .038, 1.19, 1.23), f + .006, f + .012, 0xe4e4de)
-    m.flat((-.07, .07, 1.07, 1.105), f + .003, 0xe9e2d4)
+def ring(wide, deep, r, k=2):
+    """Outline of a box with round corners, seen from above: s, n and where it looks to."""
+    out = []
+    for q, (x, z) in enumerate(((1, 1), (-1, 1), (-1, -1), (1, -1))):
+        for i in range(k + 1):
+            a = (q + i / k) * math.pi / 2
+            out.append((x * (wide / 2 - r) + math.cos(a) * r, z * (deep / 2 - r) + math.sin(a) * r, math.cos(a), math.sin(a)))
+    return out
+
+
+def validator(part, side, s, n, floor, colour=0xdb6418, fine=True, seed=1):
+    """A post that stamps tickets: a cast housing with round edges on a tube, a foot plate with four bolts; a mouth like a
+    funnel at 1.18 m, where a hand comes to, a small display, two keys, the rest of a label. fine: from near."""
+    m, rnd = Stand(part, side, s, floor, n), random.Random(seed)
+    up = lambda y: m.at(0, y, -.01)  # noqa: E731
+    if not fine:
+        part.tube(up(0), up(.9), .045, .045, 6, 0x8a9194)
+        m.box((-.115, .115, .87, 1.30), -.09, .09, colour, skip='')
+        m.flat((-.088, .088, 1.07, 1.27), .092, 0x8f979b)
+        return
+    # foot plate with cut corners, bolts with washers, the weld round the tube
+    e, c = .115, .022
+    plate = [(e - c, e), (e, e - c), (e, c - e), (e - c, -e), (c - e, -e), (-e, c - e), (-e, e - c), (c - e, e)]
+    m.face([(a, .012, b - .01) for a, b in plate], GALV, (0, 1, 0))
+    for (a, b), (d, f) in zip(plate, plate[1:] + plate[:1]):
+        m.face([(a, 0, b - .01), (d, 0, f - .01), (d, .012, f - .01), (a, .012, b - .01)], GALV, (a + d, 0, b + f))
+    for x in (-.085, .085):
+        for z in (-.095, .075):
+            p = lambda y, x=x, z=z: m.at(x, y, z)  # noqa: E731
+            part.tube(p(.012), p(.016), .019, .019, 8, STEEL, cap=True)
+            part.tube(p(.016), p(.03), .0125, .0125, 6, GALV, cap=True)
+            part.tube(p(.03), p(.04), .006, .006, 5, STEEL, cap=True)
+    part.tube(up(.012), up(.024), .062, .052, 12, 0x7b8285)
+    part.tube(up(.02), up(.87), .049, .049, 10, 0x8d9497)
+    part.tube(up(.835), up(.866), .066, .066, 12, 0x6f767a, cap=True)
+    # housing: outlines one above the other, the lower and upper edges round
+    W, D, R = .232, .176, .026
+    rows = [(.866, .020, -1), (.870, .008, -.7), (.884, 0, -.1), (1.268, 0, .1), (1.288, .006, .5), (1.298, .017, .9)]
+    rings = []
+    for y, off, tilt in rows:
+        # it leans back a little towards the top
+        lean = -(y - .866) * .035
+        rings.append([(m_s, y, m_n + lean, nx, nz, tilt) for m_s, m_n, nx, nz in ring(W - 2 * off, D - 2 * off, max(.008, R - off * .6))])
+    size = len(rings[0])
+    for lo, hi in zip(rings, rings[1:]):
+        for i in range(size):
+            j = (i + 1) % size
+            q = [lo[i], lo[j], hi[j], hi[i]]
+            to = (lo[i][3] + lo[j][3], lo[i][5] + hi[i][5], lo[i][4] + lo[j][4])
+            m.face([v[:3] for v in q], colour, to, normals=[(v[3], v[5], v[4]) for v in q])
+    m.face([v[:3] for v in rings[-1]], colour, (0, 1, 0), normals=[(v[3] * .3, 1, v[4] * .3) for v in rings[-1]])
+    m.face([v[:3] for v in rings[0]], 0x7a3a14, (0, -1, 0))
+    # the joint between its two halves, a lock on the right side
+    front = lambda y, o: D / 2 - (y - .866) * .035 + o  # noqa: E731
+    for k in (-1, 1):
+        x = k * (W / 2 + .0008)
+        m.face([(x, .885, -.03), (x, .885, -.027), (x, 1.268, -.041), (x, 1.268, -.044)], 0x5e2a10, (k, 0, 0))
+    m.face([(W / 2 + .002, 1.02 + math.cos(q / 8 * math.tau) * .011, .02 + math.sin(q / 8 * math.tau) * .011) for q in range(8)], STEEL, (1, 0, 0))
+    # places on the front that leans
+    f = lambda box, o, col, **more: m.face([(box[0], box[2], front(box[2], o)), (box[1], box[2], front(box[2], o)), (box[1], box[3], front(box[3], o)), (box[0], box[3], front(box[3], o))], col, (0, .04, 1), **more)  # noqa: E731
+
+    def plate_(box, o, r, col):
+        a, b, c, d = box
+        f((a + r, b - r, c + r, d - r), o, col, even=True)
+        outer, inner = [(a, c), (b, c), (b, d), (a, d)], [(a + r, c + r), (b - r, c + r), (b - r, d - r), (a + r, d - r)]
+        for i, (x, y) in enumerate(((0, -1), (1, 0), (0, 1), (-1, 0))):
+            j = (i + 1) % 4
+            m.face([(*outer[i], front(outer[i][1], .0005)), (*outer[j], front(outer[j][1], .0005)), (*inner[j], front(inner[j][1], o)), (*inner[i], front(inner[i][1], o))], col, (x, y, 1), normals=[(x, y, .4)] * 2 + [(x * .2, y * .2, 1)] * 2)
+    plate_((-.086, .086, 1.045, 1.272), .006, .007, 0x949ca0)
+    # the funnel: a cast collar, slanting inwards to a slot that is dark
+    A, B = (-.066, .066, 1.196, 1.252), (-.047, .047, 1.219, 1.230)
+    plate = [(A[0], A[2]), (A[1], A[2]), (A[1], A[3]), (A[0], A[3])]
+    lip = [(A[0] + .008, A[2] + .008), (A[1] - .008, A[2] + .008), (A[1] - .008, A[3] - .008), (A[0] + .008, A[3] - .008)]
+    slot = [(B[0], B[2]), (B[1], B[2]), (B[1], B[3]), (B[0], B[3])]
+    for i, (x, y) in enumerate(((0, -1), (1, 0), (0, 1), (-1, 0))):
+        j = (i + 1) % 4
+        P = lambda q, o: (*q, front(q[1], o))  # noqa: E731
+        m.face([P(plate[i], .006), P(plate[j], .006), P(lip[j], .026), P(lip[i], .026)], 0x3b4144, (x, y, .5), normals=[(x, y, .1)] * 2 + [(x, y, 1)] * 2)
+        # where every ticket rubs the paint is off, most of all below
+        m.face([P(lip[i], .026), P(lip[j], .026), P(slot[j], .009), P(slot[i], .009)], 0xb9bec0 if i == 0 else 0x7f878a, (-x, -y, 1), even=True)
+    f(B, .0095, BLACK, even=True)
+    # scratches of tickets and coins that missed it
+    for i in range(7):
+        x, y, w = rnd.uniform(-.082, .045), rnd.choice((rnd.uniform(1.184, 1.194), rnd.uniform(1.254, 1.263))), rnd.uniform(.008, .034)
+        f((x, x + w, y, y + .0014), .0066, rnd.choice((0xd9dddd, 0x5d6468)), even=True)
+    # display behind a small pane, two keys
+    plate_((-.066, .066, 1.122, 1.182), .010, .004, DARK)
+    f((-.054, .054, 1.131, 1.173), .0105, 0x7f9277, glow=.8, even=True)
+    for i in range(3):
+        f((-.046, -.046 + (.07, .052, .083)[i], 1.160 - i * .012, 1.165 - i * .012), .0112, 0x2d3a2c, even=True)
+    for x in (-.05, .014):
+        plate_((x, x + .036, 1.066, 1.100), .013, .004, 0xdedfd9)
+    # a field for a label: lines and a coloured edge, one corner gone
+    y0, y1 = .955, 1.012
+    m.face([(-.078, y0, front(y0, .0015)), (.062, y0, front(y0, .0015)), (.078, y0 + .019, front(y0 + .019, .0015)), (.078, y1, front(y1, .0015)), (-.078, y1, front(y1, .0015))], 0xe6e0cf, (0, 0, 1), even=True)
+    f((-.078, .078, y1 - .012, y1), .0022, 0x3f6f9a, even=True)
+    for i, w in enumerate((.12, .098, .108)):
+        f((-.068, -.068 + w, y1 - .023 - i * .010, y1 - .020 - i * .010), .0022, 0x8b8a84, even=True)
+    # worn paint: bare metal and primer round the mouth and at the edges, scratches of keys, scuffs of shoes at the tube
+    for i in range(22):
+        if i < 9:
+            a = rnd.uniform(0, math.tau)
+            x, y, w, h = math.cos(a) * .096 * rnd.uniform(.93, 1.02), 1.16 + math.sin(a) * .118, rnd.uniform(.003, .010), rnd.uniform(.004, .014)
+        elif i < 15:
+            x, y, w, h = rnd.choice((-.106, .098)), rnd.uniform(.89, 1.26), rnd.uniform(.002, .006), rnd.uniform(.01, .035)
+        else:
+            x, y, w, h = rnd.uniform(-.09, .06), rnd.uniform(.885, .945), rnd.uniform(.012, .04), rnd.uniform(.0012, .003)
+        # only on the flat part of the front, not on the grey plate
+        if x < -.09 or x + w > .09 or 1.04 < y < 1.275:
+            continue
+        j = [rnd.uniform(-.3, .3) for _ in range(5)]
+        q = [(x + j[0] * w, y), (x + w, y + j[1] * h), (x + w * (1 + j[2]), y + h), (x + j[3] * w, y + h * (1 + j[4]))]
+        m.face([(a, b, front(b, .001)) for a, b in q], rnd.choice((0xa9aeae, 0xe8b48e, 0x8f4416)), (0, 0, 1), even=True)

@@ -62,6 +62,36 @@ export function wing(f: Fit, t: number): { mid: number; half: number } {
 /** Where the columns stand: t, u. */
 export const columns = (f: Fit): [number, number][] => f.frames.flatMap(([t, ...us]) => (us.length ? us : [wing(f, t!).mid]).map((u): [number, number] => [t!, u]));
 
+export interface Seat {
+  /** Which model (seats.py): a row that looks one way, or two rows back to back. */
+  model: 'seatrow' | 'seatpair' | 'slatpair';
+  t: number;
+  u: number;
+  /** Turn of the model about the vertical in the frame of the platform; at 0 it looks along the axis. */
+  turn: number;
+}
+/** Metres beyond the canopy up to which the seats are the new ones of steel; further out the old ones of wood are left. */
+const RENEWED = 24;
+/** How far a pair and a row reach from their middle: along, across. */
+const SEATS = { pair: [1.0, 0.6], row: [1.12, 0.3] } as const;
+
+/** Where one sits on a platform: behind the glass screens out of the wind, in the shelter, and back to back along the middle. */
+export function seatsOf(p: Platform, f: Fit): Seat[] {
+  const screens = f.screens.flatMap(([a, b]) => [[a, (a + b) / 2], [(a + b) / 2, b]].flatMap(([c, d], i) => [-1, 1].flatMap((side): Seat[] => {
+    // the bay next to the lift stays empty: room for a wheelchair or a pram
+    if (side > 0 && (i === 0) === (Math.abs(a - f.lift.t) < Math.abs(b - f.lift.t))) return [];
+    const t = (c! + d!) / 2;
+    return [{ model: 'seatrow', t, u: wing(f, t).mid + side * 0.08, turn: (-side * Math.PI) / 2 }];
+  })));
+  const items = p.items.flatMap(([kind, t, u, turn]): Seat[] => {
+    const a = (-turn * Math.PI) / 180;
+    if (kind === 'bench') return [{ model: t > f.canopy[0] - RENEWED && t < f.canopy[3] + RENEWED ? 'seatpair' : 'slatpair', t, u, turn: a }];
+    // against its back wall
+    return kind === 'shelter' ? [{ model: 'seatrow', t: t - Math.cos(a) * 0.68, u: u + Math.sin(a) * 0.68, turn: a }] : [];
+  });
+  return [...screens, ...items];
+}
+
 /** What stops him, in the world's frame; the roof is a surface: the camera stays below it. */
 export function solidFit(p: Platform, f: Fit): { posts: PostCollision[]; boxes: BoxCollision[]; roof: [P3, P3, P3][] } {
   const rotation = headingOf(p);
@@ -71,6 +101,13 @@ export function solidFit(p: Platform, f: Fit): { posts: PostCollision[]; boxes: 
     const { mid } = wing(f, m);
     return [box(m, mid, 0.05, (b - a) / 2, SCREEN), ...[a, m, b].map((t) => box(t, mid, 1.38, 0.05, SCREEN))];
   });
+  for (const s of seatsOf(p, f)) {
+    const row = s.model === 'seatrow';
+    const [long, deep] = SEATS[row ? 'row' : 'pair'];
+    // the middle of a row lies before its back
+    const off = row ? 0.28 : 0;
+    boxes.push({ ...box(s.t + Math.cos(s.turn) * off, s.u - Math.sin(s.turn) * off, long, deep, 0.46), rotation: rotation + s.turn });
+  }
   boxes.push(box(...f.help, 0.17, 0.12, 2.1));
   boxes.push(box(f.lift.t, f.lift.u, ...f.lift.half, f.lift.high));
   const [t0, , , t1] = f.canopy;

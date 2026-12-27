@@ -193,7 +193,7 @@ export function solids(p: Platform): { ground: Solid; walls: Solid; posts: PostC
   }
   for (const [kind, t, u, turn] of p.items) {
     // a mast stands where the lamp of the plan stands
-    if (fit && ownKind(kind) && kind !== 'lamp') continue;
+    if (fit && (kind === 'bench' || (ownKind(kind) && kind !== 'lamp'))) continue;
     const y = topAt(p, t);
     const rotation = headingOf(p) - (turn * Math.PI) / 180;
     const post = (side: number, radius: number, height: number): void => {

@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from kit import FIT, GALV, PLATFORMS, STEEL, Part, V, cell, save, top  # noqa: E402
 
 BOARD, BATTEN, SHEET, FASCIA = 0xf0f2f8, 0xbab8b2, 0x6c7072, 0xb4b8b9
-LAMP, STRIPE, FRAME, SEAT = 0xfff4dc, 0xc3d2cd, 0x444c53, 0x59636a
+LAMP, STRIPE, FRAME = 0xfff4dc, 0xc3d2cd, 0x444c53
 #: height of the boards over the platform in the middle and at the edge
 LOW, HIGH = 3.45, 4.02
 #: metres between two battens
@@ -171,7 +171,7 @@ def lighting(part, r):
 
 
 def screen(part, r, a, b):
-    """A spine along the platform and cross walls, open to both tracks: frames with striped glass, seats on both sides."""
+    """A spine along the platform and cross walls, open to both tracks: frames with striped glass. The seats are seats.py."""
     high = 2.25
 
     def pane(p, q):
@@ -195,16 +195,6 @@ def screen(part, r, a, b):
     for t in (a, m, b):
         for s in (-1, 1):
             pane((u + s * .07, 0, t), (u + s * 1.35, 0, t))
-    ground = top(r.p, m)
-    for t0, t1 in ((a, m), (m, b)):
-        for s in (-1, 1):
-            part.beam((u + s * .42, ground + .4, t0 + .15), (u + s * .42, ground + .4, t1 - .15), .05, .05, FRAME)
-            for k in range(3):
-                t = t0 + (t1 - t0) * (k + .5) / 3
-                part.box((u + s * .44, ground + .45, t), (.42, .03, .5), SEAT)
-                part.beam((u + s * .22, ground + .47, t), (u + s * .15, ground + .86, t), .5, .025, SEAT, up=(1, 0, 0))
-            for t in (t0 + .35, t1 - .35):
-                part.box((u + s * .42, ground + .19, t), (.05, .38, .05), FRAME, skip='tb')
 
 
 def far(name, r):

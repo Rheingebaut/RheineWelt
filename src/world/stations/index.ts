@@ -10,13 +10,13 @@ import { setTrodden } from '../vegetation/trodden';
 import type { Landmark } from '../landmarks';
 import type { World } from '../world';
 import { modelsNow, paneMaterial, type Models } from './benrath/load';
-import { BUILDING, fitOf, wing, type Fit } from './benrath/plan';
+import { BUILDING, fitOf, seatsOf, wing, type Fit } from './benrath/plan';
 import { guideFloor } from './benrath/guide';
 import { ownClocks, ownWay, PARTS, SMALL, wayFloor, wayPools, waySolids } from './benrath/way';
 import { buildPlatform, hands, handsOf, reach, type Built } from './build';
 import { buildWay } from './build-ways';
 import { belowMaterial, lightBelow, stationMaterials } from './look';
-import { headingOf, paved, solids, STATIONS, worldOf, type Platform } from './plan';
+import { headingOf, paved, solids, STATIONS, topAt, worldOf, type Platform } from './plan';
 import { bare, solidWay, WAYS, type Way } from './ways';
 
 /** Metres from the end of a platform at which it comes, and at which it goes again. */
@@ -24,6 +24,9 @@ const COMES = 420;
 const GOES = 480;
 /** Metres from the middle of a canopy within which it has all its parts. */
 const FINE = 130;
+/** Within so many metres a seat has all its parts, within so many it is there at all. */
+const SEAT_FINE = 20;
+const SEAT = 95;
 /** Metres above the floor of a tunnel from which on light lies on the upper floor, and its mesh. */
 const UPPER = 1;
 const LIGHT_ABOVE = 'light above';
@@ -36,7 +39,7 @@ interface Place {
   x: number;
   z: number;
   r: number;
-  here: { root: THREE.Group; hands: THREE.Mesh; minute: number; lights: THREE.Object3D[]; fit: { x: number; z: number; near: THREE.Mesh; far: THREE.Mesh; panes: THREE.Mesh } | null } | null;
+  here: { root: THREE.Group; hands: THREE.Mesh; minute: number; lights: THREE.Object3D[]; fit: { x: number; z: number; near: THREE.Mesh; far: THREE.Mesh; panes: THREE.Mesh; seats: { x: number; z: number; near: THREE.Mesh; far: THREE.Mesh }[] } | null } | null;
 }
 
 interface WayIn {
@@ -73,9 +76,11 @@ export class Stations {
       }
       if (w.root && ownWay(w.way)) for (const it of w.root.children) {
         if (it.name === LIGHT_ABOVE) it.visible = eye.y > w.root.position.y + UPPER + 1.2;
-        const most = SMALL[it.name];
-        const c = most && (it as THREE.Mesh).geometry.boundingSphere!.center;
-        if (c) it.visible = Math.hypot(eye.x - w.way.x - c.x, eye.z - w.way.z - c.z) < most;
+        const reach = SMALL[it.name];
+        if (!reach) continue;
+        const c = (it as THREE.Mesh).geometry.boundingSphere!.center;
+        const far = Math.hypot(eye.x - w.way.x - c.x, eye.z - w.way.z - c.z);
+        it.visible = far >= reach[0] && far < reach[1];
       }
       if (w.clock && away < 120 && w.clock.minute !== minuteOfDay()) {
         w.clock.hands.geometry.dispose();
@@ -105,6 +110,11 @@ export class Stations {
       if (fit) {
         fit.near.visible = Math.hypot(eye.x - fit.x, eye.z - fit.z) < FINE;
         fit.far.visible = !(fit.panes.visible = fit.near.visible);
+        for (const s of fit.seats) {
+          const to = Math.hypot(eye.x - s.x, eye.z - s.z);
+          s.near.visible = to < SEAT_FINE;
+          s.far.visible = to >= SEAT_FINE && to < SEAT;
+        }
       }
       const minute = minuteOfDay();
       if (away < 60 && minute !== o.here.minute) {
@@ -221,7 +231,19 @@ export class Stations {
     let own: NonNullable<Place['here']>['fit'] = null;
     if (fit && near && far && panes) {
       const t = (fit.canopy[0] + fit.canopy[3]) / 2;
-      own = { ...worldOf(o.p, t, wing(fit, t).mid), near: mesh(near, kit, 'both'), far: mesh(far, kit, 'both'), panes: mesh(panes, paneMaterial(), 'none') };
+      const seats = seatsOf(o.p, fit).flatMap(({ model, t, u, turn }) => {
+        const [fine, plain] = [models!.get(model), models!.get(`${model}far`)];
+        if (!fine || !plain) return [];
+        const place = (g: THREE.BufferGeometry): THREE.Mesh => {
+          const it = mesh(g, kit, 'both');
+          it.position.set(u, topAt(o.p, t) - o.p.y[0]!, -t);
+          it.rotation.y = turn;
+          it.visible = false;
+          return it;
+        };
+        return [{ ...worldOf(o.p, t, u), near: place(fine), far: place(plain) }];
+      });
+      own = { seats, ...worldOf(o.p, t, wing(fit, t).mid), near: mesh(near, kit, 'both'), far: mesh(far, kit, 'both'), panes: mesh(panes, paneMaterial(), 'none') };
       own.far.visible = false;
     }
     const lamps = built.halos.length / 3;
@@ -270,7 +292,7 @@ export class Stations {
   private strike(o: Place): void {
     this.group.remove(o.here!.root);
     // the models stay for the next time
-    if (o.here!.fit) o.here!.root.remove(o.here!.fit.near, o.here!.fit.far, o.here!.fit.panes);
+    if (o.here!.fit) o.here!.root.remove(o.here!.fit.near, o.here!.fit.far, o.here!.fit.panes, ...o.here!.fit.seats.flatMap((s) => [s.near, s.far]));
     o.here!.root.traverse((q) => (q as THREE.Mesh).geometry?.dispose());
     this.world.raise(o.id, null);
     setTrodden(o.id, []);

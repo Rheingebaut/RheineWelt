@@ -19,12 +19,15 @@ export const ownWay = (w: Way): boolean => TODAY.includes(w);
 
 /** The meshes of the models and what each wears: `below` = lamps that burn by day too, `kit` = the stations' picture. */
 export const PARTS = [
-  ['entrance', 'below'], ['tunnel', 'below'], ['building', 'kit'], ['hall', 'below'], ['hallthings', 'below'], [SCREEN, 'below'], ['kiosk', 'below'], ['brickwalls', 'clinker'], ['window', 'glass'],
+  ['entrance', 'below'], ['tunnel', 'below'], ['building', 'kit'], ['hall', 'below'], ['hallthings', 'below'], ['hallnear', 'below'], ['hallfar', 'below'], [SCREEN, 'below'], ['kiosk', 'below'], ['brickwalls', 'clinker'], ['window', 'glass'],
   ['paneentrance', 'pane'], ['panehall', 'pane'], ['panekiosk', 'pane'],
 ] as const;
-/** What shows from so near only, metres to its middle: the shells of the hall and of the ways, their lamps and all that lies open
- *  stay (`tunnel` = everything below the tracks and the stairs to the platforms). */
-export const SMALL: Record<string, number> = { kiosk: 60, panekiosk: 60, hallthings: 60, ticketscreen: 60, tunnel: 90 };
+/** What shows from so near only, from and to so many metres to its middle: the shells of the hall and of the ways, their lamps and all that lies open
+ *  stay (`tunnel` = everything below the tracks and the stairs to the platforms). Benches and stamping posts of the hall come in two
+ *  forms. */
+export const SMALL: Record<string, readonly [number, number]> = {
+  kiosk: [0, 60], panekiosk: [0, 60], hallthings: [0, 60], hallnear: [0, 19], hallfar: [19, 60], ticketscreen: [0, 60], tunnel: [0, 90],
+};
 const SOLID = ['entrancesolid', 'buildingsolid', 'kiosksolid'];
 
 /** Along the tunnel: the tiles lie with it; those of the hall with its walls. */

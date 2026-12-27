@@ -8,7 +8,7 @@ import { CarGlass } from '../../../vehicles/paint';
 import { PICTURE } from '../look';
 import { SCREEN } from './machines';
 
-const FILES = ['canopy', 'openings', 'lifts', 'entrance', 'building', 'kiosk'];
+const FILES = ['canopy', 'openings', 'lifts', 'entrance', 'building', 'kiosk', 'seats'];
 export type Models = Map<string, THREE.BufferGeometry>;
 
 /** The panes of the lifts wear the window glass of the cars, whose program is always there: it mirrors the sky over a street and

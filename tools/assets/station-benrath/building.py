@@ -12,8 +12,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from kit import GALV, GLOW_MOST, RAILS, STEEL, Part, V, cell, part_of, rgb, save  # noqa: E402
 from entrance import LIFT, bar, in_hall  # noqa: E402
-from machines import ticket_machine, validator  # noqa: E402
+from machines import Stand, ticket_machine, validator  # noqa: E402
 from rooms import BASE, ROOMS, here, lamplight, tone, walls  # noqa: E402
+from seats import slat_bench  # noqa: E402
 from shell import CREAM, Side, flat_roof, grown, tiles  # noqa: E402
 
 BRICK, SOCKET = 0x6a5a56, 0x55443f
@@ -41,6 +42,8 @@ class Made:
     def __init__(self):
         self.body, self.inside, self.bricks, self.glass, self.clear, self.solid = (Part(n) for n in ('building', 'hall', 'brickwalls', 'window', 'panehall', 'buildingsolid'))
         self.screens = Part('ticketscreen')
+        # benches and stamping posts, from near and from further off
+        self.near, self.far = Part('hallnear'), Part('hallfar')
         self.lamps, self.outer = [], []
 
 
@@ -457,17 +460,23 @@ def inside(m):
         solid_box(m, wall, -.475, .475, q['floor'], q['floor'] + 1.92, 0, .7)
     bin_(m, (658.72, -998.15))
     bin_(m, (649.92, -999.65))
-    for s in (4.6, 7.4):
-        for k in range(4):
-            east.box(part, s, s + 2.2, 43.86, 43.89, .12 + k * .11, .2 + k * .11, 0xb98d5e)
-        for k in range(3):
-            east.box(part, s, s + 2.2, 44.02 + k * .13, 44.12 + k * .13, .06, .085, 0xb98d5e)
-        for u in (s + .25, s + 1.9):
-            east.box(part, u, u + .05, FLOOR, 43.86, .08, .52, STEEL, skip='b')
-        solid_box(m, east, s, s + 2.2, FLOOR, 44.4, .05, .55)
+    # along the wall, out of the way of who goes to the trains, with the clock and the board in sight
+    for i, s in enumerate((4.6, 7.4)):
+        for on, fine in ((m.near, True), (m.far, False)):
+            slat_bench(Stand(on, east, s, FLOOR, .06), 2.2, 3, fine, 41 + i)
+        solid_box(m, east, s, s + 2.2, FLOOR, 44.3, .05, .55)
+    # what somebody left: a newspaper on one seat, a cup under the other
+    for k, (a, b, c, d, lift) in enumerate(((5.86, 6.16, .2, .43, 0), (5.93, 6.21, .24, .46, .006))):
+        turn = .12 - k * .3
+        q = [((a + b) / 2 + x * (b - a) / 2 - z * turn * .15, (c + d) / 2 + z * (d - c) / 2 + x * turn * .15) for x, z in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        m.near.face([east.at(x, FLOOR + .443 + lift + .006 * (i % 2), z + .06) for i, (x, z) in enumerate(q)], 0xd8d5c9, ('to', (0, 1, 0)), uv=[cell('papers', *e) for e in (((.0, 1), (.25, 1), (.25, .5), (.0, .5)) if k else ((.75, .5), (1, .5), (1, 0), (.75, 0)))])
+    m.near.tube(east.at(8.1, FLOOR, .3), east.at(8.1, FLOOR + .095, .3), .028, .038, 9, 0xe4dccb)
+    m.near.tube(east.at(8.1, FLOOR + .05, .3), east.at(8.1, FLOOR + .075, .3), .034, .037, 9, 0x8a4a32)
     # two orange posts that stamp tickets, a machine for cash, a board with a map that has no words
-    for z in (-1005.7, -1002.5):
-        validator(part, Side((659.75, z), (659.75, z + 1), (-1, 0)), 0, 0, FLOOR)
+    for i, z in enumerate((-1005.7, -1002.5)):
+        for on, fine in ((m.near, True), (m.far, False)):
+            validator(on, Side((659.75, z), (659.75, z + 1), (-1, 0)), 0, 0, FLOOR, fine=fine, seed=i + 3)
+        solid_box(m, Side((659.75, z), (659.75, z + 1), (-1, 0)), -.11, .11, FLOOR, FLOOR + 1.3, -.1, .09)
     west = Side((649.62, -1004.9), (649.62, -1004.1), (1, 0))
     west.box(part, 0, .8, FLOOR, 45.2, 0, .6, 0x3b4f8f, skip='kb')
     west.box(part, .1, .7, 44.5, 44.9, .6, .61, 0x7fa9d6, glow=1.2, skip='k')
@@ -581,5 +590,8 @@ if __name__ == '__main__':
     m.inside.shade(reach=1.6, least=.5, rays=24)
     lamplight(m.inside, m.lamps, reach=12, base=.05)
     # what stands in it shows from near only
+    for q in (m.near, m.far):
+        q.shade(reach=.6, least=.5)
+        lamplight(q, m.lamps, reach=12, base=.05)
     things = part_of(m.inside, 'hallthings', lambda i, f: i >= m.things)
-    save('building.glb', [m.body, m.inside, things, m.screens, m.bricks, m.glass, m.clear, m.solid])
+    save('building.glb', [m.body, m.inside, things, m.near, m.far, m.screens, m.bricks, m.glass, m.clear, m.solid])

@@ -8,6 +8,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from kit import GALV, Part, V, part_of, rgb, save  # noqa: E402
+from machines import validator  # noqa: E402
+from shell import Side  # noqa: E402
 from lifts import CLEAR, DARK, INOX, SIGN, cabin, leaves  # noqa: E402
 from rooms import BASE, OX, OZ, ROOMS, WAY, concrete_uv, fields, here, lamplight, tone, walls  # noqa: E402
 
@@ -345,6 +347,11 @@ def green(part, lamps, solid):
     rail(part, [spot(17.9, -.1, deep), spot(18.2, -.1, deep), spot(23.0, -.1, BASE), spot(23.3, -.1, BASE)])
     for n in (-2.6, 2.4):
         wall_rail(part, spot(18.2, n * .97, deep), spot(23.0, n * .97, BASE), V(spot(0, -.07 if n > 0 else .07, 0)) - V(spot(0, 0, 0)))
+    # who comes in from the east never sees the hall: a post to stamp the ticket, beside the way before the second stair
+    p, q = green_edge(16.4, 1.95), green_edge(16.4, .95)
+    post = Side(p, q, (-D[0], -D[1]))
+    validator(part, post, 0, 0, deep, seed=8)
+    post.box(solid, -.11, .11, deep, deep + 1.3, -.1, .09, GREEN, skip='b')
     # hoops for bicycles, on the ground beside the stair
     for k in range(6):
         s, n = -1.6 + k * 1.75, -5.6

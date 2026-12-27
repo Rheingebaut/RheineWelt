@@ -74,6 +74,8 @@ function paint(): HTMLCanvasElement {
     screen(p);
     goods(p);
     papers(p);
+    wood(p);
+    holes(p);
   }
   // name boards
   p.textAlign = 'center';
@@ -234,6 +236,45 @@ function goods(p: CanvasRenderingContext2D): void {
   p.fillRect(X, 0, 8 * WIDE, 12);
   for (let i = 0; i < 60; i++) box(`rgba(${rnd() < 0.5 ? '0,0,0' : '255,255,255'},.05)`, X + rnd() * 8 * WIDE, 0, 4 + rnd() * 12, HIGH);
   p.restore();
+}
+
+/** Two metres of a hardwood slat, 7 cm wide: only light and dark, the colour comes with the slat. */
+function wood(p: CanvasRenderingContext2D): void {
+  let seed = 19;
+  const rnd = (): number => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const [X, Y, W, H] = [210, 302, 390, 16];
+  p.fillStyle = 'rgb(226,222,214)';
+  p.fillRect(X, Y, W, H);
+  for (let i = 0; i < 150; i++) {
+    p.fillStyle = `rgba(${rnd() < 0.7 ? '78,52,30' : '255,250,238'},${0.06 + rnd() * 0.2})`;
+    const [x, l] = [rnd() * W, 25 + rnd() * 120];
+    p.fillRect(X + x, Y + rnd() * H, Math.min(l, W - x), 0.6 + rnd() * 0.9);
+  }
+  // cracks at the ends of the grain, dents of what was put down on it
+  for (let i = 0; i < 26; i++) {
+    p.fillStyle = `rgba(48,32,20,${0.25 + rnd() * 0.35})`;
+    p.fillRect(X + rnd() * (W - 16), Y + 1 + rnd() * (H - 3), 2 + rnd() * 13, 0.8);
+  }
+}
+
+/** Sheet steel with round holes, 1.5 m wide: two rows of 51. */
+function holes(p: CanvasRenderingContext2D): void {
+  const [X, Y] = [610, 302];
+  p.fillStyle = '#fff';
+  p.fillRect(X, Y, 408, 16);
+  for (let i = 0; i < 51; i++) for (let j = 0; j < 2; j++) {
+    const [x, y] = [X + 4 + i * 8, Y + 4 + j * 8];
+    p.fillStyle = '#1d2123';
+    p.beginPath();
+    p.arc(x, y, 2.7, 0, 7);
+    p.fill();
+    // the edge of a hole that takes the light from above
+    p.strokeStyle = 'rgba(255,255,255,.55)';
+    p.lineWidth = 0.7;
+    p.beginPath();
+    p.arc(x, y, 2.9, 0.3, 2.8);
+    p.stroke();
+  }
 }
 
 /** Eight covers of magazines: a coloured head, a picture that is only light and shade, lines instead of words. */

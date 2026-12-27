@@ -4,7 +4,7 @@ import { setSwitch } from '../../src/core/switches';
 import { coversOf, floorOf } from '../../src/world/stations/benrath/floor';
 import { guides } from '../../src/world/stations/benrath/guide';
 import { ticketMachineAt, ticketMachines } from '../../src/world/stations/benrath/machines';
-import { columns, fitOf, goneRoofs, solidFit, wing } from '../../src/world/stations/benrath/plan';
+import { columns, fitOf, goneRoofs, seatsOf, solidFit, wing } from '../../src/world/stations/benrath/plan';
 import { TODAY } from '../../src/world/stations/ways';
 import { solids, STATIONS, topAt, type Platform } from '../../src/world/stations/plan';
 
@@ -69,6 +69,28 @@ describe('Benrath station', () => {
       }
       expect(n).toBeLessThan(4000);
       for (const [t, u] of coversOf(p, fitOf(p)!)) expect(inHole(p, t, u, 0.5), `${p.tracks} at ${t}`).toBe(false);
+    }
+  });
+
+  it('seats stand clear of stairs, columns, each other and the strips for the blind', () => {
+    for (const p of platforms) {
+      const f = fitOf(p)!;
+      const places = seatsOf(p, f).map(({ model, t, u, turn }) => {
+        // the middle of what it covers; both kinds lie along the platform
+        const row = model === 'seatrow';
+        return { t: t + (row ? Math.cos(turn) * 0.28 : 0), u: u - (row ? Math.sin(turn) * 0.28 : 0), long: row ? 1.12 : 1, deep: row ? 0.26 : 0.6 };
+      });
+      expect(places.length).toBeGreaterThan(10);
+      const guide = floorOf(p, f).filter((q) => q.kind.startsWith('guide')).map((q) => q.geometry.getAttribute('position'));
+      places.forEach((a, i) => {
+        const name = `${p.tracks} at ${a.t.toFixed(1)}`;
+        expect(inHole(p, a.t, a.u, 0.9), name).toBe(false);
+        for (const [t, u] of columns(f)) expect(Math.abs(t - a.t) > a.long + 0.1 || Math.abs(u - a.u) > a.deep + 0.1, `${name}: column`).toBe(true);
+        for (const b of places.slice(i + 1)) expect(Math.abs(b.t - a.t) > a.long + b.long - 0.01 || Math.abs(b.u - a.u) > a.deep + b.deep - 0.05, `${name}: seat at ${b.t}`).toBe(true);
+        for (const P of guide) for (let k = 0; k < P.count; k++) {
+          expect(Math.abs(-P.getZ(k) - a.t) > a.long || Math.abs(P.getX(k) - a.u) > a.deep + 0.2, `${name}: strip`).toBe(true);
+        }
+      });
     }
   });
 

@@ -58,8 +58,8 @@ export function buildPlatform(p: Platform, name: string): Built {
     if (kind === 'board') board(s, name);
     else if (kind === 'clock') clock(s);
     else if (kind === 'case') timetable(s);
-    else if (kind === 'shelter') shelter(s);
-    else if (kind === 'bench') bench(s);
+    else if (kind === 'shelter') shelter(s, !fit);
+    else if (kind === 'bench') fit || bench(s); // seatsOf
     else if (kind === 'bin') s.turned(0, 0, [[0.19, 0.12], [0.21, 0.9], [0, 0.95]], 8, STEEL);
     else {
       const h = kind === 'low' ? LOW : LAMP;
@@ -177,11 +177,12 @@ function timetable(s: Shape): void {
 }
 
 /** Back wall, roof, posts and a bench; open to the track. */
-function shelter(s: Shape): void {
+function shelter(s: Shape, seat: boolean): void {
   for (const x of [-2.05, 0, 2.05]) for (const z of [-0.62, 0.72]) s.box(x, 1.18, z, 0.07, 2.36, 0.07, STEEL);
   s.box(0, 2.42, 0.02, 4.5, 0.1, 1.75, STEEL);
   s.box(0, 0.5, 0.72, 4.1, 0.8, 0.03, GREY);
   s.box(0, 1.6, 0.72, 4.1, 0.05, 0.05, STEEL);
+  if (!seat) return;
   s.box(0, 0.45, 0.42, 3.2, 0.05, 0.38, WOOD);
   for (const x of [-1.3, 1.3]) s.box(x, 0.22, 0.42, 0.06, 0.44, 0.3, STEEL);
 }
