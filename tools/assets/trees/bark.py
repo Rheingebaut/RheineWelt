@@ -80,17 +80,16 @@ def chestnut(b):
 
 
 def plane(b):
-    """Three coats, each with holes where flakes have come off: olive-grey on top, then paler, the freshest cream."""
-    n = lambda k: b.noise(13 * k, 7 * k) + 0.4 * b.noise(34 * k, 21 * k) + 0.12 * b.noise(120, 90)
-    coat = [step(-0.03, 0.03, n(1.0) - 0.3), step(-0.03, 0.03, n(1.1) + 0.08), step(-0.03, 0.03, n(1.25) + 0.6)]
-    grain = b.noise(200, 200); soft = b.noise(10, 8); pores = step(1.4, 2.2, b.noise(150, 110))
-    c = np.zeros((N, N, 3)) + (0.68, 0.62, 0.44); h = 0.3 * soft
-    for q, col, thick in zip(reversed(coat), ((0.42, 0.385, 0.25), (0.27, 0.262, 0.18), (0.165, 0.155, 0.125)), (2.0, 2.6, 3.0)):
-        beside = np.clip(nd.gaussian_filter(q, 2.2, mode='wrap') * 2 - q * 2, 0, 1); rim = np.clip(q - nd.gaussian_filter(q, 3, mode='wrap'), 0, 1) * 2
-        c = c * (1 - 0.62 * beside)[..., None]  # the crack at a flake's edge
-        c = mix(c, np.array(col) * (1 + 0.12 * soft + 0.08 * grain + 0.3 * rim - 0.18 * pores)[..., None], q[..., None]); h = h + thick * q + 1.2 * rim
-    specks = step(2.2, 2.7, b.noise(90, 70)); h = h - 0.8 * specks
-    return h + 0.12 * grain, c * (1 - 0.45 * specks)[..., None]
+    """Flakes that came off at different times: colour from a picture of such bark (plane_flakes.webp), the steps between the coats
+    reckoned from it. Freshly bare is cream and lies deepest, then olive, then the old grey-brown coat on top."""
+    c = np.asarray(Image.open(Path(__file__).parent / 'plane_flakes.webp').convert('RGB').resize((N, N), Image.Resampling.LANCZOS), 'float32') / 255
+    c = np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4); l = c @ np.array([0.2126, 0.7152, 0.0722])
+    slow = nd.gaussian_filter(l, 90, mode='wrap'); c = c * (l.mean() / slow)[..., None] ** 0.8; l = c @ np.array([0.2126, 0.7152, 0.0722]); flat = nd.median_filter(l, 9, mode='wrap')
+    green = nd.median_filter(c[..., 1] - 0.5 * (c[..., 0] + c[..., 2]), 9, mode='wrap'); lo, hi = np.percentile(flat, [30, 72])
+    bare = step(lo + 0.45 * (hi - lo), lo + 0.75 * (hi - lo), flat); olive = step(np.percentile(green, 45), np.percentile(green, 75), green) * (1 - bare); old = 1 - np.maximum(bare, olive)
+    h = nd.gaussian_filter(2.4 * olive + 4.6 * old, 1.2, mode='wrap') + 0.25 * b.noise(10, 8) + 0.1 * b.noise(200, 200)
+    c = c * (1 + 0.5 * bare[..., None] * np.array([1.0, 0.95, 0.8])) * mix(np.ones(3), np.array([1.0, 1.02, 0.72]), olive[..., None]) * mix(np.ones(3), np.array([1.02, 0.95, 0.8]), old[..., None])
+    return h, c
 
 
 def birch(b):
