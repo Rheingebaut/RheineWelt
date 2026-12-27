@@ -99,8 +99,8 @@ interface Ask {
   path?: boolean;
 }
 
-/** Metres from the edge of a pavement to the outside of a post: where one goes, and what is left as it is. */
-const EDGE = { at: 0.4, most: 0.55 };
+/** Metres from the edge of a pavement to the outside of a post: where one goes, and what is left as it is. Where it would have to go further than `step`, people get round it, and at a corner it would end up in the next street. */
+const EDGE = { at: 0.4, most: 0.55, step: 2.5 };
 /** One thin post in five is not quite upright, by 1.5° at most. */
 const LEANS = { share: 0.2, most: 0.036 };
 
@@ -237,7 +237,7 @@ export function placeSigns(site: Site, book: SignBook, bounds: { x0: number; x1:
   }
   /**
    * Nobody puts a post where people walk: one that would stand in a pavement goes to its nearer edge, at the kerb or at the back, `EDGE`
-   * metres in; to the other one where that is taken. On a square, with no edge near, it stays.
+   * metres in; to the other one where that is taken. With no edge near it stays.
    */
   function toEdge(p: Post, x: number, z: number): Two {
     if (p.kind === 'arm' || site.surface.at(x, z) !== Surface.pavement) return [x, z];
@@ -249,8 +249,8 @@ export function placeSigns(site: Site, book: SignBook, bounds: { x0: number; x1:
     }).sort((a, b) => a.d - b.d);
     if (room[0]!.d <= EDGE.most + half) return [x, z];
     for (const { s, d } of room) {
-      if (d === Infinity) continue;
       const step = (d - EDGE.at - half) * s;
+      if (Math.abs(step) > EDGE.step) continue;
       const [px, pz] = [x + across[0] * step, z + across[1] * step];
       if (!site.onRoad(px, pz, FROM_LANE) && free(px, pz, p.go, half, 3.4) && !site.kerbs.near(px, pz, 4)[0]?.p.drop) return [px, pz];
     }
