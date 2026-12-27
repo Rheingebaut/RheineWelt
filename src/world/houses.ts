@@ -388,17 +388,21 @@ export class Houses {
   /**
    * Takes the plain roofs on posts on these outlines out, and nothing else: a house may stand against them. The generator
    * (tools/bake/facade_gen.py, build_canopy) makes such a roof from its top, the same points 20 cm lower, and posts.
+   * `others` = outlines of the roofs that stay; their posts stay too.
    */
-  async cutCanopies(rings: readonly number[][], inside: (x: number, z: number, ring: readonly number[]) => boolean, tile?: string): Promise<void> {
-    const within = (x: number, z: number, ring: readonly number[]): boolean => {
-      if (inside(x, z, ring)) return true;
+  async cutCanopies(rings: readonly number[][], others: readonly number[][], inside: (x: number, z: number, ring: readonly number[]) => boolean, tile?: string): Promise<void> {
+    /** Metres from an outline, 0 inside. */
+    const away = (x: number, z: number, ring: readonly number[]): number => {
+      if (inside(x, z, ring)) return 0;
+      let least = Infinity;
       for (let i = 0, n = ring.length; i < n; i += 2) {
         const [ax, az, dx, dz] = [ring[i]!, ring[i + 1]!, ring[(i + 2) % n]! - ring[i]!, ring[(i + 3) % n]! - ring[i + 1]!];
         const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
-        if (Math.hypot(x - ax - dx * t, z - az - dz * t) < 0.12) return true;
+        least = Math.min(least, Math.hypot(x - ax - dx * t, z - az - dz * t));
       }
-      return false;
+      return least;
     };
+    const within = (x: number, z: number, ring: readonly number[]): boolean => away(x, z, ring) < 0.12;
     const v = new THREE.Vector3();
     const m = new THREE.Matrix4();
     const zero = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -450,7 +454,11 @@ export class Houses {
         if (!o.isInstancedMesh || o.name !== 'post') continue;
         for (let i = 0; i < o.count; i++) {
           o.getMatrixAt(i, m);
-          if (here.some((r) => within(m.elements[12]!, m.elements[14]!, r))) o.setMatrixAt(i, zero);
+          // posts stand at the corners of the rectangle round each piece of roof, which may lie well outside a slanting
+          // outline: each belongs to the nearest roof
+          const [x, z] = [m.elements[12]!, m.elements[14]!];
+          const mine = Math.min(...here.map((r) => away(x, z, r)));
+          if (mine < 2.5 && others.every((r) => away(x, z, r) > mine)) o.setMatrixAt(i, zero);
         }
         o.instanceMatrix.needsUpdate = true;
       }

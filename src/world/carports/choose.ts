@@ -26,6 +26,8 @@ export interface Carport {
   left: boolean;
   right: boolean;
   back: boolean;
+  /** Against a house with no way in for a car: the roof over a terrace. Light forms only, and no car. */
+  terrace: boolean;
   /** 0 … 1, for everything in it that is left to chance. */
   seed: number;
   /** 0 = new, 1 = neglected. A parameter of its own, so that a story can change it. */
@@ -114,24 +116,70 @@ export function chooseCarports(tiles: readonly Pick<SiteTile, 'id' | 'buildings'
   const solid = all.filter(({ b }) => !CANOPY.test(b.fn ?? ''));
   const houses = new RingIndex(solid.map(({ b }) => b.ring));
   const roads = new RoadIndex(tiles.flatMap((t) => t.roads).filter((r) => CAR_ROAD.test(r.class) && !r.bridge));
+  const tall = new RingIndex(solid.filter(({ b }) => (b.h ?? 0) > 4).map(({ b }) => b.ring));
   const homes = solid.filter(({ b }) => (b.h ?? 0) > 4).map(({ b }) => ({ b, x: mean(b.ring, 0), z: mean(b.ring, 1) }));
 
   const rough = spots.map((s) => {
     const p = place(s, houses, roads);
     const [mx, mz] = [Math.round(s.x * 2), Math.round(s.z * 2)];
-    return { ...p, id: `carport:${mx}_${mz}`, tile: s.tile, ring: s.b.ring, x: s.x, z: s.z, seed: hash(mx, mz), wear: hash(mz + 0.5, mx) ** 1.4, taste: tasteAt(s, homes) };
+    return { ...p, id: `carport:${mx}_${mz}`, tile: s.tile, ring: s.b.ring, x: s.x, z: s.z, seed: hash(mx, mz), wear: hash(mz + 0.5, mx) ** 1.4, taste: tasteAt(s, homes), terrace: atHouse(p, s, tall) && !driveIn(p, s, houses, roads) };
   });
   // the one with the higher number chooses first; the others look at those round them that chose before
   const kinds = new Map<string, CarportKind>();
   for (const c of [...rough].sort((a, b) => b.seed - a.seed || (a.id < b.id ? -1 : 1))) {
     const taken = new Set(rough.filter((o) => o !== c && kinds.has(o.id) && Math.hypot(o.x - c.x, o.z - c.z) < NEIGHBOURS).map((o) => kinds.get(o.id)!));
     // weighted draw: the smallest of −ln(r) / weight wins, so taking one away does not mix up the rest
-    const order = KINDS.filter((k) => fits(k, c))
+    const order = KINDS.filter((k) => fits(k, c) && (!c.terrace || k === 'timber' || k === 'steel'))
       .map((k) => ({ k, at: -Math.log(1e-6 + hash(c.seed * 97 + KINDS.indexOf(k) * 13.7, 3)) / LIKELY[c.taste][k] }))
       .sort((a, b) => a.at - b.at);
     kinds.set(c.id, (order.find((o) => !taken.has(o.k)) ?? order[0]!).k);
   }
   return rough.map(({ taste: _, ...c }) => ({ ...c, kind: kinds.get(c.id)! }));
+}
+
+type Laid = Pick<Carport, 'rotation' | 'width' | 'depth'>;
+
+/** Metres of a way in that is still a drive, and the width of the squares it is looked for in. */
+const DRIVE = 30;
+const STEP = 1.5;
+
+/** A way from the opening to a street or yard road, round the buildings. */
+function driveIn(c: Laid, s: Spot, houses: RingIndex, ways: RoadIndex): boolean {
+  const out = c.depth / 2 + 1.2;
+  const [x0, z0] = [s.x - Math.sin(c.rotation) * out, s.z - Math.cos(c.rotation) * out];
+  if (!ways.nearest(x0, z0, DRIVE)) return false;
+  const n = Math.ceil(DRIVE / STEP);
+  const seen = new Set<number>([0]);
+  let edge: [number, number][] = [[0, 0]];
+  for (let way = 0; way < n && edge.length; way++) {
+    const next: [number, number][] = [];
+    for (const [i, j] of edge) {
+      const [x, z] = [x0 + i * STEP, z0 + j * STEP];
+      if (ways.nearest(x, z, 4)) return true;
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        const key = (i + di) * 1000 + j + dj;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        if (!houses.has(x + di * STEP, z + dj * STEP)) next.push([i + di, j + dj]);
+      }
+    }
+    edge = next;
+  }
+  return false;
+}
+
+/** A house, not only a garage, stands against one of its sides. */
+function atHouse(c: Laid, s: Spot, tall: RingIndex): boolean {
+  const [cos, sin] = [Math.cos(c.rotation), Math.sin(c.rotation)];
+  const [w, d] = [c.width / 2 + 0.6, c.depth / 2 + 0.6];
+  return ([[w, 0], [-w, 0], [0, d]] as const).some(([a, b]) => tall.has(s.x + cos * a + sin * b, s.z - sin * a + cos * b));
+}
+
+/** Outlines of the roofs on posts that are not among `rings`: they stay as the houses drew them. */
+export function otherCanopies(buildings: readonly { fn?: string; ring: number[] }[], rings: readonly number[][]): number[][] {
+  const name = (r: readonly number[]): string => r.slice(0, 6).join();
+  const mine = new Set(rings.map(name));
+  return buildings.filter((b) => CANOPY.test(b.fn ?? '') && !mine.has(name(b.ring))).map((b) => b.ring);
 }
 
 const mean = (ring: readonly number[], k: 0 | 1): number => ring.reduce((s, v, i) => (i % 2 === k ? s + v : s), 0) / (ring.length / 2);

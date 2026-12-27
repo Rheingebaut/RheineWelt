@@ -424,14 +424,19 @@ def parts():
     part('deck').poly([(-0.5, 0, 0.5), (0.5, 0, 0.5), (0.5, 0, -0.5), (-0.5, 0, -0.5)], 'plain', X)
     part('ceiling').poly([(-0.5, 0, -0.5), (0.5, 0, -0.5), (0.5, 0, 0.5), (-0.5, 0, 0.5)], 'wood', X)
 
-    # what rain leaves under an edge: a dark stain half a metre wide with a torn lower rim; y = 0 the edge, front to -z
+    # what rain leaves under an edge: a stain half a metre wide, black at the edge and fading into the concrete below,
+    # longer where a run comes down; y = 0 the edge, front to -z. The piece is as long as its longest run (1)
     for k in range(3):
         rng, r = random.Random(40 + k), part(f'run{k}')
-        low = [rng.uniform(0.15, 1) * (0.35 if rng.random() < 0.5 else 1) for _ in range(9)]
-        low = [low[0]] + [(a_ + b_) / 2 if i % 2 else b_ for i, (a_, b_) in enumerate(zip(low, low[1:]))][:7] + [low[0]]
-        for i in range(8):
-            x0, x1 = i / 16 - 0.25, (i + 1) / 16 - 0.25
-            r.poly([(x0, -low[i], 0), (x0, 0, 0), (x1, 0, 0), (x1, -low[i + 1], 0)], 'concrete', Y)
+        n = 16
+        runs = [(rng.uniform(0.05, 0.95) * n, rng.uniform(0.3, 0.8), rng.uniform(0.8, 1.8)) for _ in range(4)]
+        low = [min(1, 0.22 + sum(h_ * math.exp(-((i - c_) / w_) ** 2) for c_, h_, w_ in runs) * math.sin(math.pi * i / n)) for i in range(n + 1)]
+        for i in range(n):
+            x0, x1 = i / n / 2 - 0.25, (i + 1) / n / 2 - 0.25
+            for (a0, a1, c0, c1) in ((0, 0.45, 0.12, 0.3), (0.45, 1, 0.3, 1)):
+                r.poly([(x0, -low[i] * a1, 0), (x0, -low[i] * a0, 0), (x1, -low[i + 1] * a0, 0), (x1, -low[i + 1] * a1, 0)], 'concrete', Y)
+                for v_, q_ in zip(range(-4, 0), (c1, c0, c0, c1)):
+                    r.c[v_] = (q_, q_, q_, 0)
 
     # plain boxes and a smooth arch for far away
     for name, band, axis in (('timber', 'wood', X), ('post', 'wood', Y), ('steel', 'plain', Y), ('rail', 'plain', X), ('pier', 'concrete', Y), ('slab', 'concrete', X), ('tube', 'zinc', Y)):

@@ -1,5 +1,6 @@
 // World: loads the whole area behind a progress bar (no loading while moving),
 // shows ground and buildings, and owns `groundAt`.
+import { otherCanopies } from './carports/choose';
 import * as THREE from 'three';
 import { dataUrl } from '../core/base';
 import type { Events } from '../core/events';
@@ -502,7 +503,7 @@ export class World implements WorldApi {
     }
     if (dressing) {
       await dressing.build(Math.min(8, maxAniso), this.roadLiftAt);
-      await this.houses?.cutCanopies(dressing.carportRings(''), insideRing);
+      await this.houses?.cutCanopies(dressing.carportRings(''), otherCanopies(this.mapTiles.flatMap((t) => t.buildings), dressing.carportRings('')), insideRing);
       dressing.setNight(this.night.value);
       this.view.add(dressing.group);
       this.view.followers.push((camera) => dressing.update(camera, this.detail.trees, this.detail.grass));

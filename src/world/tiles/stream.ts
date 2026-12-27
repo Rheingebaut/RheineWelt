@@ -17,6 +17,7 @@
 //
 // In the air (rules.ts, `flightOf`): high and fast, the far view is enough and nothing comes in. Lower than
 // 90 m, or there within 12 s of sinking, the squares below and 8 s ahead get their solids first, in slices.
+import { otherCanopies } from '../carports/choose';
 import * as THREE from 'three';
 import { dataUrl } from '../../core/base';
 import type { Bounds, BoxCollision, GroundAt, KeepOut, Manifest, ObjectCollision, PostCollision, TileData } from '../../core/types';
@@ -1017,7 +1018,7 @@ export class TileStream {
       host.stats.buildingTriangles += b.triangles;
     }
     await breathe();
-    if ((await planned) && houses) await houses.cutCanopies(this.dressing!.carportRings(t.id), insideRing, t.id);
+    if ((await planned) && houses) await houses.cutCanopies(this.dressing!.carportRings(t.id), otherCanopies(t.data?.buildings ?? [], this.dressing!.carportRings(t.id)), insideRing, t.id);
     const yards = planBarriers({ runs: this.dressing?.gardensIn(t.id)?.runs ?? [], pieces: [] }, host.standAt, this.open);
     if (things.fences || yards.panels.length) {
       const layer = await drawBarriers([...(things.fences ? [things.fences] : []), yards], dataUrl('/textures/buildings'), this.anisotropy);

@@ -34,7 +34,7 @@ export function carsUnder(list: readonly Carport[], cars: CarCatalogue, groundAt
   const colours = cars.colours.flatMap((g) => g.hex);
   const out: Placed[] = [];
   for (const c of list) {
-    if (hash(c.seed * 53, 2) > 0.4) continue;
+    if (c.terrace || hash(c.seed * 53, 2) > 0.4) continue;
     const s = standing(c, groundAt);
     if (!s) continue;
     const { opening } = fitCarport(c, s.ground, true);

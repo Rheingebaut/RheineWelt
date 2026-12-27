@@ -449,14 +449,13 @@ const BUILD: Record<Carport['kind'], Build> = {
     }
     if (m.close) {
       // black runs down from the top edge, uneven, more of them with age
-      const dark: Vec = [0.10, 0.095, 0.085];
       const runs = (a: Vec, b: Vec, yaw: number, k0: number): void => {
         const q = steps(Math.hypot(b[0] - a[0], b[2] - a[2]), 0.42);
         for (let i = 0; i < q.n; i++) {
           if (hash(i + k0, m.c.seed * 31) > 0.3 + 0.65 * m.c.wear) continue;
           const l = (0.05 + 0.2 * hash(i * 3 + k0, 8)) * (0.35 + 0.65 * m.c.wear);
           const f = (i + 0.5) / q.n;
-          m.put(`run${Math.floor(hash(i, k0 + 2) * 3)}`, [a[0] + (b[0] - a[0]) * f, high + 0.001, a[2] + (b[2] - a[2]) * f], dark, undefined, [yaw, 0, 0], [q.step / 0.5, l, 1]);
+          m.put(`run${Math.floor(hash(i, k0 + 2) * 3)}`, [a[0] + (b[0] - a[0]) * f, high + 0.001, a[2] + (b[2] - a[2]) * f], tint, undefined, [yaw, 0, 0], [q.step / 0.5, l, 1]);
         }
       };
       const o = 0.046; // 6 mm in front of the parapet
@@ -475,8 +474,8 @@ const BUILD: Record<Carport['kind'], Build> = {
     const f = frame(m, tint, 0.13, 0, 0.2);
     const y = f.roof;
     lining(m, y, 0, tint);
-    fascia(m, y, 0, -0.12, 0.17, times(tint, 1.15), 1, 0.02);
-    rim(m, y + 0.185, 0, 0.05, [0.62, 0.64, 0.66]);
+    fascia(m, y, 0, -0.12, 0.1, times(tint, 1.15), 1, 0.02);
+    rim(m, y + 0.115, 0, 0.05, [0.62, 0.64, 0.66]);
     const [nx, nz] = [steps(W - 0.06, 1), steps(D - 0.06, 1)];
     if (m.plain) m.put('slab', [0, y + 0.13, 0], [0.16, 0.2, 0.07], [W, 0.14, D]);
     else {
@@ -486,18 +485,18 @@ const BUILD: Record<Carport['kind'], Build> = {
           m.put(`mat${Math.floor(k * 3)}`, [nx.at(i), y + 0.15, nz.at(j)], times([1, 1, 1], 0.85 + 0.3 * k), [nx.step, 0, nz.step], [0, 0, 0]);
         }
       }
-      const n = Math.round(W * D * 1.6);
+      const n = Math.round(W * D * 4);
       for (let i = 0; i < n; i++) {
         const [a, b, k] = [hash(i, m.c.seed * 11), hash(i + 0.5, m.c.seed * 13), hash(i, 77)];
         // taller towards the back
-        m.put(`grass${i % 2}`, [(a - 0.5) * (W - 0.4), y + 0.18, (b - 0.5) * (D - 0.4)], times([1, 1, 1], 0.8 + 0.4 * k), undefined, [k * 6, 0, 0], [1, 0.5 + 0.6 * k, 1]);
+        m.put(`grass${i % 2}`, [(a - 0.5) * (W - 0.4), y + 0.18, (b - 0.5) * (D - 0.4)], times([1, 1, 1], 0.8 + 0.4 * k), undefined, [k * 6, 0, 0], [1.5, 0.6 + 0.8 * k * k, 1.5]);
       }
       // cushions that lean over the front edge
-      const e = steps(W - 0.2, 0.24);
-      for (let i = 0; i < e.n; i++) {
+      const e = steps(W - 0.2, 0.17);
+      for (let i = 0; i < 2 * e.n; i++) {
         const k = hash(i, m.c.seed * 19);
-        if (k < 0.45) continue;
-        m.put('cushion', [e.at(i), y + 0.2, -D / 2 + 0.01 - 0.05 * k], m.pick(30 + i, [[0.34, 0.44, 0.10], [0.44, 0.50, 0.13], [0.40, 0.22, 0.12]] as Vec[]), undefined, [k * 9, 0, 0], [0.7 + 0.5 * k, 0.8 + 0.5 * k, 0.7 + 0.5 * k]);
+        if (k < 0.2) continue;
+        m.put('cushion', [e.at(i % e.n) + (k - 0.5) * 0.1, y + 0.19, -D / 2 + (i < e.n ? 0.02 - 0.06 * k : 0.2 + 0.25 * k)], m.pick(30 + i, [[0.34, 0.44, 0.10], [0.44, 0.50, 0.13], [0.40, 0.22, 0.12]] as Vec[]), undefined, [k * 9, 0, 0], [0.7 + 0.5 * k, 0.8 + 0.5 * k, 0.7 + 0.5 * k]);
       }
     }
     const last = f.zs[f.zs.length - 1]!;

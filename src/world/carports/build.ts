@@ -79,6 +79,9 @@ export function assemble(list: readonly Placement[], parts: Parts, wear: number,
       normal[c * 3 + 2] = Math.round(n.z * 127);
       const painted = U.getY(j) > 0.5;
       const rgb = [C.getX(j), C.getY(j), C.getZ(j)].map((s, a) => (painted ? s * p.tint[a]! : s * (p.part.startsWith('mat') || p.part.startsWith('grass') ? p.tint[a]! : 1)));
+      // light gathers on the crests of a corrugated sheet; far away the mean of both
+      if (p.part === 'arch') for (let a = 0; a < 3; a++) rgb[a]! *= Math.abs(Math.abs(P.getZ(j)) - 0.045) < 0.01 ? 1.12 : 0.62;
+      else if (p.part === 'arch0') for (let a = 0; a < 3; a++) rgb[a]! *= 0.87;
       age(rgb, band, v, n, wear, seed);
       for (let a = 0; a < 3; a++) color[c * 4 + a] = Math.round(255 * Math.min(1, Math.max(0, rgb[a]!)));
       c++;

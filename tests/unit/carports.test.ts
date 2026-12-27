@@ -5,7 +5,7 @@ import { fitCarport } from '../../src/world/carports/fit';
 import { carportBodies } from '../../src/world/carports/place';
 
 const carport = (kind: CarportKind, width: number, depth: number, more: Partial<Carport> = {}): Carport => ({
-  id: 'c', tile: 't', ring: [], x: 0, z: 0, rotation: 0, width, depth, kind, left: false, right: false, back: false, seed: 0.37, wear: 0.4, ...more,
+  id: 'c', tile: 't', ring: [], x: 0, z: 0, rotation: 0, width, depth, kind, left: false, right: false, back: false, terrace: false, seed: 0.37, wear: 0.4, ...more,
 });
 const flat = (): number => 0;
 const SIZES = [[2.6, 5], [3.4, 6.2], [5.6, 5.8], [3.2, 9.5], [6.8, 7.4]] as const;
@@ -67,6 +67,17 @@ describe('choice', () => {
     expect(kinds(choose([5, 3, 1, 0, 2, 4]))).toBe(kinds(list));
     for (const a of list) for (const b of list) if (a.id < b.id && Math.hypot(a.x - b.x, a.z - b.z) < 12) expect(a.kind).not.toBe(b.kind);
     expect(NEIGHBOURS).toBeGreaterThan(12);
+  });
+
+  test('behind a house, out of reach of a car, it is a light roof over a terrace', () => {
+    const t = street([0, 6]);
+    const house = { id: 'h', fn: '31001_1010', h: 8, ring: [-6, 1, 12, 1, 12, 8, -6, 8] };
+    (t.buildings as unknown[]).push(house);
+    const list = chooseCarports([t] as unknown as Tiles, new Set<never>() as unknown as Parameters<typeof chooseCarports>[1]);
+    const [behind, free] = [list.find((c) => c.x < 10)!, list.find((c) => c.x > 40)!];
+    expect(behind.terrace).toBe(true);
+    expect(['timber', 'steel']).toContain(behind.kind);
+    expect(free.terrace).toBe(false);
   });
 
   test('porches and large roofs stay what they were', () => {
