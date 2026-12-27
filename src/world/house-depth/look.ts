@@ -112,12 +112,38 @@ vec4 opposite(vec3 p, vec3 r, vec3 n, vec3 lit, float ground) {
   return vec4(mix(c, vec3(.075, .068, .055), tree) * lit, max(a, tree));
 }`;
 
+/** Before the room of a shop: a low stage with goods in two rows, each at its own depth, so that they shift against the room when one walks past. */
+const DISPLAY = /* glsl */ `
+vec3 display(vec3 r, vec3 p, vec3 rd, float service, float seed, vec2 wh) {
+  vec3 hit = p + rd * ((-5. - p.z) / rd.z);
+  r *= .55 + .45 * smoothstep(2.9, 1.4, abs(hit.x)); // corners far from the lamps
+  for (int i = 1; i >= 0; i--) {
+    float z = i > 0 ? -.75 : -.38, cellw = service > .5 ? 1.3 : .62;
+    vec3 q = p + rd * ((z - p.z) / rd.z); if (abs(q.x) > wh.x * .5 + .3) continue;
+    float k = q.x / cellw + float(i) * .5 + seed * 7., id = floor(k), x = (fract(k) - .5) * cellw, y = q.y - .42;
+    float a = bh(vec2(id, seed * 91. + float(i))), c = bh(vec2(id * 3.1, seed * 47.)), shape = 0.; vec3 col;
+    if (service > .5) { // plants on the sill
+      float leaf = length(vec2(x, (y - .33) * .9)) + .12 * bn(vec2(q.x, y) * 22.);
+      shape = a > .45 ? max(step(abs(x), .08) * step(y, .16), step(leaf, .22)) : 0.; col = y < .15 ? vec3(.30, .14, .08) : vec3(.05, .10, .035) * (.6 + bn(q.xy * 40.));
+    } else if (a > .62) { // a dummy with clothes
+      float w = y > 1.02 ? .075 : y > .5 ? .19 - .06 * abs(y - .85) : .15; shape = step(abs(x), w) * step(y, 1.22) * step(.02, abs(y - 1.03));
+      col = y > 1.02 ? vec3(.5, .46, .4) : mix(vec3(c, .3, 1. - c), vec3(.35), .55) * .5;
+    } else if (a > .18) { float h = .18 + .5 * c; shape = step(abs(x), .1 + .12 * c) * step(y, h); col = mix(vec3(a, c, .4), vec3(.4), .5) * (.45 + .25 * step(h - .05, y)); }
+    if (y < 0.) { shape = 1.; col = vec3(.30, .28, .25) * (.6 + .4 * smoothstep(-.42, 0., y)); }
+    shape *= step(0., q.y);
+    r = mix(r, col * (.7 + .3 * smoothstep(-.2, .2, x)) * (i > 0 ? .6 : .85), shape);
+  }
+  return r;
+}`;
+
 /** Kit: doors of steel and wood that age, lamps beside doors, and the shade inside every opening. */
 export function kitDepth(s: Shader): void {
   s.vertexShader = on(on(s.vertexShader, 'common', 'flat varying vec3 vAcross; flat varying float vFoot;'), 'project_vertex', 'vFoot = instanceMatrix[3].y; vAcross = (viewMatrix * modelMatrix * vec4(instanceMatrix[0].xyz, 0.)).xyz;');
   s.fragmentShader = s.fragmentShader.replace('vec3 shopRoom(', `flat varying vec3 vAcross; flat varying float vFoot;
 ${OPPOSITE}
-vec3 shopRoom(`)
+vec3 shopRoom(`).replace('vec3 room(vec3 p', `${DISPLAY}\nvec3 room(vec3 p`)
+    // by day the room is dim behind the pane; its lamps count at night
+    .replace('kitGlow = r * .35; }', 'r = display(r, vL, normalize(vL - vCamL), step(1.5, vPF.y), vSeed, vWH); kitGlow = r * .16; }')
     .replace('if (vKind > 5.5) {', /* glsl */ `if (vKind > 6.5) {
         float own = fract(vSeed * 37.7), hi = vWH.y - vL.y;
         if (vKind > 9.5) { // bricks set on edge over an opening

@@ -280,6 +280,7 @@ export async function deepenFronts(chunks: readonly ChunkLike[], buildings: read
     if (dwellings.includes(home)) {
       const from = storeysOf(home.seats);
       if (from) for (const p of wide) openWall(home, p, from, look, eras.get(home.b.id)!);
+      if (eras.get(home.b.id)!.era === 'postwar') stack(home, wide, look, eras.get(home.b.id)!.storeys);
       for (const p of wide) dress(home, p, look, eras.get(home.b.id)!);
     }
     const flat = home.b.h > 3.6 ? wide.filter((p) => attic(home, p, look)) : [];
@@ -392,6 +393,41 @@ export async function deepenFronts(chunks: readonly ChunkLike[], buildings: read
         uv.needsUpdate = win.needsUpdate = true;
       }
     }
+  }
+  /** Blocks of the post-war years have balconies one above the other, before the wide windows of one side of the house. */
+  function stack(home: Home, walls: readonly Plane[], look: Look, storeys: number): void {
+    if (!look.balconies || storeys < 3 || home.seats.some((s) => s.part.startsWith('balcony')) || walls.some((p) => p.seats.some((s) => s.part.startsWith('balcony')))) return;
+    const sides = walls.map((p) => {
+      const columns: Seat[][] = [];
+      for (const s of p.seats.filter((o) => /^win[23]$/.test(o.part) && o.w > 1.15 && o.h > 1 && o.h < 1.8 && o.y > p.ground + 3)) {
+        const same = columns.find((c) => Math.abs(at(p, c[0]!) - at(p, s)) < 0.12);
+        if (same) same.push(s);
+        else columns.push([s]);
+      }
+      return { p, columns: columns.filter((c) => c.length > 1).sort((a, c) => at(p, a[0]!) - at(p, c[0]!)), front: p.seats.some((s) => DOOR.test(s.part)) };
+    });
+    const best = sides.filter((o) => o.columns.length > 1 && [0.2, 0.5, 0.8].every((k) => open(o.p, o.p.t0 + (o.p.t1 - o.p.t0) * k))).sort((a, c) => Number(a.front) - Number(c.front) || c.columns.length - a.columns.length)[0];
+    if (!best) return;
+    const { p, columns } = best;
+    const tint = linear(look.balconies === 'balcony_solid' ? look.paint : mix(look.paint, look.panels ?? [0.55, 0.56, 0.57], 0.6));
+    let last = -Infinity;
+    columns.forEach((column, i) => {
+      const t = at(p, column[0]!);
+      const w = column[0]!.w + 1.2;
+      if ((i % 2 && columns.length > 3) || t - w / 2 < Math.max(last + 0.5, p.t0 + 0.2) || t + w / 2 > p.t1 - 0.2) return;
+      last = t + w / 2;
+      for (const s of column) {
+        const y = s.y - 0.88;
+        const room = { t0: t - w / 2, t1: t + w / 2, y0: y - 0.15, y1: y + 1 };
+        if (p.seats.some((o) => o !== s && at(p, o) - o.w / 2 < room.t1 && at(p, o) + o.w / 2 > room.t0 && o.y < s.y - 0.1 && o.y + o.h > room.y0)) continue;
+        // the lower half of the door that leads out; the glass above it is the window that was there
+        block(p, t - s.w / 4, y + 0.05, s.w / 2, 0.83, 0.03, srgb(s.tint));
+        const slab: Seat = { ...s, part: look.balconies!, y, w, h: 1.0, d: 1.3, param: 0, tint };
+        p.seats.push(slab);
+        home.seats.push(slab);
+        put(p.chunk, slab.part, slab);
+      }
+    });
   }
   function corner(p: Plane, mesh: THREE.Mesh, i: number): readonly [number, number] {
     v.fromBufferAttribute(mesh.geometry.getAttribute('position'), i).applyMatrix4(mesh.matrix);
