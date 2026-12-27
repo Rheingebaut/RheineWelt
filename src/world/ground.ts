@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { isOn } from '../core/switches';
 import type { BarrierLine, GroundAt, WaterShape } from '../core/types';
+import { hasLevel, noteCauses } from '../water/bank-causes';
 import { noteSheet, waterLevels, waterSheet, type WaterLevels } from '../water/flat-water';
 import { overWater } from '../water/over-level';
 import { boundsOfTiles, type HeightTile } from './heightgrid';
@@ -63,14 +64,28 @@ export function buildGroundGeometry(t: HeightTile, groundAt: GroundAt, water: re
   g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   // without water the attribute is left out: the shader then reads 0
-  const level = levels() ? waterLevels(water, t, groundAt, barriers.filter((b) => WALLS.has(b.kind)).map((b) => b.line)) : null;
+  const walls = barriers.filter((b) => WALLS.has(b.kind)).map((b) => b.line);
+  const level = levels() ? waterLevels(water, t, groundAt, walls) : null;
   const over = level ? level.over : isOn('waterBanks') && !levels() ? overWater(water, t, groundAt) : null;
   if (level) g.userData.waterLevels = level;
+  if (level && isOn('calmWater')) {
+    noteCauses(level, water, walls, t);
+    // on the ground the attribute of the sheet says 0 = not the sheet, and in its last place where the bank is stone
+    const causes = new Uint8Array(s * s * 4);
+    level.stone!.forEach((v, k) => (causes[k * 4 + 3] = Math.round(255 * v)));
+    g.setAttribute('waterSheet', new THREE.BufferAttribute(causes, 4, true));
+  }
   if (over) g.setAttribute('waterOver', new THREE.BufferAttribute(over, 1));
   g.setIndex(new THREE.BufferAttribute(idx, 1));
   g.computeBoundingSphere();
   g.computeBoundingBox();
   return g;
+}
+
+/** The waters whose shore is drawn as a strip of gravel: with `calmWater` only those without a level, as the others end in turf. */
+export function painted(ground: THREE.Mesh, t: HeightTile, water: readonly WaterShape[]): readonly WaterShape[] {
+  const w = ground.geometry.userData.waterLevels as WaterLevels | undefined;
+  return isOn('calmWater') ? water.filter((s) => !hasLevel(w, t, s)) : water;
 }
 
 /**

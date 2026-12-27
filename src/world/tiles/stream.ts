@@ -29,7 +29,7 @@ import { clearSlope, editTile, housesGone, plantsAt, streetEdit } from '../river
 import { Dressing, DressingPlanner, cutOutlines } from '../dressing';
 import { neighbourhood } from '../dressing/tile-plan';
 import type { KeepFree } from '../dressing/site';
-import { buildGroundGeometry, buildWater, chunkGround } from '../ground';
+import { buildGroundGeometry, buildWater, chunkGround, painted } from '../ground';
 import { Far, near as touching, sheltersOf, surveyWorld } from '../far';
 import { HeightField } from '../heightgrid';
 import { Houses, loadHouseMaterials } from '../houses';
@@ -987,7 +987,7 @@ export class TileStream {
     const openings = host.openings?.of(t.x0, t.z0, m.tileSize) ?? [];
     cutGeometry(ground.geometry, openings);
     if (streets && files.road) {
-      const shore = shoreGeometry(t.data?.water ?? [], level.now ? (x, z) => level.now!.groundAt(x, z) ?? host.field.groundAt(x, z) : host.field.groundAt, { x0: t.x0, z0: t.z0, size: m.tileSize });
+      const shore = shoreGeometry(painted(ground, files.heights, t.data?.water ?? []), level.now ? (x, z) => level.now!.groundAt(x, z) ?? host.field.groundAt(x, z) : host.field.groundAt, { x0: t.x0, z0: t.z0, size: m.tileSize });
       streets.into = root;
       await streets.loadTile({ id: t.id, x0: t.x0, z0: t.z0, size: m.tileSize, photo, ground, hide: files.road.hide, openings, rails: t.data?.rails ?? [] }, shore ? [{ geometry: shore, kind: 'path_gravel_edge' }] : [], leaveOut(bridges?.edit(t.id) ?? null, streetEdit(t.id)));
       streets.into = null;

@@ -13,6 +13,7 @@ import { GARDEN_COLOUR, GARDEN_PARS, gardenGround } from './dressing/gardens/gro
 import { river } from '../water/river-map';
 import { riverTint } from '../water/level/tint';
 import { LAST_PICTURE, wx } from './weather/uniforms';
+import { CALM_BANK, CALM_CLASS, CALM_LOOK, CALM_PARS } from './calm-water';
 import { WINTER_GREEN, lawn } from './season';
 
 let detail: THREE.DataTexture | null = null;
@@ -451,6 +452,7 @@ export function makePhotoMaterial(
     const flows = !!kit && !!surface && isOn('riverLook');
     const banks = !!kit && !!surface && isOn('waterBanks');
     const sheet = banks && isOn('waterLevel');
+    const calm = sheet && isOn('calmWater');
     const gardens = !!kit && !!surface && isOn('gaerten');
     const moves = !!kit && !!surface && isOn('riverLevel');
     if (moves) shader.uniforms.uRiverTint = riverTint;
@@ -463,7 +465,7 @@ export function makePhotoMaterial(
       shader.uniforms.uKitMean = { value: kit.means };
       const L = SURFACE_CLASSES.map((c) => SURFACE_LOOK[c]);
       const layerOf = L.map((l) => (l.layer ? kit.layers.indexOf(l.layer) : -1));
-      kitPars = `${moves ? LEVEL_PARS : ''}${flows ? RIVER_PARS : ''}${gardens ? GARDEN_PARS : ''}${banks ? BANK_PARS : ''}${sheet ? SHEET_PARS : ''}
+      kitPars = `${moves ? LEVEL_PARS : ''}${flows ? RIVER_PARS : ''}${gardens ? GARDEN_PARS : ''}${banks ? BANK_PARS : ''}${sheet ? SHEET_PARS : ''}${calm ? CALM_PARS : ''}
         uniform sampler2D uSurface;
         uniform highp sampler2DArray uKitC;
         uniform highp sampler2DArray uKitN;
@@ -477,6 +479,7 @@ export function makePhotoMaterial(
         // one ground class at this spot: colour, relief (x, z slope) and roughness, shine
         void kitTap( float cls, vec2 xz, vec2 gx, vec2 gz, vec3 photo, vec3 photoLow, vec2 ripple, out vec3 colour, out vec3 relief, out float shine ) {
           int ci = int( clamp( cls, 0.0, 11.0 ) + 0.5 );
+          ${calm ? CALM_CLASS : ''}
           float layer = K_LAYER[ ci ];
           shine = K_SHINE[ ci ];
           if ( ci == 8 ) { colour = K_COLOUR[ 8 ]; relief = vec3( ripple, 0.05 ); ${banks ? 'colour = mix( colour, bankColour, bankK ); relief = mix( relief, bankRelief, bankK ); shine = mix( shine, BANK_SHINE, bankK ); ' : ''}return; }
@@ -508,7 +511,7 @@ export function makePhotoMaterial(
           float clsHere = floor( texture2D( uSurface, ( floor( st + 0.5 ) + 0.5 ) / 1024.0 ).r * 255.0 + 0.5 );
           ${moves ? 'float clsMap = clsHere; clsHere = levelClass( clsHere );' : ''}
           ${flows ? RIVER_WAVES : ''}
-          ${banks ? `${sheet ? SHEET_BANK : BANK_LOOK}\n          if ( clsHere == 8.0 ) waterLevel = 1.0 - bankK;` : ''}
+          ${banks ? `${sheet ? (calm ? CALM_BANK.replace('BANK_HERE', moves ? 'vWater <= 0.0' : 'true') : SHEET_BANK) : BANK_LOOK}\n          if ( clsHere == 8.0 ) waterLevel = 1.0 - bankK;` : ''}
           ${banks && flows ? `riverK *= 1.0 - ${sheet ? 'max( bankK, sheetK )' : 'bankK'};` : ''}
           if ( nearK > 0.0${sheet ? ' && sheetK < 0.5' : ''} ) {
             vec2 gx = dFdx( vGroundXZ );
@@ -548,7 +551,7 @@ export function makePhotoMaterial(
           }
           ${flows ? RIVER_COLOUR.replace('RIVER_EDGE', sheet ? '0.0' : banks ? 'bankWet' : '0.0') : ''}
           ${moves ? LEVEL_COLOUR : ''}
-          ${sheet ? SHEET_LOOK : ''}`;
+          ${sheet ? (calm ? CALM_LOOK : SHEET_LOOK) : ''}`;
     }
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\nvarying vec2 vGroundXZ;${moves ? '\nattribute float aWater;\nvarying float vWater;' : ''}`)

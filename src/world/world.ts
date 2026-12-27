@@ -12,7 +12,7 @@ import { Houses, loadHouseMaterials } from './houses';
 import { Landmark } from './landmarks';
 import { runAlone } from './light-clock';
 import { Bridges } from './bridges';
-import { buildApron, buildGroundGeometry, buildWater, chunkGround } from './ground';
+import { buildApron, buildGroundGeometry, buildWater, chunkGround, painted } from './ground';
 import { HeightField, parseBuildingCollision, type HeightTile } from './heightgrid';
 import { RoadNetwork, makeBlocked, railBarriers } from './roads';
 import { SURFACE_CLASSES, SURFACE_LOOK, loadGroundKit, makePhotoMaterial, makeWallMaterial, type GroundKit } from './surfaces';
@@ -399,7 +399,7 @@ export class World implements WorldApi {
       tileGroup.add(ground);
       this.stats.groundTriangles += (manifest.samples - 1) ** 2 * 2;
       if (streets && f.road) {
-        const shore = shoreGeometry((f.data?.water ?? []).filter((w) => !w.modelled), this.groundAt, { x0: f.t.x0, z0: f.t.z0, size: manifest.tileSize });
+        const shore = shoreGeometry(painted(ground, ht, (f.data?.water ?? []).filter((w) => !w.modelled)), this.groundAt, { x0: f.t.x0, z0: f.t.z0, size: manifest.tileSize });
         await streets.loadTile({ id: f.t.id, x0: f.t.x0, z0: f.t.z0, size: manifest.tileSize, photo: f.photo, ground, hide: f.road.hide }, shore ? [{ geometry: shore, kind: 'path_gravel_edge' }] : [], bridges?.edit(f.t.id) ?? null);
         progress(manifest.roads!.bytes / manifest.roads!.tiles.length, 'Straßen');
       }

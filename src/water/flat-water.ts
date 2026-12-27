@@ -29,7 +29,7 @@ const STEP_LOOK = 8;
 const POOL = 125;
 const POOL_FALL = 0.25;
 /** Ground this near to a water knows its level. */
-const REACH = 9;
+export const REACH = 9;
 /** The sheet goes on this far beyond the mapped edge, or until the ground comes out of it. */
 export const BEYOND = 0.7;
 /** At a wall along the edge it ends inside the wall instead, or water would lie behind it. */
@@ -47,6 +47,11 @@ export interface WaterLevels {
   edge: Float32Array;
   /** Two numbers per sample: the way the waves drift, m/s east and south. */
   flow: Float32Array;
+  /** The cross-sections of the streams round the tile. */
+  cuts: Cut[];
+  /** 0 … 1 per sample: stirred water, stony bank (switch `calmWater`, bank-causes.ts). */
+  rough?: Float32Array;
+  stone?: Float32Array;
 }
 export interface Cut {
   x: number;
@@ -369,7 +374,7 @@ export function waterLevels(shapes: readonly WaterShape[], tile: Grid, groundAt:
     }
   }
   for (const [k, by] of shift) edge[k]! += by;
-  return any ? { over, level, edge, flow } : null;
+  return any ? { over, level, edge, flow, cuts } : null;
 }
 
 /** The sheets that are drawn now: per tile the level at its height samples, only where there is water. */
@@ -404,7 +409,7 @@ export function sheetAt(x: number, z: number): number | null {
 /**
  * The flat sheet of water: the ground's own triangles laid at the level, as far as `BEYOND` over the mapped edge, without those
  * that lie wholly under the ground. So where it meets the ground is exactly where the ground reaches the level.
- * Numbers per point: x y z, over the bed (negative) | 1, drift x, drift z, depth to be shown.
+ * Numbers per point: x y z, over the bed (negative) | 1 (up to 2 where the water is stirred), drift x, drift z, depth to be shown.
  */
 export function waterSheet(w: WaterLevels, tile: Grid): { position: number[]; over: number[]; sheet: number[]; index: number[] } | null {
   const n = tile.samples;
@@ -415,11 +420,11 @@ export function waterSheet(w: WaterLevels, tile: Grid): { position: number[]; ov
   const index: number[] = [];
   const made = new Map<number, number>();
   // the terrain has no bed of a pond, so its depth grows with the distance from the shore
-  const values = (k: number): number[] => [tile.x0 + (k % n) * step, w.level[k]!, tile.z0 + Math.floor(k / n) * step, w.over[k]!, w.flow[k * 2]!, w.flow[k * 2 + 1]!, Math.min(1.6, Math.max(0, -w.over[k]!) + 0.3 * Math.max(0, -w.edge[k]! - 0.5))];
+  const values = (k: number): number[] => [tile.x0 + (k % n) * step, w.level[k]!, tile.z0 + Math.floor(k / n) * step, w.over[k]!, w.flow[k * 2]!, w.flow[k * 2 + 1]!, Math.min(1.6, Math.max(0, -w.over[k]!) + 0.3 * Math.max(0, -w.edge[k]! - 0.5)), w.rough?.[k] ?? 0];
   const put = (v: number[]): number => {
     position.push(v[0]!, v[1]!, v[2]!);
     over.push(v[3]!);
-    sheet.push(1, v[4]!, v[5]!, v[6]!);
+    sheet.push(1 + v[7]!, v[4]!, v[5]!, v[6]!);
     return over.length - 1;
   };
   const corner = (k: number): number => {

@@ -209,6 +209,8 @@ const DEFAULTS = {
   waterBanks: PLAYER,
   /** Every pond and stream has a level: a flat sheet with small waves fills its bed up to it (src/water/flat-water.ts, src/world/ground.ts, src/world/surfaces.ts); needs `waterBanks`. */
   waterLevel: PLAYER,
+  /** Small waters are calm and dark, rough only below sills and at the mouths of pipes; no pale line and no strip of gravel at the edge but a wet lip of earth; stone only where something causes it (src/world/calm-water.ts, src/water/bank-causes.ts); needs `waterLevel`. */
+  calmWater: PLAYER,
   /** Puddles grow over minutes of rain, from the low spots and gutters outwards, and shrink slowly afterwards (src/world/weather/sim.ts). Off: in rain the wet gutters look as if snow lay in them. */
   puddlesGrow: false,
   riverLevel: false, // the Rhine rises and falls by the calendar: floods, dry gravel (src/water/level/), docs/dev/river-level.md
