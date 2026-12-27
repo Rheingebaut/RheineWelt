@@ -8,6 +8,7 @@ import { placeCars, type CarStats } from './place-cars';
 import { placeBicycles, placeKit, shelterOutlines, type KitStats } from './place-kit';
 import { gardenBodies } from './gardens/kit';
 import { graveBodies, placeGraves } from './place-graves';
+import { placeWear } from './place-wear';
 import { placeWeeds, type Weeds } from './place-weeds';
 import { placeGraffiti, type Faces, type Graffito } from './place-graffiti';
 import { placePosters, type Poster } from './posters/place';
@@ -76,6 +77,7 @@ export function planDressing(input: PlanInput, on: DressingParts = dressingParts
   const shelters = shelterOutlines(input.tiles);
   const site = new Site(input.tiles, input.edges.kerbs, input.surface, input.standAt, input.keepFree, new Set(shelters.values()), input.decks, input.area);
   const plan = placeKit(site, input.kit, shelters, { ...on, signs: input.signs ?? null });
+  if (on.wear && on.fineWeeds) plan.decals.push(...placeWear(site, input.edges.parking));
   const cars = on.parked ? placeCars(site, input.edges.parking, input.cars) : null;
   const bicycles = on.parked ? placeBicycles(site, plan, input.kit) : [];
   const objects = [...plan.placed, ...bicycles];

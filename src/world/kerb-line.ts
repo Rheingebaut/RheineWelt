@@ -51,7 +51,7 @@ export interface KerbTile {
 /** Tracks run on lines of their own, and bridges and tunnels are models of their own: the kerb must meet them as before. */
 export const fixedBy = (map: { rails?: readonly { line: readonly number[] }[]; roads?: readonly { line: readonly number[]; bridge?: unknown; tunnel?: unknown }[] } | null | undefined): NonNullable<KerbTile['fixed']> => [
   ...(map?.rails ?? []).map(({ line }) => ({ line, by: 3 })),
-  ...(map?.roads ?? []).filter((r) => r.bridge || r.tunnel).map(({ line }) => ({ line, by: 8 })),
+  ...(map?.roads ?? []).filter((r) => r.bridge || r.tunnel).map(({ line }) => ({ line, by: 5 })),
 ];
 
 export interface Judged {

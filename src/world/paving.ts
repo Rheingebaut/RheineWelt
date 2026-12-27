@@ -48,16 +48,35 @@ const LINES = /* glsl */ `
         return clamp( ( floor( b ) * l + min( fract( b ), l ) - floor( a ) * l - min( fract( a ), l ) ) / w, 0.0, 1.0 );
       }`;
 
+/**
+ * What decades leave on paving, by the place in the world alone, so that yard, drive and pavement carry the same marks across
+ * their seams and nothing repeats. `wall`: 0..1 at house walls and hedges.
+ */
+const WEAR = /* glsl */ `
+      float wh( vec2 p ) { p = fract( mod( p, 4096.0 ) * vec2( 0.1031, 0.1137 ) ); p += dot( p, p.yx + 33.33 ); return fract( ( p.x + p.y ) * p.x ); }
+      float wn( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f );
+        return mix( mix( wh( i ), wh( i + vec2( 1.0, 0.0 ) ), f.x ), mix( wh( i + vec2( 0.0, 1.0 ) ), wh( i + 1.0 ), f.x ), f.y ); }
+      // x: grime, marks of rain and dark spills (a factor), y: sand and dust in the hollows, z: damp, where moss grows
+      vec3 wearAt( vec2 p, float wall ) {
+        float edge = wn( p * 9.0 ), fine = wn( p * 3.7 + 3.0 );
+        float grime = smoothstep( 0.42, 0.8, wn( p * 0.62 + 19.0 ) * 0.7 + fine * 0.3 );
+        float spill = smoothstep( 0.74, 0.82, wn( p * 1.15 + 53.0 ) + 0.1 * ( edge - 0.5 ) );
+        float k = ( 1.1 - 0.34 * grime ) * ( 1.0 - 0.32 * spill ) * ( 1.0 - wall * ( 0.08 + 0.3 * wn( p * 2.3 + 11.0 ) ) ) * ( 0.9 + 0.2 * wn( p * 0.11 ) );
+        return vec3( k, 0.38 * smoothstep( 0.55, 0.88, wn( p * 0.8 + 88.0 ) * 0.75 + edge * 0.25 ), clamp( wall * 1.1 + smoothstep( 0.52, 0.85, wn( p * 0.42 + 31.0 ) ) * 0.75, 0.0, 1.0 ) );
+      }`;
+
 /** `stones`: STONES per kind, zeros where a kind is not laid in stones. */
 export const PAVING_PARS = (stones: readonly (readonly number[])[]): string => /* glsl */ `
+${WEAR}
       const vec4 S_STONE[ ${stones.length} ] = vec4[ ${stones.length} ]( ${stones.map((s) => `vec4( ${s.map((x) => x.toFixed(4)).join(', ')} )`).join(', ')} );
 ${LINES}`;
 
 /**
  * Joints are averaged over what a pixel covers, so they thin out into the plain tone with distance instead of flickering; tone,
- * tilt, cracks and moss come from the place of a stone and fade the same way. `kerb`, `slabs`: numbers of these kinds.
+ * tilt, cracks and moss come from the place of a stone and fade the same way. `kerb`, `slabs`: numbers of these kinds; `rows`: those laid along the kerb (laying.ts),
+ * which carry what works on a street leave behind: trenches, slabs put in later, mended corners; `lanes`: asphalt of town streets.
  */
-export const PAVING = (kerb: number, slabs: number): string => /* glsl */ `
+export const PAVING = (kerb: number, slabs: number, rows: readonly number[], lanes: readonly number[]): string => /* glsl */ `
       vec4 stone = S_STONE[ vKind ];
       if ( stone.x > 0.0 ) {
         vec2 size = stone.xy, q = vUvM.yx / size, w = max( fwidth( q ), vec2( 0.0005 ) );
@@ -89,33 +108,81 @@ export const PAVING = (kerb: number, slabs: number): string => /* glsl */ `
           float pw = w.y * size.y;
           joint = mix( clamp( ( 0.5 * stone.z + 0.5 * pw - min( e.x, e.y ) ) / pw, 0.0, 1.0 ) * min( 1.0, stone.z / pw ), 0.075, smoothstep( 0.02, 0.05, pw ) );
         }
-        c *= 1.0 + ( ( a - 0.5 ) * 0.13 + ( b > 0.95 ? 0.06 : 0.0 ) - ( d > 0.96 ? 0.07 : 0.0 ) ) * one;
-        c *= mix( vec3( 1.0 ), vec3( 1.03, 1.0, 0.95 ), ( d - 0.5 ) * 1.6 * one );
+        float wide = smoothstep( 0.15, 0.4, size.x ), close = 1.0 - smoothstep( 0.012, 0.06, max( w.x, w.y ) * size.y );
+        vec3 wear = wearAt( vXZ, vMask.z );
+        // stones of several deliveries
+        c *= 1.0 + ( ( a - 0.5 ) * mix( 0.26, 0.2, wide ) + ( b > 0.93 ? 0.1 : 0.0 ) - ( d > 0.94 ? 0.12 : 0.0 ) ) * one;
+        c *= mix( vec3( 1.0 ), vec3( 1.04, 1.0, 0.94 ), ( d - 0.5 ) * 1.6 * one );
+        // the face of a stone: worn clouds a hand across, pores and grit close by
+        vec2 own = vXZ + 7.0 * vec2( a, d );
+        float cloud = wn( own * 7.0 ) * 0.6 + wn( own * 19.0 ) * 0.4;
+        c *= 1.0 + ( cloud - 0.5 ) * 0.24 * one;
+        c *= 1.0 + close * ( ( wh( floor( vXZ * 260.0 ) ) - 0.5 ) * 0.16 - 0.3 * step( 0.82, wn( own * 95.0 ) ) );
+        float tar = 0.0, rim = 0.0;
+        if ( ${rows.map((k) => `vKind == ${k}`).join(' || ')} ) {
+          float u = vUvM.x, v = vUvM.y, pw = max( fwidth( u ), fwidth( v ) );
+          vec2 mid = vec2( ( cell.x + 0.5 - stone.w * mod( cell.y, 2.0 ) ) * size.x, ( cell.y + 0.5 ) * size.y ); // of the slab: along, across
+          // laid and washed in stretches of different age; trodden pale in the middle, dirty at the kerb
+          c *= 0.88 + 0.22 * wh( vec2( floor( v / 21.0 ), 5.0 ) );
+          c *= 1.0 + 0.07 * smoothstep( 0.4, 0.9, u ) * ( 1.0 - smoothstep( 1.6, 2.3, u ) );
+          c *= 1.0 - 0.5 * ( 1.0 - smoothstep( 0.0, 0.6, u + 0.3 * wn( vXZ * 1.9 ) ) ) * wn( vXZ * 0.7 + 3.0 );
+          // trenches to the houses, across the pavement: closed with other slabs or simply with asphalt
+          float n = floor( v / 13.0 ), kind = wh( vec2( n, 7.0 ) ), from = n * 13.0 + 2.0 + 7.0 * wh( vec2( n, 8.0 ) ), broad = 0.55 + 0.6 * wh( vec2( n, 9.0 ) );
+          if ( kind > 0.74 ) {
+            float e = min( v - from, from + broad - v ) + 0.02 * ( wn( vec2( u, v ) * 3.0 ) - 0.5 );
+            tar = smoothstep( - pw, pw, e ); rim = tar * ( 1.0 - smoothstep( 0.02, 0.03 + pw, e ) );
+          } else if ( kind > 0.45 ) c *= mix( 1.0, kind > 0.6 ? 1.2 : 0.8, step( from, mid.x ) * step( mid.x, from + broad ) );
+          // a cable trench along the kerb: two rows of slabs from another year
+          float cable = wh( vec2( floor( mid.x / 33.0 ), 21.0 ) );
+          if ( cable > 0.55 ) c *= mix( vec3( 1.0 ), cable > 0.78 ? vec3( 1.13, 1.12, 1.09 ) : vec3( 0.86, 0.87, 0.89 ), step( 0.5, mid.y ) * step( mid.y, 1.3 ) );
+          // a few slabs put in later, and a corner mended with asphalt round a post that is gone
+          vec2 g = floor( mid / vec2( 2.6, 1.6 ) );
+          if ( wh( g + 41.0 ) > 0.9 ) c *= 1.0 + 0.17 * step( 0.35, wh( cell + 3.0 ) );
+          vec2 post = vec2( ( floor( v / 23.0 ) + 0.2 + 0.6 * wh( vec2( floor( v / 23.0 ), 31.0 ) ) ) * 23.0, 0.45 );
+          if ( wh( vec2( floor( v / 23.0 ), 33.0 ) ) > 0.45 ) {
+            vec2 off = abs( vec2( v, u ) - post ) - vec2( 0.3, 0.27 );
+            float e = - max( off.x, off.y ) + 0.05 * ( wn( vXZ * 6.0 ) - 0.5 ), t = smoothstep( - pw, pw, e );
+            tar = max( tar, t ); rim = max( rim, t * ( 1.0 - smoothstep( 0.02, 0.03 + pw, e ) ) );
+          }
+        }
         vec2 m = min( f, 1.0 - f ) * size; // metres to the edge of the stone
-        c *= 1.0 - 0.1 * near * ( 1.0 - smoothstep( 0.0, 0.03, min( m.x, m.y ) ) );
+        c *= 1.0 - 0.2 * near * ( 1.0 - smoothstep( 0.0, 0.03, min( m.x, m.y ) + 0.012 * ( cloud - 0.5 ) ) );
+        // a stone a little lower than its neighbour lies in the neighbour's shade along one edge; corners are knocked off
+        c *= 1.0 - 0.3 * near * step( 0.62, a ) * ( 1.0 - smoothstep( 0.004, 0.016, d > 0.5 ? f.x * size.x : f.y * size.y ) );
+        c *= 1.0 - 0.45 * near * ( 1.0 - smoothstep( 0.0, 0.006, m.x + m.y - 0.05 * step( 0.88, d ) * wh( cell + 2.0 + step( 0.5, f ) ) ) );
         // here and there one has sunk at a side or is broken
-        vec2 tilt = ( vec2( a, d ) - 0.5 ) * mix( 0.035, 0.13, step( 0.94, b ) ) * one;
-        if ( a > 0.975 && size.x > 0.25 ) {
+        vec2 tilt = ( vec2( a, d ) - 0.5 ) * mix( 0.06, 0.17, step( 0.92, b ) ) * one;
+        if ( a > 0.965 && size.x > 0.25 ) {
           float line = f.y - 0.5 - ( d - 0.5 ) * ( f.x - 0.5 ) * 1.8 - ( sn( vUvM * 21.0 ) - 0.5 ) * 0.16;
           c *= 1.0 - 0.55 * near * ( 1.0 - smoothstep( 0.006, 0.006 + w.y * 1.5, abs( line ) ) );
         }
         // the joint: a groove full of sand and dirt; moss where few feet go: at walls and lawns, and in patches
-        float quiet = clamp( vMask.z * 1.1 + smoothstep( 0.62, 0.95, sn( vXZ * 0.45 + 31.0 ) ) * 0.7, 0.0, 1.0 );
-        vec3 fill = mix( vec3( 0.062, 0.055, 0.044 ), vec3( 0.04, 0.055, 0.02 ), quiet * smoothstep( 0.3, 0.7, sn( vXZ * 3.1 ) ) );
-        c = mix( c, fill, joint * mix( 0.62, 0.95, quiet ) );
-        float creep = quiet * quiet * near * ( 1.0 - smoothstep( 0.0, 0.035, min( m.x, m.y ) ) ) * smoothstep( 0.45, 0.8, sn( vXZ * 23.0 ) );
+        float quiet = wear.z;
+        vec3 fill = mix( vec3( 0.062, 0.055, 0.044 ), vec3( 0.04, 0.055, 0.02 ), quiet * smoothstep( 0.3, 0.7, wn( vXZ * 3.1 ) ) );
+        c = mix( c, fill, joint * mix( 0.8, 0.97, quiet ) );
+        float creep = quiet * quiet * near * ( 1.0 - smoothstep( 0.0, 0.035, min( m.x, m.y ) ) ) * smoothstep( 0.45, 0.8, wn( vXZ * 23.0 ) );
         c = mix( c, vec3( 0.045, 0.062, 0.022 ), creep * 0.7 );
-        c *= 1.0 - 0.16 * vMask.z * sn( vXZ * 2.3 + 11.0 );
+        c = mix( c * wear.x, vec3( 0.2, 0.175, 0.135 ), wear.y );
         float br = max( stone.z * 1.6, 0.007 );
         vec2 bevel = vec2( f.x < 0.5 ? -1.0 : 1.0, f.y < 0.5 ? -1.0 : 1.0 ) * ( 1.0 - smoothstep( vec2( 0.0 ), vec2( br ), m ) );
-        vec2 lean = tilt + bevel * 0.5 * near;
+        vec2 lean = tilt + bevel * 0.75 * near + ( vec2( wn( own * 34.0 ), wn( own * 34.0 + 9.0 ) ) - 0.5 ) * 0.2 * close;
         sBump.xy += stands ? lean : lean.yx; // vUvM.x runs across, vUvM.y along
         sBump.z -= 0.25 * joint;
-        if ( vKind == ${slabs} ) { // trodden chewing gum
-          vec2 g = vXZ * 2.6, gi = floor( g ), gp = vec2( sh( gi ), sh( gi + 3.7 ) );
-          float gum = ( 1.0 - smoothstep( 0.035, 0.05, length( g - gi - 0.2 - 0.6 * gp ) ) ) * step( 0.55, sh( gi + 9.1 ) );
-          c *= 1.0 - 0.3 * gum * ( 1.0 - smoothstep( 0.02, 0.1, max( w.x, w.y ) ) );
+        if ( tar > 0.0 ) { // a layer of asphalt with a black seam, a little sunken
+          vec3 black = vec3( 0.082, 0.081, 0.08 ) * ( 0.8 + 0.4 * wn( vXZ * 1.7 ) ) * ( 1.0 + close * ( wh( floor( vXZ * 170.0 ) ) - 0.5 ) * 0.7 ) * wear.x;
+          c = mix( c, mix( black, vec3( 0.022 ), 0.8 * rim ), tar );
+          sBump *= 1.0 - 0.7 * tar;
         }
+        if ( vKind == ${slabs} ) { // trodden chewing gum
+          vec2 g = vXZ * 3.1, gi = floor( g ), gp = vec2( wh( gi ), wh( gi + 3.7 ) );
+          float often = smoothstep( 0.35, 0.8, wn( vXZ * 0.21 + 5.0 ) ); // more in some places than in others
+          float gum = ( 1.0 - smoothstep( 0.03, 0.055, length( g - gi - 0.2 - 0.6 * gp ) * ( 0.8 + 0.4 * wh( gi + 1.3 ) ) ) ) * step( 0.9 - 0.5 * often, wh( gi + 9.1 ) );
+          c *= 1.0 - 0.36 * ( 1.0 - tar ) * gum * ( 1.0 - smoothstep( 0.02, 0.1, max( w.x, w.y ) ) );
+        }
+      }
+      if ( ${lanes.map((k) => `vKind == ${k}`).join(' || ')} ) { // the same grime and sand, thicker towards the gutter
+        vec3 wear = wearAt( vXZ + 300.0, 0.0 );
+        c = mix( c * mix( 1.0, wear.x, 0.65 + 0.35 * vMask.x ), vec3( 0.15, 0.135, 0.11 ), wear.y * ( 0.25 + 0.75 * vMask.x ) );
       }
       if ( vKind == ${kerb} ) { // granite: grey stones with a grain of black and white
         float fw = fwidth( vUvM.y ), id = floor( vUvM.y ), e = min( fract( vUvM.y ), 1.0 - fract( vUvM.y ) );
@@ -203,8 +270,8 @@ export class Drives {
 
 /** For the ground's shader: yards and squares, all in one kind of paving, concrete stones of 20 x 10 cm along and across the houses. `way`: 256 = a quarter turn; px = metres per pixel. */
 export const LAID_STONES = /* glsl */ `${LINES}
-      float lsh( vec2 p ) { p = fract( p * vec2( 0.1031, 0.1137 ) ); p += dot( p, p.yx + 33.33 ); return fract( ( p.x + p.y ) * p.x ); }
-      void laidStones( vec2 xz, float way, float px, float grain, inout vec3 colour, inout vec3 relief ) {
+${WEAR}
+      void laidStones( vec2 xz, float way, float px, float grain, float wall, inout vec3 colour, inout vec3 relief ) {
         float t = way * ${(Math.PI / 512).toFixed(8)};
         mat2 turn = mat2( cos( t ), - sin( t ), sin( t ), cos( t ) );
         vec2 size = vec2( 0.2, 0.1 ), at = turn * xz, q = at / size, w = max( vec2( px ) / size, vec2( 0.0005 ) );
@@ -212,10 +279,19 @@ export const LAID_STONES = /* glsl */ `${LINES}
         vec2 cell = floor( q ), f = q - cell, m = min( f, 1.0 - f ) * size;
         float one = 1.0 - smoothstep( 0.25, 0.9, w.y ), near = 1.0 - smoothstep( 0.02, 0.12, w.y );
         float jx = sLines( q.x, 0.005 / size.x, w.x ), jy = sLines( q.y, 0.005 / size.y, w.y ), joint = jx + jy - jx * jy;
-        float a = lsh( mod( cell, 4096.0 ) ), b = lsh( mod( cell.yx + 71.0, 4096.0 ) );
-        colour = vec3( 0.205, 0.199, 0.187 ) * ( 0.95 + 0.1 * grain ) * ( 1.0 + ( a - 0.5 ) * 0.15 * one );
-        colour = mix( colour, vec3( 0.062, 0.058, 0.046 ), joint * 0.62 );
+        float a = wh( cell ), b = wh( cell.yx + 71.0 );
+        vec3 wear = wearAt( xz, wall );
+        colour = vec3( 0.205, 0.199, 0.187 ) * ( 0.92 + 0.16 * grain ) * ( 1.0 + ( ( a - 0.5 ) * 0.26 + ( a > 0.93 ? 0.1 : 0.0 ) - ( b > 0.94 ? 0.12 : 0.0 ) ) * one );
+        colour *= mix( vec3( 1.0 ), vec3( 1.04, 1.0, 0.94 ), ( b - 0.5 ) * 1.6 * one );
+        colour *= 1.0 + ( wn( xz * 9.0 + 7.0 * vec2( a, b ) ) - 0.5 ) * 0.22 * one;
+        colour *= 1.0 - 0.18 * near * ( 1.0 - smoothstep( 0.0, 0.016, min( m.x, m.y ) ) );
+        colour *= 1.0 - 0.28 * near * step( 0.65, a ) * ( 1.0 - smoothstep( 0.003, 0.011, b > 0.5 ? m.x : m.y ) );
+        vec3 fill = mix( vec3( 0.062, 0.055, 0.044 ), vec3( 0.04, 0.055, 0.02 ), wear.z * smoothstep( 0.3, 0.7, wn( xz * 3.1 ) ) );
+        colour = mix( colour, fill, joint * mix( 0.8, 0.97, wear.z ) );
+        float creep = wear.z * wear.z * near * ( 1.0 - smoothstep( 0.0, 0.03, min( m.x, m.y ) ) ) * smoothstep( 0.45, 0.8, wn( xz * 23.0 ) );
+        colour = mix( colour, vec3( 0.045, 0.062, 0.022 ), creep * 0.7 );
+        colour = mix( colour * wear.x, vec3( 0.2, 0.175, 0.135 ), wear.y );
         vec2 bevel = vec2( f.x < 0.5 ? - 1.0 : 1.0, f.y < 0.5 ? - 1.0 : 1.0 ) * ( 1.0 - smoothstep( vec2( 0.0 ), vec2( 0.008 ), m ) );
-        vec2 s = ( vec2( a, b ) - 0.5 ) * 0.07 * one + bevel * 0.4 * near;
+        vec2 s = ( vec2( a, b ) - 0.5 ) * mix( 0.07, 0.18, step( 0.93, b ) ) * one + bevel * 0.6 * near;
         relief = vec3( s * turn, 0.88 );
       }`;

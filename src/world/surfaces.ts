@@ -317,7 +317,7 @@ const cleanSeams = (level: boolean, tidy: boolean, calm = isOn('realPavements'))
               if ( w < 0.004 && sum > 0.0 ) continue;
               vec3 c2; vec3 r2k; float s2;
               kitTap( float( k ), vGroundXZ, gx, gz, c, photoLow, ripple, c2, r2k, s2 );
-              ${tidy ? 'if ( k == 2 || k == 11 ) laidStones( vGroundXZ, way, px, fine.a, c2, r2k );' : ''}
+              ${tidy ? 'if ( k == 2 || k == 11 ) laidStones( vGroundXZ, way, px, fine.a, clamp( share[ 11 ] * 2.0, 0.0, 1.0 ), c2, r2k );' : ''}
               kc += c2 * w; kr += r2k * w; ks += s2 * w; sum += w;
             }
             kc /= sum; kr /= sum; ks /= sum;
