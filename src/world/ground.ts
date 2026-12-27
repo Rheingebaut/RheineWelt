@@ -1,5 +1,6 @@
 // The visible ground of one tile, built from the same height grid and the same
 // cell diagonal as `groundAt` and the physics heightfield.
+import pondLevels from '@region/content/water/pond-levels.json';
 import * as THREE from 'three';
 import { isOn } from '../core/switches';
 import type { BarrierLine, GroundAt, WaterShape } from '../core/types';
@@ -66,7 +67,7 @@ export function buildGroundGeometry(t: HeightTile, groundAt: GroundAt, water: re
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   // without water the attribute is left out: the shader then reads 0
   const walls = barriers.filter((b) => WALLS.has(b.kind)).map((b) => b.line);
-  const level = levels() ? waterLevels(water, t, groundAt, walls, isOn('pondBeds')) : null;
+  const level = levels() ? waterLevels(water, t, groundAt, walls, isOn('pondBeds'), isOn('pondBeds') ? pondLevels.ponds : {}) : null;
   // the bed of a pond is drawn under its level; who walks there still walks on the surveyed heights
   if (level && isOn('pondBeds')) level.over.forEach((o, k) => o < 0 && (pos[k * 3 + 1] = Math.min(pos[k * 3 + 1]!, level.level[k]! + o)));
   const over = level ? level.over : isOn('waterBanks') && !levels() ? overWater(water, t, groundAt) : null;

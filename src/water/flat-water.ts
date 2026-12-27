@@ -281,9 +281,10 @@ export function streamCuts(shapes: readonly WaterShape[], groundAt: GroundAt): C
 
 /**
  * `shapes`: the waters of the tile and its neighbours, so that both sides of a tile's border come to the same level; `walls`: lines of
- * the walls there; `beds`: ponds take the surface the survey saw and get a bed under it (switch `pondBeds`). null = no water here.
+ * the walls there; `beds`: ponds take the surface the survey saw and get a bed under it (switch `pondBeds`);
+ * `known`: levels of single ponds by their id, where the survey is no guide. null = no water here.
  */
-export function waterLevels(shapes: readonly WaterShape[], tile: Grid, groundAt: GroundAt, walls: readonly (readonly number[])[] = [], beds = false): WaterLevels | null {
+export function waterLevels(shapes: readonly WaterShape[], tile: Grid, groundAt: GroundAt, walls: readonly (readonly number[])[] = [], beds = false, known: Readonly<Record<string, number>> = {}): WaterLevels | null {
   const n = tile.samples;
   const step = tile.size / (n - 1);
   const margin = REACH + 2;
@@ -331,7 +332,7 @@ export function waterLevels(shapes: readonly WaterShape[], tile: Grid, groundAt:
   for (const s of usable) if (s.rings && !FLOWS.has(s.water ?? '')) ponds.set(s.id, [...(ponds.get(s.id) ?? []), s]);
   for (const [id, pieces] of ponds) {
     if (!pieces.some((s) => near(s.rings![0]!))) continue;
-    const height = levelOfPond(id, pieces, groundAt, tile.size, beds);
+    const height = known[id] ?? levelOfPond(id, pieces, groundAt, tile.size, beds);
     if (height !== null) for (const s of pieces) if (near(s.rings![0]!)) area(s.rings!, standing, (k) => (level[k] = height));
   }
 

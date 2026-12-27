@@ -26,3 +26,11 @@ test('a hollow without a common height keeps the old rule', () => {
   expect(seenSurface(Array.from({ length: 100 }, (_, i) => 40 + i * 0.02))).toBeNull();
   expect(seenSurface([...Array(30).fill(40.68), ...Array.from({ length: 70 }, (_, i) => 40.75 + i * 0.01)])).toBeCloseTo(40.68);
 });
+
+test('a level that is known by its id goes before the survey', () => {
+  const ring = [0, 0, 40, 0, 40, 40, 0, 40, 0, 0];
+  const pond = { id: 'w1', kind: 'water', water: 'pond', rings: [ring] } as unknown as WaterShape;
+  const tile = { x0: -10, z0: -10, size: 60, samples: 31 };
+  const middle = 15 * 31 + 15;
+  expect(waterLevels([pond], tile, () => 10, [], true, { w1: 10.4 })!.level[middle]).toBeCloseTo(10.4);
+});

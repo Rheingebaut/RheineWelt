@@ -1,0 +1,10 @@
+{
+  "note": "Height of the surface of single ponds in metres above sea level (switch pondBeds), where the survey from the air saw an empty or half empty basin. Judged from photos: how far the water stands under the coping (+-0.2 m), and never above the lowest bank.",
+  "ponds": {
+    "r119392": 41.08,
+    "w113807074": 41.08,
+    "w113807078": 40.65,
+    "w113807070": 39.8,
+    "w23993913": 40.14
+  }
+}
