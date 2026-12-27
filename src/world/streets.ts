@@ -14,7 +14,7 @@ import { isOn } from '../core/switches';
 import { lowerStreets, settleStreets, type BridgeEdit } from './bridges';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { dataUrl } from '../core/base';
-import type { AreaShape, PointObject, RailLine, StreetEdges, WaterShape } from '../core/types';
+import type { AreaShape, PointObject, RailLine, RoadLine, StreetEdges, WaterShape } from '../core/types';
 import { LAYER_DETAIL } from './look';
 import { pushTo } from './lines';
 import { LyingOn } from './lying-on';
@@ -22,7 +22,7 @@ import { geometryOf, still } from './meshes';
 import { kerbstones } from './kerbstones';
 import { ALONG_KERBS, Courses, coursesOf } from './laying';
 import { cutGeometry, type Outline } from './openings';
-import { Drives, PAVING, PAVING_PARS, Quiet, SLABS, STONES, WORKED } from './paving';
+import { PAVING, PAVING_PARS, Quiet, SLABS, STONES, WORKED } from './paving';
 import { seams, type Surface } from './seams';
 import { crossVerges } from './drives/crossing';
 import { driveMeshes, pavedDrives } from './drives/mesh';
@@ -31,6 +31,7 @@ import type { LaidAt } from './ground-picture';
 import type { EvenKerbs } from './kerb-line';
 import { GARDEN_PATH, gardenGround } from './dressing/gardens/ground';
 import { refine } from './street-refine';
+import { driveways, layDriveways } from './driveways';
 import { guideStones, keepStands, paveStands, standsOf } from './stops';
 import type { Levels } from './levels';
 import { breathe } from './tiles/pace';
@@ -109,6 +110,8 @@ const LOOKS: Record<string, Look> = {
   road_motorway: hard('asphalt', 2.4, [0.112, 0.112, 0.113], { hue: 0.05, lo: 0.94, hi: 1.08 }),
   // only with the switch `realPavements`
   worn_earth: like('soil', { colour: [0.078, 0.071, 0.058], lo: 0.9, hi: 1.1, hue: 0 }),
+  // where people wait for a bus (stops.ts)
+  pave_stand: hard('paved', 1.8, [0.265, 0.255, 0.235]),
   pave_drive: hard('asphalt_new', 2.1, [0.15, 0.143, 0.13]),
   // the paving of yards (LAID_STONES in paving.ts) where it goes up to a pavement
   yard_paving: hard('asphalt_new', 2.1, [0.205, 0.199, 0.187], { order: 2, bump: 0.4 }),
@@ -223,7 +226,7 @@ function makeMaterial(part: StreetPart, photo: THREE.Texture, rect: THREE.Vector
         vec3 nn = texture( uKitN, uvw ).rgb;
         sBump = vec3( ( nn.xy * 2.0 - 1.0 ) * vec2( 1.0, -1.0 ) * tint.w, nn.z );
       }
-      ${real ? PAVING(KINDS.indexOf('kerb'), KINDS.indexOf('guide_slabs'), KINDS.indexOf('pave_slabs'), ['pave_slabs', 'pave_blocks', 'bank_paved'].map((k) => KINDS.indexOf(k)), KINDS.flatMap((k, i) => (/^road_/.test(k) && k !== 'road_motorway' && !STONES[k] ? [i] : []))) : ''}
+      ${real ? PAVING(KINDS.indexOf('kerb'), KINDS.indexOf('guide_slabs'), ['pave_slabs', 'pave_stand'].map((k) => KINDS.indexOf(k)), ['pave_slabs', 'pave_blocks', 'bank_paved'].map((k) => KINDS.indexOf(k)), KINDS.flatMap((k, i) => (/^road_/.test(k) && k !== 'road_motorway' && !STONES[k] ? [i] : []))) : ''}
       ${real ? `if ( vKind == ${KINDS.indexOf('bank_grass')} ) { // the path of a garden goes on up to the pavement
         vec4 path = gardenPath( vXZ, max( fwidth( vXZ.x ), fwidth( vXZ.y ) ) );
         c = mix( c, path.rgb, path.a ); sBump *= 1.0 - path.a;
@@ -466,8 +469,8 @@ export interface StreetTileInput {
   drives?: readonly Drive[];
   /** Where the ground beside the streets is paved. */
   laid?: LaidAt;
-  /** What the map knows of stops, and the trees near them. */
-  stops?: { areas: readonly AreaShape[]; points: readonly PointObject[]; trees: readonly { x: number; z: number }[] };
+  /** What the map knows of stops and driveways, and the trees near them. */
+  stops?: { roads: readonly RoadLine[]; areas: readonly AreaShape[]; points: readonly PointObject[]; trees: readonly { x: number; z: number }[] };
 }
 
 /** Chunk of a triangle; whole 2 m terrain cells, so that street and terrain below it always go together. */
@@ -584,7 +587,6 @@ export class Streets {
       real && !t.even ? fetch(`${dir}/edges.json`).then((r) => (r.ok ? (r.json() as Promise<StreetEdges>) : null), () => null) : null,
     ]);
     const kerbs = lowered(real ? (t.even ?? edges)?.kerbs ?? [] : [], t.drives ?? []);
-    const drives = kerbs.length ? new Drives(kerbs) : null;
     const courses = kerbs.length ? new Courses(coursesOf(kerbs)) : null;
     let quiet: Quiet | null = null;
     const parts: Record<StreetPart, Piece[][]> = { solid: [], edge: [], mark: [] };
@@ -606,10 +608,7 @@ export class Streets {
       }
       const rust = kind === BALLAST && t.rails?.length ? rustOf(P, t.rails) : quiet && SLABS.test(name) ? quiet.of(geometry) : null;
       for (const [ch, tris] of lists) {
-        const drive = new Set(drives && name.startsWith('pave_') ? tris.filter((k) => drives.has(P, I, k)) : []);
-        if (drive.size) parts[part][ch]!.push({ geometry, kind: KINDS.indexOf('pave_drive'), tris: [...drive], rust });
-        const rest = drive.size ? tris.filter((k) => !drive.has(k)) : tris;
-        if (rest.length) parts[part][ch]!.push({ geometry, kind, tris: rest, rust });
+        parts[part][ch]!.push({ geometry, kind, tris, rust });
       }
       this.triangles += I.count / 3;
     };
@@ -647,10 +646,12 @@ export class Streets {
     const pieces = (roads.scene.children as THREE.Mesh[]).flatMap((o) => banks({ geometry: o.geometry, kind: String(o.userData.kind) }, t.laid?.grown));
     if (real && t.stops) {
       const stands = standsOf(kerbs, t.stops.areas, t.stops.points);
-      keepStands(t.id, stands);
+      const bands = driveways(kerbs, t.stops.roads);
+      keepStands(t.id, stands, bands);
       const paved = paveStands(pieces, stands, t.stops.trees);
       for (const s of paved) if (ALONG_KERBS.test(s.kind)) courses?.lay(s.geometry);
       pieces.push(...paved);
+      pieces.push(...layDriveways(pieces, bands, (s) => courses?.lay(s.geometry)));
       pieces.push(...guideStones(pieces, stands));
     }
     if (real && t.drives?.length) pieces.push(...crossVerges(pieces, t.drives));

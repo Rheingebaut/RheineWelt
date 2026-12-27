@@ -173,22 +173,3 @@ export function kerbstones(kerbs: readonly KerbLine[], heightAt: HeightAt, behin
   }
   return [...stones.done('kerb'), ...gutter.done('gutter_sett')];
 }
-
-/** Lowered stretches where a driveway crosses the pavement: middle line, for the setts behind (streets.ts). Before a garage the slabs go on. */
-export function drivesOf(kerbs: readonly KerbLine[]): { x: number; z: number }[] {
-  const out: { x: number; z: number }[] = [];
-  for (const k of kerbs) {
-    if (k.behind !== 'pavement') continue;
-    for (const [from, to, why] of k.drops) {
-      if (why !== 'driveway') continue;
-      let at = 0;
-      for (let i = 0; i * 2 + 3 < k.line.length; i++) {
-        const [ax, az, bx, bz] = [k.line[i * 2]!, k.line[i * 2 + 1]!, k.line[i * 2 + 2]!, k.line[i * 2 + 3]!];
-        const l = Math.hypot(bx - ax, bz - az);
-        for (let s = Math.max(from, at); s <= Math.min(to, at + l); s += 0.15) out.push({ x: ax + ((bx - ax) * (s - at)) / (l || 1), z: az + ((bz - az) * (s - at)) / (l || 1) });
-        at += l;
-      }
-    }
-  }
-  return out;
-}

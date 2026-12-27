@@ -20,20 +20,20 @@ const area = (g: THREE.BufferGeometry): number => {
 };
 const platform = { id: 'p', kind: 'platform', lines: [{ mode: 'bus', ref: '730' }], rings: [[20, 1, 40, 1, 40, 3, 20, 3]] } as AreaShape;
 
-it('a platform is paved from the kerb to the pavement, as far as the drive next to it, and a tree keeps its square', () => {
+it('a platform is paved from the kerb to the pavement, on under the setts of the drive next to it, and a tree keeps its square', () => {
   const stands = standsOf([kerb], [platform], []);
   expect(stands).toHaveLength(1);
   const [grass, slabs] = [{ geometry: plane(0, 3), kind: 'verge_grass' }, { geometry: plane(3, 5), kind: 'pave_slabs' }];
   const made = paveStands([grass, slabs], stands, [{ x: 30, z: 1.5 }]);
   const sum = (kind: string): number => made.filter((s) => s.kind === kind).reduce((n, s) => n + area(s.geometry), 0);
-  expect(sum('pave_slabs')).toBeCloseTo(22 * 3 - 1.5 * 1.5, 2);
+  expect(sum('pave_stand')).toBeCloseTo(24 * 5 - 1.5 * 1.5, 2);
   expect(sum('verge_grass')).toBeCloseTo(1.5 * 1.5, 2);
-  expect(area(grass.geometry)).toBeCloseTo(38 * 3, 2);
+  expect(area(grass.geometry)).toBeCloseTo(36 * 3, 2);
   // the guiding stones take the place of slabs: nothing is laid twice
-  const before = sum('pave_slabs') + area(slabs.geometry);
+  const before = sum('pave_stand') + area(slabs.geometry);
   const guide = guideStones([...made, slabs], stands).reduce((n, s) => n + area(s.geometry), 0);
   expect(guide).toBeGreaterThan(2.5);
-  expect(sum('pave_slabs') + area(slabs.geometry) + guide).toBeCloseTo(before, 2);
+  expect(sum('pave_stand') + area(slabs.geometry) + guide).toBeCloseTo(before, 2);
 });
 
 it('a post without a platform gets the length of a bus, a tram platform nothing; nothing grows on a stand', () => {

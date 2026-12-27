@@ -468,7 +468,8 @@ export function designGardens(input: GardenInput): GardenPart {
                 else if (layout === 'bed') bed = 1;
                 else {
                   if (wallBed && wall) bed = cover(wallBed - f);
-                  if (streetBed) bed = Math.max(bed, cover(streetBed - (room0 - f)));
+                  // … as far as its plants go: beyond the house there is lawn
+                  if (streetBed) bed = Math.max(bed, cover(Math.min(streetBed - (room0 - f), input.onePaving ? h.a + 0.1 - Math.abs(u) : 9)));
                   if (ring) bed = Math.max(bed, cover(ring - Math.hypot(u - ringU, w - ringW)));
                 }
               }

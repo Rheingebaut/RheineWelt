@@ -2,8 +2,6 @@
 // and what it needs to know about a pavement when a tile loads: where few people tread and where cars cross.
 import * as THREE from 'three';
 import type { KerbLine } from '../core/types';
-import { drivesOf } from './kerbstones';
-import { pushTo } from './lines';
 import type { Look } from './streets';
 
 const SETTS: Partial<Look> = { tex: 'asphalt_new', metres: 2.1, colour: [0.165, 0.158, 0.145], bump: 0.4 };
@@ -13,6 +11,7 @@ export const WORKED: Record<string, Partial<Look>> = {
   gutter_sett: { tex: 'asphalt_new', metres: 2.1, colour: [0.15, 0.145, 0.134], bump: 0.4 },
   pave_blocks: { tex: 'asphalt_new', metres: 2.1, colour: [0.232, 0.222, 0.202], bump: 0.4 },
   pave_slabs: { tex: 'asphalt_new', metres: 2.1, colour: [0.25, 0.24, 0.22], bump: 0.4 },
+  pave_stand: { tex: 'asphalt_new', metres: 2.1, colour: [0.25, 0.24, 0.22], bump: 0.4 },
   pave_drive: { ...SETTS },
   road_sett: { ...SETTS },
   tram_bed: { ...SETTS },
@@ -28,6 +27,7 @@ export const STONES: Record<string, readonly [number, number, number, number]> =
   gutter_sett: [0.19, 0.17, 0.014, 0.5],
   pave_blocks: [0.3, 0.3, 0.005, 0.5],
   pave_slabs: [0.5, 0.5, 0.005, 0.5],
+  pave_stand: [0.5, 0.5, 0.005, 0.5],
   pave_drive: [0.1, 0.1, 0.009, 2],
   road_sett: [0.1, 0.1, 0.009, 2],
   tram_bed: [0.1, 0.1, 0.009, 2],
@@ -76,7 +76,7 @@ ${LINES}`;
  * tilt, cracks and moss come from the place of a stone and fade the same way. `kerb`, `slabs`: numbers of these kinds; `rows`: those laid along the kerb (laying.ts),
  * which carry what works on a street leave behind: trenches, slabs put in later, mended corners; `lanes`: asphalt of town streets.
  */
-export const PAVING = (kerb: number, guide: number, slabs: number, rows: readonly number[], lanes: readonly number[]): string => /* glsl */ `
+export const PAVING = (kerb: number, guide: number, slabs: readonly number[], rows: readonly number[], lanes: readonly number[]): string => /* glsl */ `
       vec4 stone = S_STONE[ vKind ];
       if ( stone.x > 0.0 ) {
         vec2 size = stone.xy, q = vUvM.yx / size, w = max( fwidth( q ), vec2( 0.0005 ) );
@@ -173,7 +173,7 @@ export const PAVING = (kerb: number, guide: number, slabs: number, rows: readonl
           c = mix( c, mix( black, vec3( 0.022 ), 0.8 * rim ), tar );
           sBump *= 1.0 - 0.7 * tar;
         }
-        if ( vKind == ${slabs} ) { // trodden chewing gum
+        if ( ${slabs.map((k) => `vKind == ${k}`).join(' || ')} ) { // trodden chewing gum
           vec2 g = vXZ * 3.1, gi = floor( g ), gp = vec2( wh( gi ), wh( gi + 3.7 ) );
           float often = smoothstep( 0.35, 0.8, wn( vXZ * 0.21 + 5.0 ) ); // more in some places than in others
           float gum = ( 1.0 - smoothstep( 0.03, 0.055, length( g - gi - 0.2 - 0.6 * gp ) * ( 0.8 + 0.4 * wh( gi + 1.3 ) ) ) ) * step( 0.9 - 0.5 * often, wh( gi + 9.1 ) );
@@ -256,26 +256,6 @@ export class Quiet {
   of(g: THREE.BufferGeometry): Uint8Array {
     const P = g.getAttribute('position');
     return Uint8Array.from({ length: P.count }, (_, v) => (this.edge.has(nameOf(P, v)) && !this.byRoad(P.getX(v), P.getZ(v)) ? 255 : 0));
-  }
-}
-
-/** The metre of pavement behind a lowered kerb where cars cross it: paved with small setts. */
-export class Drives {
-  private cells = new Map<string, { x: number; z: number }[]>();
-
-  constructor(kerbs: readonly KerbLine[]) {
-    for (const p of drivesOf(kerbs)) pushTo(this.cells, `${Math.floor(p.x / 2)}_${Math.floor(p.z / 2)}`, p);
-  }
-
-  /** Does the triangle at place `k` of the index lie there? */
-  has(P: Positions, I: THREE.BufferAttribute, k: number): boolean {
-    const [a, b, c] = [I.getX(k), I.getX(k + 1), I.getX(k + 2)];
-    const [x, z] = [(P.getX(a) + P.getX(b) + P.getX(c)) / 3, (P.getZ(a) + P.getZ(b) + P.getZ(c)) / 3];
-    const [i, j] = [Math.floor(x / 2), Math.floor(z / 2)];
-    for (let m = -1; m <= 1; m++) {
-      for (let n = -1; n <= 1; n++) for (const p of this.cells.get(`${i + m}_${j + n}`) ?? []) if (Math.hypot(p.x - x, p.z - z) < 1.15) return true;
-    }
-    return false;
   }
 }
 

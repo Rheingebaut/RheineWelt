@@ -14,6 +14,8 @@ export interface Stand {
   /** Unit normals at the points of the line, away from the road. */
   out: [number, number][];
   deep: number[];
+  /** Point of the line where the front door opens. */
+  door: number;
 }
 
 /** Metres: how far a platform or post may stand from its kerb; how long a bus is where the map knows no platform; from the post to the front of the bus. */
@@ -56,10 +58,13 @@ const lengthOf = (line: readonly number[]): number => {
 
 function standOn(id: string, k: KerbLine, from: number, to: number, reach: number): Stand | null {
   const length = lengthOf(k.line);
+  let front = to;
+  for (const [a, b] of k.drops) if (a < to && b > to) front = a;
   // no narrow piece of grass between it and the drive next to it
   for (const [a, b] of k.drops) {
-    if (a > to && a - to < GAP) to = a;
-    if (b < from && from - b < GAP) from = b;
+    // … whose setts are laid over the end of it
+    if (a > front - 1 && a - front < GAP) to = Math.max(to, (a + b) / 2);
+    if (b < from && from - b < GAP) from = (a + b) / 2;
   }
   const [a, b] = [Math.max(0, from), Math.min(length, to)];
   if (b - a < LEAST) return null;
@@ -86,7 +91,8 @@ function standOn(id: string, k: KerbLine, from: number, to: number, reach: numbe
     const l = Math.hypot(r[0] - p[0], r[1] - p[1]) || 1;
     return [-(r[1] - p[1]) / l, (r[0] - p[0]) / l];
   });
-  return { id, line, out, deep };
+  const step = (b - a) / (n - 1);
+  return { id, line, out, deep, door: Math.max(0, Math.min(n - 1, Math.round((front - GUIDE.door - a) / step))) };
 }
 
 /** The stands of a tile. Kerbs run with the paving to their right as traffic does, so the front of a bus is the end of the line. */
@@ -136,9 +142,9 @@ function strips({ line, out }: Stand, from: (q: number) => number, to: (q: numbe
 }
 export const groundOf = (s: Stand): Outline[] => strips(s, () => 0, (q) => s.deep[q]!);
 
-/** Turns the grass of the stands into slabs, in place: gives the new pieces, to be laid like the pavement. */
+/** Turns the grass of the stands into slabs, in place: gives the new pieces, to be laid like the pavement. The whole stand is a kind of its own, without the trenches and patches of other pavements. */
 export function paveStands(surfaces: readonly Surface[], stands: readonly Stand[], trees: readonly { x: number; z: number }[]): Surface[] {
-  const verges = surfaces.filter((s) => /^verge_/.test(s.kind));
+  const verges = surfaces.filter((s) => /^(verge_|pave_slabs$)/.test(s.kind));
   const all = stands.flatMap(groundOf);
   if (!verges.length || !all.length) return [];
   const pits = stands.flatMap(({ line: [first], out: [n] }) => {
@@ -152,14 +158,18 @@ export function paveStands(surfaces: readonly Surface[], stands: readonly Stand[
     for (const o of all) {
       const part = partInside(geometry, o);
       if (!part) continue;
-      for (const pit of pits) {
+      for (const pit of kind === 'pave_slabs' ? [] : pits) {
         const kept = partInside(part, pit);
         if (kept) made.push({ geometry: kept, kind });
+      }
+      if (kind === 'pave_slabs') {
+        made.push({ geometry: part, kind: 'pave_stand' });
+        continue;
       }
       cutGeometry(part, pits);
       const M = part.getAttribute('uv1');
       for (let k = 0; M && k < M.count; k++) M.setXY(k, 0.1, 1);
-      made.push({ geometry: part, kind: 'pave_slabs' });
+      made.push({ geometry: part, kind: 'pave_stand' });
     }
   }
   for (const { geometry } of verges) cutGeometry(geometry, all);
@@ -170,9 +180,8 @@ export function paveStands(surfaces: readonly Surface[], stands: readonly Stand[
 export function guideStones(surfaces: readonly Surface[], stands: readonly Stand[]): Surface[] {
   const made: Surface[] = [];
   const holes: Outline[] = [];
-  const slabs = surfaces.filter((s) => /^(pave_slabs|pave_blocks|bank_paved)$/.test(s.kind));
-  for (const { line, out, deep } of stands) {
-    const q = Math.max(0, line.length - 1 - Math.round(GUIDE.door / STEP));
+  const slabs = surfaces.filter((s) => /^(pave_slabs|pave_stand|pave_blocks|bank_paved)$/.test(s.kind));
+  for (const { line, out, deep, door: q } of stands) {
     const [[x, z], [nx, nz], back] = [line[q]!, out[q]!, deep[q]!];
     if (back < 2) continue;
     const box = (u: number, d0: number, d1: number): Outline => {
@@ -204,9 +213,9 @@ export function guideStones(surfaces: readonly Surface[], stands: readonly Stand
   return made;
 }
 
-/** Where stands are paved, per tile: nothing grows there. */
+/** Where stands and driveways are paved, per tile: nothing grows there. */
 const paved = new Map<string, Outline[]>();
-export const keepStands = (tile: string, stands: readonly Stand[]): void => void (stands.length ? paved.set(tile, stands.flatMap(groundOf)) : paved.delete(tile));
+export const keepStands = (tile: string, stands: readonly Stand[], bands: readonly Outline[] = []): void => void (stands.length || bands.length ? paved.set(tile, [...stands.flatMap(groundOf), ...bands]) : paved.delete(tile));
 export function isStand(x: number, z: number): boolean {
   for (const list of paved.values()) for (const o of list) if (Math.abs(o[0]![0] - x) < 12 && Math.abs(o[0]![1] - z) < 12 && inside(o, x, z)) return true;
   return false;
