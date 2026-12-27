@@ -1,6 +1,8 @@
 // Fences, walls, guard rails, railings and gates of `barriers/{tile}.json` (tools/bake/barriers.py):
 // turns the lines into panels that follow the ground and into solid boxes. Pure, no three.js.
 import type { BarrierLine, BoxCollision, GroundAt, MapPoint, PostCollision } from '../../core/types';
+import { isOn } from '../../core/switches';
+import { evenTop } from './wall-top';
 
 interface Barrier {
   t: string;
@@ -85,7 +87,9 @@ export function planBarriers(file: Pick<BarrierFile, 'runs' | 'pieces'>, groundA
   for (const run of file.runs) {
     const sort = SORTS[run.t];
     if (!sort) continue;
-    for (let i = 0; i + 3 < run.line.length; i += 2) {
+    const even = run.retain && isOn('evenWalls') ? evenTop(run.line, groundAt) : null;
+    let before = 0; // metres of the run up to this segment
+    for (let i = 0; i + 3 < run.line.length; before += Math.hypot(run.line[i + 2]! - run.line[i]!, run.line[i + 3]! - run.line[i + 1]!), i += 2) {
       const [ax, az, bx, bz] = [run.line[i]!, run.line[i + 1]!, run.line[i + 2]!, run.line[i + 3]!];
       const length = Math.hypot(bx - ax, bz - az);
       if (length < 0.05) continue;
@@ -98,7 +102,7 @@ export function planBarriers(file: Pick<BarrierFile, 'runs' | 'pieces'>, groundA
         if (!run.retain) return { x, z, foot: g - sort.sunk, top: g + run.h };
         const sides = [-1.2, 1.2].map((d) => groundAt(x - uz * d, z + ux * d) ?? g);
         const high = Math.max(g, ...sides);
-        return { x, z, foot: Math.min(g, ...sides) - sort.sunk, top: high + 0.12 };
+        return { x, z, foot: Math.min(g, ...sides) - sort.sunk, top: even?.(before + s) ?? high + 0.12 };
       };
       const n = Math.max(1, Math.round(length / sort.length));
       const joints = Array.from({ length: n + 1 }, (_, k) => at((k / n) * length));
@@ -111,7 +115,11 @@ export function planBarriers(file: Pick<BarrierFile, 'runs' | 'pieces'>, groundA
           continue;
         }
         const [p, q] = [joints[k], joints[k + 1]];
-        if (p && q) out.panels.push({ sort: run.t, a: [p.x, p.foot, p.z], b: [q.x, q.foot, q.z], h: Math.max(p.top - p.foot, q.top - q.foot), colour: run.c ?? null });
+        if (p && q && even) {
+          // both ends hang from the top, so the coping is one line; what is too long goes into the ground
+          const h = Math.max(p.top - p.foot, q.top - q.foot);
+          out.panels.push({ sort: run.t, a: [p.x, p.top - h, p.z], b: [q.x, q.top - h, q.z], h, colour: run.c ?? (run.t === 'stone' ? 'bank' : null) });
+        } else if (p && q) out.panels.push({ sort: run.t, a: [p.x, p.foot, p.z], b: [q.x, q.foot, q.z], h: Math.max(p.top - p.foot, q.top - q.foot), colour: run.c ?? null });
         const part = joints.slice(from, k + 2);
         const next = joints[k + 2];
         const feet = [...part, next].filter((j) => j != null).map((j) => j.foot);

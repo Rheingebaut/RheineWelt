@@ -215,6 +215,8 @@ const DEFAULTS = {
   bankPlants: PLAYER,
   /** A concrete wall with dark openings where a small water goes into a pipe or comes out of one (src/water/channel-ends.ts, src/world/channel-ends/); needs `waterLevel`. */
   channelEnds: PLAYER,
+  /** Walls that hold back a bank have one calm top line and the tone of old damp stone (src/world/barriers/wall-top.ts). */
+  evenWalls: PLAYER,
   /** Ponds stand at the height the survey saw of their surface and have a bed under it (src/water/flat-water.ts); needs `waterLevel`. */
   pondBeds: PLAYER,
   /** Ferns and ivy as bright as the lawn beside them, in damp groups away from paths; in winter most ferns are brown and flat or gone (src/world/vegetation/undergrowth.ts). */

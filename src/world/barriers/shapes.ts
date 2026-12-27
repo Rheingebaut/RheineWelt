@@ -16,6 +16,8 @@ export const PAINT: Record<string, RGB> = {
   wood: [0.235, 0.155, 0.09],
   sand: [0.55, 0.45, 0.31],
   grey: [0.4, 0.39, 0.37],
+  /** Old stone that holds back a bank: damp, dark, a little green. */
+  bank: [0.17, 0.158, 0.118],
   /** The blue-green of all ironwork at Schloss Benrath; the palace model paints its railings the same. */
   patina: [0.112, 0.323, 0.227],
 };
