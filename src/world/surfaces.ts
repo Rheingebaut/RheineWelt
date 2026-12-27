@@ -513,6 +513,7 @@ export function makePhotoMaterial(
           ${flows ? RIVER_WAVES : ''}
           ${banks ? `${sheet ? (calm ? CALM_BANK.replace('BANK_HERE', moves ? 'vWater <= 0.0' : 'true') : SHEET_BANK) : BANK_LOOK}\n          if ( clsHere == 8.0 ) waterLevel = 1.0 - bankK;` : ''}
           ${banks && flows ? `riverK *= 1.0 - ${sheet ? 'max( bankK, sheetK )' : 'bankK'};` : ''}
+          ${calm && flows ? 'if ( vWaterOver.x != 0.0 ) riverK = 0.0; // the map of the river has a point every 8 m: in a stream it is bank, and foam, everywhere' : ''}
           if ( nearK > 0.0${sheet ? ' && sheetK < 0.5' : ''} ) {
             vec2 gx = dFdx( vGroundXZ );
             vec2 gz = dFdy( vGroundXZ );

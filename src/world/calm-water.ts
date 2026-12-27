@@ -35,6 +35,7 @@ export const CALM_BANK = `
             float moss = smoothstep( 0.5, 0.75, d2.a * 0.6 + d3.a * 0.5 + ( d1.a - 0.5 ) * 0.3 * fineK );
             // stone has a reason: a wall, a sill, a mouth (vWaterSheet.w on the ground), or a slope too steep for turf
             bankStone = sheetK > 0.5 ? 0.0 : max( vWaterSheet.w, smoothstep( 0.5, 0.75, vWaterOver.y ) ) + ( d2.a - 0.5 ) * 0.35;
+            bankStone *= 1.0 - smoothstep( 0.12, 0.4, up + ( d2.a - 0.5 ) * 0.2 ); // only at the water: higher up turf holds the slope, also below a wall
             bankColour = mix( vec3( 0.15, 0.14, 0.12 ), vec3( 0.07, 0.085, 0.04 ), moss * 0.7 * smoothstep( 0.06, 0.3, up ) ) * mix( vec3( 1.0 ), stone, 0.85 );
             bankColour = mix( c, bankColour, smoothstep( 0.45, 0.55, bankStone ) ); // turf far off: the aerial picture
             bedColour = vec3( 0.034, 0.031, 0.021 ) * mix( vec3( 1.0 ), stone, 0.7 ); // silt
