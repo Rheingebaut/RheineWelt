@@ -23,7 +23,7 @@ UP = np.array([0, 1.0, 0])
 # spray: metres of a near card (large tree); twigs: winter sheet; rep: metres of one bark picture
 S = dict
 SPECIES = {
-    'lime': S(latin='Tilia', h=(8, 14, 22), r=0.27, base=(0.24, 0.3, 0.22), trunk=0.33, peak=0.36, full=0.6, fork=0.72, boughs=(17, 24, 29), angle=(64, 24), up=0.09, wild=0.055, n2=8, n3=3, a2=50, flat=0.6, hang=0.03, spray=1.25, twigs='fine', wood=(0.95, 0.9, 0.86), rep=1.5),
+    'lime': S(latin='Tilia', h=(8, 14, 22), r=0.27, base=(0.24, 0.3, 0.22), trunk=0.29, peak=0.36, full=0.6, fork=0.72, boughs=(17, 24, 29), angle=(64, 24), up=0.09, wild=0.07, n2=8, n3=3, a2=50, flat=0.6, hang=0.03, spray=1.25, twigs='fine', wood=(0.95, 0.9, 0.86), rep=1.5),
     'maple': S(latin='Acer platanoides', h=(7, 12, 18), r=0.33, base=(0.26, 0.3, 0.25), trunk=0.27, peak=0.42, full=0.5, fork=0.6, boughs=(14, 19, 23), angle=(66, 24), up=0.09, wild=0.06, n2=8, n3=3, a2=46, flat=0.35, hang=0.0, spray=1.2, twigs='fine', wood=(0.95, 0.88, 0.8), rep=1.2),
     'plane': S(latin='Platanus x hispanica', h=(9, 15, 24), r=0.33, base=(0.27, 0.3, 0.24), trunk=0.42, peak=0.5, full=0.5, fork=0.5, boughs=(12, 16, 20), angle=(66, 30), up=0.07, wild=0.10, n2=8, n3=4, a2=54, flat=0.2, hang=0.03, spray=1.4, twigs='strong', wood=(0.62, 0.55, 0.42), rep=1.6),
     'oak': S(latin='Quercus robur', h=(8, 14, 21), r=0.4, base=(0.24, 0.27, 0.2), trunk=0.42, peak=0.42, full=0.45, fork=0.5, boughs=(13, 17, 20), angle=(82, 34), up=0.06, wild=0.17, n2=9, n3=4, a2=58, flat=0.15, hang=0.0, spray=1.25, twigs='strong', wood=(0.85, 0.82, 0.76), rep=1.4),
@@ -89,9 +89,10 @@ class Tree:
 
     def curve(self, p, d, length, steps, wild, up):
         pts, d, own = [p], unit(d), unit(d)
+        arc = self.R.normal(0, wild * 0.9 + 0.02, 3) * 7 / steps  # no branch is straight: it also bends one way all along
         for i in range(steps):
             q = (i + 1) / steps
-            d = unit(d + self.R.normal(0, wild, 3) + (own - d) * 0.15 + UP * up * (0.4 + q))
+            d = unit(d + self.R.normal(0, wild, 3) + (own - d) * 0.1 + arc + UP * up * (0.4 + q))
             p = p + d * length / steps; pts.append(p)
         return np.array(pts)
 
@@ -277,8 +278,8 @@ class Tree:
             # an even subset: farthest from those already chosen, in order of a grown spacing
             pick = [int(np.argmax(mids[:, 1]))]; d = np.linalg.norm(mids - mids[pick[0]], axis=1)
             while len(pick) < min(want, len(mids)): i = int(np.argmax(d)); pick.append(i); d = np.minimum(d, np.linalg.norm(mids - mids[i], axis=1))
-            s0 = sum(c[3] ** 2 for c in self.near) * COVER[0]
-            k = math.sqrt(s0 / (sum(self.near[i][3] ** 2 for i in pick) * COVER[1])) * (0.94, 0.9)[level - 1]
+            both = [cover(self.name, x) for x in ('bare', 'leaf')]; thinner = math.sqrt(both[0][0] / both[0][1] * both[1][0] / both[1][1]); s0 = sum(c[3] ** 2 for c in self.near) * thinner
+            k = math.sqrt(s0 / (sum(self.near[i][3] ** 2 for i in pick))) * (0.94, 0.9)[level - 1]
             cards = []
             for i in pick:
                 p, e, w, z, _, ph, hue = self.near[i]; big = z * k
@@ -310,8 +311,9 @@ class Mesh:
     def arrays(self): return {k: np.array(getattr(self, k), 'float32' if k != 'idx' else 'uint32') for k in ('pos', 'nor', 'uv', 'col', 'wind', 'idx')}
 
 
-# covered share of a near tile and of a bough tile (pictures.py prints them)
-COVER = (0.24, 0.3)
+def cover(name, season):
+    """Covered share of a near tile and of a bough tile (pictures.py measures them)."""
+    return json.loads((Path(__file__).parent / 'cover.json').read_text())[f"twig_{SPECIES[name]['twigs']}" if season == 'bare' else f'leaf_{name}']
 
 
 def main():

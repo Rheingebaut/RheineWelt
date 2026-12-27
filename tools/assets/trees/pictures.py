@@ -11,7 +11,7 @@ middle of its lower edge. Tiles 0-4: a spray of about a metre for near trees. Ti
 Colour sheets hold their own small levels (level 0 left, the rest stacked at its right side): each level keeps the share of
 the picture that is covered, so far crowns do not thin out.
 """
-import math, sys
+import json, math, sys
 from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
@@ -126,7 +126,7 @@ class Tile:
 def spray(R, twigs, st, big: bool) -> Tile:
     """A stem with side shoots that carry the pictured twigs. `st`: angle, crooked, thick, wood colour, step, hang."""
     t = Tile(); N = t.N
-    metres = 3.0 if big else 1.15          # what a tile shows
+    metres = 3.0 if big else st['metres']          # what a tile shows
     px = N / metres
     jobs = []
 
@@ -134,7 +134,7 @@ def spray(R, twigs, st, big: bool) -> Tile:
         steps = max(4, int(length / (0.05 * px)))
         pts, ws, x0, y0 = [(x, y)], [], x, y
         side = 1 if R.random() < 0.5 else -1
-        gap = st['step'] * px * (1.0 if order == 0 else 0.8); due = gap * (0.9 if order == 0 else 0.5)
+        gap = (max(st['step'], 0.09) if big else st['step']) * px * (1.0 if order == 0 else 0.8); due = gap * (0.9 if order == 0 else 0.5)
         own = a
         for i in range(steps):
             q = (i + 1) / steps
@@ -222,7 +222,9 @@ def sheet(name: str, twigs, st, seed: int, light=1.0, target=None):
             if h == 1: break
             la = la.reshape(h // 2, 2, w // 2, 2).mean((1, 3))
         Image.fromarray((cut * 255 + 0.5).astype('uint8'), 'RGBA').save(OUT / f'textures/{name}_cut.webp', quality=50, alpha_quality=90, exact=True, method=4)
-    near = a[:T].mean(), a[T:, T:].mean()
+    near = float(np.r_[a[:T].ravel(), a[T:, :T].ravel()].mean()), float(a[T:, T:].mean())
+    f = OUT.parents[2] / 'tools/assets/trees/cover.json'; known = json.loads(f.read_text()) if f.exists() else {}
+    known[name] = [round(x, 3) for x in near]; f.write_text(json.dumps(known, indent=1, sort_keys=True) + '\n')
     print(name, 'cover near/bough %.3f %.3f' % near, 'levels', cov)
 
 
@@ -262,10 +264,10 @@ for k, a in {
     'plane': ('plane', 0.26, (1, 1, 1), False, 0.8, 0.9), 'beech': ('beech', 0.2, (1, 1, 0.97), False, 0.8, 0.8), 'birch': ('birch', 0.5, (1, 0.98, 0.94), True, 0.8, 1.0),
 }.items():
     if want('bark'): bark(k, *a)
-ST = dict(angle=0.75, crooked=0.05, thick=0.011, wood=(0.36, 0.31, 0.27), step=0.07, twig=0.36, solid=True)
+ST = dict(angle=0.75, crooked=0.05, thick=0.011, wood=(0.36, 0.31, 0.27), step=0.045, twig=0.36, metres=0.95, solid=True)
 for k, (src, light, extra) in {
     'lime': ('leaf_twig_linden', 0.075, dict(twig=0.4)), 'maple': ('leaf_twig_maple', 0.07, dict(twig=0.42)), 'oak': ('leaf_twig_oak', 0.07, dict(twig=0.34, crooked=0.09)),
-    'plane': ('leaf_twig_plane', 0.08, dict(twig=0.46)), 'chestnut': ('leaf_twig_chestnut', 0.06, dict(twig=0.5, step=0.1)), 'birch': ('leaf_twig_birch', 0.085, dict(twig=0.36, angle=0.4, step=0.055, thick=0.006, wood=(0.25, 0.17, 0.14))),
+    'plane': ('leaf_twig_plane', 0.08, dict(twig=0.46)), 'chestnut': ('leaf_twig_chestnut', 0.06, dict(twig=0.5, step=0.07, metres=1.1)), 'birch': ('leaf_twig_birch', 0.085, dict(twig=0.42, angle=0.4, step=0.028, metres=0.85, thick=0.006, wood=(0.25, 0.17, 0.14))),
     'beech': ('leaf_twig_autumn_mixed', 0.065, dict(twig=0.34)),
 }.items():
     if not want(k): continue
@@ -275,8 +277,12 @@ for k, (src, light, extra) in {
         a[..., :3] = np.clip(a[..., :3] * (1 - leaf) + leaf * l[..., None] * np.array([0.66, 0.92, 0.36]), 0, 1); c = Image.fromarray((a * 255).astype('uint8'), 'RGBA')
     sheet(f'leaf_{k}', [c], {**ST, **extra}, 11, target=light)
 for k, (src, light, extra) in {
-    'fine': ('twig_winter_bare_fine', 0.075, dict(twig=0.42, step=0.095, angle=0.7, thick=0.009)),
-    'strong': ('twig_winter_bare_fine', 0.075, dict(twig=0.36, step=0.13, angle=0.95, thick=0.014, crooked=0.13)),
-    'birch': ('twig_winter_bare_birch', 0.06, dict(twig=0.44, step=0.075, angle=0.38, thick=0.005, wood=(0.27, 0.19, 0.17))),
+    'fine': ('twig_winter_bare_fine', 0.075, dict(twig=0.44, step=0.05, metres=1.1, angle=0.7, thick=0.009)),
+    'strong': ('twig_winter_bare_fine', 0.075, dict(twig=0.4, step=0.06, metres=1.1, angle=0.95, thick=0.014, crooked=0.13)),
+    'birch': ('twig_winter_bare_birch', 0.06, dict(twig=0.46, step=0.04, metres=1.05, angle=0.38, thick=0.005, wood=(0.27, 0.19, 0.17))),
 }.items():
-    if want(k): sheet(f'twig_{k}', [cut(src, hangs=k == 'birch')], {**ST, 'solid': False, **extra}, 5, target=light)
+    if not want(k): continue
+    c = cut(src, hangs=k == 'birch')
+    if k == 'birch':  # catkins in December are closed and brown, not yellow
+        a = np.asarray(c, float) / 255; l = a[..., :3].mean(-1, keepdims=True); a[..., :3] = np.clip((a[..., :3] * 0.3 + l * 0.7 * np.array([1.08, 0.98, 0.94])) * np.where(l > 0.3, 0.7, 1), 0, 1); c = Image.fromarray((a * 255).astype('uint8'), 'RGBA')
+    sheet(f'twig_{k}', [c], {**ST, 'solid': False, **extra}, 5, target=light)
