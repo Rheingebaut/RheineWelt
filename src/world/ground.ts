@@ -70,6 +70,7 @@ export function buildGroundGeometry(t: HeightTile, groundAt: GroundAt, water: re
   const over = level ? level.over : isOn('waterBanks') && !levels() ? overWater(water, t, groundAt) : null;
   if (level) g.userData.waterLevels = level;
   if (level && (isOn('calmWater') || isOn('bankPlants'))) noteCauses(level, water, walls, t);
+  if (level && !isOn('calmWater')) delete level.rough; // the plants only ask for stone
   if (level && isOn('calmWater')) {
     // on the ground the attribute of the sheet says 0 = not the sheet, and in its last place where the bank is stone
     const causes = new Uint8Array(s * s * 4);
