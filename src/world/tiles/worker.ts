@@ -68,11 +68,11 @@ function planOf(q: PictureRequest): Promise<Plan> {
   const there = plans.get(q.url);
   if (there) return there;
   const made = (async (): Promise<Plan> => {
-    const data = q.drives || q.reasons ? read(`${q.url}/data.json`).then((r) => r.json() as Promise<TileData>) : null;
+    const data = q.reasons ? read(`${q.url}/data.json`).then((r) => r.json() as Promise<TileData>) : null;
     const [file, reasons, drives] = await Promise.all([
       blob(`${q.url}/surface.png`),
       q.reasons ? reasonsOf(q.reasons, data!).catch((e: unknown) => (console.warn(`world: laid ground of ${q.url} not judged`, e), null)) : null,
-      q.drives ? data!.then((d) => drivesOfTile(q.drives!.base, q.drives!.world, q.drives!.tile, d)).catch((e: unknown) => (console.warn(`world: no garage drives in ${q.url}`, e), [])) : [],
+      q.drives ? drivesOfTile(q.drives.base, q.drives.world, q.drives.tile).catch((e: unknown) => (console.warn(`world: no garage drives in ${q.url}`, e), [])) : [],
     ]);
     const upright = await createImageBitmap(file, plain);
     const classes = readClasses(pixels, upright);

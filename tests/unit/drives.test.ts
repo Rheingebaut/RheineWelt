@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { driveMeshes, pavedDrives } from '../../src/world/drives/mesh';
-import { slabsOf, type Drive } from '../../src/world/drives/plan';
+import type { KerbLine, RoadLine } from '../../src/core/types';
+import { planDrives, slabsOf, type Drive, type GarageDoor } from '../../src/world/drives/plan';
 import { planGround } from '../../src/world/ground-plan';
 
 const N = 128;
@@ -79,5 +80,40 @@ describe('drives', () => {
     const at = pavedDrives([d]);
     expect(at(30, 30)).toBe(d);
     expect(at(33, 30)).toBeNull();
+  });
+});
+
+describe('the plan of drives', () => {
+  const box = (x0: number, z0: number, x1: number, z1: number): { ring: number[] } => ({ ring: [x0, z0, x1, z0, x1, z1, x0, z1] });
+  const door = (x: number, z: number, nx = 0, nz = 1): GarageDoor => ({ x, z, nx, nz, wide: 2.4 });
+  const road = (line: number[]): RoadLine => ({ id: line.join(), class: 'residential', name: null, width: 6, oneway: false, line }) as unknown as RoadLine;
+  const at = { x0: 0, z0: 0, size: 100, kerbs: [], buildings: [] };
+
+  it('goes straight to a street ahead', () => {
+    const [d, ...more] = planDrives({ ...at, doors: [door(50, 40)], roads: [road([0, 60, 100, 60])] });
+    expect(more).toEqual([]);
+    expect(d!.lanes.every((l) => Math.abs(l.long - 17.25) < 0.01)).toBe(true);
+  });
+
+  it('leaves the yard to the side where a house stands ahead, clear of the house', () => {
+    const drives = planDrives({ ...at, doors: [door(50, 40), door(53, 40)], buildings: [box(30, 50, 70, 60)], roads: [road([75, 0, 75, 100])] });
+    expect(drives.map((d) => [d.garages, Math.round(d.nx) + 0, Math.round(d.nz) + 0])).toEqual([[2, 0, 1], [0, 1, 0]]);
+    for (const s of drives.flatMap(slabsOf)) expect(Math.max(s.z + s.half * Math.abs(s.nx), s.z + s.nz * s.long)).toBeLessThan(49.8);
+    const [way] = slabsOf(drives[1]!);
+    expect(way!.x + way!.long).toBeCloseTo(72.55, 1); // under the edge of the street
+  });
+
+  it('has none where there is no way, and none through a fence round a corner', () => {
+    expect(planDrives({ ...at, doors: [door(50, 40)], buildings: [box(30, 50, 70, 60)], roads: [road([0, 80, 100, 80])] })).toEqual([]);
+    expect(planDrives({ ...at, doors: [door(50, 40)], buildings: [box(30, 50, 70, 60)], fences: [{ line: [60, 30, 60, 50] }], roads: [road([65, 0, 65, 100])] })).toEqual([]);
+  });
+
+  it('is the same from both sides of a border, and the kerb is lowered in its own tile alone', () => {
+    const kerb = (z: number): KerbLine => ({ line: [60, z, 0, z], top: [0.1, 0.1], depth: [2, 2], drops: [] }) as unknown as KerbLine;
+    const both = { doors: [door(30, 90)], buildings: [], roads: [], kerbs: [kerb(20), kerb(105)], size: 100, x0: 0 };
+    const [north] = planDrives({ ...both, z0: 0, own: [0, 1] });
+    const [south] = planDrives({ ...both, z0: 100, own: [1, 2] });
+    expect(slabsOf(south!)).toEqual(slabsOf(north!));
+    expect([north!.mouth, south!.mouth?.kerb]).toEqual([null, 0]);
   });
 });

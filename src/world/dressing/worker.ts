@@ -87,7 +87,7 @@ async function read(base: string, m: Manifest, t: Manifest['tiles'][number], fen
     const dir = m.roads?.tiles.includes(t.id) ? `${base}/${m.roads.path}/${t.id}` : null;
     const [mapped, edged] = [layer(base, m, t, fences), dir ? fetchOk(`${dir}/edges.json`).then((r) => r.json() as Promise<StreetEdges>) : null];
     const line = straight && edged ? Promise.all([edged, mapped]).then(([e, map]) => new EvenKerbs(e.kerbs, e.parking, map.buildings, { x0: t.x0, z0: t.z0, size: m.tileSize, fixed: fixedBy(map) })) : null;
-    const garages = drives ? Promise.all([mapped, line ?? edged]).then(([map, edges]) => drivesOfTile(base, m, t, map, edges?.kerbs)).catch(() => []) : Promise.resolve([]);
+    const garages = drives ? drivesOfTile(base, { ...m, even: straight }, t).catch(() => []) : Promise.resolve([]);
     // the same reasons for laid ground as in the picture (tiles/worker.ts)
     const why = tidy && gardens ? Promise.all([mapped, dir ? bytes(`${dir}/roads.glb`) : null]).then(([map, file]): Reasons => ({ x0: t.x0, z0: t.z0, streets: file, areas: map.areas ?? [], buildings: map.buildings, roads: map.roads })) : null;
     // a tile whose houses or classes are missing has gardens without them

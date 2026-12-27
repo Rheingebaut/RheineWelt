@@ -29,6 +29,7 @@ import { clearSlope, editTile, housesGone, plantsAt, streetEdit } from '../river
 import { Dressing, DressingPlanner, cutOutlines } from '../dressing';
 import { neighbourhood } from '../dressing/tile-plan';
 import { isDriven, keepDriven } from '../drives/driven';
+import { placesRound } from '../drives/tile';
 import { laidIn } from '../ground-picture';
 import { EvenKerbs, fixedBy } from '../kerb-line';
 import { Levels } from '../levels';
@@ -929,11 +930,12 @@ export class TileStream {
   }
 
   private drivesOf({ id, x0, z0 }: Entry): PictureRequest['drives'] {
-    const { houses, roads, tileSize } = this.manifest;
+    const { houses, roads, tileSize, tiles } = this.manifest;
     if (!isOn('garageDrives') || !houses || !roads) return undefined;
     // only what is asked of the lists of tiles: they are long, and every message copies them
-    const only = <T extends { tiles: string[] }>(l: T): T => ({ ...l, tiles: l.tiles.filter((t) => t === id) });
-    return { base: new URL(this.base, location.href).href, world: { houses: only(houses), roads: only(roads), tileSize, even: isOn('realPavements') }, tile: { id, x0, z0 } };
+    const round = placesRound(tiles, { x0, z0 }, tileSize).map((t) => ({ id: t.id, x0: t.x0, z0: t.z0 }));
+    const only = <T extends { tiles: string[] }>(l: T): T => ({ ...l, tiles: l.tiles.filter((t) => round.some((o) => o.id === t)) });
+    return { base: new URL(this.base, location.href).href, world: { houses: only(houses), roads: only(roads), tileSize, tiles: round, even: isOn('realPavements') }, tile: { id, x0, z0 } };
   }
 
   private pictures(t: Tile): Promise<PictureAnswer> {

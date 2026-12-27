@@ -349,7 +349,7 @@ export class World implements WorldApi {
         f.road.solid = { ...f.road.solid, vertices: e.move(f.road.solid.vertices) };
       }
       if (isOn('garageDrives') && f.data) {
-        drives.set(f.t.id, await drivesOfTile(base, manifest, f.t, f.data, f.road?.edges.kerbs).catch((e: unknown) => (console.warn(`world: no garage drives in ${f.t.id}`, e), [])));
+        drives.set(f.t.id, await drivesOfTile(base, { ...manifest, even: isOn('realPavements') }, f.t).catch((e: unknown) => (console.warn(`world: no garage drives in ${f.t.id}`, e), [])));
         keepDriven(f.t.id, drives.get(f.t.id)!);
         f.layer.trees = f.layer.trees.filter((p) => !isDriven(p.x, p.z));
         f.layer.shrubs = f.layer.shrubs.filter((p) => !isDriven(p.x, p.z));
