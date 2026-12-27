@@ -2,7 +2,9 @@
 import * as THREE from 'three'
 import { loadParts, type Part } from './foliage'
 import { Unread, type GrassWorld, type Ground } from './grass'
+import { isOn } from '../../core/switches'
 import { winter } from '../season'
+import { growsHere, lookOf } from './undergrowth'
 import { squaresOf, type Trodden } from './trodden'
 
 /** Plants per square metre, and how strongly they gather in patches (0 even .. 1 only in patches). */
@@ -24,6 +26,7 @@ export class Scatter extends THREE.Group {
   private chunks = new Map<string, { kind: string; x: number; z: number; m: THREE.Matrix4; t: number }[]>()
   private last = new THREE.Vector3(1e9, 0, 0)
   private waiting = false
+  private shaped = isOn('undergrowth')
   private unread: Unread
   /** Lay out anew with the next picture. */
   refresh(): void { this.last.set(1e9, 0, 0) }
@@ -58,6 +61,7 @@ export class Scatter extends THREE.Group {
         const lump = 0.5 + 0.5 * Math.sin(x * 0.8 + k * 2 + Math.sin(z * 0.6 + k)) * Math.sin(z * 0.7 + k * 3 + Math.sin(x * 0.5))
         if (patchy && dice > 1 - patchy + patchy * Math.max(0, lump * 2.2 - 1)) continue
         if (this.world.groundAt(x, z) !== ground) continue
+        if (this.shaped && !growsHere(kind, x, z, dice, (a, b) => this.world.groundAt(a, b))) continue
         list.push({ kind, x, z, t: 0.82 + R() * 0.3, m: new THREE.Matrix4().compose(new THREE.Vector3(x, this.world.heightAt(x, z), z), q.setFromAxisAngle(up, turn), new THREE.Vector3(s, s, s)) })
       }
     })
@@ -84,7 +88,9 @@ export class Scatter extends THREE.Group {
       const reach = REACH[e.kind], d = Math.hypot(e.x - p.x, e.z - p.z, up), f = Math.min(1, (reach - d) / (reach * 0.2))
       const k = this.kinds.get(e.kind)!
       if (f <= 0 || k.n >= this.max || (winter.value > 0 && FLOWERS.has(e.kind))) continue
-      k.mesh.setMatrixAt(k.n, m.copy(e.m).scale(v.setScalar(f))); k.tree.setXYZW(k.n++, ...tone(e))
+      const own = this.shaped ? (((e.x * 7.31 + e.z * 3.77) % 1) + 1) % 1 : 0, look = this.shaped ? lookOf(e.kind, e.t, own, winter.value) : { tint: tone(e), tall: 1 }
+      if (!look) continue
+      k.mesh.setMatrixAt(k.n, m.copy(e.m).scale(v.set(f, f * look.tall, f))); k.tree.setXYZW(k.n++, ...look.tint)
      }
     }
     this.drawn = { instances: 0, triangles: 0 }

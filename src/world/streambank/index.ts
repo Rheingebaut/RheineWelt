@@ -14,7 +14,7 @@ const MOST = 1600;
 const GREEN = [0.77, 0.81] as const;
 const HEADS = { x: 0.253, y: 0.503, w: 0.244, h: 0.494 };
 /** The patch's own colour, linear: a blade's colour is given over it. */
-const PATCH = [0.089, 0.162, 0.028] as const;
+const PATCH = [0.091, 0.15, 0.03] as const;
 type Rgb = readonly [number, number, number];
 const FOOT: Rgb = [0.05, 0.062, 0.022];
 const LEAF: Rgb = [0.1, 0.135, 0.04];
