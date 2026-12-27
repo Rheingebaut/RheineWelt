@@ -19,6 +19,7 @@ import { LAYER_DETAIL } from './look';
 import { pushTo } from './lines';
 import { geometryOf, still } from './meshes';
 import { kerbstones } from './kerbstones';
+import { ALONG_KERBS, Courses, coursesOf } from './laying';
 import { cutGeometry, type Outline } from './openings';
 import { Drives, PAVING, PAVING_PARS, Quiet, SLABS, STONES, WORKED } from './paving';
 import { seams } from './seams';
@@ -550,6 +551,7 @@ export class Streets {
     ]);
     const kerbs = lowered(real ? (t.even ?? edges)?.kerbs ?? [] : [], t.drives ?? []);
     const drives = kerbs.length ? new Drives(kerbs) : null;
+    const courses = kerbs.length ? new Courses(coursesOf(kerbs)) : null;
     let quiet: Quiet | null = null;
     const parts: Record<StreetPart, Piece[][]> = { solid: [], edge: [], mark: [] };
     for (const k of Object.keys(parts) as StreetPart[]) for (let i = 0; i < PER * PER; i++) parts[k].push([]);
@@ -601,6 +603,7 @@ export class Streets {
         }
         settle(o.geometry);
         if (t.openings?.length) cutGeometry(o.geometry, t.openings);
+        if (courses && ALONG_KERBS.test(String(o.userData.kind))) courses.lay(o.geometry);
         if (!real) sort(o.geometry, String(o.userData.kind));
       }
     }
