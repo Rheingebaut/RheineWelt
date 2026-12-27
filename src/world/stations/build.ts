@@ -144,16 +144,26 @@ export function hands(p: Platform, minute: number): THREE.BufferGeometry {
   const s = new Shape(PICTURE.white);
   const clocks = fitOf(p)?.clocks.map(([t, u, y]) => ({ t, u, turn: 0, y, k: 0.82, off: 0.086 }))
     ?? p.items.filter(([kind]) => kind === 'clock').map(([, t, u, turn]) => ({ t, u, turn, y: CLOCK.y, k: 1, off: 0.112 }));
-  for (const { t, u, turn, y, k, off } of clocks) {
-    for (const back of [0, Math.PI]) {
-      s.place(u, topAt(p, t) - p.y[0]!, -t, (-turn * Math.PI) / 180 + back);
-      for (const [angle, long, wide] of [[(minute / 720) * 2 * Math.PI, 0.2, 0.05], [((minute % 60) / 60) * 2 * Math.PI, 0.31, 0.035]] as const) {
-        // seen from −z the right side is at −x: clockwise there
-        const at = (along: number, side: number): P3 => [-k * (Math.sin(angle) * along + Math.cos(angle) * side), y + k * (Math.cos(angle) * along - Math.sin(angle) * side), -off];
-        s.quad(at(-0.05, -wide / 2), at(-0.05, wide / 2), at(long, wide / 2), at(long, -wide / 2), DARK);
-      }
-    }
+  for (const { t, u, turn, y, k, off } of clocks) for (const back of [0, Math.PI]) dial(s, { x: u, y: topAt(p, t) - p.y[0]! + y, z: -t, turn: (-turn * Math.PI) / 180 + back, k, off }, minute);
+  return s.geometry();
+}
+
+/** A face of a clock: its middle, how it is turned (0 = it looks to −z), its size against one of 36 cm, how far its hands stand off. */
+export interface Dial { x: number; y: number; z: number; turn: number; k: number; off: number }
+
+function dial(s: Shape, { x, y, z, turn, k, off }: Dial, minute: number): void {
+  s.place(x, y, z, turn);
+  for (const [angle, long, wide] of [[(minute / 720) * 2 * Math.PI, 0.2, 0.05], [((minute % 60) / 60) * 2 * Math.PI, 0.31, 0.035]] as const) {
+    // seen from −z the right side is at −x: clockwise there
+    const at = (along: number, side: number): P3 => [-k * (Math.sin(angle) * along + Math.cos(angle) * side), k * (Math.cos(angle) * along - Math.sin(angle) * side), -off];
+    s.quad(at(-0.05, -wide / 2), at(-0.05, wide / 2), at(long, wide / 2), at(long, -wide / 2), DARK);
   }
+}
+
+/** The hands of a single clock. */
+export function handsOf(face: Dial, minute: number): THREE.BufferGeometry {
+  const s = new Shape(PICTURE.white);
+  dial(s, face, minute);
   return s.geometry();
 }
 

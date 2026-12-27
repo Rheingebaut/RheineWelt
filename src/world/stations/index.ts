@@ -11,8 +11,8 @@ import type { Landmark } from '../landmarks';
 import type { World } from '../world';
 import { modelsNow, paneMaterial, type Models } from './benrath/load';
 import { BUILDING, fitOf, wing, type Fit } from './benrath/plan';
-import { ownWay, PARTS, SMALL, wayFloor, wayPools, waySolids } from './benrath/way';
-import { buildPlatform, hands, reach, type Built } from './build';
+import { frontClock, ownWay, PARTS, SMALL, wayFloor, wayPools, waySolids } from './benrath/way';
+import { buildPlatform, hands, handsOf, reach, type Built } from './build';
 import { buildWay } from './build-ways';
 import { belowMaterial, lightBelow, stationMaterials } from './look';
 import { headingOf, paved, solids, STATIONS, worldOf, type Platform } from './plan';
@@ -23,6 +23,9 @@ const COMES = 420;
 const GOES = 480;
 /** Metres from the middle of a canopy within which it has all its parts. */
 const FINE = 130;
+/** Metres above the floor of a tunnel from which on light lies on the upper floor, and its mesh. */
+const UPPER = 1;
+const LIGHT_ABOVE = 'light above';
 
 interface Place {
   id: string;
@@ -39,12 +42,14 @@ interface WayIn {
   id: string;
   way: Way;
   root: THREE.Group | null;
+  /** The clock on the front of the building, if it has one, and the minute it shows. */
+  clock: { hands: THREE.Mesh; minute: number } | null;
 }
 
 export class Stations {
   readonly group = new THREE.Group();
   readonly places: Place[] = STATIONS.flatMap((s) => s.platforms.map((p, i): Place => ({ id: `platform ${s.name} ${p.id} ${i}`, name: s.name, p, ...worldOf(p, reach(p), 0), r: reach(p), here: null })));
-  readonly ways: WayIn[] = WAYS.map((way) => ({ id: `way ${way.station} ${way.name}`, way, root: null }));
+  readonly ways: WayIn[] = WAYS.map((way) => ({ id: `way ${way.station} ${way.name}`, way, root: null, clock: null }));
   private light: THREE.Material;
 
   constructor(scene: THREE.Scene, private world: World, private physics: Physics, private anisotropy = 4) {
@@ -53,7 +58,7 @@ export class Stations {
     scene.add(this.group);
   }
 
-  update(eye: { x: number; z: number }): void {
+  update(eye: { x: number; y: number; z: number }): void {
     lightBelow(this.world.night.value);
     let built = false;
     // the ground is open there: before the platforms
@@ -66,9 +71,14 @@ export class Stations {
         built = true;
       }
       if (w.root && ownWay(w.way)) for (const it of w.root.children) {
+        if (it.name === LIGHT_ABOVE) it.visible = eye.y > w.root.position.y + UPPER + 1.2;
         const most = SMALL[it.name];
         const c = most && (it as THREE.Mesh).geometry.boundingSphere!.center;
         if (c) it.visible = Math.hypot(eye.x - w.way.x - c.x, eye.z - w.way.z - c.z) < most;
+      }
+      if (w.clock && away < 120 && w.clock.minute !== minuteOfDay()) {
+        w.clock.hands.geometry.dispose();
+        w.clock.hands.geometry = handsOf(frontClock(w.way), (w.clock.minute = minuteOfDay()));
       }
     }
     for (const o of this.places) {
@@ -150,9 +160,19 @@ export class Stations {
       root.add(it);
     }
     for (const it of this.world.streets?.platform(w.id, wayFloor(w.way)) ?? []) root.add(it);
-    const light = new THREE.Mesh(this.pools(wayPools(w.way)), this.light);
-    light.userData.shadow = 'none';
-    root.add(light);
+    // two floors, two meshes: seen from the lower one edge-on, light on the upper one would come through its walls as a bright line
+    const all = wayPools(w.way);
+    for (const upper of [false, true]) {
+      const light = new THREE.Mesh(this.pools(all.filter((q) => q[1] > UPPER === upper)), this.light);
+      light.name = upper ? LIGHT_ABOVE : '';
+      light.userData.shadow = 'none';
+      root.add(light);
+    }
+    const minute = minuteOfDay();
+    const clock = new THREE.Mesh(handsOf(frontClock(w.way), minute), kit);
+    clock.userData.shadow = 'none';
+    root.add(clock);
+    w.clock = { hands: clock, minute };
     if (mark) mark.replaced = true;
   }
 
@@ -171,7 +191,7 @@ export class Stations {
     setTrodden(w.id, []);
     this.world.raise(w.id, null);
     this.physics.discard(this.physics.detachTile(w.id));
-    w.root = null;
+    w.root = w.clock = null;
   }
 
   private raise(o: Place, fit: Fit | null): void {

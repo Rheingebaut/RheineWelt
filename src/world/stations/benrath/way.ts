@@ -3,7 +3,9 @@
 // floors are drawn here, as kinds of the street shader (floor-look.ts).
 import * as THREE from 'three';
 import { geometryOf } from '../../meshes';
+import type { Dial } from '../build';
 import { facesOf, TODAY, type Point, type Way } from '../ways';
+import BENRATH from '@region/content/traffic/rails/benrath.json';
 import type { FloorPiece } from './floor';
 import type { Models } from './load';
 import { SCREEN } from './machines';
@@ -17,11 +19,12 @@ export const ownWay = (w: Way): boolean => TODAY.includes(w);
 
 /** The meshes of the models and what each wears: `below` = lamps that burn by day too, `kit` = the stations' picture. */
 export const PARTS = [
-  ['entrance', 'below'], ['building', 'kit'], ['hall', 'below'], [SCREEN, 'below'], ['kiosk', 'below'], ['brickwalls', 'clinker'], ['window', 'glass'],
+  ['entrance', 'below'], ['tunnel', 'below'], ['building', 'kit'], ['hall', 'below'], ['hallthings', 'below'], [SCREEN, 'below'], ['kiosk', 'below'], ['brickwalls', 'clinker'], ['window', 'glass'],
   ['paneentrance', 'pane'], ['panehall', 'pane'], ['panekiosk', 'pane'],
 ] as const;
-/** Small things that show from so near only, metres. */
-export const SMALL: Record<string, number> = { kiosk: 70, panekiosk: 70 };
+/** What shows from so near only, metres to its middle: the shells of the hall and of the ways, their lamps and all that lies open
+ *  stay (`tunnel` = everything below the tracks and the stairs to the platforms). */
+export const SMALL: Record<string, number> = { kiosk: 60, panekiosk: 60, hallthings: 60, ticketscreen: 60, tunnel: 90 };
 const SOLID = ['entrancesolid', 'buildingsolid', 'kiosksolid'];
 
 /** Along the tunnel: the tiles lie with it; those of the hall with its walls. */
@@ -33,6 +36,15 @@ const LEVEL = 0.6;
 /** Which floor lies at this height: the hall, the ramp (between it and the tunnel), the tunnel. */
 const HALL = 43.42;
 const floorKind = (y: number): string => (Math.abs(y - HALL) < 0.02 ? 'hall_tiles' : y > 41.95 && y < HALL ? 'ramp_tiles' : 'tunnel_tiles');
+
+/** The high hall itself, not its passage. */
+const isHall = (p: Way['parts'][number]): boolean => p.f[0] === HALL && p.t[0]! > 50;
+
+/** The clock on the front in the frame of the way. */
+export const frontClock = (way: Way): Dial => {
+  const { x, y, z, facing, radius } = BENRATH.front_clock;
+  return { x: x - way.x, y: y - way.parts[0]!.f[0]!, z: z - way.z, turn: (-facing * Math.PI) / 180, k: radius / 0.37, off: 0.19 };
+};
 
 /** Level floors in the frame of the way. */
 export function wayFloor(way: Way): FloorPiece[] {
@@ -58,21 +70,32 @@ export function wayFloor(way: Way): FloorPiece[] {
   }));
 }
 
-/** Light on the level floors under the lamps: x, y, z in the frame of the way, reach. */
+/** Light on the level floors under the lamps: x, y, z in the frame of the way, reach. Two rounds at each place, for one alone leaves
+ *  the floor darker than the walls beside it. */
+const ROUNDS = [3.4, 2.5] as const;
+/** The globes hang higher; the shop in the same room has two rows of strip lamps. */
+const HALL_ROUNDS = [4.9] as const;
+const SHOP_ROUNDS = [3.6, 2.4] as const;
 export function wayPools(way: Way): [number, number, number, number][] {
   const base = way.parts[0]!.f[0]!;
+  type Pool = [number, number, number, number];
+  const pools = (x: number, y: number, z: number, rounds: readonly number[]): Pool[] => rounds.map((r, i) => [x - way.x, y - base + 0.03 + i * 0.002, z - way.z, r]);
   return way.parts.flatMap((p) => {
     const r = p.ring;
+    if (isHall(p)) {
+      const { x, z, floor, wide, deep } = BENRATH.kiosk;
+      return [...BENRATH.hall_lamps.flatMap(([a, b]) => pools(a!, p.f[0]!, b!, HALL_ROUNDS)), ...[0.27, 0.73].flatMap((f) => pools(x - wide * f, floor, z + deep / 2, SHOP_ROUNDS))];
+    }
     if (r.length !== 8 || Math.max(...p.f) - Math.min(...p.f) > 0.02) return [];
     // along the longer pair of sides
     const at = (i: number): [number, number] => [r[(i % 4) * 2]!, r[(i % 4) * 2 + 1]!];
     const long = (i: number): number => Math.hypot(at(i + 1)[0] - at(i)[0], at(i + 1)[1] - at(i)[1]);
     const k = long(0) > long(1) ? 0 : 1;
     const n = Math.max(1, Math.round(long(k) / 3.6));
-    return Array.from({ length: n }, (_, i) => {
+    return Array.from({ length: n }, (_, i) => i).flatMap((i) => {
       const f = (i + 0.5) / n;
       const mid = (q: 0 | 1): number => (at(k)[q] + (at(k + 1)[q] - at(k)[q]) * f + at(k + 3)[q] + (at(k + 2)[q] - at(k + 3)[q]) * f) / 2;
-      return [mid(0) - way.x, p.f[0]! - base + 0.03, mid(1) - way.z, 3.2] as [number, number, number, number];
+      return pools(mid(0), p.f[0]!, mid(1), ROUNDS);
     });
   });
 }

@@ -47,24 +47,49 @@ def pane(clear, a, b, c, d, e, cover=.12):
     clear.face([put(a, c, e), put(b, c, e), put(b, d, e), put(a, d, e)], 0x5b7476, ('to', (0, 0, 1)), glow=cover * GLOW_MOST)
 
 
-def wares(part, a, b, y, e, high, facing='f'):
-    """Goods side by side on a shelf, from a to b at depth e (facing f), or along the depth on a side wall (l, r)."""
-    s = a
-    while s < b - .05 and rnd.random() < 1:
-        colour, w, h, n = rnd.choice(WARES), rnd.uniform(.1, .24), rnd.uniform(.5, .92) * high, rnd.randint(1, 2)
-        for _ in range(n):
-            if s + w > b:
-                break
-            if rnd.random() < PARAMS['full']:
-                g = tone(rnd, rgb(colour), .12)
-                if facing == 'f':
-                    box(part, s, s + w - .012, y, y + h, e, e + .16, g, skip='kb')
-                elif facing == 'l':
-                    box(part, e, e + .16, y, y + h, s, s + w - .012, g, skip='lb')
-                else:
-                    box(part, e - .16, e, y, y + h, s, s + w - .012, g, skip='rb')
-            s += w
-        s += .02
+#: metres of shelf one kind of goods takes, and how many kinds the picture `goods` holds side by side (look.ts)
+STRETCH, KINDS = 1.0, 8
+BOTTLES, CANS, PACKETS, BAGS, CARTONS, TOBACCO, SWEETS_BARS, JARS = range(KINDS)
+
+
+def goods(kind, share=1.0):
+    u0 = kind / KINDS + .002
+    u1 = u0 + (1 / KINDS - .004) * share
+    return [cell('goods', *q) for q in ((u0, 0), (u1, 0), (u1, 1), (u0, 1))]
+
+
+def wares(part, a, b, y, e, high, facing='f', kinds=range(KINDS), glow=0):
+    """Goods side by side on a shelf from a to b at depth e (facing f or k), or along the depth on the left or right wall (l, r): rows from
+    the picture, each kind for a metre; now and then a gap, so that one sees the board behind."""
+    if not PARAMS['full']:
+        return
+    kinds = list(kinds)
+    s, last = a, None
+    while s < b - .12:
+        kind = rnd.choice([k for k in kinds if k != last] or kinds)
+        w = min(b - s, STRETCH * rnd.choice((.5, .75, 1, 1)))
+        h, light = high * rnd.uniform(.86, .97), tone(rnd, [.92] * 3, .08)
+        q = {'f': [(s, y, e), (s + w, y, e), (s + w, y + h, e), (s, y + h, e)], 'k': [(s + w, y, e), (s, y, e), (s, y + h, e), (s + w, y + h, e)],
+             'l': [(e, y, s), (e, y, s + w), (e, y + h, s + w), (e, y + h, s)], 'r': [(e, y, s + w), (e, y, s), (e, y + h, s), (e, y + h, s + w)]}[facing]
+        to = {'f': (0, 0, 1), 'k': (0, 0, -1), 'l': (-1, 0, 0), 'r': (1, 0, 0)}[facing]
+        part.face([put(*p) for p in q], light, ('to', to), uv=goods(kind, w / STRETCH), glow=glow)
+        last, s = kind, s + w + (.0 if rnd.random() < .7 else .1)
+
+
+def packet(part, a, b, c, d, e, f, kind, i):
+    """A box of goods that stands out: its front from the picture, top and sides in one colour."""
+    colour = tone(rnd, rgb(WARES[i % len(WARES)]), .1)
+    box(part, a, b, c, d, e, f, colour, skip='fkb')
+    u = kind / KINDS + (i % 4) / 4 / KINDS
+    v = [cell('goods', *q) for q in ((u + .004, .04), (u + .25 / KINDS - .004, .04), (u + .25 / KINDS - .004, .9), (u + .004, .9))]
+    part.face([put(a, c, e), put(b, c, e), put(b, d, e), put(a, d, e)], [.95] * 3, ('to', (0, 0, 1)), uv=v)
+
+
+def paper(part, a, b, c, d, e, i):
+    """The cover of a magazine, one of eight, leaning a little."""
+    x, y = i % 4 / 4, .5 * (i // 4 % 2)
+    uv = [cell('papers', *q) for q in ((x + .008, y + .01), (x + .242, y + .01), (x + .242, y + .49), (x + .008, y + .49))]
+    part.face([put(a, c, e), put(b, c, e), put(b, d, e + .03), put(a, d, e + .03)], [.95] * 3, ('to', (0, 0, 1)), uv=uv)
 
 
 def shop(part, clear, solid):
@@ -101,7 +126,15 @@ def shop(part, clear, solid):
             for y in (.55, 1.05, 1.55):
                 if y > .6:
                     box(part, a + .1, b - .1, y - .02, y, .1, .36, 0xb9c4c2)
-                wares(part, a + .12, b - .12, y, .14, .36)
+                if p['full']:
+                    t, i = a + .14, 0
+                    while t < b - .5:
+                        kind, w = rnd.choice((PACKETS, CARTONS, SWEETS_BARS)), rnd.uniform(.2, .3)
+                        for _ in range(rnd.randint(1, 3)):
+                            if t < b - .4:
+                                packet(part, t, t + w, y, y + rnd.uniform(.26, .36), .14 + rnd.uniform(0, .05), .32, kind, rnd.randrange(16))
+                                t += w + .015
+                        t += rnd.uniform(.04, .14)
             solid.face([put(a, 0, 0), put(b, 0, 0), put(b, head, 0), put(a, head, 0)], 0xffffff, ('to', (0, 0, 1)))
         elif kind == 'counter':
             box(part, a, b, 0, .98, -.06, .5, p['wood'], skip='b')
@@ -113,7 +146,7 @@ def shop(part, clear, solid):
                 sweet = SWEETS[i]
                 if p['full']:
                     box(part, s - .085, s + .085, 1.04, 1.04 + rnd.uniform(.13, .2), .08, .25, sweet, skip='b')
-                    for _ in range(4):
+                    for _ in range(2):
                         u, v = s + rnd.uniform(-.06, .06), .165 + rnd.uniform(-.06, .06)
                         box(part, u - .018, u + .018, 1.17, 1.235, v - .018, v + .018, tone(rnd, rgb(sweet), .25), skip='b')
                 box(part, s - .1, s + .1, 1.03, 1.04, .06, .27, 0xc9d4d6)
@@ -123,11 +156,14 @@ def shop(part, clear, solid):
             box(part, b - .62, b - .3, 1.03, 1.2, .32, .52, 0x2b2f33)
             solid.face([put(a, 0, 0), put(b, 0, 0), put(b, 1.4, 0), put(a, 1.4, 0)], 0xffffff, ('to', (0, 0, 1)))
             # racks with papers below the counter
-            for i in range(5):
-                s = a + .15 + (b - a - .3) * i / 5
+            for i in range(11):
+                w = (b - a - .3) / 11
+                t = a + .15 + w * i
                 for k in range(3):
-                    y = .16 + k * .26
-                    box(part, s, s + (b - a - .3) / 5 - .05, y, y + .22, -.1 - .012 * (2 - k), -.075, tone(rnd, rgb(rnd.choice((0xe9e6dc, 0xd8dde0, 0xe9d9a0, 0xc7443a, 0x5d86ad))), .08), skip='kb')
+                    y = .1 + k * .29
+                    paper(part, t + .008, t + w - .008, y, y + .28, -.1, i * 5 + k * 3)
+            for k in range(3):
+                box(part, a + .12, b - .12, .1 + k * .29, .17 + k * .29, -.125, -.115, 0x7d6244, skip='kb')
         else:
             # leaves of the sliding door, open
             for s0, s1 in ((a + .035, a + .4), (b - .4, b - .035)):
@@ -138,9 +174,9 @@ def shop(part, clear, solid):
     # shelves on the walls: back, and both sides beyond the front
     for y in (.12, .5, .88, 1.26, 1.64, 2.02):
         box(part, .1, W - 2.3, y - .025, y, D - .4, D - .06, p['shelf'], skip='k')
-        wares(part, .14, W - 2.34, y, D - .36, .33)
+        wares(part, .14, W - 2.34, y, D - .36, .33, kinds=(BOTTLES, JARS) if y > 1.9 else (BOTTLES, CANS, JARS, PACKETS, CARTONS) if y < 1 else range(KINDS))
         box(part, .06, .36, y - .025, y, 1.5, D - .5, p['shelf'], skip='l')
-        wares(part, 1.54, D - .55, y, .14, .33, 'l')
+        wares(part, 1.54, D - .55, y, .32, .33, 'l', kinds=(TOBACCO,) if y > 1.2 else (SWEETS_BARS, CARTONS, PACKETS, BAGS))
     # fridges with drinks, bright
     for i in range(3):
         s = W - 2.2 + i * .7
@@ -148,20 +184,21 @@ def shop(part, clear, solid):
         box(part, s + .04, s + .64, .1, 2.0, D - .12, D - .1, 0xe6eef0, glow=1.1 * p['lit'], skip='klrtb')
         for y in (.14, .5, .86, 1.22, 1.58):
             box(part, s + .04, s + .64, y - .015, y, D - .55, D - .12, 0xcfd6d8)
-            for k in range(5):
-                if rnd.random() < p['full']:
-                    c = put(s + .09 + k * .11, y, D - .5)
-                    colour = rnd.choice((0x7a2a1f, 0x2f7a3e, 0xd9822b, 0xcfe0e6, 0x3a2418, 0xd9c22f))
-                    part.tube(c, V(c) + V((0, .2, 0)), .036, .036, 5, colour, glow=.12)
-                    part.tube(V(c) + V((0, .2, 0)), V(c) + V((0, .28, 0)), .036, .013, 5, colour, glow=.12)
+            if p['full']:
+                wares(part, s + .05, s + .63, y, D - .5, .31, kinds=(BOTTLES, CANS) if y < 1.5 else (BOTTLES,), glow=.35 * p['lit'])
         pane(clear, s + .04, s + .64, .1, 2.05, D - .66, .1)
         box(part, s + .6, s + .62, .8, 1.4, D - .7, D - .67, 0xb8bec0)
     # an island of shelves in the middle, both sides
     m = W * .6
     for y in (.12, .5, .88):
         box(part, m, m + 1.5, y - .025, y, 2.7, 3.3, p['shelf'])
-        wares(part, m + .04, m + 1.46, y, 2.74, .3)
+        wares(part, m + .04, m + 1.46, y, 2.74, .33, kinds=(BAGS, SWEETS_BARS, PACKETS))
+        wares(part, m + .04, m + 1.46, y, 3.26, .33, 'k', kinds=(BAGS, CARTONS, PACKETS))
     box(part, m, m + 1.5, 0, 1.3, 2.97, 3.03, p['frame'])
+    # what stands behind the first row, and boards at both ends
+    box(part, m + .02, m + 1.48, 0, 1.17, 2.76, 3.24, 0x6d5b47, skip='bfk')
+    for a in (m - .03, m + 1.5):
+        box(part, a, a + .03, 0, 1.3, 2.68, 3.32, p['frame'], skip='b')
     solid.face([put(m, 0, 2.7), put(m + 1.5, 0, 2.7), put(m + 1.5, 1.4, 2.7), put(m, 1.4, 2.7)], 0xffffff, ('to', (0, 0, 1)))
     solid.face([put(m, 0, 3.3), put(m + 1.5, 0, 3.3), put(m + 1.5, 1.4, 3.3), put(m, 1.4, 3.3)], 0xffffff, ('to', (0, 0, 1)))
     # strip lamps under the lid

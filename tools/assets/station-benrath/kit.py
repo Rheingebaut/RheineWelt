@@ -19,7 +19,7 @@ FIT = json.loads((RAILS / 'benrath.json').read_text())['platforms']
 PLATFORMS = {p['id']: p for s in json.loads((RAILS / 'stations.json').read_text())['stations'] for p in s['platforms'] if p['id'] in FIT}
 SIZE = 1024
 #: x, y from the top left, width, height
-CELLS = {'white': (0, 0, 32, 32), 'clock': (0, 40, 200, 200), 'screen': (0, 242, 92, 78), 'boards0': (0, 728, 1024, 128), 'boards1': (0, 860, 1024, 128), 'concrete': (800, 40, 220, 260), 'brick': (0, 990, 1024, 33)}
+CELLS = {'white': (0, 0, 32, 32), 'clock': (0, 40, 200, 200), 'screen': (0, 242, 92, 78), 'goods': (132, 0, 888, 39), 'papers': (96, 242, 104, 78), 'boards0': (0, 728, 1024, 128), 'boards1': (0, 860, 1024, 128), 'concrete': (800, 40, 220, 260), 'brick': (0, 990, 1024, 33)}
 STEEL = 0x363a40
 GALV = 0x9aa0a2
 GLOW_MOST = 8
@@ -152,6 +152,15 @@ class Part:
                     seen[key] = least + (1 - least) * (1 - hit / rays)
                 f[i] = (p, n, uv, [q * seen[key] for q in c], g)
         return self
+
+
+def part_of(part, name, pick):
+    """Takes the pieces for which pick(number, corners) holds out of a finished part, as a part of its own."""
+    out = Part(name)
+    chosen = [bool(pick(i, f)) for i, f in enumerate(part.faces)]
+    out.faces = [f for f, c in zip(part.faces, chosen) if c]
+    part.faces = [f for f, c in zip(part.faces, chosen) if not c]
+    return out
 
 
 def save(file, parts):

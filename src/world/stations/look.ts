@@ -72,6 +72,8 @@ function paint(): HTMLCanvasElement {
     concrete(p);
     bricks(p);
     screen(p);
+    goods(p);
+    papers(p);
   }
   // name boards
   p.textAlign = 'center';
@@ -126,6 +128,134 @@ function bricks(p: CanvasRenderingContext2D): void {
     const x = (i + [0, 0.5, 0.25][k]!) * long;
     for (const [y, h] of k ? [[top + k * course - 5, course - 1.6]] : [[top, 4.4], [top + 3 * course - 5, 5]]) p.fillRect(x, y!, long - 1.6, h!);
   }
+}
+
+/** Goods on the shelves of a kiosk, eight kinds of a metre each side by side, 36 cm high: the same thing stands three or four times
+ *  in a row, as shops do it. No word, no maker. The places are those of tools/assets/station-benrath/kiosk.py. */
+function goods(p: CanvasRenderingContext2D): void {
+  let seed = 41;
+  const rnd = (): number => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const [X, WIDE, HIGH] = [132, 111, 39];
+  p.save();
+  p.beginPath();
+  p.rect(X, 0, 8 * WIDE, HIGH);
+  p.clip();
+  p.fillStyle = '#2b2622';
+  p.fillRect(X, 0, 8 * WIDE, HIGH);
+  const box = (colour: string, x: number, y: number, w: number, h: number): void => {
+    p.fillStyle = colour;
+    p.fillRect(x, y, w, h);
+  };
+  const dim = (x: number, y: number, w: number, h: number): void => {
+    // a lit edge on the left, a dark one on the right
+    box('rgba(255,255,255,.22)', x, y, 1, h);
+    box('rgba(0,0,0,.3)', x + w - 1.4, y, 1.4, h);
+  };
+  const row = (kind: number, w: number, same: number, colours: readonly (readonly string[])[], draw: (x: number, w: number, c: readonly string[]) => void): void => {
+    const n = Math.floor(WIDE / w);
+    for (let i = 0; i < n; i++) draw(X + kind * WIDE + (i * WIDE) / n + 0.5, WIDE / n - 1.2, colours[Math.floor(i / same) % colours.length]!);
+  };
+  row(0, 9.2, 3, [['#3f6b3a', '#efe6c8', '#c9a13a'], ['#6b3a1e', '#e9dfc0', '#b03a30'], ['#a9cbd6', '#3a6fa8', '#e8eef0'], ['#c9762a', '#f2efe4', '#3d7a45']], (x, w, [glass, label, cap]) => {
+    box(glass!, x, 14, w, 25);
+    box(glass!, x + w * 0.32, 6, w * 0.36, 9);
+    box(cap!, x + w * 0.28, 3, w * 0.44, 4);
+    box(label!, x, 21, w, 10);
+    box(cap!, x + w * 0.25, 24, w * 0.5, 3);
+    dim(x, 14, w, 25);
+  });
+  row(1, 10, 3, [['#c23b32', '#f0ece0'], ['#2f5f94', '#d9dfe4'], ['#d9a531', '#7a2a1f'], ['#4c8650', '#f0e6c4']], (x, w, [tin, band]) => {
+    for (const y of [2, 21]) {
+      box(tin!, x, y, w, 17);
+      box(band!, x, y + 5, w, 6);
+      box('#c6c9ca', x, y, w, 1.6);
+      box('#8f9394', x, y + 15.6, w, 1.4);
+      dim(x, y, w, 17);
+    }
+  });
+  row(2, 18, 2, [['#d8b03c', '#a8392d', '#f4ecd2'], ['#a8392d', '#f0e3b8', '#e9b23c'], ['#3f7d8c', '#eef0ea', '#d96f32']], (x, w, [card, field, spot]) => {
+    box(card!, x, 4, w, 35);
+    box(field!, x + 1.5, 7, w - 3, 8);
+    p.fillStyle = spot!;
+    p.beginPath();
+    p.ellipse(x + w / 2, 26, w * 0.32, 7, 0, 0, 7);
+    p.fill();
+    dim(x, 4, w, 35);
+  });
+  row(3, 15.8, 2, [['#c8402f', '#f0c23c'], ['#3b8a4a', '#f3eed8'], ['#e0952b', '#7c2d20'], ['#5a4a86', '#e8dcc0']], (x, w, [bag, field]) => {
+    p.fillStyle = bag!;
+    p.beginPath();
+    p.moveTo(x + 1, 6);
+    p.lineTo(x + w - 1, 6);
+    p.quadraticCurveTo(x + w + 1, 24, x + w - 1.5, 39);
+    p.lineTo(x + 1.5, 39);
+    p.quadraticCurveTo(x - 1, 24, x + 1, 6);
+    p.fill();
+    box('rgba(255,255,255,.35)', x + 1, 6, w - 2, 2);
+    p.fillStyle = field!;
+    p.beginPath();
+    p.ellipse(x + w / 2, 20, w * 0.36, 6, -0.2, 0, 7);
+    p.fill();
+    box('rgba(255,255,255,.18)', x + 3, 11, 2, 24);
+  });
+  row(4, 22, 1, [['#d9d2c0', '#a5432f'], ['#4a7596', '#eae6d8'], ['#cdbb8a', '#54703f'], ['#e6e2d6', '#c58a2f']], (x, w, [card, stripe]) => {
+    for (const [y, h] of [[3, 11], [15, 11], [27, 12]] as const) {
+      box(card!, x, y, w, h);
+      box(stripe!, x, y + h * 0.45, w, 3);
+      box(stripe!, x + 2, y + 2, w * 0.3, 2);
+      dim(x, y, w, h);
+    }
+  });
+  row(5, 7.4, 4, [['#b8322b'], ['#e3dcc8'], ['#33507e'], ['#c79a35'], ['#2f3336']], (x, w, [colour]) => {
+    for (const y of [2, 14.4, 26.8]) {
+      box('#eeebe2', x, y, w, 11.4);
+      box(colour!, x, y, w, 6);
+      box('rgba(30,30,30,.5)', x + 1, y + 7.6, w - 2, 1.6);
+    }
+  });
+  row(6, 15.8, 1, [['#7a4a2b', '#e8c86a'], ['#c33a34', '#fff3d8'], ['#3d5f9a', '#e6e9ee'], ['#e6b53a', '#8a3524'], ['#5c9a58', '#f4efd6']], (x, w, [paper, stripe]) => {
+    for (let y = 2; y < 36; y += 9.2) {
+      box('#cfc8b6', x, y + 5.6, w, 2.6);
+      box(paper!, x + 0.5, y, w - 1, 6.4);
+      box(stripe!, x + 2.5, y + 2, w - 5, 2.2);
+    }
+  });
+  row(7, 12.3, 3, [['#a83a2c', '#f0e8d0', '#d8d9d4'], ['#c98a2e', '#f3efe0', '#a23a30'], ['#6d8a3c', '#efe9d2', '#3b5f46']], (x, w, [inside, label, lid]) => {
+    box(inside!, x, 13, w, 26);
+    box(lid!, x + 0.6, 8, w - 1.2, 5);
+    box(label!, x, 20, w, 11);
+    box(inside!, x + w * 0.3, 23, w * 0.4, 4);
+    dim(x, 13, w, 26);
+  });
+  // shadow of the shelf above
+  const dark = p.createLinearGradient(0, 0, 0, 12);
+  dark.addColorStop(0, 'rgba(20,16,12,.5)');
+  dark.addColorStop(1, 'rgba(20,16,12,0)');
+  p.fillStyle = dark;
+  p.fillRect(X, 0, 8 * WIDE, 12);
+  for (let i = 0; i < 60; i++) box(`rgba(${rnd() < 0.5 ? '0,0,0' : '255,255,255'},.05)`, X + rnd() * 8 * WIDE, 0, 4 + rnd() * 12, HIGH);
+  p.restore();
+}
+
+/** Eight covers of magazines: a coloured head, a picture that is only light and shade, lines instead of words. */
+function papers(p: CanvasRenderingContext2D): void {
+  const [X, Y, W, H] = [96, 242, 26, 39];
+  const covers = [['#b8322b', '#d9c7a4', '#5a4634'], ['#2f5f94', '#a9c4cf', '#3b4f3a'], ['#e0b23a', '#c9805a', '#3a2a26'], ['#3a3d40', '#d8d4ca', '#8a5a4a'], ['#5c8a4a', '#cfe0b8', '#2f5a3a'], ['#8a3f6a', '#e3c0c4', '#4a2f3f'], ['#d9632b', '#f0dcb4', '#6a4a2f'], ['#e9e5d8', '#7a97a8', '#26343f']];
+  covers.forEach(([head, light, dark], i) => {
+    const [x, y] = [X + (i % 4) * W, Y + Math.floor(i / 4) * H];
+    p.fillStyle = light!;
+    p.fillRect(x, y, W, H);
+    p.fillStyle = dark!;
+    p.beginPath();
+    p.ellipse(x + 13 + (i % 3) * 3, y + 34, 9, 13, 0, 0, 7);
+    p.ellipse(x + 13 + (i % 3) * 3, y + 17, 4, 5, 0, 0, 7);
+    p.fill();
+    p.fillStyle = head!;
+    p.fillRect(x, y, W, 9);
+    p.fillStyle = i === 7 ? '#a8392d' : 'rgba(255,255,255,.85)';
+    p.fillRect(x + 3, y + 2.5, 17, 4);
+    p.fillStyle = 'rgba(255,255,255,.7)';
+    for (let k = 0; k < 3; k++) p.fillRect(x + 2, y + 13 + k * 4, 6 + ((i + k) % 3) * 2, 1.6);
+  });
 }
 
 /** What a ticket machine shows as long as nobody uses it: coloured fields without a word. */
