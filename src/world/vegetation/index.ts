@@ -13,11 +13,16 @@ import { SURFACE, type GroundLook } from './ground-info';
 import type { VegetationManifest } from './pick-tree';
 import { Scatter } from './scatter';
 import { isTrodden, onTrodden } from './trodden';
+import { isOn } from '../../core/switches';
+import { StreamBank } from '../streambank';
 
 const LEAF_FILL = vegetationUniforms.uLeafFill.value.clone();
 /** What is left in the crowns at night: little and bluish. */
 const NIGHT_LEAF = new THREE.Color(0.024, 0.033, 0.036);
 export const VEGETATION_BASE = dataUrl('/vegetation/');
+
+/** Asphalt, paving, sports ground and buildings in `surface.png`. */
+const LAID: ReadonlySet<number> = new Set([1, 2, 9, 11]);
 
 export interface VegetationModels {
   manifest: VegetationManifest;
@@ -70,6 +75,7 @@ export class Vegetation extends THREE.Group {
   readonly forest: Forest;
   readonly grass: Grass;
   private scatter: Scatter | null = null;
+  private bank: StreamBank | null = null;
   private turn = 0;
   private bare = winter.value > 0;
 
@@ -96,13 +102,18 @@ export class Vegetation extends THREE.Group {
     this.add(this.forest, this.grass);
     onTrodden((c) => (this.grass.forgetAt(c), this.scatter?.forgetAt(c)));
     Scatter.load(models.base, world).then(
-      (s) => this.add((this.scatter = s)),
+      (s) => {
+        this.add((this.scatter = s));
+        // along the water, on whatever is not laid by people
+        if (isOn('bankPlants')) this.add((this.bank = new StreamBank(s.shape('litter_a'), (x, z) => !LAID.has(ground.surfaceAt(x, z)) && !isTrodden(x, z))));
+      },
       (err: unknown) => console.warn('vegetation: no ground plants', err),
     );
   }
 
   update(camera: THREE.PerspectiveCamera): void {
     vegetationUniforms.uTime.value = performance.now() / 1000;
+    this.bank?.update(camera);
     // at most one list is filled anew per picture; the turn goes round so none has to wait long
     const layers = [this.forest, this.grass, this.scatter];
     for (let i = 0; i < 3; i++) {
@@ -143,7 +154,7 @@ export class Vegetation extends THREE.Group {
   }
 
   /** What is drawn at the moment, for tests and measurements. */
-  drawn(): { forest: Forest['drawn']; grass: Grass['drawn']; cover: number } {
-    return { forest: this.forest.drawn, grass: this.grass.drawn, cover: this.scatter?.drawn.instances ?? 0 };
+  drawn(): { forest: Forest['drawn']; grass: Grass['drawn']; cover: number; bank: StreamBank['drawn'] } {
+    return { forest: this.forest.drawn, grass: this.grass.drawn, cover: this.scatter?.drawn.instances ?? 0, bank: this.bank?.drawn ?? { instances: 0, triangles: 0 } };
   }
 }

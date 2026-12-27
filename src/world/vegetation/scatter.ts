@@ -29,6 +29,8 @@ export class Scatter extends THREE.Group {
   refresh(): void { this.last.set(1e9, 0, 0) }
   forgetAt(circles: readonly Trodden[]): void { for (const k of squaresOf(circles, S)) this.chunks.delete(k); this.refresh() }
   drawn = { instances: 0, triangles: 0 }
+  /** A plant's shape and the material all of them share, for more plants of the same look. */
+  shape(kind: string): { geometry: THREE.BufferGeometry; material: THREE.Material } { const { geometry, material } = this.kinds.get(kind)!.mesh; return { geometry, material: material as THREE.Material } }
 
   static async load(base: string, world: GrassWorld) { return new Scatter(await loadParts(`${base}models/groundcover.glb`), world) }
 

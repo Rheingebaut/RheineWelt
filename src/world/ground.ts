@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { isOn } from '../core/switches';
 import type { BarrierLine, GroundAt, WaterShape } from '../core/types';
+import { noteBank } from '../water/bank-line';
 import { hasLevel, noteCauses } from '../water/bank-causes';
 import { noteSheet, waterLevels, waterSheet, type WaterLevels } from '../water/flat-water';
 import { overWater } from '../water/over-level';
@@ -68,8 +69,8 @@ export function buildGroundGeometry(t: HeightTile, groundAt: GroundAt, water: re
   const level = levels() ? waterLevels(water, t, groundAt, walls) : null;
   const over = level ? level.over : isOn('waterBanks') && !levels() ? overWater(water, t, groundAt) : null;
   if (level) g.userData.waterLevels = level;
+  if (level && (isOn('calmWater') || isOn('bankPlants'))) noteCauses(level, water, walls, t);
   if (level && isOn('calmWater')) {
-    noteCauses(level, water, walls, t);
     // on the ground the attribute of the sheet says 0 = not the sheet, and in its last place where the bank is stone
     const causes = new Uint8Array(s * s * 4);
     level.stone!.forEach((v, k) => (causes[k * 4 + 3] = Math.round(255 * v)));
@@ -104,6 +105,7 @@ export function buildWater(ground: THREE.Mesh, t: HeightTile): THREE.Mesh | null
   g.computeBoundingSphere();
   g.computeBoundingBox();
   g.addEventListener('dispose', noteSheet(w, t));
+  if (isOn('bankPlants')) g.addEventListener('dispose', noteBank(w, t));
   const m = still(new THREE.Mesh(g, ground.material), 'water sheet', 'receive');
   return m;
 }
