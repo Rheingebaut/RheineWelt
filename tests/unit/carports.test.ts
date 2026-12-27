@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { chooseCarports, fits, KINDS, NEIGHBOURS, type Carport, type CarportKind } from '../../src/world/carports/choose';
+import { openingsOf } from '../../src/world/carports/openings';
 import { fitCarport } from '../../src/world/carports/fit';
 import { carportBodies, carsUnder } from '../../src/world/carports/place';
 
@@ -8,7 +9,7 @@ const carport = (kind: CarportKind, width: number, depth: number, more: Partial<
   id: 'c', tile: 't', ring: [], x: 0, z: 0, rotation: 0, width, depth, kind, left: false, right: false, back: false, terrace: false, reached: true, wet: false, seed: 0.37, wear: 0.4, ...more,
 });
 const flat = (): number => 0;
-const SIZES = [[2.6, 5], [3.4, 6.2], [5.6, 5.8], [3.2, 9.5], [6.8, 7.4]] as const;
+const SIZES = [[8.4, 5.4], [2.6, 5], [3.4, 6.2], [5.6, 5.8], [3.2, 9.5], [6.8, 7.4]] as const;
 const catalogue = JSON.parse(readFileSync('public/models/vehicles/parked.json', 'utf8')) as Parameters<typeof carsUnder>[1];
 const cars = Object.values(catalogue.models);
 
@@ -106,10 +107,14 @@ describe('choice', () => {
   test('it opens to the way a car comes, not to the nearest road behind a hedge', () => {
     const [c] = choose([0]);
     expect(front(c!)[1]).toBeLessThan(-0.9); // the road is at smaller z
-    const t = { ...street([0]), barriers: [{ id: 'h', kind: 'hedge', line: [-4, 6.5, 3.8, 6.5, 3.8, 15] }] };
-    const [round] = chooseCarports([t] as unknown as Tiles);
-    expect(front(round!)[1]).toBeGreaterThan(-0.5);
-    expect(round!.reached).toBe(true);
+    const t = { ...street([0]), barriers: [{ id: 'h', kind: 'hedge', line: [-4, 6.5, 6, 6.5] }], roads: [...street([0]).roads, { class: 'service', width: 4, line: [20, -30, 20, 60] }] };
+    t.buildings[0]!.ring = [0, 8, 5.4, 8, 5.4, 13.6, 0, 13.6];
+    const [aside] = chooseCarports([t] as unknown as Tiles);
+    expect(front(aside!)[0]).toBeGreaterThan(0.9);
+    const [o] = openingsOf([aside!]);
+    expect(o).toMatchObject({ id: aside!.id });
+    expect([o!.nx, o!.nz]).toEqual(front(aside!));
+    expect(o!.x).toBeCloseTo(aside!.x + aside!.depth / 2, 5);
   });
 
   test('beside a house it stands parallel to the wall and touches it', () => {

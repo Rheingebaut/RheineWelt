@@ -3,7 +3,6 @@
 // visit, whichever tile is planned first.
 import { hash } from '../dressing/geometry';
 import type { Area } from '../dressing/site';
-import type { SurfaceMap } from '../dressing/surface-map';
 import { Surroundings, type GroundTile } from './ground';
 
 export const KINDS = ['timber', 'gable', 'steel', 'arch', 'concrete', 'green'] as const;
@@ -43,6 +42,8 @@ export interface Carport {
 const CANOPY = /^51009_161[01]$/;
 /** Metres. Narrower or shorter: a porch, a bin shelter; larger, higher or not a rectangle: a petrol station, a loading bay. */
 export const LIMITS = { width: [2.3, 7.6], depth: [3.9, 11.5], height: [1.8, 4.3], fill: 0.84 } as const;
+/** So wide may the open side be where three cars stand side by side: only steel spans it. */
+const WIDEST = 8.6;
 /** Metres within which two carports are seen together and are of different kinds. */
 export const NEIGHBOURS = 30;
 /** Metres round the tile that is asked for in which others are looked at: what a neighbour has, and his neighbour. */
@@ -105,15 +106,16 @@ export function fits(kind: CarportKind, c: Pick<Carport, 'width' | 'depth' | 'le
   switch (kind) {
     // both shed their rain to the left and the right
     case 'arch': return c.width <= 3.9 && c.depth <= 8 && !c.wet;
-    case 'gable': return c.width >= 3 && c.depth >= 4.4 && !c.wet && !(c.left && c.right);
+    case 'gable': return c.width >= 3 && c.width <= LIMITS.width[1] && c.depth >= 4.4 && !c.wet && !(c.left && c.right);
     case 'concrete': return c.width >= 2.7 && c.width <= 6.6;
-    case 'green': return c.width >= 2.7;
+    case 'green': return c.width >= 2.7 && c.width <= LIMITS.width[1];
+    case 'timber': return c.width <= LIMITS.width[1];
     default: return true;
   }
 }
 
 /** All carports in the tiles; `not` = outlines that are something else (bus shelters). */
-export function chooseCarports(tiles: readonly (GroundTile & { id: string })[], not: ReadonlySet<readonly number[]> = new Set(), hedges: readonly { line: number[] }[] = [], surface: SurfaceMap | null = null, own: Area | null = null): Carport[] {
+export function chooseCarports(tiles: readonly (GroundTile & { id: string })[], not: ReadonlySet<readonly number[]> = new Set(), own: Area | null = null): Carport[] {
   const all = tiles.flatMap((t) => (t.buildings as readonly Building[]).map((b) => ({ b, tile: t.id })));
   const spots: Spot[] = [];
   for (const { b, tile } of all) {
@@ -124,7 +126,7 @@ export function chooseCarports(tiles: readonly (GroundTile & { id: string })[], 
   }
   if (!spots.length) return [];
   const solid = all.filter(({ b }) => !CANOPY.test(b.fn ?? ''));
-  const round = new Surroundings(tiles, CANOPY, hedges, surface);
+  const round = new Surroundings(tiles, CANOPY);
   const homes = solid.filter(({ b }) => (b.h ?? 0) > 4).map(({ b }) => ({ b, x: mean(b.ring, 0), z: mean(b.ring, 1) }));
 
   const rough = spots.map((s) => {
@@ -214,13 +216,9 @@ function toWall(s: Spot, round: Surroundings): Laid {
 
 /** The four sides in the rectangle's own axes, one after the other round it. */
 const SIDES = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
-/** A longer way than this (a metre over grass counts more, ground.ts) is no drive. */
-const DRIVE = 36;
 
-/** Which side is open: the one a car comes to by the shortest way; over a terrace the one that looks at the garden. */
+/** Which side is open: the one with the nearest road straight out; over a terrace the one that looks at the garden. */
 function set(s: Laid, round: Surroundings): Pick<Carport, 'x' | 'z' | 'rotation' | 'width' | 'depth' | 'left' | 'right' | 'back' | 'terrace' | 'wet' | 'reached'> {
-  const [cos, sin] = [s.ux, s.uz];
-  const drive = round.drives(s.x, s.z, (x, z) => Math.abs((x - s.x) * cos + (z - s.z) * sin) < s.a / 2 && Math.abs(-(x - s.x) * sin + (z - s.z) * cos) < s.c / 2);
   const sides = SIDES.map(([i, j]) => {
     const [nx, nz] = [s.ux * i - s.uz * j, s.uz * i + s.ux * j];
     const [half, width, depth] = i ? [s.a / 2, s.c, s.a] : [s.c / 2, s.a, s.c];
@@ -237,11 +235,9 @@ function set(s: Laid, round: Surroundings): Pick<Carport, 'x' | 'z' | 'rotation'
     const fence = (x: number, z: number): boolean => round.fenced(x, z, 0.35);
     const wall = Math.max(share(0.45, house), share(1.5, house), share(3, house));
     const shut = Math.max(wall, ...[0.4, 1, 1.7, 2.4, 3].map((o) => share(o, fence)));
-    const way = (out: number): number => drive(s.x + nx * (half + out), s.z + nz * (half + out));
-    // straight in is better than round a corner
-    const metres = Math.min(way(1.5), way(2.5));
-    let cost = Math.min(metres, 80) + (way(5) < metres ? 0 : 4) + 90 * shut;
-    if (!within(width, LIMITS.width)) cost += 200;
+    const metres = round.out(s.x + nx * half, s.z + nz * half, nx, nz, width);
+    let cost = Math.min(metres, 80) + 90 * shut;
+    if (width < LIMITS.width[0] || width > (depth >= 4.6 ? WIDEST : LIMITS.width[1])) cost += 200;
     if (!within(depth, LIMITS.depth)) cost += 200;
     // a car stands along the longer side, and all of it under the roof
     cost += 7 * Math.max(0, width / depth - 1) + 25 * Math.max(0, 4.6 - depth);
@@ -249,7 +245,7 @@ function set(s: Laid, round: Surroundings): Pick<Carport, 'x' | 'z' | 'rotation'
   });
   const at = { x: s.x, z: s.z };
   const best = sides.reduce((a, b) => (b.cost < a.cost - 1e-9 ? b : a));
-  const reached = best.metres <= DRIVE && best.shut < 0.5;
+  const reached = best.metres < Infinity && best.shut < 0.5;
   const home = sides.reduce((a, b) => (b.tall * b.width > a.tall * a.width + 1e-9 ? b : a));
   if (!reached && home.tall > 0.3) {
     // the garden is opposite the house; beside another wall it is the next free side
