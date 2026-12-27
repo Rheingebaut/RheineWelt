@@ -1,7 +1,7 @@
 // The ground plan every placement asks: is this spot free, where is the kerb, what is a lane.
 // Pure: built from the map data and the street files, thrown away when everything is placed.
 import type { AreaShape, BarrierLine, GroundAt, KerbLine, PointObject, RailLine, RoadLine, WaterShape } from '../../core/types';
-import { RingIndex, RoadIndex } from '../lines';
+import { RingIndex, RoadIndex, Squares } from '../lines';
 import { KerbIndex, Taken, pointToSegment, rectSamples, type Rect } from './geometry';
 import { Surface, SurfaceMap } from './surface-map';
 import type { Door } from './gardens/plots';
@@ -37,6 +37,25 @@ export interface KeepFree {
   bx: number;
   bz: number;
   r: number;
+}
+
+/** The strips by squares: a town has thousands of them (front walks, drives), and every weed asks. */
+export class KeepIndex {
+  private squares = new Squares<KeepFree>(8);
+
+  constructor(strips: Iterable<KeepFree>) {
+    for (const k of strips) this.squares.add(Math.min(k.ax, k.bx) - k.r, Math.max(k.ax, k.bx) + k.r, Math.min(k.az, k.bz) - k.r, Math.max(k.az, k.bz) + k.r, k);
+  }
+
+  /** Does a disc of radius `r` reach into one? */
+  touches(x: number, z: number, r: number): boolean {
+    const { squares } = this;
+    const [i1, j0, j1] = [squares.of(x + r), squares.of(z - r), squares.of(z + r)];
+    for (let i = squares.of(x - r); i <= i1; i++) {
+      for (let j = j0; j <= j1; j++) for (const k of squares.in(i, j)) if (pointToSegment(x, z, k.ax, k.az, k.bx, k.bz) < k.r + r) return true;
+    }
+    return false;
+  }
 }
 
 /** A square of ground. */
@@ -108,13 +127,14 @@ export class Site {
   /** Reach of each deck, so that far ones cost nothing. */
   private deckBoxes: { x0: number; x1: number; z0: number; z1: number }[];
   private green = new Taken();
+  private strips: KeepIndex;
 
   constructor(
     readonly tiles: readonly SiteTile[],
     kerbs: readonly KerbLine[],
     readonly surface: SurfaceMap,
     readonly standAt: GroundAt,
-    readonly keepFree: readonly KeepFree[] = [],
+    keepFree: readonly KeepFree[] = [],
     /** Outlines that are left out of the houses (bus shelters, which get their own model). */
     leftOut: ReadonlySet<number[]> = new Set(),
     readonly decks: readonly Deck[] = [],
@@ -126,6 +146,7 @@ export class Site {
     this.streets = new RoadIndex(lines.filter((r) => STREET.test(r.class)));
     this.ways = new RoadIndex(lines);
     this.kerbs = new KerbIndex(kerbs);
+    this.strips = new KeepIndex(keepFree);
     this.deckBoxes = decks.map((d) => {
       const [xs, zs] = [d.line.map((p) => p[0]), d.line.map((p) => p[2])];
       return { x0: Math.min(...xs) - d.half, x1: Math.max(...xs) + d.half, z0: Math.min(...zs) - d.half, z1: Math.max(...zs) + d.half };
@@ -174,7 +195,7 @@ export class Site {
   }
 
   kept(x: number, z: number, r: number): boolean {
-    return this.keepFree.some((k) => pointToSegment(x, z, k.ax, k.az, k.bx, k.bz) < k.r + r);
+    return this.strips.touches(x, z, r);
   }
 
   /** On or beside a bridge deck, unless the deck is high enough for something `height` metres tall to stand under it. */
