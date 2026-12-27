@@ -1,6 +1,6 @@
 // Broken content files: the message must name the file and the field.
 import { describe, expect, it } from 'vitest';
-import { buildContent, withoutStands, type RawContent } from '../../src/core/content';
+import { buildContent, withoutKiosks, type RawContent } from '../../src/core/content';
 import { readContent } from './content-helper';
 
 const broken = (change: (c: any) => void): string => {
@@ -41,16 +41,17 @@ describe('content checks', () => {
     expect(m).toMatch(/keeper/);
   });
 
-  it('without the box-built stands nobody and no shop is left at one, and the rest stays', () => {
+  it('without the kiosk nobody and no shop is left at it, and the rest stays, the bakery too', () => {
     const all = buildContent(readContent());
-    const stands = [...all.places.values()].filter((p) => p.prop).map((p) => p.id);
-    expect(stands.sort()).toEqual(['backstube', 'buedchen']);
-    const c = withoutStands(buildContent(readContent()));
+    const stands = [...all.places.values()].filter((p) => p.prop === 'kiosk').map((p) => p.id);
+    expect(stands).toEqual(['buedchen']);
+    const c = withoutKiosks(buildContent(readContent()));
     expect([...c.places.keys()]).toEqual([...all.places.keys()].filter((id) => !stands.includes(id)));
     expect([...c.people.values()].filter((p) => stands.includes(p.place))).toEqual([]);
     // every mark on the map asks for the keeper's place
-    for (const s of c.shops.values()) expect(c.place(c.person(s.keeper).place).prop).toBeUndefined();
-    expect(c.shops.has('buedchen-am-park')).toBe(false);
+    for (const s of c.shops.values()) expect(c.place(c.person(s.keeper).place).prop).not.toBe('kiosk');
+    expect([...c.shops.keys()]).toEqual(['backstube-morgenrot']);
+    expect([...c.people.keys()]).toEqual(['frau-aydin']);
     for (const id of [c.config.startPlace, ...c.config.vehicles.map((v) => v.place)]) expect(c.places.has(id)).toBe(true);
     expect(c.items.size).toBe(all.items.size);
   });

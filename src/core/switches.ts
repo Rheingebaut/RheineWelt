@@ -100,8 +100,8 @@ const DEFAULTS = {
   crashGlass: PLAYER,
   /** The bumper hangs down on the side that was hit. */
   looseBumper: PLAYER,
-  /** Kiosk and bakery front built from boxes at places with a `prop` (src/game/stands.ts), with the people and shops there; off = none of it (`withoutStands` in src/core/content.ts). */
-  boxStands: true,
+  /** The kiosk built from boxes (`prop: "kiosk"` of a place, src/game/stands.ts), with who stands there and the shop; off = none of it (`withoutKiosks` in src/core/content.ts). */
+  boxKiosk: true,
   /** Recorded sounds of the world: steps, engine, tyres, horn. */
   worldSounds: true,
   /** Christmas markets: Benrath, later the old town (content/market/places.json of the region). */
