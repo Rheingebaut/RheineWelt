@@ -12,6 +12,7 @@ import { GRASS, Grass, type Ground, type GrassWorld } from './grass';
 import { SURFACE, type GroundLook } from './ground-info';
 import type { VegetationManifest } from './pick-tree';
 import { Scatter } from './scatter';
+import { greenTrack } from '../tracks';
 import { isTrodden, onTrodden } from './trodden';
 
 const LEAF_FILL = vegetationUniforms.uLeafFill.value.clone();
@@ -83,6 +84,7 @@ export class Vegetation extends THREE.Group {
       heightAt: (x, z) => groundAt(x, z) ?? 0,
       groundAt: (x, z) => {
         if (isTrodden(x, z)) return 'none';
+        if (greenTrack(x, z)) return 'lawn';
         const garden = paintedAt(x, z); // 0 = no garden here
         return garden === 1 ? 'lawn' : garden ? 'none' : (kinds[ground.surfaceAt(x, z)] ?? 'none');
       },

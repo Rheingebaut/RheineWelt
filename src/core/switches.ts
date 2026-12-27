@@ -114,8 +114,8 @@ const DEFAULTS = {
   concert: false,
   /** Raised platforms of the railway stations with boards, clocks, benches and lamps (src/world/stations/). */
   stations: PLAYER,
-  /** Railway and tram tracks with their real shape: rails with foot, web and polished head, concrete sleepers, a bed of ballast with
-   *  shoulders; grooved tram rails sealed into one paved strip per track (src/world/tracks.ts). */
+  /** Railway and tram tracks with their real shape: rails, sleepers, ballast, points; trams grooved in the street, in grass or on
+   *  ballast by where they run (src/world/tracks/). */
   trackBed: PLAYER,
   /** Beside the railway tracks: signals, kilometre boards, cable troughs, litter, bushes and young birches (src/world/trackside/). */
   trackside: PLAYER,

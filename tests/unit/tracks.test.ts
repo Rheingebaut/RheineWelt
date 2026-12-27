@@ -1,7 +1,11 @@
 // The look of tracks (src/world/tracks.ts): what is made of the bare strips, and that nothing moves.
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { dressTracks, evenHeight, readSleepers, type Surface } from '../../src/world/tracks';
+import { dressing, dressTracks, type Surface } from '../../src/world/tracks';
+import { pointsOf } from '../../src/world/tracks/lines';
+import { now } from '../../src/world/tracks/mesh';
+import { evened, readSleepers, shared } from '../../src/world/tracks/railway';
+import { sleeper } from '../../src/world/tracks/ballast';
 
 const geometry = (pos: number[], uv: number[], index: number[]): THREE.BufferGeometry => {
   const g = new THREE.BufferGeometry();
@@ -36,39 +40,98 @@ const box = (list: Surface[], kind: string): THREE.Box3 => {
 };
 
 describe('railway', () => {
-  it('finds every sleeper once', () => expect(readSleepers([railway()[0]!.geometry])).toHaveLength(50));
+  it('finds every sleeper once', () => expect(now(readSleepers([railway()[0]!.geometry]))).toHaveLength(50));
 
   it('evens the bumps of the ground along the track', () => {
-    const even = evenHeight(readSleepers([railway()[0]!.geometry]));
+    const even = now(evened(now(readSleepers([railway()[0]!.geometry]))));
     for (let x = 5; x < 25; x++) expect(Math.abs(even(x, 0)!.y - 40)).toBeLessThan(0.012);
   });
 
-  it('keeps the rails where they were and gives them a foot', () => {
+  it('keeps the rails where they were, as high as the trains run, and gives them a foot', () => {
     const b = box(dressTracks(railway()), 'rail');
-    expect(b.max.z).toBeCloseTo(0.7525 + 0.074, 2);
-    expect(b.min.z).toBeCloseTo(-0.7525 - 0.074, 2);
-    expect(b.max.y).toBeGreaterThan(40.17);
-    expect(b.max.y).toBeLessThan(40.25);
+    expect(b.max.z).toBeCloseTo(0.7525 + 0.072, 2);
+    expect(b.min.z).toBeCloseTo(-0.7525 - 0.072, 2);
+    expect(b.max.y).toBeGreaterThan(40.18);
+    expect(b.max.y).toBeLessThan(40.23);
   });
 
-  it('lets the ballast run out beyond the edge, all corners finite', () => {
-    const out = dressTracks(railway());
-    expect(box(out, 'ballast_edge').max.z).toBeCloseTo(2.95, 1);
-    for (const { geometry: g } of out) for (const v of g.getAttribute('position').array) expect(Number.isFinite(v)).toBe(true);
+  it('makes fittings and loose stones only on demand, all corners finite', () => {
+    const steps = dressing(railway());
+    let step = steps.next();
+    while (!step.done) step = steps.next();
+    const { surfaces, near } = step.value;
+    expect(surfaces.map((s) => s.kind).sort()).toEqual(['ballast', 'ballast_edge', 'rail', 'sleeper']);
+    expect(new Set(near.map((n) => n.tier))).toEqual(new Set([1, 2]));
+    const made = near.flatMap((n) => {
+      const making = n.make();
+      let part = making.next();
+      while (!part.done) part = making.next();
+      return part.value;
+    });
+    expect(new Set(made.map((s) => s.kind))).toEqual(new Set(['sleeper', 'ballast']));
+    for (const { geometry: g } of [...surfaces, ...made]) for (const v of g.getAttribute('position').array) expect(Number.isFinite(v)).toBe(true);
+  });
+
+  it('sinks into a street that crosses it, without sleepers there', () => {
+    const street: Surface = { kind: 'road_asphalt', geometry: strip(0, [[-6, 0, 0], [6, 0, 12]], 30) };
+    const P = street.geometry.getAttribute('position');
+    for (let i = 0; i < P.count; i++) P.setXYZ(i, P.getX(i) < 15 ? 13 : 17, 40, P.getZ(i));
+    const out = dressTracks([...railway(), street], { rails: [{ line: [0, 0, 30, 0], class: 'rail' }], groundAt: () => 40, isBorder: () => false });
+    const top = (kind: string, from: number, to: number): number => {
+      let y = -Infinity;
+      for (const s of out) if (s.kind === kind) for (let i = 0, Q = s.geometry.getAttribute('position'); i < Q.count; i++) if (Q.getX(i) >= from && Q.getX(i) <= to) y = Math.max(y, Q.getY(i));
+      return y;
+    };
+    expect(top('track_groove', 13, 17)).toBeLessThan(40.03);
+    expect(top('rail', 0, 5)).toBeGreaterThan(40.17);
+    expect(top('sleeper', 13.2, 16.8)).toBe(-Infinity);
+  });
+
+  it('carries two tracks that part on one long sleeper of wood', () => {
+    const two = now(shared([sleeper(0, 0, 40, 1, 0), sleeper(0.1, 1.5, 40, 1, 0), sleeper(0.6, 0, 40, 1, 0), sleeper(0, 4.5, 40, 1, 0)]));
+    expect(two).toHaveLength(3);
+    expect(two[0]!.hi - two[0]!.lo).toBeCloseTo(4.1, 5);
+    expect(two[0]!.wood).toBe(true);
+    expect(two[2]!.wood).toBe(false);
+  });
+
+  it('finds the points where one track becomes two, and none where two lines only meet', () => {
+    const p = pointsOf([{ line: [0, 0, 10, 0, 40, 0] }, { line: [10, 0, 40, 4] }]);
+    expect(p.map((q) => q.at)).toEqual([[10, 0]]);
+    expect(pointsOf([{ line: [0, 0, 10, 0] }, { line: [10, 0, 40, 4] }])).toEqual([]);
   });
 });
 
 describe('tram', () => {
   const rail: [number, number, number][] = [[-0.055, -0.03, 0], [-0.05, 0.008, 0.038], [0.05, 0.008, 0.138], [0.055, -0.03, 0.177]];
   const tram = (): Surface[] => [{ kind: 'tram_rail', geometry: strip(-0.7525, rail, 1.5) }, { kind: 'tram_rail', geometry: strip(0.7525, rail, 1.5) }, { kind: 'tram_bed', geometry: strip(0, [[-1.35, 0, 0], [1.35, 0, 2.7]], 1.5) }];
+  const lay = (...more: Surface[]): ReturnType<typeof run> => run([...tram(), ...more]);
+  const run = (items: Surface[]) => {
+    const steps = dressing(items, { rails: [{ line: [0, 0, 30, 0], class: 'tram' }], groundAt: bump, isBorder: () => false });
+    let s = steps.next();
+    while (!s.done) s = steps.next();
+    return { kinds: [...new Set(s.value.surfaces.map((q) => q.kind))].sort(), ...s.value };
+  };
 
-  it('has the groove on the inner side of both rails and one strip of setts', () => {
-    const out = dressTracks(tram(), [{ line: [0, 0, 30, 0] }]);
-    const g = out.find((s) => s.kind === 'track_groove')!.geometry;
+  it('has the groove on the inner side of both rails', () => {
+    const g = lay({ kind: 'road_asphalt', geometry: strip(0, [[-3, 0, 0], [3, 0, 6]], 1.5) }).surfaces.find((s) => s.kind === 'track_groove')!.geometry;
     const [P, U] = [g.getAttribute('position'), g.getAttribute('uv')];
     for (let i = 0; i < P.count; i++) expect(Math.abs(P.getZ(i))).toBeCloseTo(0.7735 - U.getX(i), 3);
-    expect(out.some((s) => s.kind === 'track_sett')).toBe(true);
-    expect(out.some((s) => s.kind === 'track_asphalt' || s.kind === 'tram_rail')).toBe(false);
+  });
+
+  it('leaves a street as it is and gives the bed beside it the same surface', () =>
+    expect(lay({ kind: 'road_asphalt', geometry: strip(0, [[-3, 0.01, 0], [0.5, 0.01, 3.5]], 1.5) }).kinds).toEqual(['road_asphalt', 'track_groove']));
+
+  it('lies in grass up to the kerb on a strip beside a street', () => {
+    const out = lay({ kind: 'road_asphalt', geometry: strip(6, [[-3, 0, 0], [3, 0, 6]], 1.5) });
+    expect(out.kinds).toEqual(['road_asphalt', 'track_groove', 'verge_grass']);
+    expect(out.grass.length).toBeGreaterThan(15);
+    expect(out.grass[5]!.room.map((v) => Math.round(v)).sort()).toEqual([1, 3]);
+  });
+
+  it('lies on sleepers in ballast on a way of its own', () => {
+    const { kinds } = lay();
+    expect(kinds).toEqual(['ballast', 'ballast_edge', 'rail', 'sleeper']);
   });
 
   it('leaves trams alone where no tracks are mapped', () => expect(dressTracks(tram()).map((s) => s.kind)).toEqual(tram().map((s) => s.kind)));

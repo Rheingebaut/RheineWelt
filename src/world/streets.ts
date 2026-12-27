@@ -20,7 +20,7 @@ import { pushTo } from './lines';
 import { geometryOf, still } from './meshes';
 import { cutGeometry, type Outline } from './openings';
 import { breathe } from './tiles/pace';
-import { dressTracks, GROOVED } from './tracks';
+import { dressing, dressTracks, Fittings, growOn, sinkGround, TRACK_KINDS, trackGlsl, type Near, type Surface } from './tracks';
 import { DELIGHT_FN, SURFACE_LOOK, detailTexture, loadStack, type GroundKit, type SurfaceClass } from './surfaces';
 
 interface Look {
@@ -95,16 +95,11 @@ const LOOKS: Record<string, Look> = {
   // u = metres from the left edge of the lanes, a lane counted as 3.75 m; second mask value = number of lanes (tools/bake/motorway/)
   road_motorway: hard('asphalt', 2.4, [0.112, 0.112, 0.113], { hue: 0.05, lo: 0.94, hi: 1.08 }),
 };
-/** Tracks with their real shape (switch `trackBed`, src/world/tracks.ts): kinds of their own, behind the others. */
+/** Tracks with their real shape (switch `trackBed`, src/world/tracks/): kinds of their own, behind the others. */
 const TRACK_BED = isOn('trackBed');
-if (TRACK_BED) {
-  Object.assign(LOOKS, {
-    track_groove: { tex: null, metres: 1, colour: [0.06, 0.058, 0.055], lo: 1, hi: 1, hue: 0, bump: 0, shine: 0.3, order: 4, blur: 5, metal: 0.5 },
-    track_sett: hard('asphalt_new', 0.9, [0.168, 0.162, 0.152], { order: 3, bump: 0.5 }),
-    track_asphalt: hard('asphalt_new', 2.1, [0.098, 0.097, 0.095], { order: 3 }),
-  } satisfies Record<string, Look>);
-}
+if (TRACK_BED) Object.assign(LOOKS, TRACK_KINDS satisfies Record<string, Look>);
 const KINDS = Object.keys(LOOKS);
+const TRACKS = TRACK_BED ? trackGlsl((kind) => KINDS.indexOf(kind)) : { pars: '', surface: '', steel: '' };
 const BALLAST = KINDS.indexOf('ballast');
 
 /** Layers of public/textures/streets/marks.webp (tools/assets/street_marks.py); the last one is no layer, but the line in yellow. */
@@ -140,94 +135,6 @@ function partMesh(part: StreetPart, order: number, pieces: readonly Piece[], mat
   mesh.renderOrder = order;
   return mesh;
 }
-
-/** The tracks' own part of the shader: `c` is the colour so far; steel, relief and roughness are changed too. */
-const kindIs = (name: string): string => `vKind == ${KINDS.indexOf(name)}`;
-const TRACK_PARS = /* glsl */ `
-      // how much of the pixel lies between a and b, soft where it covers more than that
-      float tBand( float x, float a, float b, float w ) { return clamp( ( x - a ) / w + 0.5, 0.0, 1.0 ) * clamp( ( b - x ) / w + 0.5, 0.0, 1.0 ); }`;
-const TRACK_LOOK = !TRACK_BED ? '' : /* glsl */ `
-      float tSteel = 0.0;
-      if ( ${kindIs('rail')} ) {
-        tSteel = smoothstep( 0.55, 0.92, vMask.y );
-        vec3 flank = mix( vec3( 0.07, 0.049, 0.036 ), vec3( 0.115, 0.075, 0.05 ), sn( vec2( vUvM.y * 1.7, vUvM.x * 60.0 ) ) );
-        flank *= 0.8 + 0.4 * sn( vec2( vUvM.y * 11.0, vUvM.x * 90.0 ) );
-        c = mix( flank, vec3( 0.52, 0.53, 0.55 ), tSteel );
-      } else if ( ${kindIs('track_groove')} ) {
-        float x = vUvM.x, w = max( fwidth( x ), 0.0015 );
-        float ragged = ( sn( vec2( vUvM.y * 9.0, 3.0 ) ) - 0.5 ) * 0.009 + ( sn( vec2( vUvM.y * 41.0, 8.0 ) ) - 0.5 ) * 0.005;
-        // sealing compound beside the rail, its outer edge a little uneven, gone beyond it
-        float edge = x < 0.03 ? x - ( ${(GROOVED.from + 0.016).toFixed(3)} + ragged ) : ${(GROOVED.to - 0.016).toFixed(3)} + ragged - x;
-        vec3 seal = vec3( 0.032, 0.031, 0.03 ) * ( 0.8 + 0.5 * sn( vXZ * 14.0 ) );
-        c = mix( vec3( 0.085, 0.083, 0.08 ), seal, clamp( edge / w + 0.5, 0.0, 1.0 ) );
-        float steel = tBand( x, 0.0, ${GROOVED.head.toFixed(3)}, w ) + tBand( x, ${GROOVED.groove.toFixed(3)}, ${GROOVED.lip.toFixed(3)}, w );
-        float groove = tBand( x, ${GROOVED.head.toFixed(3)}, ${GROOVED.groove.toFixed(3)}, w );
-        float run = tBand( x, 0.008, 0.05, max( w, 0.008 ) );
-        c = mix( c, vec3( 0.095, 0.072, 0.056 ) * ( 0.8 + 0.4 * sn( vec2( vUvM.y * 6.0, x * 80.0 ) ) ), steel );
-        c = mix( c, vec3( 0.52, 0.53, 0.55 ), run );
-        // sand and rust at the bottom of the groove, its wall towards the head in the dark
-        c = mix( c, mix( vec3( 0.008 ), vec3( 0.04, 0.03, 0.022 ), smoothstep( ${GROOVED.head.toFixed(3)}, ${GROOVED.groove.toFixed(3)}, x ) * sn( vec2( vUvM.y * 3.0, 1.0 ) ) ), groove );
-        tSteel = run * ( 1.0 - groove );
-        // rounded shoulders of head and lip
-        sBump.x += ( smoothstep( 0.046, 0.056, x ) * ( 1.0 - step( 0.057, x ) ) - ( 1.0 - smoothstep( 0.0, 0.009, x ) ) * step( 0.0, x ) ) * 0.55 * clamp( 0.006 / w, 0.0, 1.0 );
-      } else if ( ${kindIs('track_sett')} ) {
-        // granite setts in rows across the track, every stone its own tone, joints of sand
-        const vec2 STONE = vec2( 0.155, 0.125 );
-        float row = floor( vUvM.y / STONE.y );
-        vec2 q = vec2( vUvM.x / STONE.x + ( mod( row, 2.0 ) * 0.5 + ( sh( vec2( row, 2.0 ) ) - 0.5 ) * 0.22 ), vUvM.y / STONE.y );
-        vec2 stone = vec2( floor( q.x ), row ), f = fract( q );
-        vec2 d = ( 0.5 - abs( f - 0.5 ) ) * STONE;
-        float wear = ( sn( vXZ * 19.0 ) - 0.5 ) * 0.008, w = max( max( fwidth( vUvM.x ), fwidth( vUvM.y ) ), 0.002 );
-        float near = clamp( 0.05 / w - 0.6, 0.0, 1.0 );
-        float in1 = min( d.x, d.y ) + wear + ( sh( stone + 5.0 ) - 0.5 ) * 0.004;
-        float joint = 1.0 - smoothstep( 0.005, 0.0085 + w, in1 );
-        c *= mix( 1.0, 0.82 + 0.36 * sh( stone ), 0.35 + 0.65 * near );
-        c = mix( c, c * vec3( 1.05, 0.98, 0.93 ), step( 0.8, sh( stone + 9.0 ) ) * near );
-        c = mix( c * mix( 0.86, 1.0, near ), vec3( 0.066, 0.061, 0.052 ), joint * near );
-        vec2 lean = smoothstep( vec2( 0.03 ), vec2( 0.004 ), d ) * sign( f - 0.5 );
-        sBump.xy = sBump.xy * 0.6 + ( lean * 0.5 + ( vec2( sh( stone + 1.0 ), sh( stone + 2.0 ) ) - 0.5 ) * 0.12 ) * near;
-        sBump.z = mix( 0.55, 0.95, joint );
-      }
-      if ( ${kindIs('track_sett')} || ${kindIs('track_asphalt')} ) {
-        // a row of long stones closes the strip; brake dust and rust beside the rails, a trace of oil in the middle
-        float w = max( fwidth( vUvM.y ), 0.002 ), x = abs( vUvM.x );
-        float close = 1.0 - smoothstep( 0.985, 1.0, vMask.y );
-        if ( close > 0.0 && vMask.y < 0.985 ) {
-          float j = 0.5 - abs( fract( vUvM.y * 3.6 ) - 0.5 );
-          c = vec3( 0.2, 0.195, 0.182 ) * ( 0.8 + 0.4 * sh( vec2( floor( vUvM.y * 3.6 ), 4.0 ) ) ) * ( 0.9 + 0.2 * sn( vXZ * 23.0 ) );
-          float gap = max( 1.0 - smoothstep( 0.012, 0.03 + w * 3.6, j ), smoothstep( 0.86, 0.95, vMask.y ) );
-          c = mix( c, vec3( 0.05, 0.045, 0.036 ), gap * clamp( 0.03 / w, 0.0, 1.0 ) );
-          sBump = vec3( 0.0, 0.0, 0.7 );
-        }
-        float beside = exp( - pow( ( x - 0.75 ) / 0.2, 2.0 ) ) * ( 0.5 + 0.7 * sn( vec2( vUvM.y * 0.7, x * 3.0 ) ) );
-        c = mix( c, c * vec3( 0.84, 0.75, 0.67 ), clamp( beside, 0.0, 1.0 ) * 0.5 );
-        c *= 1.0 - 0.14 * exp( - x * x / 0.06 ) * sn( vec2( vUvM.y * 0.45, 6.0 ) );
-      }
-      if ( ${kindIs('sleeper')} ) {
-        float id = floor( vUvM.y ), x = abs( abs( vUvM.x ) - 0.7525 );
-        c *= ( 0.74 + 0.34 * sh( vec2( id, 1.0 ) ) ) * ( 0.84 + 0.32 * sn( vUvM * vec2( 9.0, 34.0 ) + id ) );
-        c *= 0.92 + 0.16 * sn( vXZ * 60.0 );
-        float stain = exp( - x * x / 0.035 ) * ( 0.55 + 0.6 * sn( vec2( vUvM.x * 14.0, id * 3.1 ) ) );
-        c = mix( c, vec3( 0.115, 0.07, 0.043 ), clamp( stain, 0.0, 0.85 ) );
-        c = mix( c, vec3( 0.07, 0.045, 0.032 ), step( 0.5, vMask.y ) );
-      }
-      if ( vKind == ${BALLAST} ) {
-        // the same stones once more, turned and in another size, taking over in patches: no tile is seen twice
-        vec2 tq = mat2( 0.788, 0.616, -0.616, 0.788 ) * vXZ * 0.47 + 0.37;
-        vec3 tl = vec3( tq, S_LAYER[ vKind ] );
-        float turn = smoothstep( 0.42, 0.58, sn( vXZ * 0.37 + 11.0 ) * 0.7 + sn( vXZ * 1.9 ) * 0.3 );
-        float t0 = sLum( texture( uKitC, vec3( vUvM * S_SCALE[ vKind ], tl.z ) ).rgb ), t1 = sLum( texture( uKitC, tl ).rgb );
-        float mean = sLum( uKitMean[ int( tl.z + 0.5 ) ] );
-        c *= mix( 1.0, ( 0.15 * mean + 0.85 * t1 ) / max( 0.15 * mean + 0.85 * t0, 0.004 ), turn );
-        vec3 n1 = texture( uKitN, tl ).rgb;
-        sBump = mix( sBump, vec3( ( mat2( 0.788, -0.616, 0.616, 0.788 ) * ( n1.xy * 2.0 - 1.0 ) ) * vec2( 1.0, -1.0 ) * tint.w, n1.z ), turn );
-        c = mix( c, vec3( sLum( c ) ), 0.35 );
-        // the hollows between the stones stay dark
-        c *= mix( 0.62, 1.12, smoothstep( 0.35, 1.0, mix( t0, t1, turn ) / mean ) );
-      }`;
-
-const TRACK_STEEL = `if ( ${kindIs('rail')} || ${kindIs('track_groove')} ) { sMetal = 0.85 * tSteel * ( 1.0 - far ); sRough = mix( 0.88, 0.3, tSteel * ( 1.0 - far ) ); }`;
-const TRACK_SHINE = `if ( ${kindIs('rail')} || ${kindIs('track_groove')} ) sShine = mix( 0.3, 1.0, tSteel * ( 1.0 - far ) );`;
 
 /** One material per part and tile (the photo differs); the shader program is shared per part. */
 function makeMaterial(part: StreetPart, photo: THREE.Texture, rect: THREE.Vector3, kit: GroundKit, marks: THREE.DataArrayTexture, range: { value: number }): THREE.MeshStandardMaterial {
@@ -273,7 +180,7 @@ function makeMaterial(part: StreetPart, photo: THREE.Texture, rect: THREE.Vector
       const vec4 S_MORE[ ${n} ] = vec4[ ${n} ]( ${L.map((l) => `vec4( ${f1([l.shine, l.joint ?? 0, l.metal ?? 0, l.blur])} )`).join(', ')} );
       float sLum( vec3 c ) { return dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ); }
       ${NOISE}
-      ${DELIGHT_FN}${TRACK_BED ? TRACK_PARS : ''}`;
+      ${DELIGHT_FN}${TRACKS.pars}`;
     const surface = /* glsl */ `
       float far = smoothstep( uRange * ${FADE_FROM.toFixed(2)}, uRange, length( vViewPosition ) );
       vec2 sUv = vec2( ( vXZ.x - uRect.x ) * uRect.z, 1.0 - ( vXZ.y - uRect.y ) * uRect.z );
@@ -301,7 +208,7 @@ function makeMaterial(part: StreetPart, photo: THREE.Texture, rect: THREE.Vector
         float rust = vMask.z * ( 0.55 + 0.6 * sn( vXZ * 1.1 + 3.0 ) );
         c = mix( vec3( sLum( c ) ) * vec3( 1.1, 1.09, 1.06 ), c * vec3( 1.22, 0.86, 0.62 ), clamp( rust, 0.0, 1.0 ) );
       }
-      ${TRACK_LOOK}
+      ${TRACKS.surface}
       if ( more.y > 0.0 ) { // joints between kerb stones or gutter slabs, every stone a little different
         float w = fwidth( vUvM.y ), j = more.y * ( 0.5 - abs( fract( vUvM.y / more.y ) - 0.5 ) );
         c *= mix( 1.0, 0.45, ( 1.0 - smoothstep( 0.004, 0.004 + max( w, 0.004 ), j ) ) * clamp( 0.02 / max( w, 0.001 ), 0.0, 1.0 ) );
@@ -334,9 +241,8 @@ function makeMaterial(part: StreetPart, photo: THREE.Texture, rect: THREE.Vector
       diffuseColor.rgb = mix( c, sPhoto, far );
       float sRough = mix( S_LAYER[ vKind ] < -0.5 ? ( more.z > 0.0 ? 0.52 : 0.95 ) : clamp( 0.72 + 0.28 * sBump.z, 0.6, 1.0 ), 0.9, far );
       float sMetal = more.z * ( 1.0 - far );
-      ${TRACK_BED ? TRACK_STEEL : ''}
       float sShine = mix( more.x, 0.25, far );
-      ${TRACK_BED ? TRACK_SHINE : ''}
+      ${TRACKS.steel}
       sBump.xy *= 1.0 - far;
       ${part === 'edge' ? 'diffuseColor.a *= smoothstep( 0.15, 0.85, vMask.y + ( sn( vXZ * 9.0 ) * 0.6 + sn( vXZ * 2.3 ) * 0.4 - 0.5 ) * 0.7 ) * ( 1.0 - far );' : ''}`;
     const paint = /* glsl */ `
@@ -507,6 +413,8 @@ export interface StreetTileInput {
   openings?: readonly Outline[];
   /** Tracks: the ballast is brown with rust near them. */
   rails?: readonly RailLine[];
+  /** The bare ground, for the lawn beside a tram's track. */
+  groundAt?: (x: number, z: number) => number | null;
 }
 
 /** Chunk of a triangle; whole 2 m terrain cells, so that street and terrain below it always go together. */
@@ -580,6 +488,7 @@ export class Streets {
   triangles = 0;
   private range = { value: 200 };
   private tiles: Tile[] = [];
+  private fittings = new Fittings();
   private covered: Pick<StreetTileInput, 'id' | 'x0' | 'z0' | 'size' | 'hide'>[] = [];
   private loader = new GLTFLoader();
 
@@ -640,7 +549,8 @@ export class Streets {
       for (const [ch, tris] of lists) parts[part][ch]!.push({ geometry, kind, tris, rust });
       this.triangles += I.count / 3;
     };
-    const laid: { geometry: THREE.BufferGeometry; kind: string }[] = [];
+    const laid: Surface[] = [];
+    let near: Near[] = [];
     for (const gltf of [roads, marks]) {
       for (const o of gltf.scene.children as THREE.Mesh[]) {
         await breathe();
@@ -653,7 +563,13 @@ export class Streets {
     }
     if (laid.length) {
       const border = (v: number, from: number): boolean => Math.abs(v - from) < 0.05 || Math.abs(v - from - t.size) < 0.05;
-      for (const s of dressTracks(laid, t.rails, (x, z) => border(x, t.x0) || border(z, t.z0))) {
+      const steps = dressing(laid, { rails: t.rails ?? [], groundAt: t.groundAt ?? (() => null), isBorder: (x, z) => border(x, t.x0) || border(z, t.z0) });
+      let step = steps.next();
+      for (; !step.done; step = steps.next()) await breathe();
+      growOn(t.id, step.value.grass);
+      near = step.value.near;
+      sinkGround(t.ground.geometry.getAttribute('position'), step.value.floors);
+      for (const s of step.value.surfaces) {
         await breathe();
         sort(s.geometry, s.kind);
       }
@@ -684,6 +600,19 @@ export class Streets {
       (this.into ?? this.group).add(group);
       tile.chunks.push({ box, group, under: under[i]!, shown: false });
     }
+    if (near.length) {
+      this.fittings.add(t.id, near, this.into ?? this.group, (surfaces, name) => {
+        const pieces = surfaces.flatMap(({ geometry, kind: k }): Piece[] => {
+          const [P, I, kind, tris] = [geometry.getAttribute('position'), geometry.index!, kindOf(k).kind, [] as number[]];
+          for (let n = 0; n < I.count; n += 3) if (!leaveOut.length || !touches([0, 1, 2].flatMap((q) => [P.getX(I.getX(n + q)), P.getZ(I.getX(n + q))]), leaveOut)) tris.push(n);
+          return tris.length ? [{ geometry, kind, tris, rust: kind === BALLAST ? rustOf(P, t.rails ?? []) : null }] : [];
+        });
+        if (!pieces.length) return null;
+        const mesh = partMesh('solid', -1, pieces, mats.solid, name);
+        mesh.layers.set(LAYER_DETAIL);
+        return mesh;
+      });
+    }
     const all = under.reduce((s, u) => s + u.length, 0);
     if (all) {
       const { attributes, boundingBox, boundingSphere } = t.ground.geometry;
@@ -711,6 +640,8 @@ export class Streets {
 
   /** Lets go of a tile's books; whoever set `into` frees its meshes. */
   forget(id: string): void {
+    growOn(id, []);
+    this.fittings.forget(id);
     this.tiles = this.tiles.filter((t) => t.id !== id);
     this.covered = this.covered.filter((t) => t.id !== id);
   }
@@ -778,5 +709,11 @@ export class Streets {
       }
       if (changed) this.fill(tile);
     }
+    this.fittings.update(eye, range);
+  }
+
+  /** What is made and drawn of the tracks' fittings (debug hook). */
+  trackStats(): ReturnType<Fittings['stats']> {
+    return this.fittings.stats();
   }
 }
