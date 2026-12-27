@@ -1,6 +1,7 @@
 // Draws the weeds of place-weeds.ts round the camera: five kinds of plain geometry without a picture, one list each of a
 // fixed length, filled anew when the camera has moved a few metres. Winter colours by the calendar (season.ts).
 import * as THREE from 'three';
+import { isOn } from '../../core/switches';
 import { vegetationUniforms } from '../vegetation/foliage';
 import { WEED_CELL, type Weeds } from './place-weeds';
 
@@ -62,6 +63,39 @@ class Shape {
     const r = this.point(x + dx * length * m + dz * width, y + up * m, z + dz * length * m - dx * width, 0, 0, light * 0.85, tone);
     const e = this.point(x + dx * length, y + up, z + dz * length, 0, 0, light, tone);
     this.index.push(a, r, l, l, r, e);
+  }
+  /** A leaf that arches out of the ground, `teeth` = how deeply it is cut (dandelion); its middle rib is lighter. */
+  arch(x: number, z: number, turn: number, length: number, width: number, up: number, tone: number, parts: number, teeth = 0): void {
+    const [dx, dz] = [Math.cos(turn), Math.sin(turn)];
+    let last: [number, number, number] | null = null;
+    for (let i = 0; i <= parts; i++) {
+      const t = i / parts;
+      const u = length * t;
+      const y = 0.01 + up * Math.sin(Math.min(1, t * 1.25) * 2.4) * (1 - 0.45 * t);
+      // widest beyond the middle; every other step is a tooth
+      const w = i === parts ? 0 : width * Math.sin(Math.min(1, 0.12 + t) * 2.9) ** 0.8 * (i % 2 ? 1 : 1 - teeth);
+      const back = teeth && i % 2 ? -0.05 * length : 0;
+      const [cx, cz] = [x + dx * u, z + dz * u];
+      const light = 0.72 + 0.35 * t;
+      const now: [number, number, number] = [
+        this.point(cx + dx * back - dz * w, y + w * 0.35, cz + dz * back + dx * w, 0, 0, light, tone),
+        this.point(cx, y, cz, 0, 0, light * 1.35, tone),
+        this.point(cx + dx * back + dz * w, y + w * 0.35, cz + dz * back - dx * w, 0, 0, light * 0.86, tone),
+      ];
+      if (last) this.index.push(last[0], last[1], now[1], last[0], now[1], now[0], last[1], last[2], now[2], last[1], now[2], now[1]);
+      last = now;
+    }
+  }
+  /** A cushion of moss. */
+  cushion(x: number, z: number, long: number, wide: number, high: number): void {
+    const top = this.point(x, high, z, 0, 0, 1.05, 0.95);
+    const ring: number[] = [];
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * 6.283;
+      const k = 0.75 + 0.5 * this.r();
+      ring.push(this.point(x + Math.cos(a) * long * k, 0.002, z + Math.sin(a) * wide * k, 0, 0, 0.55, 0.95));
+    }
+    for (let i = 0; i < 7; i++) this.index.push(top, ring[(i + 1) % 7]!, ring[i]!);
   }
   /** The ground of a strip: a ribbon with frayed edges. */
   dirt(parts: number, half: number): void {
@@ -142,6 +176,36 @@ function leaves(): Shape {
   return s;
 }
 
+// ---- the same kinds leaf by leaf (switch `realPavements`): small plants in the joints of a swept street
+function fineTuft(): Shape {
+  const s = new Shape(43);
+  for (let i = 0; i < 17; i++) {
+    const [a, d] = [s.r() * 6.283, 0.09 * Math.sqrt(s.r())];
+    const long = i < 12;
+    s.blade(Math.cos(a) * d, Math.sin(a) * d, long ? 0.5 + s.r() * 0.9 : 1.2 + s.r() * 0.6, a + (s.r() - 0.5) * 1.2, long ? 0.6 + 0.5 * s.r() : 0.4 + 0.2 * s.r(), 0.018 + 0.012 * s.r(), s.r() < 0.22 ? -0.7 : 0.35 + 0.6 * s.r(), 3);
+  }
+  return s;
+}
+/** Dandelion with a few leaves of plantain among it. */
+function fineRosette(): Shape {
+  const s = new Shape(101);
+  for (let i = 0; i < 9; i++) s.arch(0, 0, (i + 0.5 * s.r()) * 0.698, 0.75 + 0.5 * s.r(), 0.115 + 0.04 * s.r(), 0.12 + 0.22 * s.r(), s.r() < 0.15 ? -0.4 : 0.8, 6, 0.5);
+  for (let i = 0; i < 3; i++) s.arch(0.02, 0.02, s.r() * 6.283, 0.5 + 0.2 * s.r(), 0.12, 0.3, 0.9, 3);
+  return s;
+}
+/** A metre of joint: moss, blades, now and then a small rosette; most of the joint stays bare. */
+function fineStrip(): Shape {
+  const s = new Shape(2213);
+  const spots = [-0.44, -0.31, -0.24, -0.03, 0.08, 0.3, 0.37, 0.47];
+  for (const x of spots) s.cushion(x + 0.03 * s.r(), (s.r() - 0.5) * 0.012, 0.022 + 0.045 * s.r(), 0.008 + 0.01 * s.r(), 0.006 + 0.008 * s.r());
+  for (let i = 0; i < 26; i++) {
+    const x = spots[Math.floor(s.r() * spots.length)]! + (s.r() - 0.5) * 0.07;
+    s.blade(x, (s.r() - 0.5) * 0.014, 0.5 + s.r() * 1.1, s.r() * 6.283, 0.02 + 0.055 * s.r() * s.r(), 0.0016 + 0.0012 * s.r(), s.r() < 0.25 ? -0.7 : 0.4 + 0.5 * s.r(), 2);
+  }
+  for (const x of [-0.27, 0.33]) for (let i = 0; i < 6; i++) s.arch(x, 0, (i + 0.6 * s.r()) * 1.047, 0.035 + 0.03 * s.r(), 0.006 + 0.003 * s.r(), 0.008, 0.8, 4, 0.45);
+  return s;
+}
+
 function material(reach: { value: number }): THREE.MeshLambertMaterial {
   const m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
   m.name = 'weeds';
@@ -169,7 +233,7 @@ function material(reach: { value: number }): THREE.MeshLambertMaterial {
       .replace('#include <map_fragment>', /* glsl */ `
       // straw and brown-green in winter; dead leaves (tone below −2) and dry heads stay brown all year
       float green = clamp(.5 + .5 * vWeed.y + (vWeed.z - .55) * .9 + (1. - uWinter) * .45, 0., 1.);
-      vec3 dry = mix(vec3(.56, .43, .20), vec3(.36, .23, .10), vWeed.z);
+      ${isOn('realPavements') ? 'green = clamp(green + .25, 0., 1.);\n      vec3 dry = mix(vec3(.30, .25, .13), vec3(.21, .165, .085), vWeed.z);' : 'vec3 dry = mix(vec3(.56, .43, .20), vec3(.36, .23, .10), vWeed.z);'}
       vec3 live = mix(vec3(.085, .125, .035), vec3(.15, .17, .06), uWinter * (.3 + .7 * vWeed.z));
       vec3 brown = mix(vec3(.15, .085, .042), vec3(.33, .19, .085), fract(vWeed.y * 3.7 + vWeed.z * 5.));
       diffuseColor.rgb = vWeed.y < -8.5 ? vec3(.075, .063, .047) : (vWeed.y < -1.2 ? brown : mix(dry, live, green)) * vWeed.x;`)
@@ -186,7 +250,7 @@ export interface WeedLook {
   room: readonly number[];
   material(reach: { value: number }): THREE.Material;
 }
-const weedLook = (): WeedLook => ({ name: 'weeds', shapes: [tuft(), rosette(), stalks(), leaves(), strip()], room: ROOM, material });
+const weedLook = (): WeedLook => ({ name: 'weeds', shapes: isOn('realPavements') ? [fineTuft(), fineRosette(), stalks(), leaves(), fineStrip()] : [tuft(), rosette(), stalks(), leaves(), strip()], room: ROOM, material });
 
 export class WeedLayer {
   readonly group = new THREE.Group();

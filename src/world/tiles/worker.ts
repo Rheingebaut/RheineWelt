@@ -1,5 +1,7 @@
 // Pictures of a detailed tile, unpacked away from the main thread.
 import { read, serve } from '../files';
+import { painted } from '../ground-picture';
+import { planGround } from '../ground-plan';
 import { CLASS_N, readClasses, readColours, type ReadPicture } from '../vegetation/ground-info';
 
 export interface PictureRequest {
@@ -11,6 +13,8 @@ export interface PictureRequest {
   classesOnly: boolean;
   /** The ground picture at half its width and height. */
   half?: boolean;
+  /** Outlines of laid ground put straight (src/world/ground-plan.ts); `surface` then carries their distance and the direction of the stones too. */
+  tidy?: boolean;
 }
 
 export interface PictureAnswer {
@@ -34,13 +38,16 @@ const pixels: ReadPicture = (source, n) => {
   return g.getImageData(0, 0, n, n).data;
 };
 
+const TILE = 500;
 const blob = async (url: string): Promise<Blob> => (await read(url)).blob();
 
 async function work(q: PictureRequest): Promise<PictureAnswer> {
   const [surfaceFile, photoFile] = await Promise.all([q.surface ? blob(`${q.url}/surface.png`) : null, q.classesOnly ? null : blob(`${q.url}/ground.webp`)]);
   const upright = surfaceFile && (await createImageBitmap(surfaceFile, plain));
-  const classes = readClasses(pixels, upright);
+  let classes = readClasses(pixels, upright);
   upright?.close();
+  const plan = q.tidy && surfaceFile ? planGround(classes, CLASS_N, TILE / CLASS_N) : null;
+  if (plan) classes = plan.classes;
   if (!photoFile) return { ticket: q.ticket, classes };
   const flat = await createImageBitmap(photoFile, plain);
   const colours = readColours(pixels, flat, classes);
@@ -52,7 +59,7 @@ async function work(q: PictureRequest): Promise<PictureAnswer> {
   const photo: ImageBitmap[] = [];
   for (let y = 0; y < whole.height; y += rows) photo.push(await createImageBitmap(whole, 0, y, whole.width, Math.min(rows, whole.height - y), plain));
   whole.close();
-  const surface = surfaceFile ? await createImageBitmap(surfaceFile, { ...plain, imageOrientation: 'flipY' }) : undefined;
+  const surface = plan ? await createImageBitmap(painted(plan, CLASS_N), { ...plain, imageOrientation: 'flipY' }) : surfaceFile ? await createImageBitmap(surfaceFile, { ...plain, imageOrientation: 'flipY' }) : undefined;
   return { ticket: q.ticket, colours, photo, ...(surface && { surface }) };
 }
 

@@ -178,6 +178,7 @@ export const GARDEN_COLOUR = /* glsl */ `
                 gh = mix( gh, 0.3, paveK );
               }
               float onK = gardenK * smoothstep( 0.35, 0.6, any + fray * 0.3 );
+              onK *= 1.0 - yardK * paveK; // no second pattern on ground that is paved already
               c = mix( c, gc, onK );
               groundSlope = mix( groundSlope, gn, onK );
               groundRough = mix( groundRough, gr, onK );

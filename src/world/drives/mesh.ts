@@ -37,10 +37,13 @@ export function driveMeshes(drives: readonly Drive[], heightAt: (x: number, z: n
         }
       }
       const w = rows + 1;
+      const [p, q] = [d.lanes[0]!, d.lanes[d.lanes.length - 1]!];
+      const up = (q.z - p.z) * d.nx - (q.x - p.x) * d.nz > 0; // seen from above
       for (let k = 0; k + 1 < d.lanes.length; k++) {
         for (let r = 0; r < rows; r++) {
           const a = first + k * w + r;
-          idx.push(a, a + w, a + 1, a + 1, a + w, a + w + 1);
+          if (up) idx.push(a, a + w, a + 1, a + 1, a + w, a + w + 1);
+          else idx.push(a, a + 1, a + w, a + 1, a + w + 1, a + w);
         }
       }
     }

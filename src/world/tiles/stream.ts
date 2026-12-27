@@ -353,7 +353,7 @@ export class TileStream {
       fences: isOn('barriers'),
       kerbs: !planner || isOn('levelStreets'),
       ways: this.far.ways.size ? this.far.ways : null,
-      classes: async (t) => ('surface.png' in t.files ? ((await this.ask({ url: `${base}/tiles/${t.id}`, surface: true, classesOnly: true })).classes ?? null) : null),
+      classes: async (t) => ('surface.png' in t.files ? ((await this.ask({ url: `${base}/tiles/${t.id}`, surface: true, classesOnly: true, tidy: this.tidy })).classes ?? null) : null),
       come: (id, files) => this.come(this.byId.get(id)!, files),
       gone: (id) => this.gone(this.byId.get(id)!),
     });
@@ -908,8 +908,11 @@ export class TileStream {
     });
   }
 
+  /** Laid ground gets straight outlines and one pattern (src/world/ground-plan.ts). */
+  private readonly tidy = isOn('realPavements') && isOn('cleanGround');
+
   private pictures(t: Tile): Promise<PictureAnswer> {
-    const p = this.ask({ url: `${this.base}/tiles/${t.id}`, surface: 'surface.png' in t.t.files, classesOnly: false, half: this.half });
+    const p = this.ask({ url: `${this.base}/tiles/${t.id}`, surface: 'surface.png' in t.t.files, classesOnly: false, half: this.half, tidy: this.tidy });
     p.catch(() => undefined); // reported by whoever waits for it
     return p;
   }
@@ -972,7 +975,7 @@ export class TileStream {
       const s = this.texture(p.surface);
       s.magFilter = s.minFilter = THREE.NearestFilter;
       s.generateMipmaps = false;
-      s.format = THREE.RedFormat; // one number per pixel: a quarter of the room
+      if (!this.tidy) s.format = THREE.RedFormat; // one number per pixel: a quarter of the room
       t.surface = s;
       host.renderer?.initTexture(s);
     }
@@ -984,7 +987,7 @@ export class TileStream {
     root.matrixAutoUpdate = false;
     t.root = root;
     host.group.add(root); // look.ts makes new materials part of the light while they come in
-    const material = makePhotoMaterial(photo, { detail: true, surface: t.surface, kit: this.kit });
+    const material = makePhotoMaterial(photo, { detail: true, surface: t.surface, kit: this.kit, tidy: this.tidy });
     material.userData.perTile = true;
     const ground = new THREE.Mesh(buildGroundGeometry(files.heights, level.now ? (x, z) => level.now!.groundAt(x, z) ?? host.field.exactAt(x, z) : host.field.exactAt), material);
     this.riverGround?.begin(t.id, ground);

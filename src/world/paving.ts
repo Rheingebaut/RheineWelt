@@ -40,14 +40,17 @@ export const STONES: Record<string, readonly [number, number, number, number]> =
   path_paving: [0.2, 0.1, 0.004, 0.5],
 };
 
-/** `stones`: STONES per kind, zeros where a kind is not laid in stones. */
-export const PAVING_PARS = (stones: readonly (readonly number[])[]): string => /* glsl */ `
-      const vec4 S_STONE[ ${stones.length} ] = vec4[ ${stones.length} ]( ${stones.map((s) => `vec4( ${s.map((x) => x.toFixed(4)).join(', ')} )`).join(', ')} );
+const LINES = /* glsl */ `
       // share of a pixel (w cells wide) that lies on lines of width l (in cells) round the whole numbers
       float sLines( float x, float l, float w ) {
         float a = x + 0.5 * l - 0.5 * w, b = a + w;
         return clamp( ( floor( b ) * l + min( fract( b ), l ) - floor( a ) * l - min( fract( a ), l ) ) / w, 0.0, 1.0 );
       }`;
+
+/** `stones`: STONES per kind, zeros where a kind is not laid in stones. */
+export const PAVING_PARS = (stones: readonly (readonly number[])[]): string => /* glsl */ `
+      const vec4 S_STONE[ ${stones.length} ] = vec4[ ${stones.length} ]( ${stones.map((s) => `vec4( ${s.map((x) => x.toFixed(4)).join(', ')} )`).join(', ')} );
+${LINES}`;
 
 /**
  * Joints are averaged over what a pixel covers, so they thin out into the plain tone with distance instead of flickering; tone,
@@ -69,7 +72,7 @@ export const PAVING = (kerb: number, slabs: number): string => /* glsl */ `
         float one = 1.0 - smoothstep( 0.25, 0.9, max( w.x, w.y ) );
         float near = 1.0 - smoothstep( 0.02, 0.09, max( w.x, w.y ) );
         float jx = sLines( q.x, l.x, w.x ), jy = sLines( q.y, l.y, w.y ), joint = jx + jy - jx * jy;
-        c *= 1.0 + ( ( a - 0.5 ) * 0.2 + ( b > 0.93 ? 0.13 : 0.0 ) - ( d > 0.94 ? 0.15 : 0.0 ) ) * one;
+        c *= 1.0 + ( ( a - 0.5 ) * 0.13 + ( b > 0.95 ? 0.06 : 0.0 ) - ( d > 0.96 ? 0.07 : 0.0 ) ) * one;
         c *= mix( vec3( 1.0 ), vec3( 1.03, 1.0, 0.95 ), ( d - 0.5 ) * 1.6 * one );
         vec2 m = min( f, 1.0 - f ) * size; // metres to the edge of the stone
         c *= 1.0 - 0.1 * near * ( 1.0 - smoothstep( 0.0, 0.03, min( m.x, m.y ) ) );
@@ -179,3 +182,22 @@ export class Drives {
     return false;
   }
 }
+
+/** For the ground's shader: yards and squares, all in one kind of paving, concrete stones of 20 x 10 cm along and across the houses. `way`: 256 = a quarter turn; px = metres per pixel. */
+export const LAID_STONES = /* glsl */ `${LINES}
+      float lsh( vec2 p ) { p = fract( p * vec2( 0.1031, 0.1137 ) ); p += dot( p, p.yx + 33.33 ); return fract( ( p.x + p.y ) * p.x ); }
+      void laidStones( vec2 xz, float way, float px, float grain, inout vec3 colour, inout vec3 relief ) {
+        float t = way * ${(Math.PI / 512).toFixed(8)};
+        mat2 turn = mat2( cos( t ), - sin( t ), sin( t ), cos( t ) );
+        vec2 size = vec2( 0.2, 0.1 ), at = turn * xz, q = at / size, w = max( vec2( px ) / size, vec2( 0.0005 ) );
+        q.x += 0.5 * mod( floor( q.y ), 2.0 );
+        vec2 cell = floor( q ), f = q - cell, m = min( f, 1.0 - f ) * size;
+        float one = 1.0 - smoothstep( 0.25, 0.9, w.y ), near = 1.0 - smoothstep( 0.02, 0.12, w.y );
+        float jx = sLines( q.x, 0.005 / size.x, w.x ), jy = sLines( q.y, 0.005 / size.y, w.y ), joint = jx + jy - jx * jy;
+        float a = lsh( mod( cell, 4096.0 ) ), b = lsh( mod( cell.yx + 71.0, 4096.0 ) );
+        colour = vec3( 0.205, 0.199, 0.187 ) * ( 0.95 + 0.1 * grain ) * ( 1.0 + ( a - 0.5 ) * 0.15 * one );
+        colour = mix( colour, vec3( 0.062, 0.058, 0.046 ), joint * 0.62 );
+        vec2 bevel = vec2( f.x < 0.5 ? - 1.0 : 1.0, f.y < 0.5 ? - 1.0 : 1.0 ) * ( 1.0 - smoothstep( vec2( 0.0 ), vec2( 0.008 ), m ) );
+        vec2 s = ( vec2( a, b ) - 0.5 ) * 0.07 * one + bevel * 0.4 * near;
+        relief = vec3( s * turn, 0.88 );
+      }`;
