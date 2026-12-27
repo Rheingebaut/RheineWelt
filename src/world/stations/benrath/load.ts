@@ -6,7 +6,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { dataUrl } from '../../../core/base';
 import { CarGlass } from '../../../vehicles/paint';
 
-const FILES = ['canopy', 'openings', 'lifts'];
+const FILES = ['canopy', 'openings', 'lifts', 'entrance'];
 export type Models = Map<string, THREE.BufferGeometry>;
 
 /** The panes of the lifts wear the window glass of the cars, whose program is always there: it mirrors the sky over a street and

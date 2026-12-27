@@ -170,6 +170,15 @@ function paving(): HTMLCanvasElement {
   return c;
 }
 
+/** The light of rooms below the ground, whose lamps burn all day. */
+const belowLight = { value: 1 };
+const BY_DAY = 0.4;
+export const lightBelow = (night: number): void => void (belowLight.value = Math.max(BY_DAY, night));
+let below: THREE.MeshStandardMaterial | null = null;
+/** For these rooms: the picture and the program of the stations. */
+export const belowMaterial = (night: { value: number }, anisotropy: number): THREE.MeshStandardMaterial =>
+  (below ??= glowMaterial('below', stationMaterials(night, anisotropy).kit.map!, belowLight));
+
 let shared: { kit: THREE.MeshStandardMaterial; ground: THREE.MeshStandardMaterial } | null = null;
 /** `night` 0 = day … 1 = night, the world's own value. */
 export function stationMaterials(night: { value: number }, anisotropy: number): { kit: THREE.MeshStandardMaterial; ground: THREE.MeshStandardMaterial } {

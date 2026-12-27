@@ -5,6 +5,7 @@
 """Ways into the railway stations for src/world/stations/ways.ts: underpasses, stairs up to the platforms, lifts.
 
   uv run tools/traffic/ways_in.py <joined world> <rails/stations.json> <out: rails/ways-in.json>
+  uv run tools/traffic/ways_in.py <joined world> <rails/stations.json> <out: rails/benrath-ways.json> today   (Benrath only, switch stationBenrath)
 
 Where they lie is mapped (OpenStreetMap, the way numbers stand beside each entry below); the map has no heights. Those
 come from the ground of the world and the platforms of stations.json, with 2.3 m of room under the tracks, so the number
@@ -20,7 +21,7 @@ from pathlib import Path
 
 import numpy as np
 
-world, stations_file, out = sys.argv[1:]
+world, stations_file, out, *only = sys.argv[1:]
 STATIONS = {s["name"]: s for s in json.load(open(stations_file))["stations"]}
 RISE = 0.165  # metres per step
 LINTEL = 0.12  # a ceiling under a platform lies so far below its top
@@ -312,6 +313,85 @@ def benrath():
     return [w]
 
 
+def benrath_today():
+    """Benrath as it is today. Seen in photographs: the green entrance in the east with its folded roof, a stair of two flights
+    (15 steps each), a second stair up at the far end of the green part; the lifts below. Told by a local: two flights down, a
+    tunnel under the tracks with two lifts, up again at the station building, a ramp for wheelchairs around the outside.
+    Worked out: the floor under the tracks, so that the stairs to the platforms, whose length is mapped, get steps of
+    16 x 30 cm; the ramp between its two mapped walls then falls by 8.6 %. Everything else is assumed."""
+    w = Way("Düsseldorf-Benrath", "underpass")
+    deep, mid, f, c, hall = 39.1, 41.325, 41.2, 43.6, 43.42
+    # under the tracks, neutral: the mapped tunnel 230112119
+    w.part([(668.0, -1007.1), (694.3, -1022.1), (696.8, -1017.6), (670.0, -1002.3)], f, c, roof=True)
+    w.part([(668.0, -1007.1), (670.0, -1002.3), (668.6, -1001.5), (667.3, -1003.7)], f, c, roof=True)
+
+    # the green part: s metres from the top of the stair towards the tracks, n to the right (north) of its axis
+    top, d = (716.6, -1032.3), (-.863, .505)
+    at = lambda s, n: (top[0] + d[0] * s + d[1] * -n, top[1] + d[1] * s + d[0] * n)  # noqa: E731
+    field = lambda s0, s1, n0, n1: [at(s0, n1), at(s1, n1), at(s1, n0), at(s0, n0)]  # noqa: E731
+    start = -2.2
+    street = ground(*at(start - .3, -.5))
+    south, north = -3.55, 2.75
+    w.part(field(start, 2.2, south, north), [street, mid, mid, street], "ground", gate=(START,))
+    w.part(field(2.2, 3.8, south, north), mid, "ground")
+    w.part(field(3.8, 8.2, south, north), [mid, deep, deep, mid], "ground")
+    w.part(field(8.2, 10.0, south, north), deep, "ground")
+    w.part(field(10.0, 18.2, -3.0, 2.6), deep, 41.8, roof=True)
+    w.part(field(18.2, 22.1, -2.6, 2.4), [deep, f, f, deep], [41.8, c, c, 41.8], roof=True)
+    w.part(field(22.1, 24.9, -2.5, 2.3), f, c, roof=True)
+    # from the foot up: the wide stair, and the narrow one between the two channels for bicycles
+    for a, b, ya, yb in ((start, 2.2, street, mid), (3.8, 8.2, mid, deep)):
+        for n, wide in ((.45, 4.6), (-2.7, .62)):
+            w.stairs.append([*at(b, n), *at(a, n), wide, yb, ya, 15])
+    w.stairs.append([*at(18.2, -.1), *at(22.1, -.1), 5.0, deep, f, 13])
+    # recesses with splayed walls before the doors of the lifts; the wall of the tunnel runs along e
+    e = (.8686, -.4954)
+    for x, z in ((676.7, -1013.5), (691.6, -1022.0)):
+        q = (-e[1], e[0])  # into the tunnel
+        k = 1.25 + .0
+        foot = lambda u, v: (x + e[0] * u + q[0] * v, z + e[1] * u + q[1] * v)  # noqa: E731, B023
+        w.part([foot(-1.75, k + .25), foot(1.75, k + .25), foot(.8, k - .8), foot(-.8, k - .8)], f, 43.5, roof=True)
+
+    # up into the hall, and its floor
+    a, b = (668.4, -1004.7), (664.4, -1004.7)
+    w.joint(a, b, 3.6, f, c, 1.2)
+    w.strip(a, b, 3.6, f, hall, c, 45.9, roof=True)
+    w.stairs.append([*a, *b, 3.6, f, hall, 13])
+
+    # the ramp between the two curved walls (mapped as walls); its fall is even
+    line = [(679.0, -982.1), (679.4, -985.0), (679.1, -987.6), (677.95, -990.8), (676.5, -993.3), (674.6, -995.3), (672.35, -997.1), (671.3, -998.3), (670.2, -1000.2), (669.4, -1002.2)]
+    long = [0.0]
+    for p, q in zip(line, line[1:]):
+        long.append(long[-1] + math.dist(p, q))
+    high = ground(*line[0])
+    y = [high + (f - high) * v / long[-1] for v in long]
+    side = []
+    for i, p in enumerate(line):
+        a, b = line[max(0, i - 1)], line[min(len(line) - 1, i + 1)]
+        n = math.dist(a, b)
+        side.append((-(b[1] - a[1]) / n * .82, (b[0] - a[0]) / n * .82))
+    for i in range(len(line) - 1):
+        (p, q), (m, n) = line[i:i + 2], side[i:i + 2]
+        ring = [(p[0] + m[0], p[1] + m[1]), (q[0] + n[0], q[1] + n[1]), (q[0] - n[0], q[1] - n[1]), (p[0] - m[0], p[1] - m[1])]
+        w.part(ring, [y[i], y[i + 1], y[i + 1], y[i]], "ground", gate=(START,) if i == 0 else ())
+
+    w.to_platform(platform(w.station, "1;2"), (694.7, -1016.5), (699.4, -1008.4), 2.9, f, c)
+    w.to_platform(platform(w.station, "3;4"), (679.8, -1008.0), (684.4, -1000.1), 2.9, f, c)
+    for tracks, x, z, dx, dz in (("3;4", 676.7, -1013.5, 0.6, 1.0), ("1;2", 691.6, -1022.0, 0.6, 1.0)):
+        y0 = platform_top(platform(w.station, tracks), x, z)
+        w.lift(x, z, dx, dz, 2.3, y0, y0 + 2.7, f)
+    w.gone = rings_near(w.station, (715.0, -1028.6), fn="51009_1610")
+    # the station building of the world is cut where the ways go through it
+    w.door((670.3, -1005.4), (672.5, -1006.6), 5.6, f - 0.3, c)
+    w.door((669.75, -1001.1), (669.1, -1003.2), 1.7, f - 0.3, c)
+    ramp = ("Bahnhofsvorplatz, Rampe um das Gebäude", [(678.6, -979.0), *line, (669.3, -1004.2)])
+    east = ("Max-Schmeling-Straße", [at(v, 0) for v in (-5, start, 2.2, 3.8, 8.2, 18.2, 22.1, 25.4)])
+    for name, path in (ramp, east):
+        w.route(name, "1;2", *path, (693.2, -1019.0), (694.7, -1016.5), (699.4, -1008.4), (700.6, -1006.4))
+        w.route(name, "3;4", *path, (678.5, -1010.3), (679.8, -1008.0), (684.4, -1000.1), (685.6, -998.0))
+    return [w]
+
+
 def reisholz():
     """No tunnel: both stairs begin at the pavement of the street under the railway bridge and go up inside the bank."""
     f = 38.75
@@ -521,7 +601,7 @@ def derendorf():
     return [w]
 
 
-ways = [w.data() for make in (benrath, reisholz, eller_sued, garath, hellerhof, oberbilk, volksgarten, zoo, wehrhahn, derendorf) for w in make()]
+ways = [w.data() for make in (benrath_today,) if only for w in make()] or [w.data() for make in (benrath, reisholz, eller_sued, garath, hellerhof, oberbilk, volksgarten, zoo, wehrhahn, derendorf) for w in make()]
 json.dump({"source": "OpenStreetMap contributors (ODbL); heights: ground of the world", "ways": ways}, open(out, "w"), ensure_ascii=False, separators=(",", ":"))
 for w in ways:
     print(w["station"], w["name"], len(w["parts"]), "parts,", [s[7] for s in w["stairs"]], "steps,", len(w["lifts"]), "lifts,", len(w["open"]), "openings")
