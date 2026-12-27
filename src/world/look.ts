@@ -79,6 +79,8 @@ const GRADE_CONTRAST = 0.18;
 const HAZE = 0.00022;
 /** Colour of the sky right on the horizon as a share of the haze colour (2.5° above it): the far view ends in it. */
 export const skyEdge = { away: { value: new THREE.Vector3(1, 1, 1) }, sun: { value: new THREE.Vector3(1, 1, 1) } };
+/** The sky picture (`scene.environment`) times this is the sky as one sees it at this moment: what window panes mirror. */
+export const skySeen = { value: 1 };
 /** Brightness of the analytic sky in our units (see file header). */
 const SKY_GAIN = 0.08;
 /** Share of the sky picture in the ambient light, and strength of the neutral bounce light. */
@@ -806,6 +808,7 @@ export function createLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene): L
       l.color.copy(t.sunColour);
     }
     scene.environmentIntensity = t.env;
+    skySeen.value = t.bright;
     bounce.intensity = t.bounce;
     bounce.color.copy(t.from[0]);
     bounce.groundColor.copy(t.from[1]);

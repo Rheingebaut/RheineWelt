@@ -1,6 +1,8 @@
 // What the house materials (../houses.ts) draw in addition when the fronts have depth. No material of its own and no
 // picture: the wall material and the kit material get a branch each, so the number of shader programs stays what it was.
 import type * as THREE from 'three';
+import { skySeen } from '../look';
+import { surfaceClock } from '../surfaces';
 
 type Shader = Parameters<THREE.Material['onBeforeCompile']>[0];
 const on = (s: string, at: string, more: string): string => s.replace(`#include <${at}>`, `#include <${at}>\n${more}`);
@@ -93,23 +95,29 @@ export function wallDepth(s: Shader, name: string, roof: boolean, uvUnit: number
     .replace('#include <aomap_fragment>', air('matterShade', roof ? '0.' : 'exp(-max(vUp, 0.) * .5)'));
 }
 
-/** What a pane mirrors, already blurred: the sky of the hour above, a soft mass of houses and trees in the middle, the street below.
- *  No outline anywhere: a sharp invented skyline in the glass reads as a broken pane. No picture and no pass of its own. */
+/** What the panes of a wall mirror: the game's own sky of the moment with its clouds (`scene.environment`, which the weather keeps up to date), a little
+ *  blurred, and below it a calm band of fronts and street. It depends on the place on the wall and the direction alone, never on the window, so that
+ *  one picture runs on from pane to pane. */
 const MIRRORED = /* glsl */ `
+#if defined( USE_ENVMAP ) && defined( ENVMAP_TYPE_PMREM )
+uniform float uSkySeen;
 vec3 mirrored(vec3 p, vec3 r, vec3 n, vec3 lit, float ground) {
-  #ifdef USE_FOG
-    float toSun = max(dot(normalize(r.xz + 1e-4), hazeSunAt), 0.);
-    vec3 sky = fogColor * mix(vec3(1.), hazeSunTint, toSun * toSun * toSun * .5) * mix(vec3(2.1, 2.2, 2.3), vec3(1.5, 1.9, 2.4), smoothstep(.05, .9, r.y));
-  #else
-    vec3 sky = lit;
-  #endif
-  vec3 ax = vec3(n.z, 0., -n.x), q = p + r * (21. / max(dot(r, n), .2)); // 21 m to the other side; at flat angles no farther than 100 m
-  float x = dot(q, ax), y = q.y - ground, soft = 4. + min(fwidth(x) + fwidth(y), 6.);
-  vec3 wall = mix(vec3(.42, .39, .35), vec3(.28, .25, .23), bn(vec2(x * .11, 8.)));
-  vec3 c = mix(vec3(.22, .22, .22), wall, smoothstep(-soft, soft, y - 1.)); // road and pavement, then fronts
-  float mass = smoothstep(soft, -soft, y - 6.5 - 3. * bn(vec2(x * .09, 3.)));
-  float trees = .35 * smoothstep(.25, .75, bn(vec2(x, y) * .16 + 5.)) * smoothstep(17., 9., y) * smoothstep(0., 4., y);
-  return mix(mix(sky, c * lit, mass), vec3(.07, .068, .06) * lit, trees);
+  vec3 sky = textureLod(envMap, envMapRotation * vec3(r.x, max(r.y, .02), r.z), roughnessToMip(.07)).rgb * uSkySeen;
+  sky = mix(vec3(dot(sky, vec3(.25, .6, .15))), sky, .68) * vec3(.94, 1., .97); // coated glass takes some of the blue and leans to green
+  vec3 q = p + r * (21. / max(dot(r, n), .2)); // 21 m to the other side; at flat angles no farther than 100 m
+  float y = q.y - ground;
+  vec3 fronts = mix(vec3(.34, .34, .335), vec3(.46, .44, .41), smoothstep(-1., 3., y)) * lit;
+  return mix(sky, fronts, smoothstep(11., 4., y) * .85);
+}
+#endif`;
+
+/** Behind the pane of a home. By day the glass evens out what is behind it; at night an unlit room is all but black. Lamps are warm; a television,
+ *  the one cool light, is rare and dim. `TV`: whether this room has one on. */
+const HOME_GLASS = (tv: string): string => /* glsl */ `if (glass && vPF.y < .5) {
+  diffuseColor.rgb = mix(vec3(.045, .052, .06), diffuseColor.rgb, .6) * mix(1., .45, uNight);
+  float shine = dot(kitGlow, vec3(.3, .59, .11));
+  if (${tv}) kitGlow = shine * vec3(.07, .10, .14) * (.8 + .2 * bn(vec2(uTv * 2.3, vSeed * 90.)));
+  else kitGlow = mix(kitGlow, shine * vec3(1.24, .93, .54), smoothstep(.62, .95, kitGlow.b / max(kitGlow.r, 1e-4)));
 }`;
 
 /** Before the room of a shop: a low stage with goods in two rows, each at its own depth, so that they shift against the room when one walks past. */
@@ -138,9 +146,13 @@ vec3 display(vec3 r, vec3 p, vec3 rd, float service, float seed, vec2 wh) {
 
 /** Kit: doors of steel and wood that age, lamps beside doors, and the shade inside every opening. */
 export function kitDepth(s: Shader): void {
+  s.uniforms.uSkySeen = skySeen;
+  s.uniforms.uTv = surfaceClock;
+  // the evening's homes (../night/evening.ts) say themselves which room has a television
+  const tv = s.fragmentShader.includes('vec4 vHome') ? 'fract(vHome.w * 7.7 + vHome.y) >= .92' : 'fract(vSeed * 57.7) > .97';
   s.vertexShader = on(on(s.vertexShader, 'common', 'flat varying vec3 vAcross; flat varying float vFoot;'), 'project_vertex', 'vFoot = instanceMatrix[3].y; vAcross = (viewMatrix * modelMatrix * vec4(instanceMatrix[0].xyz, 0.)).xyz;');
-  s.fragmentShader = on(s.fragmentShader, 'fog_pars_fragment', MIRRORED) // it reads the colours of the haze
-    .replace('vec3 shopRoom(', 'flat varying vec3 vAcross; flat varying float vFoot;\nvec3 shopRoom(')
+  s.fragmentShader = on(s.fragmentShader, 'envmap_physical_pars_fragment', MIRRORED) // it reads the sky picture
+    .replace('vec3 shopRoom(', 'uniform float uTv; flat varying vec3 vAcross; flat varying float vFoot;\nvec3 shopRoom(')
     .replace('vec3 room(vec3 p', `${DISPLAY}\nvec3 room(vec3 p`)
     // by day the room is dim behind the pane; its lamps count at night
     .replace('kitGlow = r * .35; }', 'r = display(r, vL, normalize(vL - vCamL), step(1.5, vPF.y), vSeed, vWH); kitGlow = r * .16; }')
@@ -170,23 +182,18 @@ export function kitDepth(s: Shader): void {
     // painted and stone parts are never one flat tone
     .replace('diffuseColor.rgb = vOwn * vT;', `diffuseColor.rgb = vOwn * vT;
           if (vKind > .5 && vKind < 2.5) diffuseColor.rgb *= (.92 + .16 * bn(vL.xy * vec2(1.7, 2.3) + vSeed * 40. + vFoot * 3.)) * mix(1., .93 + .14 * bn(vL.xy * 60. + vL.z * 40.), clamp(1.6 - length(fwidth(vL)) * 90., 0., 1.));`)
-    // behind the glass it is darker than in the street, and at night an unlit room is all but black; what its lamps give is kitGlow
-    .replace('#include <roughnessmap_fragment>', `if (glass) diffuseColor.rgb *= mix(1., .55, uNight);
-      #include <roughnessmap_fragment>`)
-    // glass: every sash hangs a little differently, each pane in itself is flat
+    .replace('#include <roughnessmap_fragment>', `${HOME_GLASS(tv)}\n#include <roughnessmap_fragment>`)
+    // glass: the panes of a wall lie in one plane, each window at most a sixth of a degree out of it
     .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-      if (glass) {
-        float sash = floor(vL.x / vWH.x * 2. + 3.), a = fract(vSeed * 91.7 + sash * .37), b = fract(vSeed * 47.3 + sash * .61);
-        normal = normalize(normal + normalize(vAcross) * ((a - .5) * .03) + (viewMatrix * vec4(0., 1., 0., 0.)).xyz * ((b - .5) * .03));
-      }`)
+      if (glass) normal = normalize(normal + normalize(vAcross) * ((fract(vSeed * 91.7) - .5) * .006) + (viewMatrix * vec4(0., 1., 0., 0.)).xyz * ((fract(vSeed * 47.3) - .5) * .006));`)
     // two panes mirror a sixth head-on and nearly all at a flat angle (three.js works out the rise)
     .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
-      #if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular ) && NUM_DIR_LIGHTS > 0
+      #if defined( USE_ENVMAP ) && defined( ENVMAP_TYPE_PMREM ) && defined( RE_IndirectSpecular ) && NUM_DIR_LIGHTS > 0
       if (glass) {
-        material.specularColor = material.specularColorBlended = vec3(.17);
+        material.specularColor = material.specularColorBlended = vec3(.18);
         vec3 pW = cameraPosition - vViewPosition * mat3(viewMatrix);
         vec3 lit = (directionalLights[0].color * max(0., dot(directionalLights[0].direction, -nonPerturbedNormal)) + irradiance) * RECIPROCAL_PI;
-        radiance = mirrored(pW, reflect(normalize(pW - cameraPosition), inverseTransformDirection(normal, viewMatrix)), inverseTransformDirection(nonPerturbedNormal, viewMatrix), lit, vFoot - 1.2);
+        radiance = mirrored(pW, reflect(normalize(pW - cameraPosition), inverseTransformDirection(normal, viewMatrix)), inverseTransformDirection(nonPerturbedNormal, viewMatrix), lit, min(cameraPosition.y - 1.7, vFoot - .3)); // one ground for all storeys: the viewer's
       }
       #endif`)
     // the sun comes into an opening only as far as lintel and jamb let it: worked out for every pixel, sharp at any distance
