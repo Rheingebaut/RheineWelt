@@ -84,7 +84,7 @@ async function work(q: PictureRequest): Promise<PictureAnswer> {
   const classes = plan?.classes ?? readClasses(pixels, upright);
   upright?.close();
   // what is handed over is gone here: the plan keeps its own
-  if (!photoFile) return { ticket: q.ticket, classes: plan ? classes.slice() : classes, drives };
+  if (!photoFile) return { ticket: q.ticket, classes: plan ? classes.slice() : classes, ...(q.drives && { drives }) };
   const flat = await createImageBitmap(photoFile, plain);
   const colours = readColours(pixels, flat, classes);
   const { width, height } = flat;
@@ -97,7 +97,7 @@ async function work(q: PictureRequest): Promise<PictureAnswer> {
   whole.close();
   const surface = plan ? await createImageBitmap(painted(plan, CLASS_N), { ...plain, imageOrientation: 'flipY' }) : surfaceFile ? await createImageBitmap(surfaceFile, { ...plain, imageOrientation: 'flipY' }) : undefined;
   const laid = plan?.angle && { classes: classes.slice(), angle: plan.angle.slice() };
-  return { ticket: q.ticket, colours, photo, drives, ...(surface && { surface }), ...(laid && { laid }) };
+  return { ticket: q.ticket, colours, photo, ...(q.drives && { drives }), ...(surface && { surface }), ...(laid && { laid }) };
 }
 
 serve(work, (a) => [...(a.photo ?? []), a.surface, a.classes, a.colours, a.laid?.classes, a.laid?.angle]);
