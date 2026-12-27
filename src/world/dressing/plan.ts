@@ -82,7 +82,7 @@ export function planDressing(input: PlanInput, on: DressingParts = dressingParts
   const objects = [...plan.placed, ...bicycles];
   const quarter = quarterOf(site, input.tiles);
   const gardens = on.gardens && input.own ? designGardens({ site, tiles: input.tiles, own: input.own, doors: input.tiles.flatMap((t) => t.doors ?? []), classAt: classesOf(input.tiles, input.own) }) : null;
-  const carports = on.carports ? chooseCarports(input.tiles, new Set(shelters.values())) : [];
+  const carports = on.carports ? chooseCarports(input.tiles, new Set(shelters.values()), plan.hedges, input.surface, input.own ?? null) : [];
   const own = input.own ?? input.area ?? null;
   const weeds = on.weeds ? placeWeeds(site, input.tiles, objects, input.kit, quarter, own, input.own ? undefined : Infinity) : null;
   const graffiti = on.graffiti ? placeGraffiti(site, input.tiles, objects, input.kit, quarter, own, input.faces ?? [], input.quiet ?? []) : [];

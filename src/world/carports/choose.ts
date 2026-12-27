@@ -1,9 +1,10 @@
 // Which roofs on posts of the building data are carports, which way a car drives in, and which kind stands there. Pure.
 // Everything is decided from the map data round the place, never from what was placed before: the same carport on every
 // visit, whichever tile is planned first.
-import { CAR_ROAD, type SiteTile } from '../dressing/site';
 import { hash } from '../dressing/geometry';
-import { RingIndex, RoadIndex } from '../lines';
+import type { Area } from '../dressing/site';
+import type { SurfaceMap } from '../dressing/surface-map';
+import { Surroundings, type GroundTile } from './ground';
 
 export const KINDS = ['timber', 'gable', 'steel', 'arch', 'concrete', 'green'] as const;
 export type CarportKind = (typeof KINDS)[number];
@@ -26,8 +27,12 @@ export interface Carport {
   left: boolean;
   right: boolean;
   back: boolean;
-  /** Against a house with no way in for a car: the roof over a terrace. Light forms only, and no car. */
+  /** Against a house with no way in for a car: the roof over a terrace. The house is at its left (−x), the garden at its right. */
   terrace: boolean;
+  /** A house, not a garage, at the left or right: no roof may shed its rain that way. */
+  wet: boolean;
+  /** A car gets here. */
+  reached: boolean;
   /** 0 … 1, for everything in it that is left to chance. */
   seed: number;
   /** 0 = new, 1 = neglected. A parameter of its own, so that a story can change it. */
@@ -40,6 +45,8 @@ const CANOPY = /^51009_161[01]$/;
 export const LIMITS = { width: [2.3, 7.6], depth: [3.9, 11.5], height: [1.8, 4.3], fill: 0.84 } as const;
 /** Metres within which two carports are seen together and are of different kinds. */
 export const NEIGHBOURS = 30;
+/** Metres round the tile that is asked for in which others are looked at: what a neighbour has, and his neighbour. */
+const ROUND = 3 * NEIGHBOURS;
 
 type Building = { id?: string; fn?: string; h?: number; ring: number[]; wall?: number[] };
 interface Spot {
@@ -88,16 +95,17 @@ export function isCarport(b: Building): boolean {
 type Taste = 'brick' | 'render' | 'flats';
 /** How often a kind stands beside such a house. */
 const LIKELY: Record<Taste, Record<CarportKind, number>> = {
-  brick: { timber: 4, gable: 4, steel: 1, arch: 4, concrete: 1.5, green: 2 },
-  render: { timber: 4, gable: 3.5, steel: 2.5, arch: 1.5, concrete: 2, green: 3 },
+  brick: { timber: 4, gable: 6, steel: 1, arch: 6, concrete: 1.5, green: 3 },
+  render: { timber: 4, gable: 8, steel: 2.5, arch: 5, concrete: 2.5, green: 4 },
   flats: { timber: 2, gable: 0.5, steel: 4, arch: 1, concrete: 5, green: 1.5 },
 };
 
 /** Can this kind stand here without being stretched, and without a wall where it needs an open side? */
-export function fits(kind: CarportKind, c: Pick<Carport, 'width' | 'depth' | 'left' | 'right'>): boolean {
+export function fits(kind: CarportKind, c: Pick<Carport, 'width' | 'depth' | 'left' | 'right' | 'wet'>): boolean {
   switch (kind) {
-    case 'arch': return c.width <= 3.9 && c.depth <= 8;
-    case 'gable': return c.width >= 3 && c.depth >= 4.4 && !(c.left && c.right);
+    // both shed their rain to the left and the right
+    case 'arch': return c.width <= 3.9 && c.depth <= 8 && !c.wet;
+    case 'gable': return c.width >= 3 && c.depth >= 4.4 && !c.wet && !(c.left && c.right);
     case 'concrete': return c.width >= 2.7 && c.width <= 6.6;
     case 'green': return c.width >= 2.7;
     default: return true;
@@ -105,24 +113,23 @@ export function fits(kind: CarportKind, c: Pick<Carport, 'width' | 'depth' | 'le
 }
 
 /** All carports in the tiles; `not` = outlines that are something else (bus shelters). */
-export function chooseCarports(tiles: readonly Pick<SiteTile, 'id' | 'buildings' | 'roads'>[], not: ReadonlySet<readonly number[]> = new Set()): Carport[] {
-  const all = tiles.flatMap((t) => (t.buildings as Building[]).map((b) => ({ b, tile: t.id })));
+export function chooseCarports(tiles: readonly (GroundTile & { id: string })[], not: ReadonlySet<readonly number[]> = new Set(), hedges: readonly { line: number[] }[] = [], surface: SurfaceMap | null = null, own: Area | null = null): Carport[] {
+  const all = tiles.flatMap((t) => (t.buildings as readonly Building[]).map((b) => ({ b, tile: t.id })));
   const spots: Spot[] = [];
   for (const { b, tile } of all) {
     if (not.has(b.ring) || !isCarport(b)) continue;
+    const [x, z] = [mean(b.ring, 0), mean(b.ring, 1)];
+    if (own && (x < own.x0 - ROUND || x > own.x1 + ROUND || z < own.z0 - ROUND || z > own.z1 + ROUND)) continue;
     spots.push({ b, tile, ...rectangle(b.ring)! });
   }
   if (!spots.length) return [];
   const solid = all.filter(({ b }) => !CANOPY.test(b.fn ?? ''));
-  const houses = new RingIndex(solid.map(({ b }) => b.ring));
-  const roads = new RoadIndex(tiles.flatMap((t) => t.roads).filter((r) => CAR_ROAD.test(r.class) && !r.bridge));
-  const tall = new RingIndex(solid.filter(({ b }) => (b.h ?? 0) > 4).map(({ b }) => b.ring));
+  const round = new Surroundings(tiles, CANOPY, hedges, surface);
   const homes = solid.filter(({ b }) => (b.h ?? 0) > 4).map(({ b }) => ({ b, x: mean(b.ring, 0), z: mean(b.ring, 1) }));
 
   const rough = spots.map((s) => {
-    const p = place(s, houses, roads);
     const [mx, mz] = [Math.round(s.x * 2), Math.round(s.z * 2)];
-    return { ...p, id: `carport:${mx}_${mz}`, tile: s.tile, ring: s.b.ring, x: s.x, z: s.z, seed: hash(mx, mz), wear: hash(mz + 0.5, mx) ** 1.4, taste: tasteAt(s, homes), terrace: atHouse(p, s, tall) && !driveIn(p, s, houses, roads) };
+    return { ...set(toWall(s, round), round), id: `carport:${mx}_${mz}`, tile: s.tile, ring: s.b.ring, seed: hash(mx, mz), wear: hash(mz + 0.5, mx) ** 1.4, taste: tasteAt(s, homes) };
   });
   // the one with the higher number chooses first; the others look at those round them that chose before
   const kinds = new Map<string, CarportKind>();
@@ -135,44 +142,6 @@ export function chooseCarports(tiles: readonly Pick<SiteTile, 'id' | 'buildings'
     kinds.set(c.id, (order.find((o) => !taken.has(o.k)) ?? order[0]!).k);
   }
   return rough.map(({ taste: _, ...c }) => ({ ...c, kind: kinds.get(c.id)! }));
-}
-
-type Laid = Pick<Carport, 'rotation' | 'width' | 'depth'>;
-
-/** Metres of a way in that is still a drive, and the width of the squares it is looked for in. */
-const DRIVE = 30;
-const STEP = 1.5;
-
-/** A way from the opening to a street or yard road, round the buildings. */
-function driveIn(c: Laid, s: Spot, houses: RingIndex, ways: RoadIndex): boolean {
-  const out = c.depth / 2 + 1.2;
-  const [x0, z0] = [s.x - Math.sin(c.rotation) * out, s.z - Math.cos(c.rotation) * out];
-  if (!ways.nearest(x0, z0, DRIVE)) return false;
-  const n = Math.ceil(DRIVE / STEP);
-  const seen = new Set<number>([0]);
-  let edge: [number, number][] = [[0, 0]];
-  for (let way = 0; way < n && edge.length; way++) {
-    const next: [number, number][] = [];
-    for (const [i, j] of edge) {
-      const [x, z] = [x0 + i * STEP, z0 + j * STEP];
-      if (ways.nearest(x, z, 4)) return true;
-      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
-        const key = (i + di) * 1000 + j + dj;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        if (!houses.has(x + di * STEP, z + dj * STEP)) next.push([i + di, j + dj]);
-      }
-    }
-    edge = next;
-  }
-  return false;
-}
-
-/** A house, not only a garage, stands against one of its sides. */
-function atHouse(c: Laid, s: Spot, tall: RingIndex): boolean {
-  const [cos, sin] = [Math.cos(c.rotation), Math.sin(c.rotation)];
-  const [w, d] = [c.width / 2 + 0.6, c.depth / 2 + 0.6];
-  return ([[w, 0], [-w, 0], [0, d]] as const).some(([a, b]) => tall.has(s.x + cos * a + sin * b, s.z - sin * a + cos * b));
 }
 
 /** Outlines of the roofs on posts that are not among `rings`: they stay as the houses drew them. */
@@ -196,35 +165,106 @@ function tasteAt(s: Spot, homes: { b: Building; x: number; z: number }[]): Taste
   return r! - b! > 0.13 && r! < 0.72 ? 'brick' : 'render';
 }
 
-/** Which side a car comes in by: open, long enough, and with the shortest way to a road. */
-function place(s: Spot, houses: RingIndex, roads: RoadIndex): Pick<Carport, 'rotation' | 'width' | 'depth' | 'left' | 'right' | 'back'> {
-  const sides = ([[1, 0], [0, 1], [-1, 0], [0, -1]] as const).map(([i, j]) => {
+type Laid = Omit<Spot, 'b' | 'tile'>;
+
+/** Metres from a wall within which a carport was meant to stand against it. */
+const AT_WALL = 0.9;
+
+/**
+ * As a builder sets it: parallel to the longest wall beside it, whatever the map's outline says, and up against the
+ * walls round it, neither short of them nor inside.
+ */
+function toWall(s: Spot, round: Surroundings): Laid {
+  let [most, turn] = [1.2, 0];
+  const axis = Math.atan2(s.uz, s.ux);
+  for (const w of round.walls) {
+    const l = Math.hypot(w.bx - w.ax, w.bz - w.az);
+    if (l < 1 || Math.hypot((w.ax + w.bx) / 2 - s.x, (w.az + w.bz) / 2 - s.z) > l / 2 + 10) continue;
+    let beside = 0;
+    const n = Math.ceil(l * 4);
+    for (let k = 0; k < n; k++) {
+      const [x, z] = [w.ax + ((w.bx - w.ax) * (k + 0.5)) / n - s.x, w.az + ((w.bz - w.az) * (k + 0.5)) / n - s.z];
+      const out = Math.max(Math.abs(x * s.ux + z * s.uz) - s.a / 2, Math.abs(-x * s.uz + z * s.ux) - s.c / 2);
+      if (Math.abs(out) < AT_WALL) beside += l / n;
+    }
+    if (beside <= most) continue;
+    const off = Math.atan2(w.bz - w.az, w.bx - w.ax) - axis;
+    most = beside;
+    turn = off - Math.round(off / (Math.PI / 2)) * (Math.PI / 2);
+  }
+  const [ux, uz] = [Math.cos(axis + turn), Math.sin(axis + turn)];
+  // each side goes out or in to the wall it is meant to stand against
+  const reach: [number, number, number, number] = [s.a / 2, s.c / 2, s.a / 2, s.c / 2];
+  for (const [k, [i, j]] of SIDES.entries()) {
+    const [nx, nz] = [ux * i - uz * j, uz * i + ux * j];
+    const [half, across] = i ? [s.a / 2, s.c] : [s.c / 2, s.a];
+    const gaps: number[] = [];
+    for (let q = 0; q < 9; q++) {
+      const t = ((q + 0.5) / 9 - 0.5) * across * 0.8;
+      let out = -AT_WALL;
+      while (out < AT_WALL && !round.houses.has(s.x + nx * (half + out) - nz * t, s.z + nz * (half + out) + nx * t)) out += 0.03;
+      gaps.push(out);
+    }
+    gaps.sort((p, q) => p - q);
+    if (gaps[4]! < AT_WALL) reach[k] = Math.max(0.8, half + Math.min(gaps[1]! + 0.1, gaps[4]!) - 0.02);
+  }
+  const [p, q] = [(reach[0] - reach[2]) / 2, (reach[1] - reach[3]) / 2];
+  return { x: s.x + ux * p - uz * q, z: s.z + uz * p + ux * q, ux, uz, a: reach[0] + reach[2], c: reach[1] + reach[3] };
+}
+
+/** The four sides in the rectangle's own axes, one after the other round it. */
+const SIDES = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+/** A longer way than this (a metre over grass counts more, ground.ts) is no drive. */
+const DRIVE = 36;
+
+/** Which side is open: the one a car comes to by the shortest way; over a terrace the one that looks at the garden. */
+function set(s: Laid, round: Surroundings): Pick<Carport, 'x' | 'z' | 'rotation' | 'width' | 'depth' | 'left' | 'right' | 'back' | 'terrace' | 'wet' | 'reached'> {
+  const [cos, sin] = [s.ux, s.uz];
+  const drive = round.drives(s.x, s.z, (x, z) => Math.abs((x - s.x) * cos + (z - s.z) * sin) < s.a / 2 && Math.abs(-(x - s.x) * sin + (z - s.z) * cos) < s.c / 2);
+  const sides = SIDES.map(([i, j]) => {
     const [nx, nz] = [s.ux * i - s.uz * j, s.uz * i + s.ux * j];
     const [half, width, depth] = i ? [s.a / 2, s.c, s.a] : [s.c / 2, s.a, s.c];
-    /** Share of the side that has a building `out` metres outside it. */
-    const behind = (out: number): number => {
+    /** Share of the side that has something `out` metres outside it. */
+    const share = (out: number, what: (x: number, z: number) => boolean): number => {
       let n = 0;
       for (let k = 0; k < 9; k++) {
         const t = ((k + 0.5) / 9 - 0.5) * (width - 0.3);
-        if (houses.has(s.x + nx * (half + out) - nz * t, s.z + nz * (half + out) + nx * t)) n++;
+        if (what(s.x + nx * (half + out) - nz * t, s.z + nz * (half + out) + nx * t)) n++;
       }
       return n / 9;
     };
-    const blocked = behind(0.45);
-    let cost = roads.nearest(s.x + nx * (half + 3), s.z + nz * (half + 3), 60)?.distance ?? 60;
-    cost += 60 * blocked + 40 * Math.max(behind(1.5), behind(3), behind(4.5));
-    if (!within(width, LIMITS.width) || width < 2.3) cost += 200;
+    const house = (x: number, z: number): boolean => round.houses.has(x, z);
+    const fence = (x: number, z: number): boolean => round.fenced(x, z, 0.35);
+    const wall = Math.max(share(0.45, house), share(1.5, house), share(3, house));
+    const shut = Math.max(wall, ...[0.4, 1, 1.7, 2.4, 3].map((o) => share(o, fence)));
+    const way = (out: number): number => drive(s.x + nx * (half + out), s.z + nz * (half + out));
+    // straight in is better than round a corner
+    const metres = Math.min(way(1.5), way(2.5));
+    let cost = Math.min(metres, 80) + (way(5) < metres ? 0 : 4) + 90 * shut;
+    if (!within(width, LIMITS.width)) cost += 200;
     if (!within(depth, LIMITS.depth)) cost += 200;
-    // a car stands along the longer side, when there is a clear one
-    cost += 7 * Math.max(0, width / depth - 1);
-    return { nx, nz, width, depth, blocked, cost };
+    // a car stands along the longer side, and all of it under the roof
+    cost += 7 * Math.max(0, width / depth - 1) + 25 * Math.max(0, 4.6 - depth);
+    return { nx, nz, width, depth, touch: share(0.45, house), tall: share(0.6, (x, z) => round.tall.has(x, z)), shut, metres, cost };
   });
-  const open = sides.reduce((a, b) => (b.cost < a.cost - 1e-9 ? b : a));
-  const i = sides.indexOf(open);
-  const shut = (k: number): boolean => sides[(i + k) % 4]!.blocked > 0.5;
+  const at = { x: s.x, z: s.z };
+  const best = sides.reduce((a, b) => (b.cost < a.cost - 1e-9 ? b : a));
+  const reached = best.metres <= DRIVE && best.shut < 0.5;
+  const home = sides.reduce((a, b) => (b.tall * b.width > a.tall * a.width + 1e-9 ? b : a));
+  if (!reached && home.tall > 0.3) {
+    // the garden is opposite the house; beside another wall it is the next free side
+    const h = sides.indexOf(home);
+    const garden = [2, 1, 3].map((k) => sides[(h + k) % 4]!).find((o) => o.touch < 0.5) ?? sides[(h + 2) % 4]!;
+    const g = sides.indexOf(garden);
+    // the model's +x looks at the garden: the roof falls that way
+    const rotation = Math.atan2(-garden.nz, garden.nx);
+    const [bx, bz] = [Math.sin(rotation), Math.cos(rotation)];
+    const back = sides.find((o) => o.nx * bx + o.nz * bz > 0.9)!;
+    return { ...at, rotation, width: garden.depth, depth: garden.width, left: sides[(g + 2) % 4]!.touch > 0.5, right: false, back: back.touch > 0.5, terrace: true, wet: true, reached: false };
+  }
   // front looks along (nx, nz); of the model's +x that is the left hand side turned
-  const rotation = Math.atan2(-open.nx, -open.nz);
+  const rotation = Math.atan2(-best.nx, -best.nz);
   const [rx, rz] = [Math.cos(rotation), -Math.sin(rotation)];
   const right = sides.findIndex((q) => q.nx * rx + q.nz * rz > 0.9);
-  return { rotation, width: open.width, depth: open.depth, back: shut(2), right: sides[right]!.blocked > 0.5, left: sides[(right + 2) % 4]!.blocked > 0.5 };
+  return { ...at, rotation, width: best.width, depth: best.depth, back: sides[(sides.indexOf(best) + 2) % 4]!.touch > 0.5, right: sides[right]!.touch > 0.5, left: sides[(right + 2) % 4]!.touch > 0.5, terrace: false, wet: Math.max(sides[right]!.tall, sides[(right + 2) % 4]!.tall) > 0.3, reached };
 }

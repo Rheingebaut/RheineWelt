@@ -175,7 +175,7 @@ const inset = (shut: boolean, free: number): number => (shut ? 0.09 : free);
 /** Everything a carport is made of. `ground` in the carport's own axes. */
 export function fitCarport(c: Carport, ground: Ground, plain = false): Layout {
   // every kind is laid out with its walls and gutter to +x; half of them, and all with a house on that side, the other way
-  const mirror = c.left === c.right ? hash(c.seed * 61, 6) < 0.5 : c.right;
+  const mirror = c.terrace ? false : c.left === c.right ? hash(c.seed * 61, 6) < 0.5 : c.right;
   const m = mirror ? new Maker({ ...c, left: c.right, right: c.left }, (x, z) => ground(-x, z), plain) : new Maker(c, ground, plain);
   const opening = BUILD[c.kind](m);
   if (mirror) {
@@ -262,7 +262,8 @@ const BUILD: Record<Carport['kind'], Build> = {
   timber(m) {
     const { W, D, c } = m;
     const tint = WOODS[m.pick(1, ['honey', 'brown', 'brown', 'dark', 'silver'] as const)];
-    const flipFall = 0.03 * W;
+    // away from the house; between two walls the roof is level and drains to the front
+    const flipFall = c.left && c.right ? 0 : 0.03 * W;
     const f = frame(m, tint, 0.12, flipFall, 0.17);
     const y = f.roof;
     lining(m, y, flipFall, tint);
@@ -275,9 +276,9 @@ const BUILD: Record<Carport['kind'], Build> = {
     // a boarded bay at the back on the free sides
     const from = f.zs.length > 2 ? f.zs[last - 1]! : Math.max(f.zs[0]! + 0.8, D / 2 - 1.9);
     const sort = m.chance(2) < 0.7 ? 'board' : 'upright';
-    if (!c.right && m.chance(3) < 0.75) sideWall(m, sort, 1, f.xs[1], from, f.zs[last]!, high, tint);
+    if (!c.right && !c.terrace && m.chance(3) < 0.75) sideWall(m, sort, 1, f.xs[1], from, f.zs[last]!, high, tint);
     if (!c.left && m.chance(4) < 0.35) sideWall(m, sort, -1, f.xs[0], from, f.zs[last]!, high, tint);
-    if (!c.back && m.chance(5) < 0.8) m.wall(sort, [f.xs[1], f.zs[last]! + 0.075], [f.xs[0], f.zs[last]! + 0.075], 0.06, high, tint);
+    if (!c.back && m.chance(5) < (c.terrace ? 0.4 : 0.8)) m.wall(sort, [f.xs[1], f.zs[last]! + 0.075], [f.xs[0], f.zs[last]! + 0.075], 0.06, high, tint);
     if (!c.right) m.gutter(1, y - 0.0 - flipFall / 2 + 0.03, f.xs[1], f.zs[last]!, ZINC);
     return { ...between(f.xs, 0.12), height: CLEAR - 0.05, depth: D - 0.35 };
   },
@@ -386,8 +387,8 @@ const BUILD: Record<Carport['kind'], Build> = {
       m.bodies.push({ at: [(a[0] + b[0]) / 2, (y0 + y1) / 2, (a[1] + b[1]) / 2], half: Math.abs(dx) > Math.abs(dz) ? [l / 2, (y1 - y0) / 2, 0.04] : [0.04, (y1 - y0) / 2, l / 2] });
     };
     const ends: [number, number] = [zs[0]! + 0.05, zs[zs.length - 1]! - 0.05];
-    if (!c.right && m.chance(3) < 0.6) panes([xs[1], ends[0]], [xs[1], ends[1]]);
-    else if (!c.left && m.chance(4) < 0.5) panes([xs[0], ends[0]], [xs[0], ends[1]]);
+    if (!c.right && !c.terrace && m.chance(3) < 0.6) panes([xs[1], ends[0]], [xs[1], ends[1]]);
+    else if (!c.left && !c.terrace && m.chance(4) < 0.5) panes([xs[0], ends[0]], [xs[0], ends[1]]);
     if (!c.back && m.chance(5) < 0.35) panes([xs[0] + 0.05, ends[1] + 0.05], [xs[1] - 0.05, ends[1] + 0.05]);
     if (m.close) {
       const [x, z] = [c.left ? xs[1] : xs[0], zs[0]!];

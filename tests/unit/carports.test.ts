@@ -5,7 +5,7 @@ import { fitCarport } from '../../src/world/carports/fit';
 import { carportBodies, carsUnder } from '../../src/world/carports/place';
 
 const carport = (kind: CarportKind, width: number, depth: number, more: Partial<Carport> = {}): Carport => ({
-  id: 'c', tile: 't', ring: [], x: 0, z: 0, rotation: 0, width, depth, kind, left: false, right: false, back: false, terrace: false, seed: 0.37, wear: 0.4, ...more,
+  id: 'c', tile: 't', ring: [], x: 0, z: 0, rotation: 0, width, depth, kind, left: false, right: false, back: false, terrace: false, reached: true, wet: false, seed: 0.37, wear: 0.4, ...more,
 });
 const flat = (): number => 0;
 const SIZES = [[2.6, 5], [3.4, 6.2], [5.6, 5.8], [3.2, 9.5], [6.8, 7.4]] as const;
@@ -14,7 +14,7 @@ const cars = Object.values(catalogue.models);
 
 /** A street with a row of roofs on posts beside a road. */
 const street = (ids: number[]) => ({
-  id: 't', roads: [{ kind: 'residential', width: 6, points: [-100, 0, 0, 0, 100, 0], line: [-100, 0, 0, 0, 100, 0] }],
+  id: 't', roads: [{ class: 'residential', width: 6, points: [-100, 0, 0, 0, 100, 0], line: [-100, 0, 0, 0, 100, 0] }],
   buildings: ids.map((i) => ({ id: `b${i}`, fn: '51009_1610', h: 2.6, ring: [i * 9, 8, i * 9 + 3.4, 8, i * 9 + 3.4, 14, i * 9, 14] })),
 });
 
@@ -96,6 +96,39 @@ describe('choice', () => {
     expect(behind.terrace).toBe(true);
     expect(['timber', 'steel']).toContain(behind.kind);
     expect(free.terrace).toBe(false);
+    // the garden is behind the house, at larger z: the model's +x looks there, and the house is at its left
+    expect(-Math.sin(behind.rotation)).toBeGreaterThan(0.9);
+    expect([behind.left, behind.right, behind.reached]).toEqual([true, false, false]);
+  });
+
+  const front = (c: Carport): [number, number] => [-Math.sin(c.rotation), -Math.cos(c.rotation)];
+
+  test('it opens to the way a car comes, not to the nearest road behind a hedge', () => {
+    const [c] = choose([0]);
+    expect(front(c!)[1]).toBeLessThan(-0.9); // the road is at smaller z
+    const t = { ...street([0]), barriers: [{ id: 'h', kind: 'hedge', line: [-4, 6.5, 3.8, 6.5, 3.8, 15] }] };
+    const [round] = chooseCarports([t] as unknown as Tiles);
+    expect(front(round!)[1]).toBeGreaterThan(-0.5);
+    expect(round!.reached).toBe(true);
+  });
+
+  test('beside a house it stands parallel to the wall and touches it', () => {
+    const t = street([0]);
+    const turn = (x: number, z: number): [number, number] => [x + 0.09 * (z - 11), z - 0.09 * x];
+    const house = [turn(-9, 4), turn(-0.5, 4), turn(-0.5, 18), turn(-9, 18)].flat();
+    (t.buildings as unknown[]).push({ id: 'h', fn: '31001_1010', h: 8, ring: house });
+    const [c] = chooseCarports([t] as unknown as Tiles);
+    const wall = Math.atan2(house[5]! - house[3]!, house[4]! - house[2]!);
+    const axis = Math.atan2(-Math.cos(c!.rotation), -Math.sin(c!.rotation));
+    expect(Math.abs(Math.sin(wall - axis))).toBeLessThan(0.01);
+    expect(c!.left !== c!.right).toBe(true);
+    const side = c!.left ? -1 : 1;
+    const [x, z] = [c!.x + (side * Math.cos(c!.rotation) * c!.width) / 2, c!.z - (side * Math.sin(c!.rotation) * c!.width) / 2];
+    const [nx, nz] = [Math.sin(wall), -Math.cos(wall)];
+    expect(Math.abs((x - house[2]!) * nx + (z - house[3]!) * nz)).toBeLessThan(0.1);
+    // the rain runs off on the other side
+    const gutter = fitCarport({ ...c!, kind: 'timber' }, flat).parts.find((p) => p.part === 'gutter')!;
+    expect(Math.sign(gutter.at[0])).toBe(-side);
   });
 
   test('porches and large roofs stay what they were', () => {
