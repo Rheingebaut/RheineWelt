@@ -83,7 +83,7 @@ def clamp():
     p = Part('clamp.near')
     p.put(band(0.0302, 0.0345, 0, 0.032, 0.10, math.pi - 0.10), look(ALU))
     p.put(band(0.0302, 0.0345, 0, 0.032, -math.pi + 0.10, -0.10), look(ALU, 0.2))
-    p.put(box((0.034, 0.036, 0.012), (0, 0, -0.037), 0.002), look(ALU, 0.35), angle=30)
+    p.put(box((0.034, 0.036, 0.012), (0, 0, -0.0345), 0.002), look(ALU, 0.35), angle=30)
     for s in (-1, 1):
         for z in (0.0055, -0.0055):
             p.put(box((0.024, 0.032, 0.0045), (s * 0.0445, 0, z), 0.001), look(ALU, 0.1), angle=30)
