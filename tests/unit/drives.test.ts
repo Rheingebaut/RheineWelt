@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { driveMeshes, pavedDrives } from '../../src/world/drives/mesh';
 import { slabsOf, type Drive } from '../../src/world/drives/plan';
 import { planGround } from '../../src/world/ground-plan';
 
@@ -18,8 +19,8 @@ function picture(): Uint8Array {
   return out;
 }
 /** From the garage at z = 20 to the road; `ends` = metres to the end of each lane, half a metre apart. */
-const drive = (ends: readonly number[], pavement: number | null = 4): Drive => ({
-  garages: 1, nx: 0, nz: 1, pavement, mouth: null,
+const drive = (ends: readonly number[], pavement: number | null = 4, paving: Drive['paving'] = 'yard'): Drive => ({
+  garages: 1, nx: 0, nz: 1, pavement, mouth: null, paving,
   lanes: ends.map((long, k) => ({ x: 31.5 - k * 0.5, z: 20, long })),
 });
 
@@ -56,5 +57,27 @@ describe('drives', () => {
     expect(ways.size).toBe(1);
     // the middle is at least a metre and a half from both sides (127 steps for two metres): straight outlines may widen it
     expect(distance[at(30, 28)]! - 128).toBeGreaterThan(75);
+  });
+
+  it('may have stones of its own: straight sides with edging stones, seen from above, just over the ground', () => {
+    const d = drive(Array(7).fill(16), 4, 'clinker');
+    expect(driveMeshes([drive(Array(7).fill(16))], () => 0)).toEqual([]);
+    const out = driveMeshes([d], () => 3);
+    expect(out.map((s) => s.kind)).toEqual(['drive_clinker', 'kerb']);
+    const [paving, edging] = out.map((s) => s.geometry);
+    for (const g of [paving!, edging!]) {
+      g.computeBoundingBox();
+      expect(g.boundingBox!.min.y).toBeGreaterThan(3);
+      expect(g.boundingBox!.max.y).toBeLessThan(3.03);
+      const [P, I] = [g.getAttribute('position'), g.index!];
+      const [a, b, c] = [0, 1, 2].map((k) => ({ x: P.getX(I.getX(k)), z: P.getZ(I.getX(k)) }));
+      expect((b!.z - a!.z) * (c!.x - a!.x) - (b!.x - a!.x) * (c!.z - a!.z)).toBeGreaterThan(0);
+    }
+    expect(paving!.boundingBox!.min.x).toBeCloseTo(28.5);
+    expect(paving!.boundingBox!.max.x).toBeCloseTo(31.5);
+    expect(edging!.boundingBox!.max.x).toBeCloseTo(31.58);
+    const at = pavedDrives([d]);
+    expect(at(30, 30)).toBe(d);
+    expect(at(33, 30)).toBeNull();
   });
 });

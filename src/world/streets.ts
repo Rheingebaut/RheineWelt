@@ -22,6 +22,7 @@ import { kerbstones } from './kerbstones';
 import { cutGeometry, type Outline } from './openings';
 import { Drives, PAVING, PAVING_PARS, Quiet, SLABS, STONES, WORKED } from './paving';
 import { seams } from './seams';
+import { driveMeshes, pavedDrives } from './drives/mesh';
 import { lowered, type Drive } from './drives/plan';
 import type { LaidAt } from './ground-picture';
 import type { EvenKerbs } from './kerb-line';
@@ -105,6 +106,9 @@ const LOOKS: Record<string, Look> = {
   pave_drive: hard('asphalt_new', 2.1, [0.15, 0.143, 0.13]),
   // the paving of yards (LAID_STONES in paving.ts) where it goes up to a pavement
   yard_paving: hard('asphalt_new', 2.1, [0.205, 0.199, 0.187], { order: 2, bump: 0.4 }),
+  // drives with stones of their own (drives/mesh.ts)
+  drive_clinker: hard('asphalt_new', 2.1, [0.185, 0.103, 0.075], { order: 2, bump: 0.4 }),
+  drive_dark: hard('asphalt_new', 2.1, [0.098, 0.098, 0.1], { order: 2, bump: 0.4 }),
 };
 const KINDS = Object.keys(LOOKS);
 const BALLAST = KINDS.indexOf('ballast');
@@ -616,8 +620,10 @@ export class Streets {
     }
     if (heightAt && isOn('cleanGround')) {
       const surfaces = (roads.scene.children as THREE.Mesh[]).map((o) => ({ geometry: o.geometry, kind: String(o.userData.kind) }));
-      extra = [...extra, ...(await seams(surfaces, heightAt, t, t.laid))];
+      extra = [...extra, ...(await seams(surfaces, heightAt, t, t.laid, pavedDrives(t.drives ?? [])))];
     }
+    // on ground that is paved already: only there its edges are clean
+    if (heightAt && t.laid && t.drives?.length) extra = [...extra, ...driveMeshes(t.drives, heightAt)];
     for (const e of extra) sort(e.geometry, e.kind);
     await breathe();
 

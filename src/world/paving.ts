@@ -23,7 +23,7 @@ export const WORKED: Record<string, Partial<Look>> = {
   path_paving: { tex: 'asphalt_new', metres: 2.1, bump: 0.4 },
 };
 
-/** Length along the street and depth across it of one stone, width of the joint (metres), share of its length by which every other row is moved; 2 = in arcs. */
+/** Length along the street and depth across it of one stone, width of the joint (metres), share of its length by which every other row is moved; 2 = in arcs, 3 = herringbone (length twice the depth). */
 export const STONES: Record<string, readonly [number, number, number, number]> = {
   gutter_sett: [0.19, 0.17, 0.014, 0.5],
   pave_blocks: [0.3, 0.3, 0.005, 0.5],
@@ -36,6 +36,8 @@ export const STONES: Record<string, readonly [number, number, number, number]> =
   bank_paved: [0.3, 0.3, 0.005, 0.5],
   drive_paving: [0.2, 0.1, 0.004, 0.5],
   yard_paving: [0.2, 0.1, 0.005, 0.5],
+  drive_clinker: [0.2, 0.1, 0.005, 3],
+  drive_dark: [0.2, 0.2, 0.005, 0.5],
   path_paving: [0.2, 0.1, 0.004, 0.5],
 };
 
@@ -59,18 +61,34 @@ export const PAVING = (kerb: number, slabs: number): string => /* glsl */ `
       vec4 stone = S_STONE[ vKind ];
       if ( stone.x > 0.0 ) {
         vec2 size = stone.xy, q = vUvM.yx / size, w = max( fwidth( q ), vec2( 0.0005 ) );
-        if ( stone.w > 1.0 ) { // small setts in arcs, the same all over the town: no seam between lanes, tiles and ways
+        if ( stone.w > 1.0 && stone.w < 2.5 ) { // small setts in arcs, the same all over the town: no seam between lanes, tiles and ways
           float u = vXZ.x / 1.32, side = 2.0 * fract( u ) - 1.0;
           w = max( vec2( length( vec2( dFdx( vXZ.x ), dFdy( vXZ.x ) ) ), length( vec2( dFdx( vXZ.y ), dFdy( vXZ.y ) ) ) ) / size, vec2( 0.0005 ) );
           q = vec2( fract( u ) * 13.0 + floor( u ) * 40.0, ( vXZ.y - 0.36 * sqrt( 1.0 - 0.72 * side * side ) ) / size.y );
           q.x += ( sh( vec2( floor( q.y ), floor( u ) ) ) - 0.5 ) * 0.9;
-        } else q.x += stone.w * mod( floor( q.y ), 2.0 );
+        }
+        bool bone = stone.w > 2.5, stands = false;
+        if ( stone.w < 1.0 ) q.x += stone.w * mod( floor( q.y ), 2.0 );
         vec2 cell = floor( q ), f = q - cell, l = stone.z / size;
+        if ( bone ) { // herringbone: of four squares beside each other two belong to a stone that lies, two to stones that stand
+          vec2 h = vUvM.yx / size.y, hi = floor( h ), hf = h - hi;
+          float k = mod( hi.x - hi.y, 4.0 );
+          if ( k < 1.5 ) { hi.x -= k; hf = vec2( ( hf.x + k ) * 0.5, hf.y ); }
+          else { hi.y -= 3.0 - k; hf = vec2( ( hf.y + 3.0 - k ) * 0.5, hf.x ); hi += 0.5; stands = true; }
+          w = vec2( max( fwidth( vUvM.x ), fwidth( vUvM.y ) ) ) / size;
+          w = max( w, vec2( 0.0005 ) );
+          cell = hi; f = hf;
+        }
         float a = sh( cell ), b = sh( cell + 17.3 ), d = sh( cell.yx + 5.1 );
         // how much there is to see of single stones, and of their edges
         float one = 1.0 - smoothstep( 0.25, 0.9, max( w.x, w.y ) );
         float near = 1.0 - smoothstep( 0.02, 0.09, max( w.x, w.y ) );
         float jx = sLines( q.x, l.x, w.x ), jy = sLines( q.y, l.y, w.y ), joint = jx + jy - jx * jy;
+        if ( bone ) {
+          vec2 e = min( f, 1.0 - f ) * size;
+          float pw = w.y * size.y;
+          joint = mix( clamp( ( 0.5 * stone.z + 0.5 * pw - min( e.x, e.y ) ) / pw, 0.0, 1.0 ) * min( 1.0, stone.z / pw ), 0.075, smoothstep( 0.02, 0.05, pw ) );
+        }
         c *= 1.0 + ( ( a - 0.5 ) * 0.13 + ( b > 0.95 ? 0.06 : 0.0 ) - ( d > 0.96 ? 0.07 : 0.0 ) ) * one;
         c *= mix( vec3( 1.0 ), vec3( 1.03, 1.0, 0.95 ), ( d - 0.5 ) * 1.6 * one );
         vec2 m = min( f, 1.0 - f ) * size; // metres to the edge of the stone
@@ -90,7 +108,8 @@ export const PAVING = (kerb: number, slabs: number): string => /* glsl */ `
         c *= 1.0 - 0.16 * vMask.z * sn( vXZ * 2.3 + 11.0 );
         float br = max( stone.z * 1.6, 0.007 );
         vec2 bevel = vec2( f.x < 0.5 ? -1.0 : 1.0, f.y < 0.5 ? -1.0 : 1.0 ) * ( 1.0 - smoothstep( vec2( 0.0 ), vec2( br ), m ) );
-        sBump.xy += ( tilt + bevel * 0.5 * near ).yx; // vUvM.x runs across, vUvM.y along
+        vec2 lean = tilt + bevel * 0.5 * near;
+        sBump.xy += stands ? lean : lean.yx; // vUvM.x runs across, vUvM.y along
         sBump.z -= 0.25 * joint;
         if ( vKind == ${slabs} ) { // trodden chewing gum
           vec2 g = vXZ * 2.6, gi = floor( g ), gp = vec2( sh( gi ), sh( gi + 3.7 ) );

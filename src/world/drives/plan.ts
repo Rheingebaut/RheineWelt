@@ -31,6 +31,8 @@ export interface Drive {
   pavement: number | null;
   /** Kerb that is lowered: its place in the list, from, to in metres along it. */
   mouth: { kerb: number; from: number; to: number } | null;
+  /** Its stones: those of the yard round it, red clinker or dark concrete. */
+  paving: 'yard' | 'clinker' | 'dark';
 }
 
 /** An oblong of paving: from the middle of its near side so far along its way, `half` to each side. */
@@ -89,6 +91,13 @@ function cross(x: number, z: number, nx: number, nz: number, s: Line): { t: numb
   const t = (oz * dx - ox * dz) / det;
   const f = (nx * oz - nz * ox) / det;
   return t > 0 && t < FAR && f >= 0 && f <= 1 ? { t, f, steep: Math.abs(det) / l } : null;
+}
+
+/** Invented, one for the whole plot: rows of garages belong to one yard, single ones often have a way of their own. */
+function pavingOf(d: GarageDoor, garages: number): Drive['paving'] {
+  if (garages > 3) return 'yard';
+  const chance = Math.abs(Math.sin(d.x * 12.9898 + d.z * 78.233) * 43758.5453) % 1;
+  return chance < 0.45 ? 'clinker' : chance < 0.65 ? 'dark' : 'yard';
 }
 
 export function planDrives(q: DrivesInput): Drive[] {
@@ -179,6 +188,7 @@ export function planDrives(q: DrivesInput): Drive[] {
     out.push({
       garages: row.length, nx, nz, lanes, pavement: way.hit.pavement,
       mouth: way.hit.kerb && ats.length ? { kerb: way.hit.kerb.n, from: Math.min(...ats), to: Math.max(...ats) } : null,
+      paving: pavingOf(first, row.length),
     });
   }
   return out;
@@ -240,7 +250,7 @@ export function lowered(kerbs: readonly KerbLine[], drives: readonly Drive[]): K
 const UNDER = { wall: 0.4, pavement: 1, road: 0.3 };
 /**
  * The paving of a drive as few oblongs with straight ends: lanes of nearly the same length are one, and what is narrower than
- * a car's half goes. It is painted into the ground (ground-plan.ts).
+ * a car's half goes. It is painted into the ground (ground-plan.ts); paving of its own lies on that (mesh.ts).
  */
 export function slabsOf(d: Drive): Slab[] {
   const most = Math.max(...d.lanes.map((l) => l.long));

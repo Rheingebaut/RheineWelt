@@ -1,7 +1,7 @@
 // The class picture of a tile (`surface.png`, half a metre a pixel, from the air) put in order: where laid ground meets grown
 // ground its ragged outline becomes straight lines, small bays, tongues, rings and islands go, and every connected paved area gets
 // one direction for its stones. Runs in the workers that read the picture; whoever asks for a class gets the same answer. Pure.
-// Drives of garages are laid into it first, so that a plot has one paving. Classes by number: src/world/surfaces.ts.
+// Drives of garages are laid into it first, so that no lawn or earth is left on them. Classes by number: src/world/surfaces.ts.
 import type { Slab } from './drives/plan';
 
 /** Metres shown by the full range of the distance channel, to both sides of a border. */

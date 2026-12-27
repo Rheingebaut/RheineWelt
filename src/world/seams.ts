@@ -5,6 +5,8 @@
 // streets have already (streets.ts): nothing new for the graphics card but some triangles. Only for the eye, not for physics.
 import * as THREE from 'three';
 import { isOn } from '../core/switches';
+import { DRIVE_KINDS, drivePattern } from './drives/mesh';
+import type { Drive } from './drives/plan';
 import type { LaidAt } from './ground-picture';
 import { geometryOf } from './meshes';
 import { breathe } from './tiles/pace';
@@ -174,7 +176,7 @@ class Band {
 }
 
 /** The seams of one tile: further surfaces for `Streets.loadTile`. */
-export async function seams(surfaces: readonly Surface[], heightAt: HeightAt, tile: { x0: number; z0: number; size: number }, laid?: LaidAt): Promise<Surface[]> {
+export async function seams(surfaces: readonly Surface[], heightAt: HeightAt, tile: { x0: number; z0: number; size: number }, laid?: LaidAt, drive?: (x: number, z: number) => Drive | null): Promise<Surface[]> {
   const cover = new Cover(tile.x0, tile.z0, tile.size);
   const [hard, slopes]: THREE.BufferGeometry[][] = [[], []];
   for (const { geometry, kind } of surfaces) {
@@ -187,7 +189,7 @@ export async function seams(surfaces: readonly Surface[], heightAt: HeightAt, ti
   const [stone, worn, fringe] = [new Band('kerb'), new Band(isOn('realPavements') ? 'worn_earth_edge' : 'path_earth_edge'), new Band('verge_grass_edge')];
   // beside clean slabs a dark joint where the lawn begins, not a band of brown earth
   const [strong, weak, reach] = isOn('realPavements') ? [0.5, 0.3, 0.14] : [1, 0.7, WORN];
-  const yard = new Band('yard_paving');
+  const yards = new Map<string, Band>();
   for (const [list, isHard] of [[hard!, true], [slopes!, false]] as const) {
     for (const line of outlines(list)) {
       await breathe();
@@ -196,7 +198,7 @@ export async function seams(surfaces: readonly Surface[], heightAt: HeightAt, ti
       if (n < 2) continue;
       let along = 0;
       let joined = false;
-      let yardWay: number | null = null;
+      let yardWay: number | Drive | null = null;
       for (let i = 0; i < n + (line.closed ? 1 : 0); i++) {
         const p = points[i % n]!;
         const before = points[line.closed ? (i + n - 1) % n : Math.max(0, i - 1)]!;
@@ -240,12 +242,16 @@ export async function seams(surfaces: readonly Surface[], heightAt: HeightAt, ti
               const [x, z] = [p[0] + ox * d, p[2] + oz * d];
               return [x, Math.max((heightAt(x, z) ?? p[1]) + 0.012, p[1] + 0.003 - (p[1] - ground(UP)) * (d / UP)), z];
             });
+            const own = drive?.(p[0] + ox * 0.8, p[2] + oz * 0.8) ?? null;
+            const kind = (own && DRIVE_KINDS[own.paving]) ?? 'yard_paving';
+            if (!yards.has(kind)) yards.set(kind, new Band(kind));
             const turn = (way * Math.PI) / 512;
+            const [nx, nz] = own ? [own.nx, own.nz] : [Math.cos(turn), Math.sin(turn)];
             // the same stones as the ground's shader draws beside it: across and along by the same turned axes
-            const uv = slope.map(([x, , z]): [number, number] => [Math.cos(turn) * z - Math.sin(turn) * x, Math.cos(turn) * x + Math.sin(turn) * z]);
-            yard.row(slope, uv, slope.map(() => [0, 1] as const), yardWay === way);
-          }
-          yardWay = way;
+            const uv = slope.map(([x, , z]) => drivePattern(nx, nz, x, z));
+            yards.get(kind)!.row(slope, uv, slope.map(() => [0, 1] as const), yardWay === (own ?? way));
+            yardWay = own ?? way;
+          } else yardWay = null;
         } else {
           // over the crest of a bank the ground bends: close steps, or it pokes through
           const w = [-0.16, 0, 0.12, 0.24, 0.36, 0.48, FRINGE].map((d): Point => {
@@ -260,5 +266,5 @@ export async function seams(surfaces: readonly Surface[], heightAt: HeightAt, ti
       }
     }
   }
-  return [...stone.done(), ...worn.done(), ...fringe.done(), ...yard.done()];
+  return [...stone.done(), ...worn.done(), ...fringe.done(), ...[...yards.values()].flatMap((b) => b.done())];
 }
