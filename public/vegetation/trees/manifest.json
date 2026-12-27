@@ -4,7 +4,7 @@
    "latin": "Tilia",
    "kind": "broadleaf",
    "file": "trees/models/lime.glb",
-   "bytes": 3446796,
+   "bytes": 3441864,
    "twigs": "fine",
    "scale": [
     0.6,
@@ -15,11 +15,11 @@
     {
      "id": "lime_s1",
      "size": 0,
-     "height": 8.654,
-     "crownRadius": 2.378,
+     "height": 8.68,
+     "crownRadius": 2.377,
      "triangles": [
       4796,
-      1960,
+      1966,
       476
      ],
      "nodes": [
@@ -28,26 +28,26 @@
       "lime_s1_2"
      ],
      "impostor": {
-      "row": 11,
-      "size": 9
+      "row": 4,
+      "size": 9.027
      },
      "camera": {
       "shape": "cylinder",
-      "trunkRadius": 0.33,
-      "crownFrom": 2.77,
-      "crownTo": 8.654,
-      "crownRadius": 2.378,
-      "leafFrom": 1.76
+      "trunkRadius": 0.32,
+      "crownFrom": 2.64,
+      "crownTo": 8.68,
+      "crownRadius": 2.377,
+      "leafFrom": 1.48
      }
     },
     {
      "id": "lime_s2",
      "size": 0,
-     "height": 8.607,
-     "crownRadius": 2.568,
+     "height": 8.761,
+     "crownRadius": 2.463,
      "triangles": [
       4796,
-      1960,
+      1966,
       476
      ],
      "nodes": [
@@ -56,26 +56,26 @@
       "lime_s2_2"
      ],
      "impostor": {
-      "row": 12,
-      "size": 8.951
+      "row": 5,
+      "size": 9.111
      },
      "camera": {
       "shape": "cylinder",
-      "trunkRadius": 0.33,
-      "crownFrom": 2.6,
-      "crownTo": 8.607,
-      "crownRadius": 2.568,
-      "leafFrom": 1.68
+      "trunkRadius": 0.32,
+      "crownFrom": 2.78,
+      "crownTo": 8.761,
+      "crownRadius": 2.463,
+      "leafFrom": 1.76
      }
     },
     {
      "id": "lime_s3",
      "size": 0,
-     "height": 8.644,
-     "crownRadius": 2.405,
+     "height": 8.831,
+     "crownRadius": 2.368,
      "triangles": [
       4796,
-      1960,
+      1972,
       476
      ],
      "nodes": [
@@ -84,23 +84,23 @@
       "lime_s3_2"
      ],
      "impostor": {
-      "row": 13,
-      "size": 8.99
+      "row": 6,
+      "size": 9.184
      },
      "camera": {
       "shape": "cylinder",
       "trunkRadius": 0.33,
-      "crownFrom": 2.69,
-      "crownTo": 8.644,
-      "crownRadius": 2.405,
-      "leafFrom": 1.72
+      "crownFrom": 2.29,
+      "crownTo": 8.831,
+      "crownRadius": 2.368,
+      "leafFrom": 1.42
      }
     },
     {
      "id": "lime_s4",
      "size": 0,
-     "height": 8.634,
-     "crownRadius": 2.309,
+     "height": 8.695,
+     "crownRadius": 2.249,
      "triangles": [
       4796,
       1984,
@@ -112,23 +112,23 @@
       "lime_s4_2"
      ],
      "impostor": {
-      "row": 14,
-      "size": 8.979
+      "row": 7,
+      "size": 9.043
      },
      "camera": {
       "shape": "cylinder",
-      "trunkRadius": 0.33,
-      "crownFrom": 2.98,
-      "crownTo": 8.634,
-      "crownRadius": 2.309,
-      "leafFrom": 1.65
+      "trunkRadius": 0.32,
+      "crownFrom": 2.56,
+      "crownTo": 8.695,
+      "crownRadius": 2.249,
+      "leafFrom": 1.58
      }
     },
     {
      "id": "lime_m1",
      "size": 1,
-     "height": 14.795,
-     "crownRadius": 3.757,
+     "height": 14.65,
+     "crownRadius": 3.8,
      "triangles": [
       8398,
       2818,
@@ -140,25 +140,25 @@
       "lime_m1_2"
      ],
      "impostor": {
-      "row": 15,
-      "size": 15.387
+      "row": 8,
+      "size": 15.236
      },
      "camera": {
       "shape": "cylinder",
-      "trunkRadius": 0.43,
-      "crownFrom": 5.96,
-      "crownTo": 14.795,
-      "crownRadius": 3.757,
-      "leafFrom": 4.42
+      "trunkRadius": 0.4,
+      "crownFrom": 5.47,
+      "crownTo": 14.65,
+      "crownRadius": 3.8,
+      "leafFrom": 3.44
      }
     },
     {
      "id": "lime_m2",
      "size": 1,
-     "height": 14.702,
-     "crownRadius": 4.44,
+     "height": 14.746,
+     "crownRadius": 4.352,
      "triangles": [
-      8396,
+      8398,
       2818,
       560
      ],
@@ -168,25 +168,25 @@
       "lime_m2_2"
      ],
      "impostor": {
-      "row": 16,
-      "size": 15.29
+      "row": 9,
+      "size": 15.335
      },
      "camera": {
       "shape": "cylinder",
-      "trunkRadius": 0.42,
-      "crownFrom": 5.74,
-      "crownTo": 14.702,
-      "crownRadius": 4.44,
-      "leafFrom": 4.2
+      "trunkRadius": 0.4,
+      "crownFrom": 5.4,
+      "crownTo": 14.746,
+      "crownRadius": 4.352,
+      "leafFrom": 3.79
      }
     },
     {
      "id": "lime_m3",
      "size": 1,
-     "height": 15.011,
-     "crownRadius": 4.224,
+     "height": 14.894,
+     "crownRadius": 4.077,
      "triangles": [
-      8398,
+      8396,
       2818,
       560
      ],
@@ -196,25 +196,25 @@
       "lime_m3_2"
      ],
      "impostor": {
-      "row": 17,
-      "size": 15.611
+      "row": 10,
+      "size": 15.49
      },
      "camera": {
       "shape": "cylinder",
       "trunkRadius": 0.42,
-      "crownFrom": 5.15,
-      "crownTo": 15.011,
-      "crownRadius": 4.224,
-      "leafFrom": 3.84
+      "crownFrom": 5.65,
+      "crownTo": 14.894,
+      "crownRadius": 4.077,
+      "leafFrom": 3.61
      }
     },
     {
      "id": "lime_m4",
      "size": 1,
-     "height": 14.759,
-     "crownRadius": 4.148,
+     "height": 14.587,
+     "crownRadius": 4.282,
      "triangles": [
-      8400,
+      8398,
       2818,
       560
      ],
@@ -224,25 +224,25 @@
       "lime_m4_2"
      ],
      "impostor": {
-      "row": 18,
-      "size": 15.349
+      "row": 11,
+      "size": 15.17
      },
      "camera": {
       "shape": "cylinder",
-      "trunkRadius": 0.44,
-      "crownFrom": 5.71,
-      "crownTo": 14.759,
-      "crownRadius": 4.148,
+      "trunkRadius": 0.4,
+      "crownFrom": 5.06,
+      "crownTo": 14.587,
+      "crownRadius": 4.282,
       "leafFrom": 3.81
      }
     },
     {
      "id": "lime_l1",
      "size": 2,
-     "height": 22.692,
-     "crownRadius": 6.741,
+     "height": 23.548,
+     "crownRadius": 6.342,
      "triangles": [
-      11900,
+      11896,
       2998,
       600
      ],
@@ -252,25 +252,25 @@
       "lime_l1_2"
      ],
      "impostor": {
-      "row": 19,
-      "size": 23.6
+      "row": 12,
+      "size": 24.49
      },
      "camera": {
       "shape": "cylinder",
-      "trunkRadius": 0.61,
-      "crownFrom": 7.73,
-      "crownTo": 22.692,
-      "crownRadius": 6.741,
-      "leafFrom": 5.01
+      "trunkRadius": 0.53,
+      "crownFrom": 7.32,
+      "crownTo": 23.548,
+      "crownRadius": 6.342,
+      "leafFrom": 4.85
      }
     },
     {
      "id": "lime_l2",
      "size": 2,
-     "height": 22.966,
-     "crownRadius": 6.056,
+     "height": 22.601,
+     "crownRadius": 5.968,
      "triangles": [
-      11900,
+      11898,
       2998,
       600
      ],
@@ -280,23 +280,23 @@
       "lime_l2_2"
      ],
      "impostor": {
-      "row": 20,
-      "size": 23.885
+      "row": 13,
+      "size": 23.505
      },
      "camera": {
       "shape": "cylinder",
-      "trunkRadius": 0.58,
-      "crownFrom": 7.54,
-      "crownTo": 22.966,
-      "crownRadius": 6.056,
-      "leafFrom": 5.73
+      "trunkRadius": 0.53,
+      "crownFrom": 7.59,
+      "crownTo": 22.601,
+      "crownRadius": 5.968,
+      "leafFrom": 5.13
      }
     },
     {
      "id": "lime_l3",
      "size": 2,
-     "height": 22.804,
-     "crownRadius": 6.706,
+     "height": 22.838,
+     "crownRadius": 6.75,
      "triangles": [
       11900,
       2998,
@@ -308,25 +308,25 @@
       "lime_l3_2"
      ],
      "impostor": {
-      "row": 21,
-      "size": 23.716
+      "row": 14,
+      "size": 23.752
      },
      "camera": {
       "shape": "cylinder",
-      "trunkRadius": 0.58,
-      "crownFrom": 7.92,
-      "crownTo": 22.804,
-      "crownRadius": 6.706,
-      "leafFrom": 5.89
+      "trunkRadius": 0.56,
+      "crownFrom": 7.16,
+      "crownTo": 22.838,
+      "crownRadius": 6.75,
+      "leafFrom": 4.36
      }
     },
     {
      "id": "lime_l4",
      "size": 2,
-     "height": 22.643,
-     "crownRadius": 6.223,
+     "height": 22.601,
+     "crownRadius": 5.641,
      "triangles": [
-      11898,
+      11900,
       2998,
       600
      ],
@@ -336,16 +336,16 @@
       "lime_l4_2"
      ],
      "impostor": {
-      "row": 22,
-      "size": 23.549
+      "row": 15,
+      "size": 23.505
      },
      "camera": {
       "shape": "cylinder",
       "trunkRadius": 0.56,
-      "crownFrom": 7.57,
-      "crownTo": 22.643,
-      "crownRadius": 6.223,
-      "leafFrom": 5.2
+      "crownFrom": 7.37,
+      "crownTo": 22.601,
+      "crownRadius": 5.641,
+      "leafFrom": 4.87
      }
     }
    ]
@@ -354,7 +354,7 @@
    "latin": "Betula pendula",
    "kind": "broadleaf",
    "file": "trees/models/birch.glb",
-   "bytes": 3406012,
+   "bytes": 3404036,
    "twigs": "birch",
    "scale": [
     0.6,
@@ -365,11 +365,11 @@
     {
      "id": "birch_s1",
      "size": 0,
-     "height": 7.877,
-     "crownRadius": 1.903,
+     "height": 8.152,
+     "crownRadius": 1.934,
      "triangles": [
       4796,
-      1954,
+      1960,
       476
      ],
      "nodes": [
@@ -378,26 +378,26 @@
       "birch_s1_2"
      ],
      "impostor": {
-      "row": 23,
-      "size": 8.192
+      "row": 16,
+      "size": 8.478
      },
      "camera": {
       "shape": "cylinder",
-      "trunkRadius": 0.3,
-      "crownFrom": 1.59,
-      "crownTo": 7.877,
-      "crownRadius": 1.903,
+      "trunkRadius": 0.29,
+      "crownFrom": 1.51,
+      "crownTo": 8.152,
+      "crownRadius": 1.934,
       "leafFrom": 1.03
      }
     },
     {
      "id": "birch_s2",
      "size": 0,
-     "height": 8.125,
-     "crownRadius": 1.864,
+     "height": 7.92,
+     "crownRadius": 1.776,
      "triangles": [
       4796,
-      1972,
+      1966,
       476
      ],
      "nodes": [
@@ -406,26 +406,26 @@
       "birch_s2_2"
      ],
      "impostor": {
-      "row": 24,
-      "size": 8.45
+      "row": 17,
+      "size": 8.237
      },
      "camera": {
       "shape": "cylinder",
       "trunkRadius": 0.29,
-      "crownFrom": 1.48,
-      "crownTo": 8.125,
-      "crownRadius": 1.864,
+      "crownFrom": 1.36,
+      "crownTo": 7.92,
+      "crownRadius": 1.776,
       "leafFrom": 1.03
      }
     },
     {
      "id": "birch_s3",
      "size": 0,
-     "height": 8.407,
-     "crownRadius": 1.839,
+     "height": 8.079,
+     "crownRadius": 1.833,
      "triangles": [
       4796,
-      1978,
+      1972,
       476
      ],
      "nodes": [
@@ -434,26 +434,26 @@
       "birch_s3_2"
      ],
      "impostor": {
-      "row": 25,
-      "size": 8.743
+      "row": 18,
+      "size": 8.402
      },
      "camera": {
       "shape": "cylinder",
       "trunkRadius": 0.29,
-      "crownFrom": 1.66,
-      "crownTo": 8.407,
-      "crownRadius": 1.839,
+      "crownFrom": 1.49,
+      "crownTo": 8.079,
+      "crownRadius": 1.833,
       "leafFrom": 1.09
      }
     },
     {
      "id": "birch_s4",
      "size": 0,
-     "height": 7.996,
-     "crownRadius": 1.851,
+     "height": 8.069,
+     "crownRadius": 1.831,
      "triangles": [
       4796,
-      1972,
+      1978,
       476
      ],
      "nodes": [
@@ -462,23 +462,23 @@
       "birch_s4_2"
      ],
      "impostor": {
-      "row": 26,
-      "size": 8.316
+      "row": 19,
+      "size": 8.392
      },
      "camera": {
       "shape": "cylinder",
       "trunkRadius": 0.3,
-      "crownFrom": 1.55,
-      "crownTo": 7.996,
-      "crownRadius": 1.851,
+      "crownFrom": 1.36,
+      "crownTo": 8.069,
+      "crownRadius": 1.831,
       "leafFrom": 0.93
      }
     },
     {
      "id": "birch_m1",
      "size": 1,
-     "height": 13.061,
-     "crownRadius": 2.864,
+     "height": 13.469,
+     "crownRadius": 2.86,
      "triangles": [
       8398,
       2818,
@@ -490,23 +490,23 @@
       "birch_m1_2"
      ],
      "impostor": {
-      "row": 27,
-      "size": 13.584
+      "row": 20,
+      "size": 14.008
      },
      "camera": {
       "shape": "cylinder",
-      "trunkRadius": 0.34,
-      "crownFrom": 3.17,
-      "crownTo": 13.061,
-      "crownRadius": 2.864,
+      "trunkRadius": 0.35,
+      "crownFrom": 3.11,
+      "crownTo": 13.469,
+      "crownRadius": 2.86,
       "leafFrom": 2.2
      }
     },
     {
      "id": "birch_m2",
      "size": 1,
-     "height": 13.337,
-     "crownRadius": 2.802,
+     "height": 12.899,
+     "crownRadius": 2.758,
      "triangles": [
       8398,
       2818,
@@ -518,23 +518,23 @@
       "birch_m2_2"
      ],
      "impostor": {
-      "row": 28,
-      "size": 13.871
+      "row": 21,
+      "size": 13.415
      },
      "camera": {
       "shape": "cylinder",
       "trunkRadius": 0.34,
-      "crownFrom": 3.19,
-      "crownTo": 13.337,
-      "crownRadius": 2.802,
-      "leafFrom": 1.96
+      "crownFrom": 3.2,
+      "crownTo": 12.899,
+      "crownRadius": 2.758,
+      "leafFrom": 2.12
      }
     },
     {
      "id": "birch_m3",
      "size": 1,
-     "height": 13.235,
-     "crownRadius": 3.003,
+     "height": 13.03,
+     "crownRadius": 3.119,
      "triangles": [
       8398,
       2818,
@@ -546,23 +546,23 @@
       "birch_m3_2"
      ],
      "impostor": {
-      "row": 29,
-      "size": 13.764
+      "row": 22,
+      "size": 13.551
      },
      "camera": {
       "shape": "cylinder",
       "trunkRadius": 0.35,
-      "crownFrom": 3.71,
-      "crownTo": 13.235,
-      "crownRadius": 3.003,
-      "leafFrom": 2.65
+      "crownFrom": 3.8,
+      "crownTo": 13.03,
+      "crownRadius": 3.119,
+      "leafFrom": 2.28
      }
     },
     {
      "id": "birch_m4",
      "size": 1,
-     "height": 13.22,
-     "crownRadius": 2.93,
+     "height": 13.129,
+     "crownRadius": 2.8,
      "triangles": [
       8398,
       2818,
@@ -574,25 +574,25 @@
       "birch_m4_2"
      ],
      "impostor": {
-      "row": 30,
-      "size": 13.749
+      "row": 23,
+      "size": 13.654
      },
      "camera": {
       "shape": "cylinder",
       "trunkRadius": 0.34,
-      "crownFrom": 3.67,
-      "crownTo": 13.22,
-      "crownRadius": 2.93,
-      "leafFrom": 2.28
+      "crownFrom": 3.48,
+      "crownTo": 13.129,
+      "crownRadius": 2.8,
+      "leafFrom": 2.33
      }
     },
     {
      "id": "birch_l1",
      "size": 2,
-     "height": 20.065,
-     "crownRadius": 4.546,
+     "height": 20.503,
+     "crownRadius": 4.591,
      "triangles": [
-      11898,
+      11900,
       2998,
       600
      ],
@@ -602,25 +602,25 @@
       "birch_l1_2"
      ],
      "impostor": {
-      "row": 31,
-      "size": 20.868
+      "row": 24,
+      "size": 21.323
      },
      "camera": {
       "shape": "cylinder",
-      "trunkRadius": 0.43,
-      "crownFrom": 5.28,
-      "crownTo": 20.065,
-      "crownRadius": 4.546,
-      "leafFrom": 3.59
+      "trunkRadius": 0.42,
+      "crownFrom": 4.91,
+      "crownTo": 20.503,
+      "crownRadius": 4.591,
+      "leafFrom": 2.92
      }
     },
     {
      "id": "birch_l2",
      "size": 2,
-     "height": 20.406,
-     "crownRadius": 4.59,
+     "height": 20.156,
+     "crownRadius": 4.671,
      "triangles": [
-      11896,
+      11900,
       2998,
       600
      ],
@@ -630,25 +630,25 @@
       "birch_l2_2"
      ],
      "impostor": {
-      "row": 32,
-      "size": 21.222
+      "row": 25,
+      "size": 20.962
      },
      "camera": {
       "shape": "cylinder",
-      "trunkRadius": 0.42,
-      "crownFrom": 5.36,
-      "crownTo": 20.406,
-      "crownRadius": 4.59,
-      "leafFrom": 3.44
+      "trunkRadius": 0.41,
+      "crownFrom": 4.81,
+      "crownTo": 20.156,
+      "crownRadius": 4.671,
+      "leafFrom": 3.05
      }
     },
     {
      "id": "birch_l3",
      "size": 2,
-     "height": 19.855,
-     "crownRadius": 4.733,
+     "height": 20.263,
+     "crownRadius": 4.621,
      "triangles": [
-      11898,
+      11900,
       2998,
       600
      ],
@@ -658,25 +658,25 @@
       "birch_l3_2"
      ],
      "impostor": {
-      "row": 33,
-      "size": 20.65
+      "row": 26,
+      "size": 21.074
      },
      "camera": {
       "shape": "cylinder",
-      "trunkRadius": 0.41,
-      "crownFrom": 5.04,
-      "crownTo": 19.855,
-      "crownRadius": 4.733,
-      "leafFrom": 3.43
+      "trunkRadius": 0.43,
+      "crownFrom": 5.66,
+      "crownTo": 20.263,
+      "crownRadius": 4.621,
+      "leafFrom": 3.87
      }
     },
     {
      "id": "birch_l4",
      "size": 2,
-     "height": 19.885,
-     "crownRadius": 4.462,
+     "height": 20.234,
+     "crownRadius": 4.376,
      "triangles": [
-      11898,
+      11896,
       2998,
       600
      ],
@@ -686,16 +686,1766 @@
       "birch_l4_2"
      ],
      "impostor": {
-      "row": 34,
-      "size": 20.681
+      "row": 27,
+      "size": 21.043
      },
      "camera": {
       "shape": "cylinder",
-      "trunkRadius": 0.44,
-      "crownFrom": 5.58,
-      "crownTo": 19.885,
-      "crownRadius": 4.462,
-      "leafFrom": 3.26
+      "trunkRadius": 0.41,
+      "crownFrom": 5.09,
+      "crownTo": 20.234,
+      "crownRadius": 4.376,
+      "leafFrom": 3.27
+     }
+    }
+   ]
+  },
+  "beech": {
+   "latin": "Fagus sylvatica",
+   "kind": "broadleaf",
+   "file": "trees/models/beech.glb",
+   "bytes": 3447356,
+   "twigs": "fine",
+   "scale": [
+    0.6,
+    1.4
+   ],
+   "naturalHeight": 25,
+   "variants": [
+    {
+     "id": "beech_s1",
+     "size": 0,
+     "height": 8.789,
+     "crownRadius": 2.737,
+     "triangles": [
+      4798,
+      1984,
+      464
+     ],
+     "nodes": [
+      "beech_s1_0",
+      "beech_s1_1",
+      "beech_s1_2"
+     ],
+     "impostor": {
+      "row": 28,
+      "size": 9.141
+     },
+     "camera": {
+      "shape": "cylinder",
+      "trunkRadius": 0.33,
+      "crownFrom": 1.96,
+      "crownTo": 8.789,
+      "crownRadius": 2.737,
+      "leafFrom": 1.16
+     }
+    },
+    {
+     "id": "beech_s2",
+     "size": 0,
+     "height": 8.682,
+     "crownRadius": 2.752,
+     "triangles": [
+      4798,
+      1996,
+      464
+     ],
+     "nodes": [
+      "beech_s2_0",
+      "beech_s2_1",
+      "beech_s2_2"
+     ],
+     "impostor": {
+      "row": 29,
+      "size": 9.029
+     },
+     "camera": {
+      "shape": "cylinder",
+      "trunkRadius": 0.33,
+      "crownFrom": 2.15,
+      "crownTo": 8.682,
+      "crownRadius": 2.752,
+      "leafFrom": 1.19
+     }
+    },
+    {
+     "id": "beech_s3",
+     "size": 0,
+     "height": 8.979,
+     "crownRadius": 2.692,
+     "triangles": [
+      4798,
+      1984,
+      464
+     ],
+     "nodes": [
+      "beech_s3_0",
+      "beech_s3_1",
+      "beech_s3_2"
+     ],
+     "impostor": {
+      "row": 30,
+      "size": 9.338
+     },
+     "camera": {
+      "shape": "cylinder",
+      "trunkRadius": 0.32,
+      "crownFrom": 2.67,
+      "crownTo": 8.979,
+      "crownRadius": 2.692,
+      "leafFrom": 1.67
+     }
+    },
+    {
+     "id": "beech_s4",
+     "size": 0,
+     "height": 8.63,
+     "crownRadius": 2.642,
+     "triangles": [
+      4798,
+      1984,
+      464
+     ],
+     "nodes": [
+      "beech_s4_0",
+      "beech_s4_1",
+      "beech_s4_2"
+     ],
+     "impostor": {
+      "row": 31,
+      "size": 8.975
+     },
+     "camera": {
+      "shape": "cylinder",
+      "trunkRadius": 0.33,
+      "crownFrom": 2.36,
+      "crownTo": 8.63,
+      "crownRadius": 2.642,
+      "leafFrom": 1.45
+     }
+    },
+    {
+     "id": "beech_m1",
+     "size": 1,
+     "height": 15.882,
+     "crownRadius": 4.401,
+     "triangles": [
+      8398,
+      2818,
+      560
+     ],
+     "nodes": [
+      "beech_m1_0",
+      "beech_m1_1",
+      "beech_m1_2"
+     ],
+     "impostor": {
+      "row": 32,
+      "size": 16.517
+     },
+     "camera": {
+      "shape": "cylinder",
+      "trunkRadius": 0.46,
+      "crownFrom": 5.27,
+      "crownTo": 15.882,
+      "crownRadius": 4.401,
+      "leafFrom": 3.44
+     }
+    },
+    {
+     "id": "beech_m2",
+     "size": 1,
+     "height": 15.742,
+     "crownRadius": 4.775,
+     "triangles": [
+      8400,
+      2818,
+      560
+     ],
+     "nodes": [
+      "beech_m2_0",
+      "beech_m2_1",
+      "beech_m2_2"
+     ],
+     "impostor": {
+      "row": 33,
+      "size": 16.372
+     },
+     "camera": {
+      "shape": "cylinder",
+      "trunkRadius": 0.45,
+      "crownFrom": 4.89,
+      "crownTo": 15.742,
+      "crownRadius": 4.775,
+      "leafFrom": 3.18
+     }
+    },
+    {
+     "id": "beech_m3",
+     "size": 1,
+     "height": 15.911,
+     "crownRadius": 4.666,
+     "triangles": [
+      8400,
+      2818,
+      560
+     ],
+     "nodes": [
+      "beech_m3_0",
+      "beech_m3_1",
+      "beech_m3_2"
+     ],
+     "impostor": {
+      "row": 34,
+      "size": 16.548
+     },
+     "camera": {
+      "shape": "cylinder",
+      "trunkRadius": 0.42,
+      "crownFrom": 5.36,
+      "crownTo": 15.911,
+      "crownRadius": 4.666,
+      "leafFrom": 2.92
+     }
+    },
+    {
+     "id": "beech_m4",
+     "size": 1,
+     "height": 15.75,
+     "crownRadius": 4.345,
+     "triangles": [
+      8398,
+      2818,
+      560
+     ],
+     "nodes": [
+      "beech_m4_0",
+      "beech_m4_1",
+      "beech_m4_2"
+     ],
+     "impostor": {
+      "row": 35,
+      "size": 16.38
+     },
+     "camera": {
+      "shape": "cylinder",
+      "trunkRadius": 0.45,
+      "crownFrom": 5.03,
+      "crownTo": 15.75,
+      "crownRadius": 4.345,
+      "leafFrom": 2.94
+     }
+    },
+    {
+     "id": "beech_l1",
+     "size": 2,
+     "height": 25.785,
+     "crownRadius": 8.615,
+     "triangles": [
+      11900,
+      2998,
+      600
+     ],
+     "nodes": [
+      "beech_l1_0",
+      "beech_l1_1",
+      "beech_l1_2"
+     ],
+     "impostor": {
+      "row": 36,
+      "size": 26.816
+     },
+     "camera": {
+      "shape": "cylinder",
+      "trunkRadius": 0.63,
+      "crownFrom": 8.77,
+      "crownTo": 25.785,
+      "crownRadius": 8.615,
+      "leafFrom": 5.9
+     }
+    },
+    {
+     "id": "beech_l2",
+     "size": 2,
+     "height": 25.707,
+     "crownRadius": 6.805,
+     "triangles": [
+      11900,
+      2998,
+      600
+     ],
+     "nodes": [
+      "beech_l2_0",
+      "beech_l2_1",
+      "beech_l2_2"
+     ],
+     "impostor": {
+      "row": 37,
+      "size": 26.735
+     },
+     "camera": {
+      "shape": "cylinder",
+      "trunkRadius": 0.65,
+      "crownFrom": 7.27,
+      "crownTo": 25.707,
+      "crownRadius": 6.805,
+      "leafFrom": 5.08
+     }
+    },
+    {
+     "id": "beech_l3",
+     "size": 2,
+     "height": 25.977,
+     "crownRadius": 8.026,
+     "triangles": [
+      11900,
+      2998,
+      600
+     ],
+     "nodes": [
+      "beech_l3_0",
+      "beech_l3_1",
+      "beech_l3_2"
+     ],
+     "impostor": {
+      "row": 38,
+      "size": 27.016
+     },
+     "camera": {
+      "shape": "cylinder",
+      "trunkRadius": 0.62,
+      "crownFrom": 8.15,
+      "crownTo": 25.977,
+      "crownRadius": 8.026,
+      "leafFrom": 5.05
+     }
+    },
+    {
+     "id": "beech_l4",
+     "size": 2,
+     "height": 26.268,
+     "crownRadius": 9.179,
+     "triangles": [
+      11900,
+      2998,
+      600
+     ],
+     "nodes": [
+      "beech_l4_0",
+      "beech_l4_1",
+      "beech_l4_2"
+     ],
+     "impostor": {
+      "row": 39,
+      "size": 27.319
+     },
+     "camera": {
+      "shape": "cylinder",
+      "trunkRadius": 0.66,
+      "crownFrom": 8.64,
+      "crownTo": 26.268,
+      "crownRadius": 9.179,
+      "leafFrom": 5.87
+     }
+    }
+   ]
+  },
+  "chestnut": {
+   "latin": "Aesculus hippocastanum",
+   "kind": "broadleaf",
+   "file": "trees/models/chestnut.glb",
+   "bytes": 3474712,
+   "twigs": "strong",
+   "scale": [
+    0.6,
+    1.4
+   ],
+   "naturalHeight": 20,
+   "variants": [
+    {
+     "id": "chestnut_s1",
+     "size": 0,
+     "height": 7.978,
+     "crownRadius": 2.321,
+     "triangles": [
+      4796,
+      1804,
+      440
+     ],
+     "nodes": [
+      "chestnut_s1_0",
+      "chestnut_s1_1",
+      "chestnut_s1_2"
+     ],
+     "impostor": {
+      "row": 40,
+      "size": 8.297
+     },
+     "camera": {
+      "shape": "cylinder",
+      "trunkRadius": 0.33,
+      "crownFrom": 2.24,
+      "crownTo": 7.978,
+      "crownRadius": 2.321,
+      "leafFrom": 1.26
+     }
+    },
+    {
+     "id": "chestnut_s2",
+     "size": 0,
+     "height": 7.605,
+     "crownRadius": 2.45,
+     "triangles": [
+      4796,
+      1798,
+      440
+     ],
+     "nodes": [
+      "chestnut_s2_0",
+      "chestnut_s2_1",
+      "chestnut_s2_2"
+     ],
+     "impostor": {
+      "row": 41,
+      "size": 7.91
+     },
+     "camera": {
+      "shape": "cylinder",
+      "trunkRadius": 0.34,
+      "crownFrom": 2.29,
+      "crownTo": 7.605,
+      "crownRadius": 2.45,
+      "leafFrom": 1.34
+     }
+    },
+    {
+     "id": "chestnut_s3",
+     "size": 0,
+     "height": 7.931,
+     "crownRadius": 2.424,
+     "triangles": [
+      4796,
+      1798,
+      440
+     ],
+     "nodes": [
+      "chestnut_s3_0",
+      "chestnut_s3_1",
+      "chestnut_s3_2"
+     ],
+     "impostor": {
+      "row": 42,
+      "size": 8.248
+     },
+     "camera": {
+      "shape": "cylinder",
+      "trunkRadius": 0.33,
+      "crownFrom": 2.46,
+      "crownTo": 7.931,
+      "crownRadius": 2.424,
+      "leafFrom": 1.4
+     }
+    },
+    {
+     "id": "chestnut_s4",
+     "size": 0,
+     "height": 7.719,
+     "crownRadius": 2.606,
+     "triangles": [
+      4796,
+      1792,
+      440
+     ],
+     "nodes": [
+      "chestnut_s4_0",
+      "chestnut_s4_1",
+      "chestnut_s4_2"
+     ],
+     "impostor": {
+      "row": 43,
+      "size": 8.028
+     },
+     "camera": {
+      "shape": "cylinder",
+      "trunkRadius": 0.34,
+      "crownFrom": 2.32,
+      "crownTo": 7.719,
+      "crownRadius": 2.606,
+      "leafFrom": 1.47
+     }
+    },
+    {
+     "id": "chestnut_m1",
+     "size": 1,
+     "height": 13.592,
+     "crownRadius": 4.459,
+     "triangles": [
+      8398,
+      2524,
+      560
+     ],
+     "nodes": [
+      "chestnut_m1_0",
+      "chestnut_m1_1",
+      "chestnut_m1_2"
+     ],
+     "impostor": {
+      "row": 44,
+      "size": 14.135
+     },
+     "camera": {
+      "shape": "cylinder",
+      "trunkRadius": 0.45,
+      "crownFrom": 5.27,
+      "crownTo": 13.592,
+      "crownRadius": 4.459,
+      "leafFrom": 3.7
+     }
+    },
+    {
+     "id": "chestnut_m2",
+     "size": 1,
+     "height": 13.821,
+     "crownRadius": 4.833,
+     "triangles": [
+      8396,
+      2530,
+      560
+     ],
+     "nodes": [
+      "chestnut_m2_0",
+      "chestnut_m2_1",
+      "chestnut_m2_2"
+     ],
+     "impostor": {
+      "row": 45,
+      "size": 14.374
+     },
+     "camera": {
+      "shape": "cylinder",
+      "trunkRadius": 0.47,
+      "crownFrom": 3.81,
+      "crownTo": 13.821,
+      "crownRadius": 4.833,
+      "leafFrom": 2.35
+     }
+    },
+    {
+     "id": "chestnut_m3",
+     "size": 1,
+     "height": 14.232,
+     "crownRadius": 4.51,
+     "triangles": [
+      8398,
+      2530,
+      560
+     ],
+     "nodes": [
+      "chestnut_m3_0",
+      "chestnut_m3_1",
+      "chestnut_m3_2"
+     ],
+     "impostor": {
+      "row": 46,
+      "size": 14.801
+     },
+     "camera": {
+      "shape": "cylinder",
+      "trunkRadius": 0.45,
+      "crownFrom": 4.71,
+      "crownTo": 14.232,
+      "crownRadius": 4.51,
+      "leafFrom": 2.63
+     }
+    },
+    {
+     "id": "chestnut_m4",
+     "size": 1,
+     "height": 13.746,
+     "crownRadius": 4.101,
+     "triangles": [
+      8398,
+      2524,
+      560
+     ],
+     "nodes": [
+      "chestnut_m4_0",
+      "chestnut_m4_1",
+      "chestnut_m4_2"
+     ],
+     "impostor": {
+      "row": 47,
+      "size": 14.295
+     },
+     "camera": {
+      "shape": "cylinder",
+      "trunkRadius": 0.46,
+      "crownFrom": 4.69,
+      "crownTo": 13.746,
+      "crownRadius": 4.101,
+      "leafFrom": 3.52
+     }
+    },
+    {
+     "id": "chestnut_l1",
+     "size": 2,
+     "height": 21.779,
+     "crownRadius": 6.969,
+     "triangles": [
+      11898,
+      2998,
+      600
+     ],
+     "nodes": [
+      "chestnut_l1_0",
+      "chestnut_l1_1",
+      "chestnut_l1_2"
+     ],
+     "impostor": {
+      "row": 48,
+      "size": 22.65
+     },
+     "camera": {
+      "shape": "cylinder",
+      "trunkRadius": 0.59,
+      "crownFrom": 5.21,
+      "crownTo": 21.779,
+      "crownRadius": 6.969,
+      "leafFrom": 2.57
+     }
+    },
+    {
+     "id": "chestnut_l2",
+     "size": 2,
+     "height": 21.553,
+     "crownRadius": 6.965,
+     "triangles": [
+      11900,
+      2998,
+      600
+     ],
+     "nodes": [
+      "chestnut_l2_0",
+      "chestnut_l2_1",
+      "chestnut_l2_2"
+     ],
+     "impostor": {
+      "row": 49,
+      "size": 22.415
+     },
+     "camera": {
+      "shape": "cylinder",
+      "trunkRadius": 0.63,
+      "crownFrom": 6.09,
+      "crownTo": 21.553,
+      "crownRadius": 6.965,
+      "leafFrom": 3.12
+     }
+    },
+    {
+     "id": "chestnut_l3",
+     "size": 2,
+     "height": 21.532,
+     "crownRadius": 8.269,
+     "triangles": [
+      11900,
+      2998,
+      600
+     ],
+     "nodes": [
+      "chestnut_l3_0",
+      "chestnut_l3_1",
+      "chestnut_l3_2"
+     ],
+     "impostor": {
+      "row": 50,
+      "size": 22.394
+     },
+     "camera": {
+      "shape": "cylinder",
+      "trunkRadius": 0.63,
+      "crownFrom": 5.88,
+      "crownTo": 21.532,
+      "crownRadius": 8.269,
+      "leafFrom": 3.7
+     }
+    },
+    {
+     "id": "chestnut_l4",
+     "size": 2,
+     "height": 21.711,
+     "crownRadius": 6.81,
+     "triangles": [
+      11900,
+      2998,
+      600
+     ],
+     "nodes": [
+      "chestnut_l4_0",
+      "chestnut_l4_1",
+      "chestnut_l4_2"
+     ],
+     "impostor": {
+      "row": 51,
+      "size": 22.58
+     },
+     "camera": {
+      "shape": "cylinder",
+      "trunkRadius": 0.63,
+      "crownFrom": 5.59,
+      "crownTo": 21.711,
+      "crownRadius": 6.81,
+      "leafFrom": 3.45
+     }
+    }
+   ]
+  },
+  "maple": {
+   "latin": "Acer platanoides",
+   "kind": "broadleaf",
+   "file": "trees/models/maple.glb",
+   "bytes": 3485684,
+   "twigs": "fine",
+   "scale": [
+    0.6,
+    1.4
+   ],
+   "naturalHeight": 18,
+   "variants": [
+    {
+     "id": "maple_s1",
+     "size": 0,
+     "height": 7.662,
+     "crownRadius": 2.25,
+     "triangles": [
+      4796,
+      1786,
+      440
+     ],
+     "nodes": [
+      "maple_s1_0",
+      "maple_s1_1",
+      "maple_s1_2"
+     ],
+     "impostor": {
+      "row": 52,
+      "size": 7.968
+     },
+     "camera": {
+      "shape": "cylinder",
+      "trunkRadius": 0.32,
+      "crownFrom": 2.75,
+      "crownTo": 7.662,
+      "crownRadius": 2.25,
+      "leafFrom": 1.72
+     }
+    },
+    {
+     "id": "maple_s2",
+     "size": 0,
+     "height": 7.643,
+     "crownRadius": 2.422,
+     "triangles": [
+      4796,
+      1786,
+      440
+     ],
+     "nodes": [
+      "maple_s2_0",
+      "maple_s2_1",
+      "maple_s2_2"
+     ],
+     "impostor": {
+      "row": 53,
+      "size": 7.948
+     },
+     "camera": {
+      "shape": "cylinder",
+      "trunkRadius": 0.32,
+      "crownFrom": 2.72,
+      "crownTo": 7.643,
+      "crownRadius": 2.422,
+      "leafFrom": 1.33
+     }
+    },
+    {
+     "id": "maple_s3",
+     "size": 0,
+     "height": 7.85,
+     "crownRadius": 2.437,
+     "triangles": [
+      4796,
+      1792,
+      440
+     ],
+     "nodes": [
+      "maple_s3_0",
+      "maple_s3_1",
+      "maple_s3_2"
+     ],
+     "impostor": {
+      "row": 54,
+      "size": 8.164
+     },
+     "camera": {
+      "shape": "cylinder",
+      "trunkRadius": 0.32,
+      "crownFrom": 2.58,
+      "crownTo": 7.85,
+      "crownRadius": 2.437,
+      "leafFrom": 1.34
+     }
+    },
+    {
+     "id": "maple_s4",
+     "size": 0,
+     "height": 7.89,
+     "crownRadius": 2.493,
+     "triangles": [
+      4796,
+      1798,
+      440
+     ],
+     "nodes": [
+      "maple_s4_0",
+      "maple_s4_1",
+      "maple_s4_2"
+     ],
+     "impostor": {
+      "row": 55,
+      "size": 8.205
+     },
+     "camera": {
+      "shape": "cylinder",
+      "trunkRadius": 0.31,
+      "crownFrom": 2.46,
+      "crownTo": 7.89,
+      "crownRadius": 2.493,
+      "leafFrom": 1.41
+     }
+    },
+    {
+     "id": "maple_m1",
+     "size": 1,
+     "height": 12.609,
+     "crownRadius": 4.297,
+     "triangles": [
+      8400,
+      2518,
+      560
+     ],
+     "nodes": [
+      "maple_m1_0",
+      "maple_m1_1",
+      "maple_m1_2"
+     ],
+     "impostor": {
+      "row": 56,
+      "size": 13.114
+     },
+     "camera": {
+      "shape": "cylinder",
+      "trunkRadius": 0.42,
+      "crownFrom": 5.22,
+      "crownTo": 12.609,
+      "crownRadius": 4.297,
+      "leafFrom": 3.7
+     }
+    },
+    {
+     "id": "maple_m2",
+     "size": 1,
+     "height": 13.297,
+     "crownRadius": 4.18,
+     "triangles": [
+      8396,
+      2524,
+      560
+     ],
+     "nodes": [
+      "maple_m2_0",
+      "maple_m2_1",
+      "maple_m2_2"
+     ],
+     "impostor": {
+      "row": 57,
+      "size": 13.828
+     },
+     "camera": {
+      "shape": "cylinder",
+      "trunkRadius": 0.41,
+      "crownFrom": 5.37,
+      "crownTo": 13.297,
+      "crownRadius": 4.18,
+      "leafFrom": 3.4
+     }
+    },
+    {
+     "id": "maple_m3",
+     "size": 1,
+     "height": 12.733,
+     "crownRadius": 4.306,
+     "triangles": [
+      8396,
+      2524,
+      560
+     ],
+     "nodes": [
+      "maple_m3_0",
+      "maple_m3_1",
+      "maple_m3_2"
+     ],
+     "impostor": {
+      "row": 58,
+      "size": 13.243
+     },
+     "camera": {
+      "shape": "cylinder",
+      "trunkRadius": 0.41,
+      "crownFrom": 5.45,
+      "crownTo": 12.733,
+      "crownRadius": 4.306,
+      "leafFrom": 3.96
+     }
+    },
+    {
+     "id": "maple_m4",
+     "size": 1,
+     "height": 13.209,
+     "crownRadius": 4.513,
+     "triangles": [
+      8400,
+      2518,
+      560
+     ],
+     "nodes": [
+      "maple_m4_0",
+      "maple_m4_1",
+      "maple_m4_2"
+     ],
+     "impostor": {
+      "row": 59,
+      "size": 13.737
+     },
+     "camera": {
+      "shape": "cylinder",
+      "trunkRadius": 0.4,
+      "crownFrom": 4.45,
+      "crownTo": 13.209,
+      "crownRadius": 4.513,
+      "leafFrom": 3.2
+     }
+    },
+    {
+     "id": "maple_l1",
+     "size": 2,
+     "height": 18.84,
+     "crownRadius": 6.286,
+     "triangles": [
+      11900,
+      2998,
+      600
+     ],
+     "nodes": [
+      "maple_l1_0",
+      "maple_l1_1",
+      "maple_l1_2"
+     ],
+     "impostor": {
+      "row": 60,
+      "size": 19.593
+     },
+     "camera": {
+      "shape": "cylinder",
+      "trunkRadius": 0.54,
+      "crownFrom": 6.9,
+      "crownTo": 18.84,
+      "crownRadius": 6.286,
+      "leafFrom": 4.26
+     }
+    },
+    {
+     "id": "maple_l2",
+     "size": 2,
+     "height": 19.59,
+     "crownRadius": 5.825,
+     "triangles": [
+      11900,
+      2998,
+      600
+     ],
+     "nodes": [
+      "maple_l2_0",
+      "maple_l2_1",
+      "maple_l2_2"
+     ],
+     "impostor": {
+      "row": 61,
+      "size": 20.373
+     },
+     "camera": {
+      "shape": "cylinder",
+      "trunkRadius": 0.53,
+      "crownFrom": 7.03,
+      "crownTo": 19.59,
+      "crownRadius": 5.825,
+      "leafFrom": 5.07
+     }
+    },
+    {
+     "id": "maple_l3",
+     "size": 2,
+     "height": 18.641,
+     "crownRadius": 6.589,
+     "triangles": [
+      11900,
+      2998,
+      600
+     ],
+     "nodes": [
+      "maple_l3_0",
+      "maple_l3_1",
+      "maple_l3_2"
+     ],
+     "impostor": {
+      "row": 62,
+      "size": 19.386
+     },
+     "camera": {
+      "shape": "cylinder",
+      "trunkRadius": 0.52,
+      "crownFrom": 7.03,
+      "crownTo": 18.641,
+      "crownRadius": 6.589,
+      "leafFrom": 5.32
+     }
+    },
+    {
+     "id": "maple_l4",
+     "size": 2,
+     "height": 19.196,
+     "crownRadius": 5.214,
+     "triangles": [
+      11900,
+      2998,
+      600
+     ],
+     "nodes": [
+      "maple_l4_0",
+      "maple_l4_1",
+      "maple_l4_2"
+     ],
+     "impostor": {
+      "row": 63,
+      "size": 19.964
+     },
+     "camera": {
+      "shape": "cylinder",
+      "trunkRadius": 0.52,
+      "crownFrom": 7.11,
+      "crownTo": 19.196,
+      "crownRadius": 5.214,
+      "leafFrom": 5.43
+     }
+    }
+   ]
+  },
+  "oak": {
+   "latin": "Quercus robur",
+   "kind": "broadleaf",
+   "file": "trees/models/oak.glb",
+   "bytes": 3487696,
+   "twigs": "strong",
+   "scale": [
+    0.6,
+    1.4
+   ],
+   "naturalHeight": 21,
+   "variants": [
+    {
+     "id": "oak_s1",
+     "size": 0,
+     "height": 8.681,
+     "crownRadius": 2.862,
+     "triangles": [
+      4798,
+      1786,
+      428
+     ],
+     "nodes": [
+      "oak_s1_0",
+      "oak_s1_1",
+      "oak_s1_2"
+     ],
+     "impostor": {
+      "row": 64,
+      "size": 9.028
+     },
+     "camera": {
+      "shape": "cylinder",
+      "trunkRadius": 0.36,
+      "crownFrom": 1.74,
+      "crownTo": 8.681,
+      "crownRadius": 2.862,
+      "leafFrom": 1.3
+     }
+    },
+    {
+     "id": "oak_s2",
+     "size": 0,
+     "height": 8.7,
+     "crownRadius": 3.234,
+     "triangles": [
+      4798,
+      1786,
+      428
+     ],
+     "nodes": [
+      "oak_s2_0",
+      "oak_s2_1",
+      "oak_s2_2"
+     ],
+     "impostor": {
+      "row": 65,
+      "size": 9.048
+     },
+     "camera": {
+      "shape": "cylinder",
+      "trunkRadius": 0.35,
+      "crownFrom": 1.9,
+      "crownTo": 8.7,
+      "crownRadius": 3.234,
+      "leafFrom": 1.38
+     }
+    },
+    {
+     "id": "oak_s3",
+     "size": 0,
+     "height": 8.827,
+     "crownRadius": 3.199,
+     "triangles": [
+      4798,
+      1786,
+      428
+     ],
+     "nodes": [
+      "oak_s3_0",
+      "oak_s3_1",
+      "oak_s3_2"
+     ],
+     "impostor": {
+      "row": 66,
+      "size": 9.18
+     },
+     "camera": {
+      "shape": "cylinder",
+      "trunkRadius": 0.36,
+      "crownFrom": 1.55,
+      "crownTo": 8.827,
+      "crownRadius": 3.199,
+      "leafFrom": 1.27
+     }
+    },
+    {
+     "id": "oak_s4",
+     "size": 0,
+     "height": 8.763,
+     "crownRadius": 3.175,
+     "triangles": [
+      4798,
+      1792,
+      428
+     ],
+     "nodes": [
+      "oak_s4_0",
+      "oak_s4_1",
+      "oak_s4_2"
+     ],
+     "impostor": {
+      "row": 67,
+      "size": 9.114
+     },
+     "camera": {
+      "shape": "cylinder",
+      "trunkRadius": 0.35,
+      "crownFrom": 1.88,
+      "crownTo": 8.763,
+      "crownRadius": 3.175,
+      "leafFrom": 1.29
+     }
+    },
+    {
+     "id": "oak_m1",
+     "size": 1,
+     "height": 14.669,
+     "crownRadius": 5.987,
+     "triangles": [
+      8398,
+      2482,
+      536
+     ],
+     "nodes": [
+      "oak_m1_0",
+      "oak_m1_1",
+      "oak_m1_2"
+     ],
+     "impostor": {
+      "row": 68,
+      "size": 15.255
+     },
+     "camera": {
+      "shape": "cylinder",
+      "trunkRadius": 0.47,
+      "crownFrom": 4,
+      "crownTo": 14.669,
+      "crownRadius": 5.987,
+      "leafFrom": 2.98
+     }
+    },
+    {
+     "id": "oak_m2",
+     "size": 1,
+     "height": 15.293,
+     "crownRadius": 5.406,
+     "triangles": [
+      8398,
+      2482,
+      536
+     ],
+     "nodes": [
+      "oak_m2_0",
+      "oak_m2_1",
+      "oak_m2_2"
+     ],
+     "impostor": {
+      "row": 69,
+      "size": 15.905
+     },
+     "camera": {
+      "shape": "cylinder",
+      "trunkRadius": 0.47,
+      "crownFrom": 4.43,
+      "crownTo": 15.293,
+      "crownRadius": 5.406,
+      "leafFrom": 2.93
+     }
+    },
+    {
+     "id": "oak_m3",
+     "size": 1,
+     "height": 14.827,
+     "crownRadius": 5.581,
+     "triangles": [
+      8396,
+      2482,
+      536
+     ],
+     "nodes": [
+      "oak_m3_0",
+      "oak_m3_1",
+      "oak_m3_2"
+     ],
+     "impostor": {
+      "row": 70,
+      "size": 15.42
+     },
+     "camera": {
+      "shape": "cylinder",
+      "trunkRadius": 0.49,
+      "crownFrom": 3.94,
+      "crownTo": 14.827,
+      "crownRadius": 5.581,
+      "leafFrom": 2.52
+     }
+    },
+    {
+     "id": "oak_m4",
+     "size": 1,
+     "height": 14.966,
+     "crownRadius": 5.697,
+     "triangles": [
+      8400,
+      2482,
+      536
+     ],
+     "nodes": [
+      "oak_m4_0",
+      "oak_m4_1",
+      "oak_m4_2"
+     ],
+     "impostor": {
+      "row": 71,
+      "size": 15.564
+     },
+     "camera": {
+      "shape": "cylinder",
+      "trunkRadius": 0.48,
+      "crownFrom": 3.63,
+      "crownTo": 14.966,
+      "crownRadius": 5.697,
+      "leafFrom": 2.83
+     }
+    },
+    {
+     "id": "oak_l1",
+     "size": 2,
+     "height": 22.95,
+     "crownRadius": 8.64,
+     "triangles": [
+      11898,
+      2980,
+      600
+     ],
+     "nodes": [
+      "oak_l1_0",
+      "oak_l1_1",
+      "oak_l1_2"
+     ],
+     "impostor": {
+      "row": 72,
+      "size": 23.868
+     },
+     "camera": {
+      "shape": "cylinder",
+      "trunkRadius": 0.65,
+      "crownFrom": 4.91,
+      "crownTo": 22.95,
+      "crownRadius": 8.64,
+      "leafFrom": 3.28
+     }
+    },
+    {
+     "id": "oak_l2",
+     "size": 2,
+     "height": 21.744,
+     "crownRadius": 9.241,
+     "triangles": [
+      11900,
+      2986,
+      600
+     ],
+     "nodes": [
+      "oak_l2_0",
+      "oak_l2_1",
+      "oak_l2_2"
+     ],
+     "impostor": {
+      "row": 73,
+      "size": 22.614
+     },
+     "camera": {
+      "shape": "cylinder",
+      "trunkRadius": 0.7,
+      "crownFrom": 4.99,
+      "crownTo": 21.744,
+      "crownRadius": 9.241,
+      "leafFrom": 2.99
+     }
+    },
+    {
+     "id": "oak_l3",
+     "size": 2,
+     "height": 21.988,
+     "crownRadius": 9.052,
+     "triangles": [
+      11900,
+      2992,
+      600
+     ],
+     "nodes": [
+      "oak_l3_0",
+      "oak_l3_1",
+      "oak_l3_2"
+     ],
+     "impostor": {
+      "row": 74,
+      "size": 22.867
+     },
+     "camera": {
+      "shape": "cylinder",
+      "trunkRadius": 0.7,
+      "crownFrom": 4.21,
+      "crownTo": 21.988,
+      "crownRadius": 9.052,
+      "leafFrom": 2.88
+     }
+    },
+    {
+     "id": "oak_l4",
+     "size": 2,
+     "height": 21.735,
+     "crownRadius": 8.055,
+     "triangles": [
+      11900,
+      2986,
+      600
+     ],
+     "nodes": [
+      "oak_l4_0",
+      "oak_l4_1",
+      "oak_l4_2"
+     ],
+     "impostor": {
+      "row": 75,
+      "size": 22.605
+     },
+     "camera": {
+      "shape": "cylinder",
+      "trunkRadius": 0.66,
+      "crownFrom": 4.58,
+      "crownTo": 21.735,
+      "crownRadius": 8.055,
+      "leafFrom": 3.09
+     }
+    }
+   ]
+  },
+  "plane": {
+   "latin": "Platanus x hispanica",
+   "kind": "broadleaf",
+   "file": "trees/models/plane.glb",
+   "bytes": 3489144,
+   "twigs": "strong",
+   "scale": [
+    0.6,
+    1.4
+   ],
+   "naturalHeight": 24,
+   "variants": [
+    {
+     "id": "plane_s1",
+     "size": 0,
+     "height": 9.767,
+     "crownRadius": 3.191,
+     "triangles": [
+      4800,
+      1666,
+      416
+     ],
+     "nodes": [
+      "plane_s1_0",
+      "plane_s1_1",
+      "plane_s1_2"
+     ],
+     "impostor": {
+      "row": 76,
+      "size": 10.158
+     },
+     "camera": {
+      "shape": "cylinder",
+      "trunkRadius": 0.35,
+      "crownFrom": 3.05,
+      "crownTo": 9.767,
+      "crownRadius": 3.191,
+      "leafFrom": 1.93
+     }
+    },
+    {
+     "id": "plane_s2",
+     "size": 0,
+     "height": 9.736,
+     "crownRadius": 3.122,
+     "triangles": [
+      4800,
+      1666,
+      416
+     ],
+     "nodes": [
+      "plane_s2_0",
+      "plane_s2_1",
+      "plane_s2_2"
+     ],
+     "impostor": {
+      "row": 77,
+      "size": 10.125
+     },
+     "camera": {
+      "shape": "cylinder",
+      "trunkRadius": 0.36,
+      "crownFrom": 2.78,
+      "crownTo": 9.736,
+      "crownRadius": 3.122,
+      "leafFrom": 1.62
+     }
+    },
+    {
+     "id": "plane_s3",
+     "size": 0,
+     "height": 9.881,
+     "crownRadius": 3.064,
+     "triangles": [
+      4800,
+      1672,
+      416
+     ],
+     "nodes": [
+      "plane_s3_0",
+      "plane_s3_1",
+      "plane_s3_2"
+     ],
+     "impostor": {
+      "row": 78,
+      "size": 10.276
+     },
+     "camera": {
+      "shape": "cylinder",
+      "trunkRadius": 0.36,
+      "crownFrom": 2.95,
+      "crownTo": 9.881,
+      "crownRadius": 3.064,
+      "leafFrom": 1.77
+     }
+    },
+    {
+     "id": "plane_s4",
+     "size": 0,
+     "height": 9.833,
+     "crownRadius": 2.781,
+     "triangles": [
+      4800,
+      1660,
+      416
+     ],
+     "nodes": [
+      "plane_s4_0",
+      "plane_s4_1",
+      "plane_s4_2"
+     ],
+     "impostor": {
+      "row": 79,
+      "size": 10.226
+     },
+     "camera": {
+      "shape": "cylinder",
+      "trunkRadius": 0.34,
+      "crownFrom": 3.14,
+      "crownTo": 9.833,
+      "crownRadius": 2.781,
+      "leafFrom": 2.02
+     }
+    },
+    {
+     "id": "plane_m1",
+     "size": 1,
+     "height": 15.999,
+     "crownRadius": 4.957,
+     "triangles": [
+      8396,
+      2326,
+      524
+     ],
+     "nodes": [
+      "plane_m1_0",
+      "plane_m1_1",
+      "plane_m1_2"
+     ],
+     "impostor": {
+      "row": 80,
+      "size": 16.639
+     },
+     "camera": {
+      "shape": "cylinder",
+      "trunkRadius": 0.46,
+      "crownFrom": 5.7,
+      "crownTo": 15.999,
+      "crownRadius": 4.957,
+      "leafFrom": 4.18
+     }
+    },
+    {
+     "id": "plane_m2",
+     "size": 1,
+     "height": 15.767,
+     "crownRadius": 5.718,
+     "triangles": [
+      8398,
+      2320,
+      524
+     ],
+     "nodes": [
+      "plane_m2_0",
+      "plane_m2_1",
+      "plane_m2_2"
+     ],
+     "impostor": {
+      "row": 81,
+      "size": 16.397
+     },
+     "camera": {
+      "shape": "cylinder",
+      "trunkRadius": 0.46,
+      "crownFrom": 5.09,
+      "crownTo": 15.767,
+      "crownRadius": 5.718,
+      "leafFrom": 3.43
+     }
+    },
+    {
+     "id": "plane_m3",
+     "size": 1,
+     "height": 15.931,
+     "crownRadius": 4.958,
+     "triangles": [
+      8400,
+      2314,
+      524
+     ],
+     "nodes": [
+      "plane_m3_0",
+      "plane_m3_1",
+      "plane_m3_2"
+     ],
+     "impostor": {
+      "row": 82,
+      "size": 16.569
+     },
+     "camera": {
+      "shape": "cylinder",
+      "trunkRadius": 0.46,
+      "crownFrom": 5.02,
+      "crownTo": 15.931,
+      "crownRadius": 4.958,
+      "leafFrom": 3.21
+     }
+    },
+    {
+     "id": "plane_m4",
+     "size": 1,
+     "height": 15.765,
+     "crownRadius": 4.984,
+     "triangles": [
+      8398,
+      2320,
+      524
+     ],
+     "nodes": [
+      "plane_m4_0",
+      "plane_m4_1",
+      "plane_m4_2"
+     ],
+     "impostor": {
+      "row": 83,
+      "size": 16.395
+     },
+     "camera": {
+      "shape": "cylinder",
+      "trunkRadius": 0.45,
+      "crownFrom": 5.5,
+      "crownTo": 15.765,
+      "crownRadius": 4.984,
+      "leafFrom": 3.53
+     }
+    },
+    {
+     "id": "plane_l1",
+     "size": 2,
+     "height": 24.857,
+     "crownRadius": 8.038,
+     "triangles": [
+      11900,
+      2878,
+      600
+     ],
+     "nodes": [
+      "plane_l1_0",
+      "plane_l1_1",
+      "plane_l1_2"
+     ],
+     "impostor": {
+      "row": 84,
+      "size": 25.852
+     },
+     "camera": {
+      "shape": "cylinder",
+      "trunkRadius": 0.65,
+      "crownFrom": 7.23,
+      "crownTo": 24.857,
+      "crownRadius": 8.038,
+      "leafFrom": 4.44
+     }
+    },
+    {
+     "id": "plane_l2",
+     "size": 2,
+     "height": 24.66,
+     "crownRadius": 8.345,
+     "triangles": [
+      11900,
+      2866,
+      600
+     ],
+     "nodes": [
+      "plane_l2_0",
+      "plane_l2_1",
+      "plane_l2_2"
+     ],
+     "impostor": {
+      "row": 85,
+      "size": 25.646
+     },
+     "camera": {
+      "shape": "cylinder",
+      "trunkRadius": 0.67,
+      "crownFrom": 6.67,
+      "crownTo": 24.66,
+      "crownRadius": 8.345,
+      "leafFrom": 3.89
+     }
+    },
+    {
+     "id": "plane_l3",
+     "size": 2,
+     "height": 24.793,
+     "crownRadius": 8.483,
+     "triangles": [
+      11900,
+      2854,
+      600
+     ],
+     "nodes": [
+      "plane_l3_0",
+      "plane_l3_1",
+      "plane_l3_2"
+     ],
+     "impostor": {
+      "row": 86,
+      "size": 25.785
+     },
+     "camera": {
+      "shape": "cylinder",
+      "trunkRadius": 0.7,
+      "crownFrom": 7.41,
+      "crownTo": 24.793,
+      "crownRadius": 8.483,
+      "leafFrom": 4.97
+     }
+    },
+    {
+     "id": "plane_l4",
+     "size": 2,
+     "height": 24.642,
+     "crownRadius": 9.334,
+     "triangles": [
+      11900,
+      2866,
+      600
+     ],
+     "nodes": [
+      "plane_l4_0",
+      "plane_l4_1",
+      "plane_l4_2"
+     ],
+     "impostor": {
+      "row": 87,
+      "size": 25.628
+     },
+     "camera": {
+      "shape": "cylinder",
+      "trunkRadius": 0.66,
+      "crownFrom": 7.27,
+      "crownTo": 24.642,
+      "crownRadius": 9.334,
+      "leafFrom": 4.46
      }
     }
    ]
@@ -705,21 +2455,14 @@
   "color": "trees/textures/far_*.webp",
   "normal": "trees/textures/far_*_n.webp",
   "views": 8,
-  "rows": 12,
+  "rows": 30,
   "blocks": 3,
   "kept": {
-   "beech_a": 0,
-   "beech_b": 1,
-   "plane_a": 2,
-   "plane_b": 3,
-   "oak_a": 4,
-   "oak_b": 5,
-   "chestnut_a": 6,
-   "pine_a": 7,
-   "spruce_a": 8,
-   "fruit_a": 9,
-   "fruit_b": 9,
-   "lime_box_a": 10
+   "pine_a": 0,
+   "spruce_a": 1,
+   "fruit_a": 2,
+   "fruit_b": 2,
+   "lime_box_a": 3
   }
  }
 }
