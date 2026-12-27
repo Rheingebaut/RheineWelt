@@ -163,6 +163,7 @@ export function depthKit(): Map<string, THREE.BufferGeometry> {
   const kit = new Map<string, Part>();
   // a plain block in its own colour: origin in the middle of its lower back edge
   kit.set('depth_block', new Part().box([L, 0], [R, 0], [B, 0], [T, 0], [0, 0], [1, 0]));
+  kit.set('depth_curb', new Part().box([L, 0], [R, 0], [B, 0], [T, 0], [0, 0], [1, 0], 'flrtdb')); // seen from behind as well
   kit.set('depth_soldiers', new Part().box([L, 0], [R, 0], [B, 0], [T, 0], [0, 0], [1, 0], 'flrtd', SOLDIERS)); // bricks on edge over an opening
 
   // ---- house doors: origin at the threshold

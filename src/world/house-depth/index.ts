@@ -52,6 +52,8 @@ interface Plane {
   /** stretch of the upper edge that lies level under the eaves */
   e0: number;
   e1: number;
+  /** height of the eaves; above it the wall may go on as a parapet */
+  eave: number;
   spans: [number, number][];
   tris: { mesh: THREE.Mesh; tri: number }[];
   chunk: ChunkLike;
@@ -86,6 +88,7 @@ const WOODS: readonly Rgb[] = [[0.42, 0.28, 0.18], [0.2, 0.3, 0.24], [0.5, 0.37,
 export interface Kit {
   parts: ReadonlyMap<string, THREE.BufferGeometry>;
   material: THREE.Material;
+  dirt: THREE.Material;
   depth: THREE.Material;
 }
 
@@ -106,7 +109,7 @@ function meshOf(part: string, list: readonly Piece[], kit: Kit, box: THREE.Box3)
   const g = new THREE.BufferGeometry();
   g.index = src.index;
   for (const [name, a] of Object.entries(src.attributes)) g.setAttribute(name, a);
-  const mesh = new THREE.InstancedMesh(g, kit.material, list.length);
+  const mesh = new THREE.InstancedMesh(g, part === 'stain' ? kit.dirt : kit.material, list.length);
   const [size, t1, t2] = [0, 0, 0].map(() => new Float32Array(list.length * 4)) as [Float32Array, Float32Array, Float32Array];
   const [m, q, p, one] = [new THREE.Matrix4(), new THREE.Quaternion(), new THREE.Vector3(), new THREE.Vector3(1, 1, 1)];
   list.forEach((s, i) => {
@@ -122,7 +125,7 @@ function meshOf(part: string, list: readonly Piece[], kit: Kit, box: THREE.Box3)
   mesh.boundingSphere.radius += 3;
   mesh.customDepthMaterial = kit.depth;
   mesh.name = part;
-  mesh.userData.shadow = 'both';
+  mesh.userData.shadow = part === 'stain' ? 'receive' : 'both';
   mesh.layers.set(LAYER_DETAIL);
   return mesh;
 }
@@ -199,7 +202,7 @@ export async function deepenFronts(chunks: readonly ChunkLike[], buildings: read
         const d = cx * nx + cz * nz;
         const list = far ? home.far : home.planes;
         let plane = list.find((q) => q.nx * nx + q.nz * nz > 0.9995 && Math.abs(q.d - d) < 0.012);
-        if (!plane) list.push((plane = { nx, nz, d, t0: Infinity, t1: -Infinity, y0: Infinity, y1: -Infinity, ground: 0, e0: Infinity, e1: -Infinity, spans: [], tris: [], chunk, wall, seats: [] }));
+        if (!plane) list.push((plane = { nx, nz, d, t0: Infinity, t1: -Infinity, y0: Infinity, y1: -Infinity, ground: 0, e0: Infinity, e1: -Infinity, eave: -Infinity, spans: [], tris: [], chunk, wall, seats: [] }));
         const t = p.map((q) => q[0] * nz - q[2] * nx);
         plane.t0 = Math.min(plane.t0, ...t);
         plane.t1 = Math.max(plane.t1, ...t);
@@ -210,7 +213,9 @@ export async function deepenFronts(chunks: readonly ChunkLike[], buildings: read
         plane.spans.push([Math.min(...t), Math.max(...t)]);
         plane.ground = p[0]![1] - uv.getY(a) / 256;
         [a, b, c].forEach((i, q) => {
-          if (C.itemSize > 3 && C.getW(i) < 0.004) [plane.e0, plane.e1] = [Math.min(plane.e0, t[q]!), Math.max(plane.e1, t[q]!)];
+          if (C.itemSize < 4 || C.getW(i) > 0.004) return;
+          [plane.e0, plane.e1] = [Math.min(plane.e0, t[q]!), Math.max(plane.e1, t[q]!)];
+          plane.eave = Math.max(plane.eave, p[q]![1]);
         });
         home.paint ??= srgb([C.getX(a), C.getY(a), C.getZ(a)]);
       }
@@ -277,6 +282,8 @@ export async function deepenFronts(chunks: readonly ChunkLike[], buildings: read
       if (from) for (const p of wide) openWall(home, p, from, look, eras.get(home.b.id)!);
       for (const p of wide) dress(home, p, look, eras.get(home.b.id)!);
     }
+    const flat = home.b.h > 3.6 ? wide.filter((p) => attic(home, p, look)) : [];
+    if (flat[0] && dwellings.includes(home)) onTop(home, flat[0], look, eras.get(home.b.id)!.storeys);
     for (const p of plinths) socle(p, look);
     doors(home, look, eras.get(home.b.id)!.era);
     garages(home, wide, look);
@@ -340,7 +347,7 @@ export async function deepenFronts(chunks: readonly ChunkLike[], buildings: read
     const holes: Hole[] = [];
     const shape = p.tris.map(({ mesh, tri }) => [0, 1, 2].map((q) => corner(p, mesh, mesh.geometry.index!.getX(tri * 3 + q))));
     for (const c of columns) {
-      for (let y = from.first, k = 0; y + from.h < p.y1; y += from.high, k++) {
+      for (let y = from.first, k = 0; y + from.h < topOf(p); y += from.high, k++) {
         const tall = c.balcony && k > 0;
         const [low, h, w] = [tall ? y - 0.86 : y, tall ? from.h + 0.84 : c.w < 1 ? Math.min(from.h, 1.3) : from.h, tall ? Math.max(1.5, from.w) : c.w];
         const hole = { t0: c.t - w / 2, t1: c.t + w / 2, y0: low, y1: low + h };
@@ -391,8 +398,49 @@ export async function deepenFronts(chunks: readonly ChunkLike[], buildings: read
     return [v.x * p.nz - v.z * p.nx, v.y];
   }
 
+  /** Where the wall ends under the roof. */
+  function topOf(p: Plane): number {
+    return p.e1 - p.e0 > 1 ? Math.min(p.eave, p.y1) : p.y1;
+  }
+  /** Soft shade on the wall below something that stands out of it. */
+  function shade(p: Plane, t: number, y: number, w: number, h: number, dark: number): void {
+    put(p.chunk, 'stain', { x: p.d * p.nx + t * p.nz, y, z: p.d * p.nz - t * p.nx, nx: p.nx, nz: p.nz, w, h, d: 0, param: dark, seed: 2, flag: 0, wall: [1, 1, 1], tint: [1, 1, 1] });
+  }
+
+  /** The raised rim of a flat roof: a sheet in front, a curb one can see from behind, and a metal coping that hangs over on both sides. */
+  function attic(home: Home, p: Plane, look: Look): boolean {
+    const rise = p.y1 - p.eave;
+    if (p.e1 - p.e0 < 1.2 || rise < 0.12 || rise > 0.7) return false;
+    const [mid, long, up] = [(p.e0 + p.e1) / 2, p.e1 - p.e0, rise < 0.3 ? 0.24 : 0.1];
+    const metal: Rgb = dice(`${home.b.id}metal`) < 0.5 ? [0.56, 0.57, 0.58] : [0.29, 0.3, 0.32];
+    const sheet = dice(`${home.b.id}sheet`) < 0.5 ? mix(look.paint, [0.9, 0.9, 0.88], 0.5) : mix(metal, look.paint, 0.25);
+    block(p, mid, p.eave - 0.12, long + 0.07, rise + up + 0.12, 0.035, sheet);
+    block(p, mid, p.eave - 0.15, long + 0.1, 0.035, 0.055, metal);
+    block(p, mid, p.y1 - 0.03, long, up + 0.03, 0.25, mix(look.paint, [0.5, 0.5, 0.5], 0.3), -0.25, 'depth_curb');
+    block(p, mid, p.y1 + up, long + 0.18, 0.045, 0.39, metal, -0.3, 'depth_curb');
+    shade(p, mid, p.eave - 0.15, long, 0.3, 0.45);
+    return true;
+  }
+  /** Lift head and vents on the flat roof of a block. */
+  function onTop(home: Home, p: Plane, look: Look, storeys: number): void {
+    const ring = home.b.ring;
+    const n = ring.length / 2;
+    const [x, z] = [0, 1].map((k) => ring.reduce((a, c, i) => (i % 2 === k ? a + c : a), 0) / n) as [number, number];
+    const place = (t: number, out: number, w: number, h: number, d: number, tint: Rgb, lift = 0): void => {
+      const [a, b] = [x + t * p.nz - out * p.nx, z - t * p.nx - out * p.nz];
+      const inside = [[-w, 0], [w, 0], [0, -d], [0, d]].every(([i, j]) => index.at(a + i! * p.nz + j! * p.nx, b - i! * p.nx + j! * p.nz) >= 0 && buildings[index.at(a + i! * p.nz + j! * p.nx, b - i! * p.nx + j! * p.nz)]!.id === home.b.id);
+      if (inside) put(p.chunk, 'depth_curb', { x: a, y: p.eave - 0.05 + lift, z: b, nx: p.nx, nz: p.nz, w, h, d, param: 0, seed: 0.5, flag: 0, wall: [1, 1, 1], tint: linear(tint) });
+    };
+    if (storeys > 3) {
+      place(0, 0, 2.6, 1.9, 2.4, mix(look.paint, [0.6, 0.6, 0.6], 0.4));
+      place(0, -0.1, 2.8, 0.07, 2.6, [0.35, 0.36, 0.37], 1.9);
+    }
+    for (let i = 0; i < 4; i++) place((dice(`${home.b.id}vt${i}`) - 0.5) * 9, (dice(`${home.b.id}vo${i}`) - 0.5) * 5, 0.2, 0.55, 0.2, [0.45, 0.46, 0.47]);
+  }
+
   /** What stands out of the wall round its windows and under its eaves. */
   function dress(home: Home, p: Plane, look: Look, f: Facts): void {
+    const top = topOf(p);
     const windows = p.seats.filter((s) => WINDOW.test(s.part) && s.h > 0.6);
     const brick = p.wall === 'brick' || p.wall === 'clinker';
     for (const s of windows) {
@@ -400,39 +448,42 @@ export async function deepenFronts(chunks: readonly ChunkLike[], buildings: read
       const tall = s.h > 2.05; // a door to a balcony has no sill
       const beside = (room: number): boolean => !hits(p, { t0: t - s.w / 2 - room, t1: t + s.w / 2 + room, y0: s.y, y1: s.y + s.h }, 0.02, s) && t - s.w / 2 - room > p.t0 && t + s.w / 2 + room < p.t1;
       const above = s.y + s.h;
-      if (!tall) block(p, t, s.y - 0.055, s.w + 0.14, 0.06, 0.085, look.sill);
+      if (!tall) {
+        block(p, t, s.y - 0.055, s.w + 0.14, 0.06, 0.085, look.sill);
+        shade(p, t, s.y - 0.055, s.w + 0.14, 0.2, 0.5);
+      }
       if (look.blindBox && s.w > 0.8 && s.h > 1 && s.part !== 'win2t') block(p, t, above - 0.17, s.w - 0.01, 0.168, 0.09, look.blindBox, -0.105);
-      if (look.band && isRoom(s) && beside(look.bandWidth + 0.04) && above + look.bandWidth < p.y1 - 0.1) {
+      if (look.band && isRoom(s) && beside(look.bandWidth + 0.04) && above + look.bandWidth < top - 0.1) {
         const w = look.bandWidth;
         for (const side of [-1, 1]) block(p, t + side * (s.w / 2 + w / 2), s.y, w, s.h, 0.028, look.band);
         block(p, t, above, s.w + 2 * w, w, 0.028, look.band);
         if (f.era === 'old' && s.w < 1.4) block(p, t, above + w, s.w + 2 * w + 0.12, 0.07, 0.1, look.band); // drip mould
-      } else if (brick && isRoom(s) && above + 0.26 < p.y1 - 0.1 && beside(0.14)) block(p, t, above, s.w + 0.24, 0.23, 0.014, mix(look.paint, [0.25, 0.17, 0.14], 0.2), 0, 'depth_soldiers');
+      } else if (brick && isRoom(s) && above + 0.26 < top - 0.1 && beside(0.14)) block(p, t, above, s.w + 0.24, 0.23, 0.014, mix(look.paint, [0.25, 0.17, 0.14], 0.2), 0, 'depth_soldiers');
       if (look.shutters && isRoom(s) && s.h < 1.7 && s.w < 1.7 && beside(0.58)) put(p.chunk, 'shutter', { ...s, param: 0, d: 0, tint: linear(look.shutters) });
       if (look.panels && s.w > 1.15) {
         const next = windows.find((o) => o !== s && Math.abs(at(p, o) - t) < 0.12 && o.w > 1.15 && o.y - above > 0.5 && o.y - above < 1.9);
         if (next && !hits(p, { t0: t - s.w / 2, t1: t + s.w / 2, y0: above + 0.02, y1: next.y - 0.1 }, 0)) block(p, t, above + 0.05, Math.min(s.w, next.w), next.y - above - 0.12, 0.022, look.panels);
       }
     }
-    const under = p.e1 - p.e0 > 2.5 && !home.seats.some((s) => s.part === 'win2t' && s.chunk === p.chunk && f.bands);
+    const under = p.e1 - p.e0 > 2.5 && p.y1 - top < 0.1 && !home.seats.some((s) => s.part === 'win2t' && s.chunk === p.chunk && f.bands);
     const head = Math.max(0, ...windows.map((s) => s.y + s.h));
     if (under) {
       const [mid, long] = [(p.e0 + p.e1) / 2, p.e1 - p.e0];
-      if (head < p.y1 - 0.5 && f.era !== 'postwar') {
-        block(p, mid, p.y1 - 0.34, long, 0.2, 0.13, look.eaves);
-        block(p, mid, p.y1 - 0.42, long, 0.09, 0.07, look.eaves);
-      } else if (head < p.y1 - 0.2) block(p, mid, p.y1 - 0.2, long, 0.12, 0.05, look.eaves);
+      if (head < top - 0.5 && f.era !== 'postwar') {
+        block(p, mid, top - 0.34, long, 0.2, 0.13, look.eaves);
+        block(p, mid, top - 0.42, long, 0.09, 0.07, look.eaves);
+      } else if (head < top - 0.2) block(p, mid, top - 0.2, long, 0.12, 0.05, look.eaves);
     }
     if (look.storeyBand) {
       const lows = windows.filter((s) => s.y < p.ground + 2.6);
       const highs = windows.filter((s) => s.y >= p.ground + 2.6);
-      const [a, b] = [Math.max(p.ground + 2.3, ...lows.map((s) => s.y + s.h)), Math.min(p.y1, ...highs.map((s) => s.y))];
+      const [a, b] = [Math.max(p.ground + 2.3, ...lows.map((s) => s.y + s.h)), Math.min(top, ...highs.map((s) => s.y))];
       const line = { t0: p.t0, t1: p.t1, y0: (a + b) / 2 - 0.08, y1: (a + b) / 2 + 0.08 };
       if (highs.length && b - a > 0.45 && !hits(p, line, 0.02)) block(p, (p.t0 + p.t1) / 2, line.y0, p.t1 - p.t0, 0.15, 0.055, look.eaves);
     }
     if (look.quoins && under && p.t1 - p.t0 > 4) {
       for (const [end, side] of [[p.t0, 1], [p.t1, -1]] as const) {
-        for (let y = p.ground + 0.7, i = 0; y < p.y1 - 0.75; y += 0.36, i++) {
+        for (let y = p.ground + 0.7, i = 0; y < top - 0.75; y += 0.36, i++) {
           const w = i % 2 ? 0.3 : 0.46;
           const [t0, t1] = side > 0 ? [end, end + w] : [end - w, end];
           if (!hits(p, { t0, t1, y0: y, y1: y + 0.34 }, 0.03)) block(p, (t0 + t1) / 2, y, w, 0.335, 0.024, look.eaves);
@@ -440,6 +491,8 @@ export async function deepenFronts(chunks: readonly ChunkLike[], buildings: read
       }
     }
     for (const s of p.seats) {
+      if (s.part.startsWith('balcony')) shade(p, at(p, s), s.y - 0.17, s.w, 0.9, 0.55);
+      if (/^(canopy|awning)/.test(s.part)) shade(p, at(p, s), s.y, s.w, 0.6, 0.45);
       if (s.part !== 'shop' || p.seats.some((o) => o.part === 'awning' && Math.abs(at(p, o) - at(p, s)) < 1)) continue;
       const [t, y] = [at(p, s), s.y + s.h + 0.06];
       if (dice(`${home.b.id}roof`) < 0.65 && !hits(p, { t0: t - s.w / 2, t1: t + s.w / 2, y0: y, y1: y + 0.2 }, 0.02, s)) block(p, t, y, s.w + 0.42, 0.13, 1.05, look.canopy);

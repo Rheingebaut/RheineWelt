@@ -13,6 +13,7 @@ float stone(vec2 at, vec2 size, float shift, float joint, vec2 fw, out vec2 id, 
   vec2 q = at / size; id.y = floor(q.y); q.x += shift * mod(id.y, 2.); id.x = floor(q.x);
   vec2 f = (fract(q) - .5) * size, edge = size * .5 - abs(f);
   vec2 k = smoothstep(vec2(joint * .5) - fw * .5, vec2(joint * .5) + fw * .5 + .001, edge);
+  k = mix(1. - joint / size, k, clamp(1.6 - fw * 8. / size, 0., 1.)); // far off: the average
   fall = sign(f) * (1. - smoothstep(vec2(joint * .5), vec2(joint * 1.6), edge));
   return k.x * k.y;
 }
@@ -25,7 +26,7 @@ const BRICK = `vec2 id, fall; float in1 = stone(at, vec2(.25, .0813), .5, .011, 
     vec3 b = vColor.rgb * (1. + mid * ((one - .5) * .46 - step(.93, two) * .3)); b *= mix(vec3(1.), vec3(1.08, .98, .9), (two - .5) * mid);
     b *= 1. + near * .24 * (bn(at * 70.) - .5);
     vec3 mortar = mix(vec3(.34, .32, .29), vColor.rgb, .25);
-    c = mix(mix(vColor.rgb, mortar, .15), mix(mortar, b, in1), near); fall1 = (fall * .55 + grainFall(at * 60.) * .5) * near;`;
+    c = mix(mortar, b, in1) * 1.06; fall1 = (fall * .55 + grainFall(at * 60.) * .5) * near;`;
 /** By number: `uMatter` picks one, so all walls share one program and all roofs another, as before. */
 const MATERIAL: Record<string, string> = {
   // 24 by 7.1 cm with joints of 1 cm: courses of a real wall, every brick in a tone of its own
@@ -40,10 +41,10 @@ const MATERIAL: Record<string, string> = {
     c = vColor.rgb * (.95 + .1 * bh(id + floor(age * 97.))) * (1. + near * .14 * (bn(at * 55.) - .5) + mid * .12 * (bn(at * 5.) - .5));
     c *= mix(1. - .5 * mid, 1., in1); fall1 = fall * .5 * mid + grainFall(at * 60.) * .3 * near;`,
   // pantiles: rows of 34 cm that lie over each other, waves of 21 cm
-  tiles: `float near = seen(.1, fw), mid = seen(.3, fw); vec2 q = vec2(at.x / .213, at.y / .34), id = floor(q), f = fract(q);
+  tiles: `float nx = seen(.05, fw2.x), ny = seen(.16, fw2.y); vec2 q = vec2(at.x / .213, at.y / .34), id = floor(q), f = fract(q);
     float wave = -cos(f.x * 6.2832);
-    c = vColor.rgb * (1. + mid * .34 * (bh(id + floor(age * 97.)) - .5)) * (1. + near * .14 * wave) * mix(1., .5 + .5 * smoothstep(0., .13, f.y), mid);
-    fall1 = vec2(-sin(f.x * 6.2832) * .6 * near, (1. - smoothstep(.0, .12, f.y)) * -.5 * mid);`,
+    c = vColor.rgb * (1. + min(nx, ny) * .32 * (bh(id + floor(age * 97.)) - .5) + ny * .1 * (bh(vec2(id.y, age)) - .5)) * (1. + nx * .16 * wave) * mix(.93, .5 + .5 * smoothstep(0., .13, f.y), ny);
+    fall1 = vec2(-sin(f.x * 6.2832) * .6 * nx, (1. - smoothstep(.0, .12, f.y)) * -.5 * ny);`,
   slate: `vec2 id, fall; float in1 = stone(at, vec2(.25, .2), .5, .006, fw2, id, fall), mid = seen(.16, fw);
     c = vColor.rgb * (1. + mid * .4 * (bh(id + floor(age * 97.)) - .5)) * mix(1., .6 + .4 * in1, mid);
     fall1 = fall * vec2(.3, .5) * mid;`,
@@ -113,7 +114,7 @@ vec4 opposite(vec3 p, vec3 r, vec3 n, vec3 lit, float ground) {
 
 /** Kit: doors of steel and wood that age, lamps beside doors, and the shade inside every opening. */
 export function kitDepth(s: Shader): void {
-  s.vertexShader = on(on(s.vertexShader, 'common', 'flat varying vec3 vAcross; flat varying float vFoot;'), 'begin_vertex', 'vFoot = instanceMatrix[3].y; vAcross = (viewMatrix * modelMatrix * vec4(instanceMatrix[0].xyz, 0.)).xyz;');
+  s.vertexShader = on(on(s.vertexShader, 'common', 'flat varying vec3 vAcross; flat varying float vFoot;'), 'project_vertex', 'vFoot = instanceMatrix[3].y; vAcross = (viewMatrix * modelMatrix * vec4(instanceMatrix[0].xyz, 0.)).xyz;');
   s.fragmentShader = s.fragmentShader.replace('vec3 shopRoom(', `flat varying vec3 vAcross; flat varying float vFoot;
 ${OPPOSITE}
 vec3 shopRoom(`)
@@ -178,4 +179,12 @@ vec3 shopRoom(`)
       }`)
     .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= insideShade;')
     .replace('vec3 kitGlow = vec3(0.);', 'vec3 kitGlow = vec3(0.); float insideShade = 1.;');
+}
+
+/** Dirt below sills: with a second number of 2 it is the soft shade under whatever stands out of the wall. */
+export function shadeBelow(s: Shader): void {
+  s.fragmentShader = on(s.fragmentShader, 'alphamap_fragment', `if (vPS.y > 1.5) {
+    diffuseColor.rgb = vec3(.012, .013, .016);
+    diffuseColor.a = vPS.x * pow(1. - clamp(vS.y / vSz.y, 0., 1.), 1.8) * smoothstep(vSz.x * .5 + .05, vSz.x * .5 - .06, abs(vS.x));
+  }`);
 }

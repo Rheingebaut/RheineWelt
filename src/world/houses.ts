@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { isOn } from '../core/switches';
 import { deepenFronts } from './house-depth';
-import { kitDepth, wallDepth } from './house-depth/look';
+import { kitDepth, shadeBelow, wallDepth } from './house-depth/look';
 import { depthKit } from './house-depth/parts';
 import { LAYER_DETAIL } from './look';
 import { farCaster, meshesOf, wallMaterial, type WallLook } from './meshes';
@@ -219,6 +219,7 @@ function dirtMaterial(): THREE.Material {
         float edge = smoothstep(.0, .5, 1. - abs(vS.x) / (vSz.x * .5 + .05)) * .4 + smoothstep(.12, .0, abs(abs(vS.x) - vSz.x * .5)) * .9; // strongest at the sill ends
         float run = bn(vec2(vS.x * 19. + vPS.y * 300., vS.y * 1.1)) * .7 + bn(vec2(vS.x * 55., vS.y * 2.)) * .3;
         diffuseColor.a = vPS.x * .5 * edge * smoothstep(.25, .8, run) * pow(1. - clamp(vS.y / vSz.y, 0., 1.), 1.5);`);
+    if (isOn('deepFronts')) shadeBelow(s);
   };
   return mat;
 }
@@ -314,7 +315,7 @@ export class Houses {
         }
       }
     }
-    if (buildings && isOn('deepFronts')) await deepenFronts([...map.values()], buildings, { parts: this.kit, material: this.kitMat, depth: this.depthMat });
+    if (buildings && isOn('deepFronts')) await deepenFronts([...map.values()], buildings, { parts: this.kit, material: this.kitMat, dirt: this.dirtMat, depth: this.depthMat });
   }
 
   /** Lets go of a tile's books; whoever set `into` frees its meshes. */
