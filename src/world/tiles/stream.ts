@@ -63,6 +63,9 @@ import { REACH, REACHES, atStart, flightOf, footing, gap, toDrop, toLoad, type A
 import { solidPieces } from './solids';
 import { level } from '../../water/level';
 import { RiverGround } from '../../water/level/ground';
+import { channelEnds, wallOf } from '../../water/channel-ends';
+import type { WaterLevels } from '../../water/flat-water';
+import { channelEndMesh } from '../channel-ends';
 import { readSettings } from '../../core/settings';
 import { makeThings, type Things } from './things';
 import { Towers, towersOf } from './towers';
@@ -992,6 +995,13 @@ export class TileStream {
       await streets.loadTile({ id: t.id, x0: t.x0, z0: t.z0, size: m.tileSize, photo, ground, hide: files.road.hide, openings, rails: t.data?.rails ?? [] }, shore ? [{ geometry: shore, kind: 'path_gravel_edge' }] : [], leaveOut(bridges?.edit(t.id) ?? null, streetEdit(t.id)));
       streets.into = null;
       await breathe();
+    }
+    if (isOn('channelEnds')) {
+      const cuts = (ground.geometry.userData.waterLevels as WaterLevels | undefined)?.cuts ?? [];
+      const ends = channelEnds(round.flatMap((o) => o.data?.water ?? []), cuts, host.field.groundAt, { x0: t.x0, z0: t.z0, size: m.tileSize });
+      const walls = channelEndMesh(ends, this.wallMaterial);
+      if (walls) root.add(walls);
+      if (ends.length) this.sink.addObjects(t.id, [], ends.map(wallOf));
     }
     const water = buildWater(ground, files.heights);
     if (water) root.add(water);
