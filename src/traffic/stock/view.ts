@@ -226,7 +226,7 @@ export class StockView {
       else if (surface === 'lamp') add(surface, g, () => this.lamp, 'none', i ? UNLIT : BRIGHT);
       else if (surface === 'tail') add(surface, g, () => this.tail, 'none', i ? (braking ? BRIGHT : this.tails.setScalar(0.8 + 0.4 * night)) : DULL);
       // inside: by day in the light that falls in, in the evening as bright as its own lamps make it
-      else if (surface === 'room' && night > 0) add('room lit', g, () => this.lamp, 'none', this.windows.setRGB(1, 0.86, 0.66).multiplyScalar(0.25 + 0.6 * night));
+      else if (surface === 'room' && night > 0) add('room lit', g, () => this.lamp, 'none', this.windows.setRGB(1, 0.86, 0.66).multiplyScalar(0.35 + 1.15 * night));
       else if (surface === 'room') add(surface, g, () => this.paint, 'receive');
       else if (surface === 'display') add(surface, g, () => this.board(part.id.startsWith('old')), 'none');
     }

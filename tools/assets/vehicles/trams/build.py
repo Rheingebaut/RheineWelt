@@ -158,7 +158,7 @@ def room(g, f, level, win, doors, z0, z1, sill, head, cloth, seats, bogie, cab):
                 z = a + step * (i + .5)
                 way = -1 if (i % 4 < 2 or n < 3) else 1
                 y = fl + (.0 if bogie is None or abs(z - bogie) > 1.25 else .0)
-                for k, off in enumerate((.26, .7)):
+                for k, off in enumerate((.26 if f.W > 1.18 else .34, .7)):
                     if s < 0 and k and f.W < 1.18: continue
                     seat(g, s * (x - off), y, z, way, cloth, level)
                     if not k: places.append([round(s * (x - off), 3), round(y, 3), round(z, 3), way])
@@ -498,9 +498,9 @@ def face(S, g, f, s, level, round_):
         S.add(field(1.04, 1.12, 3.02, .05), RUBBER)
         S.add(field(1.0, 1.165, 2.55, .04), FARGLASS if level == FAR else GLASS, "glass", .012 if level == NEAR else 0)
         # three round lamps one above the other: the end light, the headlamp, a small one
-        lamp(S, f.front(.96), 1.0, .048, level, "tail", "#d3170c", "#1c1f21")
-        lamp(S, f.front(.95), .885, .055, level)
-        lamp(S, f.front(.87), .81, .024, level, "paint", "#7a4a14", "#1c1f21")
+        lamp(S, f.front(.87), 1.0, .05, level, "tail", "#d3170c", "#1c1f21")
+        lamp(S, f.front(.86), .878, .062, level)
+        lamp(S, f.front(.75), .825, .024, level, "paint", "#7a4a14", "#1c1f21")
     if not round_:
         # the bumper: a wedge that grows out of the side towards the front, wider than the car, its edge bevelled
         a, y0 = f.turn - 1.75, f.y0

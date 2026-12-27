@@ -3,7 +3,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { dataUrl } from '../../core/base';
-import { isOn } from '../../core/switches';
 import { LENGTH, type Part, type PartId } from './parts';
 
 /** What the file is made of; `room` is what one sees through the glass. */
@@ -82,7 +81,6 @@ export const foldShape = (id: PartId, level: TramLevel): TramShape => shapes.get
 
 /** Seats behind glass one looks through; null = the panes are closed, people are pictures on them. */
 export const seatsBehind = (part: Part, eye: THREE.Vector3): readonly TramSeat[] | null => {
-  if (!isOn('tramModels')) return null;
   const level = tramLevel(part, eye);
   return level && level !== 'far' ? (seats.get(tramFile(part)) ?? null) : null;
 };

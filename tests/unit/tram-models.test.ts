@@ -27,7 +27,7 @@ it('has every body in three shapes within its budget and its length', () => {
     expect(triangles(id, level), `${id} ${level}`).toBeLessThan(MOST[level]);
     shape.paint!.computeBoundingBox();
     const box = shape.paint!.boundingBox!;
-    expect(box.max.z - box.min.z).toBeLessThan(LENGTH[id] + 2);
+    expect(box.max.z - box.min.z).toBeLessThan(LENGTH[id] + 3.2); // the bogies of the old car reach under its neighbour
     // the shader programs of the car paint want four numbers a colour, the plain ones three
     expect([shape.paint!, shape.glass!].map((g) => g.getAttribute('color').itemSize)).toEqual([4, 4]);
     if (shape.room) expect(shape.room.getAttribute('color').itemSize).toBe(3);
