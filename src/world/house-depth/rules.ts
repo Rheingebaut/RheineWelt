@@ -28,6 +28,9 @@ export interface Look {
   band: Rgb | null;
   bandWidth: number;
   sill: Rgb;
+  sillKind: 'metal' | 'stone' | 'brick';
+  /** metres from the face of the wall back to the window's frame */
+  windowDepth: number;
   /** box of the roller blind at the head of the opening */
   blindBox: Rgb | null;
   shutters: Rgb | null;
@@ -64,6 +67,8 @@ const BRICK: readonly Rgb[] = [[0.56, 0.37, 0.3], [0.5, 0.32, 0.26], [0.61, 0.44
 const WHITE: Rgb = [0.92, 0.91, 0.88];
 const SOCLES: readonly Rgb[] = [[0.42, 0.41, 0.4], [0.34, 0.33, 0.33], [0.5, 0.47, 0.42], [0.4, 0.29, 0.25], [0.56, 0.54, 0.5]];
 const STONES: readonly Rgb[] = [[0.62, 0.61, 0.58], [0.7, 0.68, 0.63], [0.36, 0.36, 0.37], [0.55, 0.56, 0.57]];
+/** Folded sheet: bare aluminium, white, brown, dark grey. */
+const SHEETS: readonly Rgb[] = [[0.68, 0.69, 0.7], [0.84, 0.84, 0.82], [0.36, 0.28, 0.22], [0.33, 0.34, 0.36]];
 const SHUTTERS: readonly Rgb[] = [[0.2, 0.32, 0.25], [0.36, 0.25, 0.18], [0.3, 0.36, 0.42], [0.8, 0.79, 0.75], [0.42, 0.2, 0.17]];
 const PANELS: readonly Rgb[] = [[0.52, 0.56, 0.58], [0.62, 0.49, 0.36], [0.5, 0.56, 0.48], [0.45, 0.44, 0.43], [0.72, 0.63, 0.45]];
 /** Metres within which two houses are seen together, and how much their colours must differ. */
@@ -93,12 +98,19 @@ export function looksOf(houses: readonly Facts[]): Map<string, Look> {
     const bandColour = pale ? mix(paint, roll('bc') < 0.5 ? [0.55, 0.53, 0.5] : [0.7, 0.62, 0.48], 0.5) : mix(paint, WHITE, 0.72);
     const panels = block && plaster && !band && roll('panel') < 0.55;
     const shutters = plaster && !f.shutters && !f.bands && !band && f.storeys <= 3 && !block && roll('shut') < 0.4;
+    // 1900: stop of half a brick and the frame behind it. Between the wars: the same, thinner. Since 1950: frame near the middle of a 24 to 30 cm
+    // wall; a third of the plastered ones have since got a coat of insulation, which puts the windows deep into the wall. Facing brick: its own 11.5 cm and the joint
+    const coated = postwar && f.wall === 'render' && roll('coat') < 0.35;
+    const windowDepth = f.era === 'old' ? 0.2 : f.era === 'prewar' ? 0.17 : coated ? 0.23 : f.wall === 'concrete' ? 0.18 : plaster ? 0.13 : 0.15;
+    const sillKind = !plaster ? 'brick' : postwar && (coated || roll('sheet') < 0.5) ? 'metal' : 'stone';
     out.set(f.id, {
       paint,
       socle: plaster ? mix(pick(SOCLES, 'socle'), paint, 0.2) : mix(paint, [0.22, 0.2, 0.19], 0.5),
       band: band ? bandColour : null,
       bandWidth: postwar ? 0.09 : 0.14,
-      sill: plaster ? pick(STONES, 'sill') : mix(paint, [0.3, 0.24, 0.21], 0.45),
+      sillKind,
+      windowDepth,
+      sill: plaster ? pick(sillKind === 'metal' ? SHEETS : STONES, 'sill') : mix(paint, [0.3, 0.24, 0.21], 0.45),
       blindBox: postwar && roll('blind') < 0.6 ? (roll('bb') < 0.7 ? [0.84, 0.84, 0.82] : [0.5, 0.49, 0.47]) : null,
       shutters: shutters ? pick(SHUTTERS, 'sc') : null,
       panels: panels ? mix(pick(PANELS, 'pc'), paint, 0.25) : null,

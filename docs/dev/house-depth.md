@@ -10,6 +10,10 @@ When the baked houses of a tile have come in, `deepenFronts` (`index.ts`) goes o
 - What stands out of the wall is one instanced block per part (`depth_block`), one draw call per block of houses (125 m).
 - A wall the bake left bare gets windows on the storeys of the house when it is at least 5 m wide and nothing stands within 3 m in front of it: whole rows below level
   eaves, one or two columns in some gables. `holes.ts` cuts the openings into the wall's triangles, so the windows of the kit lie behind them. The far level gets the same grid.
+- Windows: `parts.ts` replaces the baked ones under their own names, so every baked window gets the new shape without a further mesh. The frame lies behind the wall by
+  `Look.windowDepth` (the third number of the instance, added to 11 cm): 20 cm in houses of around 1900, 17 between the wars, 13 in plastered houses since 1950, 23 where such a
+  house has a coat of insulation (a third of them), 15 behind facing brick, 18 in concrete. Sills are sheet, stone or bricks on edge; the shadow a sill throws is worked out from the
+  sun in `shadeBelow`, because it is finer than the shadow pictures. Boxes of roller blinds have rails. The wide window on a balcony goes down to the floor.
 - Doors and garage doors of the bake are replaced in place by those of `parts.ts`. Where they are is decided by the bake (`choose_front` and `layout_garage` in
   `tools/bake/facade_gen.py`): for a garage the wall that is near a road and faces it, has at least 3.5 m of free ground before it, is 4.5 to 8 m deep behind it and does not lead over lawn.
 - `look.ts` gives the shaders in `src/world/houses.ts` a branch each: brick, plaster, concrete slabs and roof tiles by maths at their true size, dirt by cause, the shade inside

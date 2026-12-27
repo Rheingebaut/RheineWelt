@@ -207,6 +207,8 @@ export function kitDepth(s: Shader): void {
           float soft = .006 + .02 * length(fwidth(vL.xy));
           float open = smoothstep(soft, -soft, abs(hit.x) - vWH.x * .5) * smoothstep(soft, -soft, hit.y - vWH.y);
           reflectedLight.directDiffuse *= open; reflectedLight.directSpecular *= open;
+          // what frame, sill and pavement in the sun throw back into the sides of the opening
+          if (vKind > .5 && vKind < 1.5) reflectedLight.indirectDiffuse += .16 * max(l.z, 0.) * directionalLights[0].color * diffuseColor.rgb * RECIPROCAL_PI;
         #endif
         float deep = min(-vL.z, .3);
         vec2 e = vec2(vWH.x * .5 - abs(vL.x), vWH.y - vL.y);
@@ -216,10 +218,24 @@ export function kitDepth(s: Shader): void {
     .replace('vec3 kitGlow = vec3(0.);', 'vec3 kitGlow = vec3(0.); float insideShade = 1.;');
 }
 
-/** Dirt below sills: with a second number of 2 it is the soft shade under whatever stands out of the wall. */
+/** Dirt below sills: with a second number of 2 it is the soft shade under whatever stands out of the wall. If the instance says how far that stands out,
+ *  the edge of its shadow is worked out from the sun as well: a sill throws one of a few centimetres, too fine for the shadow pictures. */
 export function shadeBelow(s: Shader): void {
-  s.fragmentShader = on(s.fragmentShader, 'alphamap_fragment', `if (vPS.y > 1.5) {
+  s.vertexShader = on(on(s.vertexShader, 'common', 'flat varying float vOut;'), 'project_vertex', 'vOut = iSize.z;');
+  s.fragmentShader = on(on(on(s.fragmentShader, 'common', 'flat varying float vOut;'), 'alphamap_fragment', `if (vPS.y > 1.5) {
     diffuseColor.rgb = vec3(.012, .013, .016);
-    diffuseColor.a = vPS.x * pow(1. - clamp(vS.y / vSz.y, 0., 1.), 1.8) * smoothstep(vSz.x * .5 + .05, vSz.x * .5 - .06, abs(vS.x));
-  }`);
+    float fade = vOut > 0. ? .2 : vSz.y;
+    diffuseColor.a = vPS.x * pow(1. - clamp(vS.y / fade, 0., 1.), 1.8) * smoothstep(vSz.x * .5 + .05, vSz.x * .5 - .06, abs(vS.x));
+  }`), 'lights_fragment_end', /* glsl */ `#if NUM_DIR_LIGHTS > 0
+  if (vPS.y > 1.5 && vOut > 0.) {
+    vec3 n3 = normalize(vNormal), up = (viewMatrix * vec4(0., 1., 0., 0.)).xyz, sun = directionalLights[0].direction;
+    vec3 l = vec3(dot(sun, cross(up, n3)), dot(sun, up), dot(sun, n3));
+    float below = vS.y - .03, rise = max(l.y, .02), soft = .003 + .7 * fwidth(vS.y);
+    float cover = smoothstep(soft, -soft, below * l.z / rise - vOut) * smoothstep(soft, -soft, abs(vS.x + below * l.x / rise) - vSz.x * .5) * step(0., l.z);
+    // what the sun alone gives here, after all shadows, against all light
+    const vec3 eye = vec3(.3, .59, .11);
+    float direct = min(dot(reflectedLight.directDiffuse, eye), dot(directionalLights[0].color * diffuseColor.rgb, eye) * max(l.z, 0.) * RECIPROCAL_PI);
+    diffuseColor.a = max(diffuseColor.a, cover * direct / max(dot(reflectedLight.directDiffuse + reflectedLight.indirectDiffuse, eye), 1e-6));
+  }
+  #endif`);
 }

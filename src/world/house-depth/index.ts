@@ -7,7 +7,7 @@ import { RingIndex } from '../lines';
 import { LAYER_DETAIL } from '../look';
 import { breathe } from '../tiles/pace';
 import { areaOf, cutHoles, insideHole, type Cut, type Hole } from './holes';
-import { GARAGES } from './parts';
+import { GARAGES, WINDOW_BACK } from './parts';
 import { dice, linear, looksOf, mix, srgb, type Era, type Facts, type Look, type Rgb } from './rules';
 
 interface Building {
@@ -37,7 +37,8 @@ interface Piece {
   wall: Rgb;
   tint: Rgb;
 }
-type Seat = Piece & { part: string; chunk: ChunkLike };
+/** `own`: the baked instance it was read from. `door`: a window that goes down to the floor of a balcony. */
+type Seat = Piece & { part: string; chunk: ChunkLike; own?: { mesh: THREE.InstancedMesh; i: number }; door?: boolean };
 /** All pieces of wall of one building that lie in one plane: t to the right as seen from outside, d = distance from the origin. */
 interface Plane {
   nx: number;
@@ -80,6 +81,8 @@ const INWAY = /^(win|strip|door\d|shop|garage|balcony|awning|canopy|signarm)/;
 const UP = new THREE.Vector3(0, 1, 0);
 const isRoom = (s: Piece & { part: string }): boolean => WINDOW.test(s.part) && s.h > 0.9 && s.w > 0.6;
 const at = (p: Plane, s: { x: number; z: number }): number => s.x * p.nz - s.z * p.nx;
+/** Of each kind of sill: beyond the opening, in front of the wall, thickness (as in ./parts.ts). */
+const SILLS = { metal: [0.015, 0.045, 0.024], stone: [0.07, 0.06, 0.07], brick: [0.02, 0.035, 0.078] } as const;
 const DOORS: readonly Rgb[] = [[0.86, 0.86, 0.84], [0.38, 0.24, 0.14], [0.47, 0.31, 0.19], [0.14, 0.24, 0.18], [0.2, 0.21, 0.23], [0.36, 0.11, 0.1], [0.3, 0.19, 0.12]];
 const GATES: readonly Rgb[] = [[0.84, 0.84, 0.81], [0.7, 0.71, 0.7], [0.27, 0.28, 0.3], [0.36, 0.25, 0.18], [0.18, 0.27, 0.21], [0.78, 0.75, 0.67]];
 const WOODS: readonly Rgb[] = [[0.42, 0.28, 0.18], [0.2, 0.3, 0.24], [0.5, 0.37, 0.25], [0.6, 0.58, 0.53]];
@@ -173,7 +176,7 @@ export async function deepenFronts(chunks: readonly ChunkLike[], buildings: read
         let i = 0;
         for (const p of piecesOf(parts)) {
           const home = homeAt(p.x - p.nx * 0.25, p.z - p.nz * 0.25);
-          const seat = { ...p, part: o.name, chunk };
+          const seat: Seat = { ...p, part: o.name, chunk, own: { mesh: parts, i } };
           home?.seats.push(seat);
           if (home && OPENING.test(o.name)) tints.push({ a: o.geometry.getAttribute('iTint1') as THREE.InstancedBufferAttribute, i, home });
           else if (!home && (DOOR.test(o.name) || GARAGE.test(o.name))) put(chunk, o.name, p); // stays what it was
@@ -274,6 +277,7 @@ export async function deepenFronts(chunks: readonly ChunkLike[], buildings: read
     if (!look) continue;
     await breathe();
     for (const s of home.seats) if (OPENING.test(s.part)) s.wall = painted.get(home.b.id)!;
+    for (const s of home.seats) if (WINDOW.test(s.part)) s.d = look.windowDepth - WINDOW_BACK;
     for (const p of home.planes) p.seats = home.seats.filter((s) => s.nx * p.nx + s.nz * p.nz > 0.99 && Math.abs(s.x * p.nx + s.z * p.nz - p.d) < 0.08 && at(p, s) > p.t0 - 0.2 && at(p, s) < p.t1 + 0.2);
     const wide = home.planes.filter((p) => p.y1 - p.ground > 1.9);
     const plinths = home.planes.filter((p) => !wide.includes(p) && wide.some((q) => q.nx * p.nx + q.nz * p.nz > 0.999 && p.d - q.d > 0.015 && p.d - q.d < 0.05));
@@ -288,6 +292,7 @@ export async function deepenFronts(chunks: readonly ChunkLike[], buildings: read
     for (const p of plinths) socle(p, look);
     doors(home, look, eras.get(home.b.id)!.era);
     garages(home, wide, look);
+    for (const s of home.seats) if (s.own && WINDOW.test(s.part)) writeBack(s);
   }
   for (const [mesh, own] of cuts) {
     await breathe();
@@ -306,6 +311,21 @@ export async function deepenFronts(chunks: readonly ChunkLike[], buildings: read
     }
   }
 
+  /** What the rules changed in a baked window goes back to its instance. */
+  function writeBack(s: Seat): void {
+    const { mesh, i } = s.own!;
+    const [size, wall] = ['iSize', 'iTint1'].map((n) => mesh.geometry.getAttribute(n) as THREE.InstancedBufferAttribute) as [THREE.InstancedBufferAttribute, THREE.InstancedBufferAttribute];
+    size.setXYZ(i, s.w, s.h, s.d);
+    wall.setXYZ(i, ...s.wall);
+    mesh.instanceMatrix.array[i * 16 + 13] = s.y;
+    size.needsUpdate = wall.needsUpdate = mesh.instanceMatrix.needsUpdate = true;
+  }
+  function cutOut(p: Plane, holes: readonly Hole[]): void {
+    for (const { mesh, tri } of p.tris) {
+      const own = cuts.get(mesh) ?? cuts.set(mesh, new Map()).get(mesh)!;
+      own.set(tri, { at: (i) => corner(p, mesh, i), holes: [...(own.get(tri)?.holes ?? []), ...holes] });
+    }
+  }
   /** A plain block on a wall: middle, lower edge, size, how far its back lies in front of the wall. */
   function block(p: Plane, t: number, y: number, w: number, h: number, d: number, tint: Rgb, out = 0, part = 'depth_block'): void {
     const o = p.d + out;
@@ -360,7 +380,7 @@ export async function deepenFronts(chunks: readonly ChunkLike[], buildings: read
         const own = `${key}${Math.round(c.t * 10)} ${k}`;
         const seat: Seat = {
           part: f.era === 'old' && h > 1.5 ? 'win2t' : w < 1.02 ? 'win1' : w > 2.1 ? 'win3' : 'win2', chunk: p.chunk, x: p.d * p.nx + c.t * p.nz, z: p.d * p.nz - c.t * p.nx, y: low, nx: p.nx, nz: p.nz,
-          w, h, d: 0, param: look.blindBox && !tall && dice(`${own}b`) > 0.8 ? 0.15 + 0.5 * dice(`${own}c`) : 0, seed: Math.round(dice(own) * 255) / 255, flag: 0, wall: linear(look.paint), tint: from.frame,
+          w, h, d: look.windowDepth - WINDOW_BACK, param: look.blindBox && !tall && dice(`${own}b`) > 0.8 ? 0.15 + 0.5 * dice(`${own}c`) : 0, seed: Math.round(dice(own) * 255) / 255, flag: 0, wall: linear(look.paint), tint: from.frame,
         };
         p.seats.push(seat);
         home.seats.push(seat);
@@ -373,10 +393,7 @@ export async function deepenFronts(chunks: readonly ChunkLike[], buildings: read
       }
     }
     if (!holes.length) return;
-    for (const { mesh, tri } of p.tris) {
-      const own = cuts.get(mesh) ?? cuts.set(mesh, new Map()).get(mesh)!;
-      own.set(tri, { at: (i) => corner(p, mesh, i), holes });
-    }
+    cutOut(p, holes);
     // the simple level far away paints its windows from a grid
     if (!eaves) return;
     const bay = long / columns.length;
@@ -420,12 +437,13 @@ export async function deepenFronts(chunks: readonly ChunkLike[], buildings: read
         const y = s.y - 0.88;
         const room = { t0: t - w / 2, t1: t + w / 2, y0: y - 0.15, y1: y + 1 };
         if (p.seats.some((o) => o !== s && at(p, o) - o.w / 2 < room.t1 && at(p, o) + o.w / 2 > room.t0 && o.y < s.y - 0.1 && o.y + o.h > room.y0)) continue;
-        // the lower half of the door that leads out; the glass above it is the window that was there
-        block(p, t - s.w / 4, y + 0.05, s.w / 2, 0.83, 0.03, srgb(s.tint));
+        // the window that was there goes down to the floor of the balcony
+        cutOut(p, [{ t0: t - s.w / 2, t1: t + s.w / 2, y0: y + 0.05, y1: s.y + 0.001 }]);
         const slab: Seat = { ...s, part: look.balconies!, y, w, h: 1.0, d: 1.3, param: 0, tint };
         p.seats.push(slab);
         home.seats.push(slab);
         put(p.chunk, slab.part, slab);
+        [s.h, s.y, s.door] = [s.h + s.y - y - 0.05, y + 0.05, true];
       }
     });
   }
@@ -438,9 +456,9 @@ export async function deepenFronts(chunks: readonly ChunkLike[], buildings: read
   function topOf(p: Plane): number {
     return p.e1 - p.e0 > 1 ? Math.min(p.eave, p.y1) : p.y1;
   }
-  /** Soft shade on the wall below something that stands out of it. */
-  function shade(p: Plane, t: number, y: number, w: number, h: number, dark: number): void {
-    put(p.chunk, 'stain', { x: p.d * p.nx + t * p.nz, y, z: p.d * p.nz - t * p.nx, nx: p.nx, nz: p.nz, w, h, d: 0, param: dark, seed: 2, flag: 0, wall: [1, 1, 1], tint: [1, 1, 1] });
+  /** Soft shade on the wall below something that stands out of it; with `out` (how far) also the shadow it throws in the sun of the moment. */
+  function shade(p: Plane, t: number, y: number, w: number, h: number, dark: number, out = 0): void {
+    put(p.chunk, 'stain', { x: p.d * p.nx + t * p.nz, y, z: p.d * p.nz - t * p.nx, nx: p.nx, nz: p.nz, w, h, d: out, param: dark, seed: 2, flag: 0, wall: [1, 1, 1], tint: [1, 1, 1] });
   }
 
   /** The raised rim of a flat roof: a sheet in front, a curb one can see from behind, and a metal coping that hangs over on both sides. */
@@ -481,16 +499,18 @@ export async function deepenFronts(chunks: readonly ChunkLike[], buildings: read
     const brick = p.wall === 'brick' || p.wall === 'clinker';
     for (const s of windows) {
       const t = at(p, s);
-      const tall = s.h > 2.05; // a door to a balcony has no sill
+      const tall = s.door || s.h > 2.05; // a door to a balcony has no sill
       const beside = (room: number): boolean => !hits(p, { t0: t - s.w / 2 - room, t1: t + s.w / 2 + room, y0: s.y, y1: s.y + s.h }, 0.02, s) && t - s.w / 2 - room > p.t0 && t + s.w / 2 + room < p.t1;
       const above = s.y + s.h;
       if (!tall) {
-        block(p, t, s.y - 0.055, s.w + 0.14, 0.06, 0.085, look.sill);
-        shade(p, t, s.y - 0.055, s.w + 0.14, 0.2, 0.5);
+        const [over, out, thick] = SILLS[look.sillKind];
+        put(p.chunk, `depth_sill_${look.sillKind}`, { ...s, param: 0, tint: linear(look.sill) });
+        shade(p, t, s.y + 0.034 - thick, s.w + 2 * over, 0.34, 0.45, out);
       }
-      if (look.blindBox && s.w > 0.8 && s.h > 1 && s.part !== 'win2t') block(p, t, above - 0.17, s.w - 0.01, 0.168, 0.09, look.blindBox, -0.105);
+      if (look.blindBox && s.w > 0.8 && s.h > 1 && s.part !== 'win2t') put(p.chunk, 'depth_rollbox', { ...s, param: 0, tint: linear(look.blindBox) });
       if (look.band && isRoom(s) && beside(look.bandWidth + 0.04) && above + look.bandWidth < top - 0.1) {
         const w = look.bandWidth;
+        if (s.w < 3) s.wall = linear(mix(look.band, look.paint, 0.15)); // the band is painted round the corner into the opening
         for (const side of [-1, 1]) block(p, t + side * (s.w / 2 + w / 2), s.y, w, s.h, 0.028, look.band);
         block(p, t, above, s.w + 2 * w, w, 0.028, look.band);
         if (f.era === 'old' && s.w < 1.4) block(p, t, above + w, s.w + 2 * w + 0.12, 0.07, 0.1, look.band); // drip mould

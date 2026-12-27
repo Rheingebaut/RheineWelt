@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { cutHoles } from '../../src/world/house-depth/holes';
-import { depthKit } from '../../src/world/house-depth/parts';
+import { depthKit, WINDOW_BACK } from '../../src/world/house-depth/parts';
 import { looksOf, type Facts } from '../../src/world/house-depth/rules';
 
 const house = (id: string, x: number): Facts => ({ id, x, z: 0, wall: 'render', paint: [0.8, 0.8, 0.78], era: 'postwar', storeys: 3, bands: false, shutters: false });
@@ -47,6 +47,22 @@ describe('house fronts with depth', () => {
       const n = g.getAttribute('position').count;
       for (const a of ['normal', '_anchor', 'aOwn', '_kind']) expect(g.getAttribute(a).count, `${name} ${a}`).toBe(n);
       expect(Math.max(...Array.from(g.index!.array)), name).toBeLessThan(n);
+    }
+  });
+
+  it('sets windows back by the depth of their house and lets the blind hang from the lintel', () => {
+    const kit = depthKit();
+    for (const name of ['win1', 'win2', 'win3', 'win2t', 'win2x', 'strip']) {
+      const g = kit.get(name)!;
+      const [p, a, kind] = [g.getAttribute('position'), g.getAttribute('_anchor'), g.getAttribute('_kind')];
+      for (const extra of [0, 0.12]) {
+        const at = (k: number): number[] => Array.from({ length: p.count }, (_, i) => i).filter((i) => kind.getX(i) === k).map((i) => p.getZ(i) + a.getZ(i) * extra);
+        expect(Math.max(...at(3)), `${name}: panes`).toBeCloseTo(-WINDOW_BACK - 0.03 - extra, 5);
+        expect(Math.max(...at(2)), `${name}: frame`).toBeLessThan(-0.07 - extra);
+        expect(Math.max(...at(1)), `${name}: sides of the opening`).toBe(0);
+      }
+      const blind = Array.from({ length: p.count }, (_, i) => i).filter((i) => kind.getX(i) === 4);
+      expect(blind.map((i) => a.getW(i)).sort(), name).toEqual(blind.length ? [0, 0, 1, 1] : []);
     }
   });
 });

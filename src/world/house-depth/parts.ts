@@ -1,18 +1,18 @@
-// Doors, garage doors and the plain block, modelled in code in the format of the kit of the baked houses
+// Windows, doors, garage doors and the plain block, modelled in code in the format of the kit of the baked houses
 // (tools/bake/facade_kit.py): a corner stands at offset + anchor * (W, H, D) of its instance, so a frame keeps its
 // thickness whatever the size of the opening. The kit's own material draws them: no further shader program.
 import * as THREE from 'three';
 
 /** Kinds of surface: the first ones as in the kit, the last three are drawn by ./look.ts. */
-const [OWN, WALL, PART, GLASS] = [0, 1, 2, 3];
+const [OWN, WALL, PART, GLASS, BLIND] = [0, 1, 2, 3, 4];
 export const STEEL = 7;
 export const LAMP = 8;
 export const WOOD = 9;
 const SOLDIERS = 10;
 
 type Rgb = readonly [number, number, number];
-/** anchor, metres added to it */
-type Bound = readonly [number, number];
+/** anchor, metres added to it; for a height also the share of a lowered blind (fourth number of the instance) taken off */
+type Bound = readonly [number, number, number?];
 const grey = (v: number): Rgb => [v, v, v];
 const [ZINC, DARK, STONE]: Rgb[] = [[0.52, 0.54, 0.55], [0.1, 0.1, 0.11], [0.5, 0.49, 0.47]] as [Rgb, Rgb, Rgb];
 const [L, R, B, T] = [-0.5, 0.5, 0, 1];
@@ -41,7 +41,7 @@ class Part {
       const first = this.kind.length;
       for (const c of corners) {
         this.position.push(...c.map((b) => b[1]));
-        this.anchor.push(...c.map((b) => b[0]), 0);
+        this.anchor.push(...c.map((b) => b[0]), c[1]![2] ?? 0);
         this.normal.push(...n);
         this.own.push(...col);
         this.kind.push(kind);
@@ -64,6 +64,13 @@ class Part {
     const [a, c, d, e]: Bound[] = [[x0[0], x0[1] + w], [x1[0], x1[1] - w], [y0[0], y0[1] + w], [y1[0], y1[1] - w]] as [Bound, Bound, Bound, Bound];
     this.box(x0, a!, y0, y1, z(back), z(front), 'flr', kind, col).box(c!, x1, y0, y1, z(back), z(front), 'flr', kind, col);
     return this.box(a!, c!, y0, d!, z(back), z(front), 'ft', kind, col).box(a!, c!, e!, y1, z(back), z(front), 'fd', kind, col);
+  }
+
+  /** Four bars round a field, only what is seen from outside: their faces and the edges towards the field. */
+  ring(x0: Bound, x1: Bound, y0: Bound, y1: Bound, w: number, back: Bound, front: Bound, col: Rgb): this {
+    const [a, c, d, e]: Bound[] = [[x0[0], x0[1] + w], [x1[0], x1[1] - w], [y0[0], y0[1] + w], [y1[0], y1[1] - w]] as [Bound, Bound, Bound, Bound];
+    this.box(x0, a!, y0, y1, back, front, 'fr', PART, col).box(c!, x1, y0, y1, back, front, 'fl', PART, col);
+    return this.box(a!, c!, y0, d!, back, front, 'ft', PART, col).box(a!, c!, e!, y1, back, front, 'fd', PART, col);
   }
 
   /** A field of a door leaf: moulding round it, and in the middle a raised board or glass. */
@@ -157,6 +164,49 @@ function open(): Part {
   return p.box([L, 0.06], [R, -0.06], [T, -0.14], [T, -0.08], z(-1.5), z(0.62), 'flrtd', STEEL);
 }
 
+/** How far a window's frame lies behind the wall when its house says nothing; the third number of an instance is added to it. */
+export const WINDOW_BACK = 0.11;
+/** Depth measured from the face of the frame, towards the street. */
+const fromFrame = (o: number): Bound => [-1, o - WINDOW_BACK];
+interface Sash { sashes: number; old?: boolean; transom?: number; bars?: boolean; blind?: boolean }
+/** Seen from outside: the opening's sides, the frame fixed in the wall, behind it by a centimetre the sashes with a joint round them, and the panes
+ *  deeper still. Plastic frames since the sixties show 10 cm, wooden ones of old houses 7 cm. */
+function windowOf({ sashes, old = false, transom, bars = false, blind = false }: Sash): Part {
+  const p = new Part();
+  const [w, sash, strip, joint] = old ? [0.032, 0.038, 0.021, 0.004] : [0.045, 0.052, 0.02, 0.005];
+  p.box([L, -1], [L, 0], [B, 0], [T, 0], fromFrame(-0.04), z(0), 'r', WALL, grey(0.94)).box([R, 0], [R, 1], [B, 0], [T, 0], fromFrame(-0.04), z(0), 'l', WALL, grey(0.94));
+  p.box([L, 0], [R, 0], [T, 0], [T, 1], fromFrame(-0.04), z(0), 'd', WALL, grey(0.8)).box([L, 0], [R, 0], [B, -1], [B, 0], fromFrame(-0.04), z(0), 't', OWN, STONE);
+  p.ring([L, 0], [R, 0], [B, 0], [T, 0], w, fromFrame(-0.034), fromFrame(0), grey(0.97));
+  p.box([L, w], [R, -w], [B, w], [T, -w], fromFrame(-0.034), fromFrame(-0.034), 'f', OWN, grey(0.06)); // the joints look into the dark
+  const rows: [Bound, Bound][] = transom ? [[[B, w + joint], [transom, -0.03]], [[transom, 0.03], [T, -w - joint]]] : [[[B, w + joint], [T, -w - joint]]];
+  for (const [y0, y1] of rows) {
+    for (let i = 0; i < sashes; i++) {
+      const x0: Bound = [i / sashes - 0.5, i ? strip * 0.4 : w + joint];
+      const x1: Bound = [(i + 1) / sashes - 0.5, i < sashes - 1 ? -strip * 0.4 : -w - joint];
+      p.ring(x0, x1, y0, y1, sash, fromFrame(-0.033), fromFrame(-0.011), grey(0.9));
+      const inner = (b: Bound, o: number): Bound => [b[0], b[1] + o];
+      p.box(inner(x0, sash), inner(x1, -sash), inner(y0, sash), inner(y1, -sash), fromFrame(-0.03), fromFrame(-0.03), 'f', GLASS);
+      if (!bars) continue;
+      const m = (i + 0.5) / sashes - 0.5;
+      p.box([m, -0.012], [m, 0.012], inner(y0, sash), inner(y1, -sash), fromFrame(-0.03), fromFrame(-0.013), 'flr', PART, grey(0.92));
+      for (const v of [0.36, 0.66]) p.box(inner(x0, sash), inner(x1, -sash), [v, -0.012], [v, 0.012], fromFrame(-0.03), fromFrame(-0.014), 'ftd', PART, grey(0.92));
+    }
+    for (let i = 1; i < sashes; i++) p.box([i / sashes - 0.5, -strip], [i / sashes - 0.5, strip], y0, y1, fromFrame(-0.012), fromFrame(old ? 0.012 : 0.002), 'flr'); // where two sashes meet
+  }
+  if (transom) p.box([L, w * 0.5], [R, -w * 0.5], [transom, -0.034], [transom, 0.034], fromFrame(-0.034), fromFrame(0.03), 'ftd');
+  if (!blind) return p;
+  p.box([L, 0.02], [R, -0.02], [T, 0, 1], [T, 0], fromFrame(0.012), fromFrame(0.012), 'f', BLIND, [0.8, 0.8, 0.77]);
+  return p.box([L, 0.02], [R, -0.02], [T, 0, 1], [T, 0, 0.96], fromFrame(0.012), fromFrame(0.022), 'ftd', OWN, grey(0.55)); // its last bar
+}
+/** Sill from the frame out of the opening, falling a little towards the street: `over` beyond the sides, `out` in front of the wall. */
+function sillOf(over: number, out: number, thick: number, kind: number): Part {
+  const [x0, x1]: [Bound, Bound] = [[L, -over], [R, over]];
+  const p = new Part().box(x0, x1, [B, 0.004 - thick], [B, 0.004], z(0), z(out), 'flrd', kind);
+  p.box(x0, x1, [B, 0], [B, 0.004], fromFrame(-0.004), z(out), 't', kind);
+  for (const i of [2, 3]) p.position[p.position.length - 3 * (4 - i) + 1] = 0.016; // the edge at the frame lies higher
+  return p;
+}
+
 export const GARAGES = ['depth_ribbed', 'depth_vents', 'depth_boards4', 'depth_boards5', 'depth_wooden', 'depth_open'] as const;
 
 export function depthKit(): Map<string, THREE.BufferGeometry> {
@@ -165,6 +215,15 @@ export function depthKit(): Map<string, THREE.BufferGeometry> {
   kit.set('depth_block', new Part().box([L, 0], [R, 0], [B, 0], [T, 0], [0, 0], [1, 0]));
   kit.set('depth_curb', new Part().box([L, 0], [R, 0], [B, 0], [T, 0], [0, 0], [1, 0], 'flrtdb')); // seen from behind as well
   kit.set('depth_soldiers', new Part().box([L, 0], [R, 0], [B, 0], [T, 0], [0, 0], [1, 0], 'flrtd', SOLDIERS)); // bricks on edge over an opening
+
+  // ---- windows: they take the place of the baked ones under the same names; origin at the sill
+  kit.set('win1', windowOf({ sashes: 1, blind: true })).set('win2', windowOf({ sashes: 2, blind: true })).set('win3', windowOf({ sashes: 3, blind: true })).set('strip', windowOf({ sashes: 4 }));
+  kit.set('win2t', windowOf({ sashes: 2, old: true, transom: 0.7 })).set('win2x', windowOf({ sashes: 2, old: true, bars: true }));
+  // size and depth of the window they belong to
+  kit.set('depth_sill_metal', sillOf(0.015, 0.045, 0.024, PART)).set('depth_sill_stone', sillOf(0.07, 0.06, 0.07, PART)).set('depth_sill_brick', sillOf(0.02, 0.035, 0.078, SOLDIERS));
+  // box of a roller blind under the lintel, and the rails it runs in
+  kit.set('depth_rollbox', new Part().box([L, 0], [R, 0], [T, -0.165], [T, 0], fromFrame(0), fromFrame(0.115), 'fd', PART)
+    .box([L, 0], [L, 0.045], [B, 0.012], [T, -0.165], fromFrame(0), fromFrame(0.026), 'fr', PART, grey(0.92)).box([R, -0.045], [R, 0], [B, 0.012], [T, -0.165], fromFrame(0), fromFrame(0.026), 'fl', PART, grey(0.92)));
 
   // ---- house doors: origin at the threshold
   const four = leaf(house()); // four raised panels
