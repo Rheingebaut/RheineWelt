@@ -1,7 +1,8 @@
 // Railway and tram tracks with their real shape (switch `trackBed`), made out of the bare strips in roads.glb while a
 // tile loads. Where the tracks run stays as the file has it; what they are made of and what they lie in is new.
+import * as THREE from 'three';
 import { nearestTrack, type Line } from './lines';
-import { Grid, now, type Floor, type Near, type P2, type Steps, type Surface } from './mesh';
+import { Grid, now, without, type Floor, type Near, type P2, type Steps, type Surface } from './mesh';
 import { railway } from './railway';
 import { tram, type TramResult } from './tram';
 
@@ -16,7 +17,10 @@ export interface TrackTile {
   groundAt: (x: number, z: number) => number | null;
   /** True on the border of the tile: the next one goes on there. */
   isBorder: (x: number, z: number) => boolean;
+  /** The square of the tile; without it nothing is cut at its edge. */
+  area?: { x0: number; z0: number; size: number };
 }
+const NOTHING = new THREE.BufferGeometry().setIndex([]).setAttribute('position', new THREE.BufferAttribute(new Float32Array(3), 3)).setAttribute('uv', new THREE.BufferAttribute(new Float32Array(2), 2));
 const BARE: TrackTile = { rails: [], groundAt: () => null, isBorder: () => false };
 
 export interface Dressed {
@@ -37,15 +41,22 @@ export function* dressing(items: readonly Surface[], t: TrackTile = BARE): Steps
   const train = has('rail') && has('sleeper');
   const trams = has('tram_rail') && t.rails.length > 0;
   for (const i of items) if (!((train && /^(rail|sleeper|ballast)$/.test(i.kind)) || (trams && /^tram_(rail|bed)$/.test(i.kind)))) surfaces.push(i);
+  const given = surfaces.length;
   if (train || trams) {
     const open = t.rails.filter((r) => !r.tunnel);
     const track = nearestTrack(open);
     yield;
     if (train) floors.push(yield* railway(items, surfaces, near, open, track, t.isBorder));
     if (trams) {
-      const laid = yield* tram(items, surfaces, near, open, track, t.groundAt, t.isBorder);
+      const laid = yield* tram(items, surfaces, near, open, track, t.groundAt, t.isBorder, t.area);
       grass = laid.grass;
       floors.push(laid.floor);
+      for (let i = 0; i < given; i++) {
+        const kind = surfaces[i]!.kind;
+        const left = yield* without(surfaces[i]!.geometry, kind.startsWith('mark') ? laid.bare : laid.patches);
+        surfaces[i] = { kind, geometry: left[0] ?? NOTHING };
+        for (const geometry of left.slice(1)) surfaces.push({ kind, geometry });
+      }
     }
   }
   return { surfaces, near, grass, floors };

@@ -131,7 +131,7 @@ export function placeWeeds(site: Site, tiles: readonly SiteTile[], objects: read
   for (const run of site.kerbs.runs) {
     if (!run[0] || !reaches(run[0].kerb.line, 1)) continue;
     for (const [i, k] of run.entries()) {
-      if (k.drop && k.drop !== 'corner') continue;
+      if ((k.drop && k.drop !== 'corner') || site.gone(k)) continue;
       const w = 0.15 + 0.05 * hash(k.x, k.z + 3);
       const j = (hash(k.z, k.x) - 0.5) * 0.45;
       grow(k.x + k.nx * w + k.nz * j, k.z + k.nz * w - k.nx * j, JOINT);
@@ -204,14 +204,14 @@ export function placeWeeds(site: Site, tiles: readonly SiteTile[], objects: read
       along(r.line, 0.45, (x, z, nx, nz) => {
         const h = hash(x, z + 9);
         const o = h < 0.12 ? (h / 0.12 - 0.5) * 1 : (h < 0.56 ? 1 : -1) * (1.35 + 1.3 * hash(z + 2, x));
-        grow(x + nx * o, z + nz * o, TRACK, true);
+        if (!site.swept(x + nx * o, z + nz * o)) grow(x + nx * o, z + nz * o, TRACK, true);
         const side = hash(x + 4, z) < 0.5 ? 1 : -1;
         const far = side * (2.4 + 1.9 * hash(z + 8, x));
-        grow(x + nx * far, z + nz * far, BANK, true);
+        if (!site.swept(x + nx * far, z + nz * far)) grow(x + nx * far, z + nz * far, BANK, true);
       });
       if (r.service || r.class === 'disused') along(r.line, 0.35, (x, z, nx, nz) => {
         const w = (hash(x + 6, z) - 0.5) * 3.6;
-        grow(x + nx * w, z + nz * w, SIDING, true);
+        if (!site.swept(x + nx * w, z + nz * w)) grow(x + nx * w, z + nz * w, SIDING, true);
       });
     }
     for (const a of t.areas ?? []) {

@@ -563,7 +563,7 @@ export class Streets {
     }
     if (laid.length) {
       const border = (v: number, from: number): boolean => Math.abs(v - from) < 0.05 || Math.abs(v - from - t.size) < 0.05;
-      const steps = dressing(laid, { rails: t.rails ?? [], groundAt: t.groundAt ?? (() => null), isBorder: (x, z) => border(x, t.x0) || border(z, t.z0) });
+      const steps = dressing(laid, { rails: t.rails ?? [], groundAt: t.groundAt ?? (() => null), isBorder: (x, z) => border(x, t.x0) || border(z, t.z0), area: t });
       let step = steps.next();
       for (; !step.done; step = steps.next()) await breathe();
       growOn(t.id, step.value.grass);

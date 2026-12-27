@@ -97,7 +97,7 @@ interface Bit {
 }
 /** The nearest point of the mapped tracks within 1.4 m, the way they run there, and which line it is. */
 export type NearTrack = (x: number, z: number) => { at: P2; line: Line } | null;
-export function nearestTrack(rails: readonly Line[]): NearTrack {
+export function nearestTrack(rails: readonly Line[], most = 1.4): NearTrack {
   const bits: Bit[] = [];
   for (const line of rails) {
     const p = rounded(line.line);
@@ -107,10 +107,10 @@ export function nearestTrack(rails: readonly Line[]): NearTrack {
       for (let i = 0; i <= n; i++) bits.push({ x: ax + ((bx - ax) * i) / n, z: az + ((bz - az) * i) / n, ax, az, bx, bz, line });
     }
   }
-  const grid = new Grid(4, bits);
+  const grid = new Grid(Math.max(4, most + 1.5), bits);
   return (x, z) => {
     let best: ReturnType<NearTrack> = null;
-    let d = 1.4;
+    let d = most;
     grid.each(x, z, ({ ax, az, bx, bz, line }) => {
       const [dx, dz] = [bx - ax, bz - az];
       const f = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));

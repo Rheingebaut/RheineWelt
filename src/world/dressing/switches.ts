@@ -9,6 +9,8 @@ export interface DressingParts {
   borders?: boolean;
   /** Covers, drains, cracks, patches and leaves on the carriageways. */
   wear: boolean;
+  /** Tracks cut kerbs out of their way (switch `trackBed`). */
+  tracks?: boolean;
   /** Parked cars, and bicycles at stands and fences. */
   parked: boolean;
   /** Graves in the cemeteries (switch `graves`); not said = yes. */
@@ -31,4 +33,4 @@ export const DRESSING = {
 };
 
 /** What is asked for at the start of the game. */
-export const dressingParts = (): DressingParts => ({ plots: DRESSING.plots, borders: !isOn('barriers'), wear: DRESSING.wear, parked: isOn('parkedCars'), graves: isOn('graves'), weeds: isOn('unkraut'), graffiti: isOn('graffiti'), posters: isOn('posters'), gardens: isOn('gaerten') });
+export const dressingParts = (): DressingParts => ({ plots: DRESSING.plots, borders: !isOn('barriers'), wear: DRESSING.wear, tracks: isOn('trackBed'), parked: isOn('parkedCars'), graves: isOn('graves'), weeds: isOn('unkraut'), graffiti: isOn('graffiti'), posters: isOn('posters'), gardens: isOn('gaerten') });

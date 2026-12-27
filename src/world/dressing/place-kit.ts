@@ -747,7 +747,7 @@ export function placeKit(site: Site, kit: StreetCatalogue, shelters: Map<string,
           const [ux, uz] = [(bx - ax) / l, (bz - az) / l];
           const set = (kind: string, s: number, o: number, rotation: number, scale: number, alpha: number): void => {
             const [x, z] = [ax + ux * s - uz * o, az + uz * s + ux * o];
-            if (onLane(x, z)) decals.push({ kind, x, z, rotation, scale, alpha });
+            if (onLane(x, z) && !site.tramBed(x, z)) decals.push({ kind, x, z, rotation, scale, alpha });
           };
           for (let m = Math.ceil((s0 - 14) / 45) * 45 + 14; m < s0 + l; m += 45) if (m >= s0) set('decal-manhole', m - s0, 0.6, m, 1, 1);
           for (let m = Math.ceil(s0 / 9) * 9; m < s0 + l; m += 9) {
@@ -764,6 +764,7 @@ export function placeKit(site: Site, kit: StreetCatalogue, shelters: Map<string,
       for (let i = 9; i < kerbRun.length; i++) {
         const k = kerbRun[i]!;
         const step = Math.round(k.at / 0.5);
+        if (site.gone(k)) continue;
         const [gx, gz] = [k.x - k.nx * 0.27, k.z - k.nz * 0.27];
         if (step % 54 === 20 && k.drop === null) decals.push({ kind: 'decal-drain', x: gx, z: gz, rotation: face(k.nx, k.nz), scale: 1, alpha: 1 });
         else if (step % 31 === 7 && hash(k.x, k.z) < 0.6 && site.trunk({ x: k.x, z: k.z, hx: 5, hz: 5, r: 0 })) decals.push({ kind: 'decal-leaves', x: gx - k.nx * 0.2, z: gz - k.nz * 0.2, rotation: k.at, scale: 0.7 + 0.5 * hash(k.z, 4), alpha: 0.85 });

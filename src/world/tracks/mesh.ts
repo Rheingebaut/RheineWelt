@@ -1,6 +1,6 @@
 // Tools of the tracks: strips and boxes with the corners that streets.ts wants, things found by their place, and
 // the surfaces of a tile asked for at a point. Pure geometry.
-import type * as THREE from 'three';
+import * as THREE from 'three';
 import { geometryOf } from '../meshes';
 
 export interface Surface {
@@ -171,55 +171,76 @@ export function* topOf(parts: readonly Surface[], spots: Iterable<P2>, reach: nu
   };
 }
 
-/** A line across the ground: a point on it and the way it is crossed. */
-export interface Cut {
-  x: number;
-  z: number;
-  dx: number;
-  dz: number;
-}
+/** A patch of ground that something else covers: four corners in order around it, no dent. */
+export type Patch = readonly [P2, P2, P2, P2];
 
-/**
- * The triangles of a surface sorted anew by what `kindAt` says for their middle; those that lie across one of the
- * `cuts` (within 2.5 m of it) are cut there, so that one surface ends in a straight line and the next begins.
- */
-export function resort(g: THREE.BufferGeometry, cuts: readonly Cut[], kindAt: (x: number, z: number) => string, yAt?: (x: number, z: number, y: number, kind: string) => number): Map<string, Mesh> {
+/** The surface without the patches. Untouched ones come back as they are. */
+export function* without(g: THREE.BufferGeometry, patches: Grid<{ x: number; z: number; r: number; patch: Patch }>): Steps<THREE.BufferGeometry[]> {
   const [P, N, U, M, I] = [g.getAttribute('position'), g.getAttribute('normal'), g.getAttribute('uv'), g.getAttribute('uv1'), g.index!];
-  const near = new Grid(6, cuts);
   type V = number[];
   const read = (i: number): V => [P.getX(i), P.getY(i), P.getZ(i), N ? N.getX(i) : 0, N ? N.getY(i) : 1, N ? N.getZ(i) : 0, U.getX(i), U.getY(i), M ? M.getX(i) : 0, M ? M.getY(i) : 1];
-  const out = new Map<string, Mesh>();
-  const put = (poly: V[]): void => {
-    const [mx, mz] = [0, 2].map((k) => poly.reduce((s, v) => s + v[k]!, 0) / poly.length) as [number, number];
-    const kind = kindAt(mx, mz);
-    let m = out.get(kind);
-    if (!m) out.set(kind, (m = new Mesh()));
-    const ids = poly.map((v) => m.corner(v[0]!, yAt ? yAt(v[0]!, v[2]!, v[1]!, kind) : v[1]!, v[2]!, v[3]!, v[4]!, v[5]!, v[6]!, v[7]!, v[8]!, v[9]!));
-    for (let k = 1; k + 1 < ids.length; k++) m.tri(ids[0]!, ids[k]!, ids[k + 1]!);
-  };
+  const keep: number[] = [];
+  const m = new Mesh();
+  let cut = false;
   for (let k = 0; k + 2 < I.count; k += 3) {
-    let polys: V[][] = [[read(I.getX(k)), read(I.getX(k + 1)), read(I.getX(k + 2))]];
-    const [x, z] = [polys[0]!.reduce((s, v) => s + v[0]!, 0) / 3, polys[0]!.reduce((s, v) => s + v[2]!, 0) / 3];
-    near.each(x, z, (c) => {
-      if (Math.hypot(c.x - x, c.z - z) > 3.2) return;
-      polys = polys.flatMap((poly) => {
-        const d = poly.map((v) => (v[0]! - c.x) * c.dx + (v[2]! - c.z) * c.dz);
-        if (d.every((v) => v > -1e-3) || d.every((v) => v < 1e-3)) return [poly];
-        const [before, after]: [V[], V[]] = [[], []];
-        poly.forEach((v, i) => {
-          const j = (i + 1) % poly.length;
-          (d[i]! < 0 ? before : after).push(v);
-          if (d[i]! < 0 !== d[j]! < 0) {
-            const f = d[i]! / (d[i]! - d[j]!);
-            const q = v.map((a, n) => a + (poly[j]![n]! - a) * f);
-            before.push(q);
-            after.push(q);
-          }
-        });
-        return [before, after].filter((p) => p.length > 2);
-      });
+    if (k % 6000 === 5997) yield;
+    const [a, b, c] = [I.getX(k), I.getX(k + 1), I.getX(k + 2)];
+    const [x, z] = [(P.getX(a) + P.getX(b) + P.getX(c)) / 3, (P.getZ(a) + P.getZ(b) + P.getZ(c)) / 3];
+    let polys: V[][] | null = null;
+    const r = Math.max(Math.hypot(P.getX(a) - x, P.getZ(a) - z), Math.hypot(P.getX(b) - x, P.getZ(b) - z), Math.hypot(P.getX(c) - x, P.getZ(c) - z));
+    patches.each(x, z, (q) => {
+      if (Math.hypot(q.x - x, q.z - z) > q.r + r) return;
+      polys = (polys ?? [[read(a), read(b), read(c)]]).flatMap((poly) => minus(poly, q.patch));
     });
-    polys.forEach(put);
+    const left = polys as V[][] | null;
+    if (!left || (left.length === 1 && left[0]!.length === 3 && left[0]!.every((v, n) => v[0] === P.getX([a, b, c][n]!) && v[2] === P.getZ([a, b, c][n]!)))) {
+      keep.push(a, b, c);
+      continue;
+    }
+    cut = true;
+    for (const poly of left) {
+      const ids = poly.map((v) => m.corner(...(v as Parameters<Mesh['corner']>)));
+      for (let n = 1; n + 1 < ids.length; n++) m.tri(ids[0]!, ids[n]!, ids[n + 1]!);
+    }
+  }
+  if (!cut) return [g];
+  const out: Surface[] = [];
+  if (keep.length) {
+    const rest = new THREE.BufferGeometry(); // the same corners, fewer triangles
+    for (const [name, of] of Object.entries(g.attributes)) rest.setAttribute(name, of);
+    rest.setIndex(keep);
+    out.push({ kind: '', geometry: rest });
+  }
+  m.to(out, '');
+  return out.map((o) => o.geometry);
+}
+
+/** What of a flat piece lies outside a patch, in pieces without dents. */
+function minus(poly: number[][], patch: Patch): number[][][] {
+  const turn = patch.reduce((s, p, i) => s + p[0] * patch[(i + 1) % 4]![1] - patch[(i + 1) % 4]![0] * p[1], 0) < 0 ? -1 : 1;
+  const out: number[][][] = [];
+  let rest = poly;
+  for (let i = 0; i < 4 && rest.length > 2; i++) {
+    const [p, q] = [patch[i]!, patch[(i + 1) % 4]!];
+    const l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    if (l < 1e-4) continue;
+    // > 0 = inside of this side
+    const d = rest.map((v) => (((q[0] - p[0]) * (v[2]! - p[1]) - (q[1] - p[1]) * (v[0]! - p[0])) * turn) / l);
+    if (d.every((v) => v > -1e-4)) continue;
+    if (d.every((v) => v < 1e-4)) return [poly]; // beside it
+    const [inner, outer]: [number[][], number[][]] = [[], []];
+    rest.forEach((v, n) => {
+      const o = (n + 1) % rest.length;
+      (d[n]! < 0 ? outer : inner).push(v);
+      if (d[n]! < 0 !== d[o]! < 0) {
+        const f = d[n]! / (d[n]! - d[o]!);
+        const w = v.map((a, c) => a + (rest[o]![c]! - a) * f);
+        inner.push(w);
+        outer.push(w);
+      }
+    });
+    if (outer.length > 2) out.push(outer);
+    rest = inner;
   }
   return out;
 }

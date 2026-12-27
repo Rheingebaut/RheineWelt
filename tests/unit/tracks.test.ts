@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { dressing, dressTracks, type Surface } from '../../src/world/tracks';
 import { pointsOf } from '../../src/world/tracks/lines';
 import { now } from '../../src/world/tracks/mesh';
+import { kerbGone, sweptBy } from '../../src/world/tracks/gone';
 import { evened, readSleepers, shared } from '../../src/world/tracks/railway';
 import { sleeper } from '../../src/world/tracks/ballast';
 
@@ -106,11 +107,11 @@ describe('tram', () => {
   const rail: [number, number, number][] = [[-0.055, -0.03, 0], [-0.05, 0.008, 0.038], [0.05, 0.008, 0.138], [0.055, -0.03, 0.177]];
   const tram = (): Surface[] => [{ kind: 'tram_rail', geometry: strip(-0.7525, rail, 1.5) }, { kind: 'tram_rail', geometry: strip(0.7525, rail, 1.5) }, { kind: 'tram_bed', geometry: strip(0, [[-1.35, 0, 0], [1.35, 0, 2.7]], 1.5) }];
   const lay = (...more: Surface[]): ReturnType<typeof run> => run([...tram(), ...more]);
-  const run = (items: Surface[]) => {
-    const steps = dressing(items, { rails: [{ line: [0, 0, 30, 0], class: 'tram' }], groundAt: bump, isBorder: () => false });
+  const run = (items: Surface[], area?: { x0: number; z0: number; size: number }) => {
+    const steps = dressing(items, { rails: [{ line: [0, 0, 30, 0], class: 'tram' }], groundAt: bump, isBorder: () => false, area });
     let s = steps.next();
     while (!s.done) s = steps.next();
-    return { kinds: [...new Set(s.value.surfaces.map((q) => q.kind))].sort(), ...s.value };
+    return { kinds: [...new Set(s.value.surfaces.filter((q) => q.geometry.index!.count).map((q) => q.kind))].sort(), ...s.value };
   };
 
   it('has the groove on the inner side of both rails', () => {
@@ -134,5 +135,43 @@ describe('tram', () => {
     expect(kinds).toEqual(['ballast', 'ballast_edge', 'rail', 'sleeper']);
   });
 
+  it('cuts an island with its kerb out of the way of the tram and lays one field of setts to the street', () => {
+    const island: Surface = { kind: 'bank_paved', geometry: strip(0.6, [[-2.2, 0.1, 0], [1.2, 0.1, 3.4]], 1.5) };
+    const kerb: Surface = { kind: 'kerb', geometry: strip(0.6, [[-2.35, 0.11, 0], [-2.2, 0.11, 0.15]], 1.5) };
+    const lane = (z: number): Surface => ({ kind: 'road_asphalt', geometry: strip(z, [[-2, 0, 0], [2, 0, 4]], 1.5) });
+    const out = lay(island, kerb, lane(-3.75), lane(3.8));
+    expect(out.kinds).toEqual(['road_asphalt', 'track_groove', 'track_sett', 'track_sill']);
+    for (const q of out.surfaces) if (/^(bank|kerb)/.test(q.kind)) expect(q.geometry.index!.count).toBe(0);
+    const g = out.surfaces.find((q) => q.kind === 'track_sett')!.geometry;
+    g.computeBoundingBox();
+    expect(g.boundingBox!.max.z).toBeCloseTo(1.8, 0);
+    expect(g.boundingBox!.min.z).toBeCloseTo(-1.75, 0);
+  });
+
+  it('runs on to the edge of the tile and is cut there', () => {
+    const out = run([...tram(), { kind: 'bank_paved', geometry: strip(0, [[-2, 0.1, 0], [2, 0.1, 4]], 1.5) }], { x0: 0, z0: -15, size: 30 });
+    const drawn = out.surfaces.filter((q) => q.kind === 'track_sett').flatMap(({ geometry: g }) => Array.from(g.index!.array, (i) => g.getAttribute('position').getX(i)));
+    expect([Math.min(...drawn), Math.max(...drawn)].map((v) => Number(v.toFixed(3)))).toEqual([0, 30]);
+  });
+
   it('leaves trams alone where no tracks are mapped', () => expect(dressTracks(tram()).map((s) => s.kind)).toEqual(tram().map((s) => s.kind)));
+});
+
+describe('what stands in the way of a tram', () => {
+  const line = [0, 0, 50, 0];
+  const tram = [{ class: 'tram', line }];
+
+  it('drops the kerbs of an island that a tram runs over, and keeps those of the pavement beside the lane', () => {
+    const gone = kerbGone(tram);
+    expect(gone({ x: 20, z: 1, nx: 0, nz: 1 })).toBe(true); // under the tram
+    expect(gone({ x: 20, z: 3, nx: 0, nz: -1 })).toBe(true); // the island lies towards the track
+    expect(gone({ x: 20, z: 3, nx: 0, nz: 1 })).toBe(false); // the pavement lies away from it
+    expect(gone({ x: 20, z: 9, nx: 0, nz: -1 })).toBe(false);
+  });
+
+  it('knows where trams run, and leaves railways, old sidings and tunnels alone', () => {
+    expect(sweptBy(tram)(20, 1.4)).toBe(true);
+    expect(sweptBy(tram)(20, 2)).toBe(false);
+    for (const r of [{ class: 'rail', line }, { class: 'disused', line }, { class: 'tram', line, tunnel: true as const }]) expect(sweptBy([r])(20, 0)).toBe(false);
+  });
 });

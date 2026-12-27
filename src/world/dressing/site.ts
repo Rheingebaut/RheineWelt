@@ -101,6 +101,12 @@ export class Site {
   readonly streets: RoadIndex;
   readonly ways: RoadIndex;
   readonly kerbs: KerbIndex;
+  /** Beds of trams: no patched holes or cracks of the street on them. */
+  tramBed: (x: number, z: number) => boolean = () => false;
+  /** Where trams run: nothing grows there. */
+  swept: (x: number, z: number) => boolean = () => false;
+  /** Kerbs that are no longer there, because a tram runs through them (src/world/tracks/). */
+  gone: (k: { x: number; z: number; nx: number; nz: number }) => boolean = () => false;
   readonly houses: RingIndex;
   readonly grounds: RingIndex;
   readonly taken = new Taken();

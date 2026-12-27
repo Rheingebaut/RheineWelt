@@ -4,6 +4,7 @@ import type { GroundAt, KerbLine, ObjectCollision, ParkingRow } from '../../core
 import { RoadIndex, insideRing } from '../lines';
 import { carShape, kitShape, type CarCatalogue, type Decal, type Placed, type StreetCatalogue } from './catalogue';
 import { placeCars, type CarStats } from './place-cars';
+import { kerbGone, sweptBy } from '../tracks/gone';
 import { placeBicycles, placeKit, shelterOutlines, type KitStats } from './place-kit';
 import { gardenBodies } from './gardens/kit';
 import { graveBodies, placeGraves } from './place-graves';
@@ -72,6 +73,12 @@ export function planDressing(input: PlanInput, on: DressingParts = dressingParts
   const t0 = performance.now();
   const shelters = shelterOutlines(input.tiles);
   const site = new Site(input.tiles, input.edges.kerbs, input.surface, input.standAt, input.keepFree, new Set(shelters.values()), input.decks, input.area);
+  if (on.tracks) {
+    const rails = input.tiles.flatMap((t) => t.rails ?? []);
+    site.gone = kerbGone(rails);
+    site.swept = sweptBy(rails);
+    site.tramBed = sweptBy(rails, 2.8);
+  }
   const plan = placeKit(site, input.kit, shelters, { ...on, signs: input.signs ?? null });
   const cars = on.parked ? placeCars(site, input.edges.parking, input.cars) : null;
   const bicycles = on.parked ? placeBicycles(site, plan, input.kit) : [];

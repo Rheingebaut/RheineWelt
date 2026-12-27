@@ -6,6 +6,7 @@ import { GROOVED } from './grooved';
 export const TRACK_KINDS = {
   track_groove: { tex: null, metres: 1, colour: [0.07, 0.066, 0.06] as [number, number, number], lo: 1, hi: 1, hue: 0, bump: 0, shine: 0.3, order: 4, blur: 5, metal: 0.5 },
   track_box: { tex: null, metres: 1, colour: [0.15, 0.165, 0.15] as [number, number, number], lo: 1, hi: 1, hue: 0, bump: 0, shine: 0.3, order: 3, blur: 5 },
+  track_sett: { tex: 'asphalt_new', metres: 0.9, colour: [0.168, 0.162, 0.152] as [number, number, number], lo: 0.94, hi: 1.08, hue: 0.05, bump: 0.5, shine: 0.3, order: 3, blur: 5 },
   track_sill: { tex: 'asphalt_new', metres: 2.1, colour: [0.27, 0.262, 0.245] as [number, number, number], lo: 0.94, hi: 1.08, hue: 0.05, bump: 0.6, shine: 0.3, order: 3, blur: 5, joint: 1 },
 };
 
@@ -64,6 +65,22 @@ export function trackGlsl(indexOf: (kind: string) => number): TrackGlsl {
         inside = mix( inside, vec3( 0.026, 0.021, 0.016 ) * ( 0.6 + 0.8 * sn( vec2( vUvM.y * 3.0, 1.0 ) ) ), step( 0.999, deep ) );
         c = mix( c, inside, open );
         tSteel = run * ( 1.0 - open );
+      }
+      if ( ${is('track_sett')} ) {
+        // granite setts in rows across the track, every stone its own tone, joints of sand
+        const vec2 STONE = vec2( 0.155, 0.125 );
+        float row = floor( vUvM.y / STONE.y );
+        vec2 q = vec2( vUvM.x / STONE.x + ( mod( row, 2.0 ) * 0.5 + ( sh( vec2( row, 2.0 ) ) - 0.5 ) * 0.22 ), vUvM.y / STONE.y );
+        vec2 stone = vec2( floor( q.x ), row ), f = fract( q ), d = ( 0.5 - abs( f - 0.5 ) ) * STONE;
+        float wear = ( sn( vXZ * 19.0 ) - 0.5 ) * 0.008, w = max( max( fwidth( vUvM.x ), fwidth( vUvM.y ) ), 0.002 );
+        float near = clamp( 0.05 / w - 0.6, 0.0, 1.0 );
+        float joint = 1.0 - smoothstep( 0.005, 0.0085 + w, min( d.x, d.y ) + wear + ( sh( stone + 5.0 ) - 0.5 ) * 0.004 );
+        c *= mix( 1.0, 0.82 + 0.36 * sh( stone ), 0.35 + 0.65 * near );
+        c = mix( c, c * vec3( 1.05, 0.98, 0.93 ), step( 0.8, sh( stone + 9.0 ) ) * near );
+        c = mix( c * mix( 0.86, 1.0, near ), vec3( 0.066, 0.061, 0.052 ), joint * near );
+        vec2 lean = smoothstep( vec2( 0.03 ), vec2( 0.004 ), d ) * sign( f - 0.5 );
+        sBump.xy = sBump.xy * 0.6 + ( lean * 0.5 + ( vec2( sh( stone + 1.0 ), sh( stone + 2.0 ) ) - 0.5 ) * 0.12 ) * near;
+        sBump.z = mix( 0.55, 0.95, joint );
       }
       if ( ${is('track_box')} ) c *= ( 0.85 + 0.3 * sn( vXZ * 7.0 ) ) * mix( 1.0, 0.7, smoothstep( 0.45, 0.8, sn( vXZ * 23.0 + 5.0 ) ) );
       if ( ${is('sleeper')} ) {
