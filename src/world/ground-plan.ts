@@ -4,6 +4,7 @@
 // Drives of garages are laid into it first, so that no lawn or earth is left on them. Classes by number: src/world/surfaces.ts.
 import type { Slab } from './drives/plan';
 import { reasonGround, type Reasons } from './ground-reason';
+import { patches } from './patches';
 
 /** Metres shown by the full range of the distance channel, to both sides of a border. */
 export const REACH = 2;
@@ -65,29 +66,6 @@ function blur(a: Float32Array, n: number, r: number): Float32Array {
     return f;
   };
   return turned(along(turned(along(a.slice()), n)), n);
-}
-
-/** Gives every connected patch of one value a number; calls back with its pixels. */
-function patches(value: ArrayLike<number>, n: number, wanted: (v: number) => boolean, visit: (pixels: Int32Array, value: number) => void): void {
-  const seen = new Uint8Array(n * n);
-  const list = new Int32Array(n * n);
-  for (let s = 0; s < n * n; s++) {
-    if (seen[s] || !wanted(value[s]!)) continue;
-    let [head, tail] = [0, 1];
-    list[0] = s;
-    seen[s] = 1;
-    while (head < tail) {
-      const k = list[head++]!;
-      const i = k % n;
-      for (let side = 0; side < 4; side++) {
-        const q = side === 0 ? (i ? k - 1 : -1) : side === 1 ? (i < n - 1 ? k + 1 : -1) : side === 2 ? k - n : k + n;
-        if (q < 0 || q >= n * n || seen[q] || value[q] !== value[s]) continue;
-        seen[q] = 1;
-        list[tail++] = q;
-      }
-    }
-    visit(list.subarray(0, tail), value[s]!);
-  }
 }
 
 /** Border lines of `f` at one half, pixel coordinates of middles; closed lines end where they begin. */

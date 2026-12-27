@@ -28,7 +28,8 @@ export const STONES: Record<string, readonly [number, number, number, number]> =
   pave_blocks: [0.3, 0.3, 0.005, 0.5],
   pave_slabs: [0.5, 0.5, 0.005, 0.5],
   pave_stand: [0.5, 0.5, 0.005, 0.5],
-  pave_drive: [0.1, 0.1, 0.009, 2],
+  // bigger setts in rows across the way of the cars (driveways.ts gives them their direction)
+  pave_drive: [0.16, 0.16, 0.011, 0.5],
   road_sett: [0.1, 0.1, 0.009, 2],
   tram_bed: [0.1, 0.1, 0.009, 2],
   drive_sett: [0.1, 0.1, 0.009, 2],

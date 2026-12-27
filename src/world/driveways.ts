@@ -58,11 +58,14 @@ export function driveways(kerbs: readonly KerbLine[], roads: readonly Pick<RoadL
   return out;
 }
 
-/** Lays the bands into pavements and verges, in place; `lay` gives what was grass the rows of the pavement. */
-export function layDriveways(surfaces: readonly Surface[], bands: readonly Outline[], lay: (s: Surface) => void): Surface[] {
+/** Lays the bands into pavements and verges, in place with rows along the street's kerb, one direction from end to end. */
+export function layDriveways(surfaces: readonly Surface[], bands: readonly Outline[]): Surface[] {
   const ground = surfaces.filter((s) => /^(pave_|verge_|bank_paved)/.test(s.kind) && !s.kind.endsWith('_edge'));
   const made: Surface[] = [];
   bands.forEach((o, i) => {
+    const [[ax, az], [bx, bz]] = [o[0]!, o[1]!];
+    const l = Math.hypot(bx - ax, bz - az) || 1;
+    const [ux, uz] = [(bx - ax) / l, (bz - az) / l];
     for (const { geometry, kind } of ground) {
       const part = partInside(geometry, o);
       if (!part) continue;
@@ -72,7 +75,11 @@ export function layDriveways(surfaces: readonly Surface[], bands: readonly Outli
       if (kind.startsWith('verge_')) {
         const M = part.getAttribute('uv1');
         for (let k = 0; M && k < M.count; k++) M.setXY(k, 0.1, 1);
-        lay(s);
+      }
+      const [P, U] = [part.getAttribute('position'), part.getAttribute('uv')];
+      for (let k = 0; k < U.count; k++) {
+        const [x, z] = [P.getX(k) - ax, P.getZ(k) - az];
+        U.setXY(k, z * ux - x * uz, x * ux + z * uz);
       }
       made.push(s);
     }

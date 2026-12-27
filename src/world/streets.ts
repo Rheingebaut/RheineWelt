@@ -273,7 +273,11 @@ function makeMaterial(part: StreetPart, photo: THREE.Texture, rect: THREE.Vector
       float sMetal = more.z * ( 1.0 - far );
       float sShine = mix( more.x, 0.25, far );
       sBump.xy *= 1.0 - far;
-      ${part === 'edge' ? 'diffuseColor.a *= smoothstep( 0.15, 0.85, vMask.y + ( sn( vXZ * 9.0 ) * 0.6 + sn( vXZ * 2.3 ) * 0.4 - 0.5 ) * 0.7 ) * ( 1.0 - far );' : ''}`;
+      ${part === 'edge' ? `float rag = sn( vXZ * 9.0 ) * 0.6 + sn( vXZ * 2.3 ) * 0.4 - 0.5;
+      ${real ? `if ( vKind == ${KINDS.indexOf('path_gravel')} && vMask.x < 0.004 ) { // a gravel path is rolled up to a cut lawn; only trails fray out
+        float soft = max( 0.06, fwidth( vMask.y ) );
+        diffuseColor.a *= smoothstep( 0.5 - soft, 0.5 + soft, vMask.y + rag * 0.12 ) * ( 1.0 - far );
+      } else` : ''} diffuseColor.a *= smoothstep( 0.15, 0.85, vMask.y + rag * 0.7 ) * ( 1.0 - far );` : ''}`;
     const paint = /* glsl */ `
       float far = smoothstep( uRange * ${FADE_FROM.toFixed(2)}, uRange, length( vViewPosition ) );
       int mark = vKind == ${MARKS.indexOf('line_yellow')} ? 0 : vKind;
@@ -651,7 +655,7 @@ export class Streets {
       const paved = paveStands(pieces, stands, t.stops.trees);
       for (const s of paved) if (ALONG_KERBS.test(s.kind)) courses?.lay(s.geometry);
       pieces.push(...paved);
-      pieces.push(...layDriveways(pieces, bands, (s) => courses?.lay(s.geometry)));
+      pieces.push(...layDriveways(pieces, bands));
       pieces.push(...guideStones(pieces, stands));
     }
     if (real && t.drives?.length) pieces.push(...crossVerges(pieces, t.drives));

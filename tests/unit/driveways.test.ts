@@ -25,7 +25,12 @@ it('a driveway crosses verge and pavement in one straight band, and nothing is l
   const bands = driveways([kerb([0, 0, 60, 0], [20, 24])], [{ class: 'service', line: [22, -4, 22, 12] }]);
   expect(bands).toHaveLength(1);
   const surfaces = [{ geometry: plane(0, 1), kind: 'verge_grass' }, { geometry: plane(1, 3), kind: 'pave_slabs' }];
-  const made = layDriveways(surfaces, bands, () => undefined);
+  const made = layDriveways(surfaces, bands);
+  // one direction of rows: across from the kerb, along it from the side of the band
+  for (const { geometry: g } of made) {
+    const [P, U] = [g.getAttribute('position'), g.getAttribute('uv')];
+    for (let k = 0; k < P.count; k++) expect([U.getX(k), U.getY(k)]).toEqual([expect.closeTo(P.getZ(k), 3), expect.closeTo(P.getX(k) - 20.05, 3)]);
+  }
   const setts = made.reduce((n, s) => n + area(s.geometry), 0);
   expect(new Set(made.map((s) => s.kind))).toEqual(new Set(['pave_drive']));
   expect(setts).toBeCloseTo(3.9 * 3, 1);

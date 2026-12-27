@@ -5,8 +5,9 @@
 // the outlines are put straight (ground-plan.ts). Pure; pixels as in that file.
 import type { Slab } from './drives/plan';
 import { eachRoadTriangle } from './dressing/surface-map';
+import { patches } from './patches';
 
-const [ASPHALT, PAVED, GRAVEL, LAWN, SOIL, WATER, BALLAST, HOUSE] = [1, 2, 3, 4, 7, 8, 10, 11];
+const [ASPHALT, PAVED, GRAVEL, LAWN, FOREST, SOIL, WATER, BALLAST, HOUSE] = [1, 2, 3, 4, 6, 7, 8, 10, 11];
 /** Classes that may spread over ground without a reason. */
 const GREEN = [0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0];
 
@@ -157,6 +158,9 @@ function spread(classes: Uint8Array, n: number, open: (k: number) => boolean, fr
 /** Metres: gravel narrower than this beside a path is the path's ragged hem. */
 const HEM = 4;
 
+/** Square metres: trees on a smaller island between the paths of a park stand in mown grass; only bigger ground is a wood. */
+const GROVE = 1200;
+
 /** Laid out by a gardener: its shapes are curves, not plots along houses. */
 const PARK = /^(park|garden|cemetery)$/;
 
@@ -219,6 +223,18 @@ export function reasonGround(picture: Uint8Array, n: number, metres: number, sla
   const toPath = distances(n, metres, (k) => cover[k] === Cover.gravel || cover[k] === Cover.earth);
   for (let k = 0; k < N2; k++) if (loose(k) && !tagged[k] && toPath[k]! < HEM && !square(k)) gone[k] = 1;
   spread(out, n, (k) => gone[k] === 1, (c) => GREEN[c] === 1, LAWN);
+  // the picture calls all ground below trees a wood, on every island between the paths of a park too
+  const wood = Uint8Array.from({ length: N2 }, (_, k) => (!cover[k] && out[k] === FOREST ? 1 : 0));
+  patches(wood, n, (v) => v === 1, (pixels) => {
+    if (pixels.length * metres * metres >= GROVE) return;
+    let within = 0;
+    for (const k of pixels) {
+      // the tile beside it may hold the bigger part
+      if (k % n === 0 || k % n === n - 1 || k < n || k >= N2 - n) return;
+      within += park[k]!;
+    }
+    if (within * 2 > pixels.length) for (const k of pixels) out[k] = LAWN;
+  });
   // below the streets
   spread(out, n, (k) => cover[k]! > 0 && picture[k] !== HOUSE && picture[k] !== WATER, (c) => c !== HOUSE && c !== WATER && c !== SOIL, LAWN);
   return { picture: out, park, street: cover.map((c) => CLASS[c]!) };
