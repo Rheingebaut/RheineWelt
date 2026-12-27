@@ -57,12 +57,11 @@ const WEAR = /* glsl */ `
       float wh( vec2 p ) { p = fract( mod( p, 4096.0 ) * vec2( 0.1031, 0.1137 ) ); p += dot( p, p.yx + 33.33 ); return fract( ( p.x + p.y ) * p.x ); }
       float wn( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f );
         return mix( mix( wh( i ), wh( i + vec2( 1.0, 0.0 ) ), f.x ), mix( wh( i + vec2( 0.0, 1.0 ) ), wh( i + 1.0 ), f.x ), f.y ); }
-      // x: grime, marks of rain and dark spills (a factor), y: sand and dust in the hollows, z: damp, where moss grows
+      // x: grime and marks of rain (a factor; stains have a cause and are placed: dressing/place-wear.ts), y: sand and dust in the hollows, z: damp, where moss grows
       vec3 wearAt( vec2 p, float wall ) {
         float edge = wn( p * 9.0 ), fine = wn( p * 3.7 + 3.0 );
-        float grime = smoothstep( 0.42, 0.8, wn( p * 0.62 + 19.0 ) * 0.7 + fine * 0.3 );
-        float spill = smoothstep( 0.74, 0.82, wn( p * 1.15 + 53.0 ) + 0.1 * ( edge - 0.5 ) );
-        float k = ( 1.1 - 0.34 * grime ) * ( 1.0 - 0.32 * spill ) * ( 1.0 - wall * ( 0.08 + 0.3 * wn( p * 2.3 + 11.0 ) ) ) * ( 0.9 + 0.2 * wn( p * 0.11 ) );
+        float grime = smoothstep( 0.42, 0.85, wn( p * 1.1 + 19.0 ) * 0.6 + fine * 0.4 );
+        float k = ( 1.05 - 0.17 * grime ) * ( 1.0 - wall * ( 0.08 + 0.3 * wn( p * 2.3 + 11.0 ) ) ) * ( 0.9 + 0.2 * wn( p * 0.11 ) );
         return vec3( k, 0.38 * smoothstep( 0.55, 0.88, wn( p * 0.8 + 88.0 ) * 0.75 + edge * 0.25 ), clamp( wall * 1.1 + smoothstep( 0.52, 0.85, wn( p * 0.42 + 31.0 ) ) * 0.75, 0.0, 1.0 ) );
       }`;
 
