@@ -6,6 +6,7 @@ import { foliageMaterial } from '../../src/world/vegetation/foliage';
 import { marketsOpen, setMarketDay } from '../../src/world/market/plan';
 import { Forecast } from '../../src/world/weather/forecast';
 import manifest from '../../public/vegetation/manifest.json';
+import models from '../../public/vegetation/trees/manifest.json';
 
 const days = Array.from({ length: 365 }, (_, i) => {
   const d = new Date(Date.UTC(2006, 0, 1 + i));
@@ -40,7 +41,8 @@ describe('the year', () => {
     expect(runs).not.toContain('vTree');
   });
   it('names only species that exist', () => {
-    for (const id of DECIDUOUS) expect(Object.keys(manifest.species)).toContain(id);
+    // the model trees (switch `modelTrees`) bring species of their own
+    for (const id of DECIDUOUS) expect(Object.keys({ ...manifest.species, ...models.species })).toContain(id);
   });
 });
 
