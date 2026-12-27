@@ -16,10 +16,10 @@ export const grimeFragment = {
   head: `flat varying float vSeed; varying vec3 vSpot; varying vec3 vWorldTurn;
 float grimeDice(vec2 p) { return fract(sin(dot(p, vec2(41.31, 289.17))) * 9173.13); }
 float grimeNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(grimeDice(i), grimeDice(i + vec2(1., 0.)), f.x), mix(grimeDice(i + vec2(0., 1.)), grimeDice(i + 1.), f.x), f.y); }
-/** Returns how dirty the spot is, for the roughness. */
-float grime(inout vec3 c) {
+/** rough = of the clean thing. Returns how dirty the spot is, for the roughness. */
+float grime(inout vec3 c, float rough) {
   vec3 n = normalize(vWorldTurn); vec3 p = vSpot;
-  float s = vSeed, much = (.4 + .6 * s) * mix(.3, 1., smoothstep(.2, .4, vSurf.x)), far = smoothstep(30., 8., length(vViewPosition));
+  float s = vSeed, much = (.4 + .6 * s) * mix(.3, 1., smoothstep(.2, .4, rough)), far = smoothstep(30., 8., length(vViewPosition));
   float along = p.x + p.z * 1.37 + s * 13.;
   float broad = grimeNoise(vec2(along * 11., p.y * 4.)), upright = 1. - abs(n.y);
   float dust = smoothstep(.35, .95, n.y) * (.4 + .4 * broad), splash = smoothstep(.5, .02, p.y) * (.15 + .7 * broad);

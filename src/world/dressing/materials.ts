@@ -128,7 +128,7 @@ export async function carMaterials(base: string, plateCell: [number, number], an
     if (!dirty) return;
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${grimeVertex.head}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${grimeVertex.body}`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${grimeFragment.head}`)
-      .replace('#include <alphatest_fragment>', `float filth = part > ${GRIMY - 0.5} ? grime(diffuseColor.rgb) : 0.;\n#include <alphatest_fragment>`);
+      .replace('#include <alphatest_fragment>', `float filth = part > ${GRIMY - 0.5} ? grime(diffuseColor.rgb, vSurf.x) : 0.;\n#include <alphatest_fragment>`);
   };
   opaque.customProgramCacheKey = () => 'parked-car';
 
