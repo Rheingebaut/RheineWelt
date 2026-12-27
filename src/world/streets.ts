@@ -101,7 +101,7 @@ const LOOKS: Record<string, Look> = {
   // u = metres from the left edge of the lanes, a lane counted as 3.75 m; second mask value = number of lanes (tools/bake/motorway/)
   road_motorway: hard('asphalt', 2.4, [0.112, 0.112, 0.113], { hue: 0.05, lo: 0.94, hi: 1.08 }),
   // only with the switch `realPavements`
-  worn_earth: like('soil', { colour: [0.128, 0.084, 0.047], lo: 0.85, hi: 1.15, hue: 0.05 }),
+  worn_earth: like('soil', { colour: [0.078, 0.071, 0.058], lo: 0.9, hi: 1.1, hue: 0 }),
   pave_drive: hard('asphalt_new', 2.1, [0.15, 0.143, 0.13]),
   // the paving of yards (LAID_STONES in paving.ts) where it goes up to a pavement
   yard_paving: hard('asphalt_new', 2.1, [0.205, 0.199, 0.187], { order: 2, bump: 0.4 }),

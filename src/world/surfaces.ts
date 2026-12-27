@@ -275,10 +275,11 @@ const roughSeams = (level: boolean): string => `
 /**
  * The same borders tidied (switch `cleanGround`). The classes of 3 × 3 pixels are weighed by a smooth bell, which rounds the
  * steps of the picture and drops single stray pixels. Built and grown ground (`K_BUILT`) meet along the clean line where both
- * weigh the same: an edging stone on the built side, a worn strip of earth on the other. Grown grounds run into each other
+ * weigh the same: an edging stone on the built side, a worn strip of earth on the other (with `realPavements` only a narrow
+ * dark one: a brown band beside clean slabs looked like dirt). Grown grounds run into each other
  * over half a metre, broken up by noise.
  */
-const cleanSeams = (level: boolean, tidy: boolean, earth = isOn('realPavements') ? 'vec3( 0.12, 0.079, 0.045 )' : 'mix( K_COLOUR[ 7 ], photoLow, 0.3 ) * 0.62'): string => `
+const cleanSeams = (level: boolean, tidy: boolean, calm = isOn('realPavements')): string => `
             vec2 cellAt = floor( st + 0.5 ), off = st - cellAt;
             vec2 b0 = 0.5 * ( 0.5 - off ) * ( 0.5 - off ), b1 = 0.75 - off * off, b2 = 0.5 * ( 0.5 + off ) * ( 0.5 + off );
             ${tidy ? 'float off1 = 0.0, wayW = 0.0, way = 0.0;' : ''}
@@ -331,8 +332,8 @@ const cleanSeams = (level: boolean, tidy: boolean, earth = isOn('realPavements')
               kc = mix( kc, vec3( 0.25, 0.243, 0.225 ) * ( 0.85 + 0.3 * fine.a ), stone * real * 0.8 );
               kc *= 1.0 - 0.45 * clamp( joint, 0.0, 1.0 ) * real;
               // the worn strip: bare earth at the stone, thinning out into the green
-              float worn = smoothstep( 0.02, 0.5, edge + ( broad.r - 0.5 ) * 0.35 + ( fine.a - 0.5 ) * 0.3 ) * ( 1.0 - builtK ) * ( 1.0 - wetK );
-              kc = mix( kc, ${earth} * ( 0.8 + 0.4 * fine.a ), worn * 0.7 );
+              float worn = smoothstep( ${calm ? '0.3' : '0.02'}, 0.5, edge + ( broad.r - 0.5 ) * 0.35 + ( fine.a - 0.5 ) * 0.3 ) * ( 1.0 - builtK ) * ( 1.0 - wetK );
+              kc = mix( kc, ${calm ? 'vec3( 0.078, 0.071, 0.058 )' : 'mix( K_COLOUR[ 7 ], photoLow, 0.3 ) * 0.62'} * ( 0.8 + 0.4 * fine.a ), worn * ${calm ? '0.4' : '0.7'} );
             }`;
 
 // ---- the level of the river (switch `riverLevel`, src/water/level/): vWater = metres of water, below 0 = dry bed, 0 = as the class says
