@@ -4,7 +4,7 @@
 import data from '@region/content/traffic/rails/benrath.json';
 import type { BoxCollision, PostCollision } from '../../../core/types';
 import { isOn } from '../../../core/switches';
-import { headingOf, topAt, worldOf, type Kind, type P3, type Platform } from '../plan';
+import { headingOf, STATIONS, topAt, worldOf, type Kind, type P3, type Platform } from '../plan';
 
 export interface Fit {
   /** Which of the models: `near34`, `far34` … */
@@ -24,6 +24,13 @@ const FITS = data.platforms as unknown as Record<string, Fit>;
 export const fitOf = (p: Platform): Fit | null => (isOn('stationBenrath') ? FITS[p.id] ?? null : null);
 /** Outlines of the flat roofs of the baked world that the canopies stand for. */
 export const goneRoofs = (): number[][] => (isOn('stationBenrath') ? data.gone : []);
+
+/** Does the model of a lift stand here, so that only its lower door is left to draw? */
+export const ownLift = (x: number, z: number): boolean => isOn('stationBenrath') && STATIONS.some((s) => s.platforms.some((p) => {
+  const f = FITS[p.id];
+  const at = f && worldOf(p, f.lift.t, f.lift.u);
+  return at && Math.hypot(at.x - x, at.z - z) < 1;
+}));
 
 /** Heights of the boards over the platform, middle and edge: as in canopy.py. */
 const LOW = 3.45;
@@ -55,6 +62,7 @@ export function solidFit(p: Platform, f: Fit): { posts: PostCollision[]; boxes: 
     const { mid } = wing(f, m);
     return [box(m, mid, 0.05, (b - a) / 2, SCREEN), ...[a, m, b].map((t) => box(t, mid, 1.38, 0.05, SCREEN))];
   });
+  boxes.push(box(f.lift.t, f.lift.u, ...f.lift.half, f.lift.high));
   const [t0, , , t1] = f.canopy;
   const at = (t: number, side: number): P3 => {
     const { mid, half } = wing(f, t);

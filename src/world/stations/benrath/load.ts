@@ -5,7 +5,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { dataUrl } from '../../../core/base';
 
-const FILES = ['canopy', 'openings'];
+const FILES = ['canopy', 'openings', 'lifts'];
 export type Models = Map<string, THREE.BufferGeometry>;
 
 /** The file is small (kit.py): places as whole numbers, the roots of the colours, and as their fourth part how strongly the

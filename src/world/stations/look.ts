@@ -65,7 +65,10 @@ function paint(): HTMLCanvasElement {
     p.fillStyle = `rgb(${light * 0.4},${light * 0.4},${light * 0.4})`;
     p.fillRect(590, 54 + i * 20, 200, 6);
   }
-  if (isOn('stationBenrath')) boards(p);
+  if (isOn('stationBenrath')) {
+    boards(p);
+    concrete(p);
+  }
   // name boards
   p.textAlign = 'center';
   p.textBaseline = 'middle';
@@ -104,6 +107,44 @@ function boards(p: CanvasRenderingContext2D): void {
       p.fillRect(x, y, 2.6, 128);
     }
   }
+}
+
+/** Smooth concrete with the joints of its formwork, 3.6 m wide and 3.3 m high. */
+function concrete(p: CanvasRenderingContext2D): void {
+  let seed = 23;
+  const rnd = (): number => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const [x, y, w, h] = [800, 40, 220, 260];
+  p.save();
+  p.beginPath();
+  p.rect(x, y, w, h);
+  p.clip();
+  p.fillStyle = 'rgb(232,232,230)';
+  p.fillRect(x, y, w, h);
+  for (let i = 0; i < 90; i++) {
+    const r = 8 + rnd() * 30;
+    p.fillStyle = `rgba(${rnd() < 0.5 ? '255,255,252' : '120,116,108'},${0.03 + rnd() * 0.06})`;
+    p.beginPath();
+    p.ellipse(x + rnd() * w, y + rnd() * h, r, r * (0.3 + rnd() * 0.5), 0, 0, 7);
+    p.fill();
+  }
+  // damp from the ground, runs of rain
+  const damp = p.createLinearGradient(0, y + h, 0, y + h - 60);
+  damp.addColorStop(0, 'rgba(92,88,78,.34)');
+  damp.addColorStop(1, 'rgba(92,88,78,0)');
+  p.fillStyle = damp;
+  p.fillRect(x, y, w, h);
+  for (let i = 0; i < 26; i++) {
+    p.fillStyle = `rgba(104,100,92,${0.04 + rnd() * 0.08})`;
+    p.fillRect(x + rnd() * w, y, 1 + rnd() * 3, 40 + rnd() * 150);
+  }
+  p.fillStyle = 'rgba(96,94,88,.4)';
+  for (const f of [0.26, 0.61]) p.fillRect(x, y + h * f, w, 1.4);
+  for (const f of [0.34, 0.7]) p.fillRect(x + w * f, y, 1.2, h * 0.61);
+  for (let i = 0; i < 260; i++) {
+    p.fillStyle = `rgba(70,68,62,${0.15 + rnd() * 0.35})`;
+    p.fillRect(x + rnd() * w, y + rnd() * h, 1, 1);
+  }
+  p.restore();
 }
 
 /** Slabs of 50 cm, four by four. */

@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { rgb, Shape, type Rgb } from '../market/shape';
 import { geometryOf } from '../meshes';
+import { ownLift } from './benrath/plan';
 import { PICTURE, SLABS } from './look';
 import { facesOf, upright, type Point, type Way } from './ways';
 
@@ -159,10 +160,13 @@ function housing(s: Shape, [x, z, dx, dz, size, y0, y1, low]: readonly number[],
   const p = to([x!, y0!, z!]);
   const h = y1! - y0!;
   s.place(p[0], p[1], p[2], Math.atan2(-dx!, -dz!)); // the door at −z
-  s.box(0, h / 2 - 0.05, 0, size!, h + 0.1, size!, PANE);
-  for (const i of [-1, 1]) for (const k of [-1, 1]) s.box((i * size!) / 2, h / 2, (k * size!) / 2, 0.12, h + 0.12, 0.12, STEEL);
-  s.box(0, h + 0.05, 0, size! + 0.3, 0.14, size! + 0.3, STEEL);
-  for (const y of [0, low! - y0!]) {
+  const own = ownLift(x!, z!);
+  if (!own) {
+    s.box(0, h / 2 - 0.05, 0, size!, h + 0.1, size!, PANE);
+    for (const i of [-1, 1]) for (const k of [-1, 1]) s.box((i * size!) / 2, h / 2, (k * size!) / 2, 0.12, h + 0.12, 0.12, STEEL);
+    s.box(0, h + 0.05, 0, size! + 0.3, 0.14, size! + 0.3, STEEL);
+  }
+  for (const y of own ? [low! - y0!] : [0, low! - y0!]) {
     const front = -size! / 2 - 0.07;
     s.quad([0.6, y + 0.02, front], [-0.6, y + 0.02, front], [-0.6, y + 2.1, front], [0.6, y + 2.1, front], DOOR);
     s.quad([0.015, y + 0.02, front - 0.01], [-0.015, y + 0.02, front - 0.01], [-0.015, y + 2.1, front - 0.01], [0.015, y + 2.1, front - 0.01], PANE);
