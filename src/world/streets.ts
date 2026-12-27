@@ -578,7 +578,11 @@ export class Streets {
     for (const gltf of [roads, marks]) {
       for (const o of gltf.scene.children as THREE.Mesh[]) {
         await breathe();
-        if (t.levels) lowerStreets(o.geometry, onGround.test(String(o.userData.kind)) ? (x, z) => -t.levels!.open(x, z) : (x, z) => -t.levels!.paving(x, z));
+        if (t.levels) {
+          const [P, { laid, open }, loose] = [o.geometry.getAttribute('position'), t.levels, onGround.test(String(o.userData.kind))];
+          for (let k = 0; k < P.count; k++) P.setY(k, loose ? P.getY(k) + open(P.getX(k), P.getZ(k)) : laid(P.getX(k), P.getY(k), P.getZ(k)));
+          P.needsUpdate = true;
+        }
         settle(o.geometry);
         if (t.openings?.length) cutGeometry(o.geometry, t.openings);
         if (!real) sort(o.geometry, String(o.userData.kind));
