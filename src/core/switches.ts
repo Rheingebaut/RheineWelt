@@ -214,15 +214,15 @@ const DEFAULTS = {
   /** Tall grass, reeds and dry stalks along the water line of streams and ditches, leaves in still corners (src/water/bank-line.ts, src/world/streambank/); needs `waterLevel`. */
   bankPlants: PLAYER,
   /** A concrete wall with dark openings where a small water goes into a pipe or comes out of one (src/water/channel-ends.ts, src/world/channel-ends/); needs `waterLevel`. */
-  channelEnds: PLAYER,
+  channelEnds: false,
   /** Walls that hold back a bank have one calm top line and the tone of old damp stone (src/world/barriers/wall-top.ts). */
   evenWalls: PLAYER,
   /** Beds of front gardens planted in groups with an evergreen frame and bare soil between, instead of rows (src/world/dressing/gardens/groups.ts); needs `gaerten`. */
-  gardenGroups: PLAYER,
+  gardenGroups: false,
   /** Ponds stand at the height the survey saw of their surface and have a bed under it (src/water/flat-water.ts); needs `waterLevel`. */
   pondBeds: PLAYER,
   /** Ferns and ivy as bright as the lawn beside them, in damp groups away from paths; in winter most ferns are brown and flat or gone (src/world/vegetation/undergrowth.ts). */
-  undergrowth: PLAYER,
+  undergrowth: false,
   /** Puddles grow over minutes of rain, from the low spots and gutters outwards, and shrink slowly afterwards (src/world/weather/sim.ts). Off: in rain the wet gutters look as if snow lay in them. */
   puddlesGrow: false,
   riverLevel: false, // the Rhine rises and falls by the calendar: floods, dry gravel (src/water/level/), docs/dev/river-level.md
