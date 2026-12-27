@@ -433,7 +433,7 @@ def modern(id, level, seats, right, left, wheels, cab=False, collector=False, ro
             S.add(rect(-glass[1] + .05, 1.16, -glass[0] - .05, 2.56, .08 if level != FAR else 0, 4 if level == NEAR else 2), FARGLASS if level == FAR else GLASS, "glass", .014 if level == NEAR else 0)
             if level == NEAR: S.add(rect(-glass[0] - .42, 1.2, -glass[0] - .39, 2.52), RUBBER)
             S.add(rect(-panel[1], 1.1, -panel[0], 2.62), RED)
-            face(S, g, f, s, level, round_)
+            face(S, g, f, s, level, round_, tail)
         S.build(g)
         if cab: board(g, f, s, .74, 2.6, 2.84, level)
     ends(g, f, level, f.back, 1)
@@ -470,7 +470,7 @@ def modern(id, level, seats, right, left, wheels, cab=False, collector=False, ro
     return g
 
 
-def face(S, g, f, s, level, round_):
+def face(S, g, f, s, level, round_, tail):
     """The front: windscreen in a black mask, bumper, lamps."""
     n = 4 if level == NEAR else 2
     def field(w, y0, y1, r): return around(f, [(max(0, x), y) for x, y in rect(-w, y0, w, y1, r, 6 if level == NEAR else 2)])
@@ -481,7 +481,8 @@ def face(S, g, f, s, level, round_):
         n = 8 if level == NEAR else 3
         t = np.linspace(-math.pi / 2, math.pi / 2, n + 1)
         if level != FAR: S.add(around(f, [(.92 + .06 * math.cos(u), .95 + .06 * math.sin(u)) for u in t] + [(.62 - .06 * math.cos(u), .95 - .06 * math.sin(u)) for u in t]), "#15171a")
-        lamp(S, f.front(.9), .95, .043, level, ring=None); lamp(S, f.front(.65), .95, .043, level, ring=None)
+        what = ("tail", "#d3170c") if tail else ("lamp", "#ffffff")
+        for x in (.9, .65): lamp(S, f.front(x), .95, .043, level, *what, ring=None)
         S.add(around(f, [(1.0, .655), (1.13, .665), (1.13, .7), (1.0, .69)]), "#d3170c", "tail")
         if level == NEAR: S.add(around(f, [(.66, .672), (1.0, .672), (1.0, .68), (.66, .68)]), "#565b5f")
         # the cushion in the middle
