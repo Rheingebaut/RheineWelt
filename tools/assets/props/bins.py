@@ -3,7 +3,7 @@
 Foot = origin, front = -z, handle and wheels at +z, where the kit's own bins have them; the big one grows to the front, so that
 its handle keeps the same distance from the wall. The body is glossy black for every kind of waste. Lid and label frame are white
 here (fourth colour channel 1/4) and get their colour copy by copy in the game (src/world/dressing/bin-look.ts).
-Names `<look>.<near|far>`: 120, 120-worn, 120-sack, 240, 240-worn, 240-sack, 240-card."""
+Names `<look>.<near|far>`, see LOOKS."""
 import math
 import os
 import random
@@ -14,8 +14,8 @@ from shapes import *
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../../public/models/props/bins.glb')
 BLACK, RUBBER, STEEL, DUST, SCUFF = lin('#1b1c1e'), lin('#1f1f20'), lin('#9a9d9e'), lin('#7b7263'), lin('#5a5c5e')
 PALE, KRAFT, PAPER = lin('#bfbfb6'), lin('#a7865c'), lin('#cfccc2')
-GLOSS = 0.25
-LID = 1
+GLOSS = 0.17
+LID, BODY = 1, 4  # 4: the shader lays dust, runs and algae over it, copy by copy (src/world/dressing/grime.ts)
 SIZES = {
     # half width and front of the tub under its rim, its back, height of the rim, how far the front leans in towards the foot
     120: dict(hw=0.238, front=-0.262, back=0.200, top=0.950, lean=0.062),
@@ -130,7 +130,7 @@ def tub_at(s, y):
     return s['hw'] * (0.80 + 0.20 * t), s['front'] + s['lean'] * (1 - t), back - (0.078 if y < 0.215 else 0)
 
 
-def bin_(name, size, near, seed, dirt, lid=(0, 0, 0), cap=True, inside=None, label=True):
+def bin_(name, size, near, seed, dirt, lid=(0, 0, 0), cap=True, inside=None, label=None):
     part, s = Part(f"{name}.{'near' if near else 'far'}"), SIZES[size]
     H, hw, front, back = s['top'], s['hw'], s['front'], s['back']
     paint = plastic(seed, dirt, H)
@@ -141,18 +141,18 @@ def bin_(name, size, near, seed, dirt, lid=(0, 0, 0), cap=True, inside=None, lab
         a, f, b = tub_at(s, y)
         i = 0.014 if y == FOOT and near else 0
         rows.append(ring(a - i, f + i, b - i, 0.046, y, n, mids))
-    part.put(loft(rows, low=True), paint)
+    part.put(loft(rows, low=True), paint, BODY)
     # ------------------------------------------------ the rim: a band that stands out, more so in front, where the lorry grips
     band = lambda o, l, y: ring(hw + o, front - l, back + o, 0.050, y, n, mids)
     open_ = any(lid) or inside
     if near:
         rim = [band(-0.004, -0.004, H - 0.084), band(SIDE - 0.003, LIP - 0.004, H - 0.076), band(SIDE, LIP, H - 0.070), band(SIDE, LIP, H - 0.006), band(SIDE - 0.005, LIP - 0.005, H), band(-0.012, -0.012, H)]
-        part.put(loft(rim), paint, angle=50)
+        part.put(loft(rim), paint, BODY, angle=50)
         if open_:
             part.put(loft([band(-0.012, -0.012, H), band(-0.020, -0.022, H - 0.10)]), (*tuple(c * 0.6 for c in BLACK), 0.6))
             part.put(loft([band(-0.020, -0.022, H - 0.10), band(-0.10, -0.12, H - 0.102)], high=True), (0.002, 0.002, 0.002, 0.95))
     else:
-        part.put(loft([band(SIDE, LIP, H - 0.076), band(SIDE, LIP, H)], low=True, high=bool(open_)), paint, angle=50)
+        part.put(loft([band(SIDE, LIP, H - 0.076), band(SIDE, LIP, H)], low=True, high=bool(open_)), paint, BODY, angle=50)
     if near:
         # ribs of the comb under the lip
         for k in range(7):
@@ -180,14 +180,19 @@ def bin_(name, size, near, seed, dirt, lid=(0, 0, 0), cap=True, inside=None, lab
         a, f, _ = tub_at(s, H - 0.205)
         part.put(moved(box((0.120, 0.046, 0.008), (0, H - 0.205, f - 0.001), 0.003), (0, H - 0.205, f), (math.degrees(math.atan(s['lean'] / H)), 0, 0)), paint)
     if label:
-        w, h, y = (0.150, 0.190, H - 0.375) if size == 120 else (0.180, 0.230, H - 0.400)
+        w, h, u, y, skew, tone = label                                 # size, place from the middle and below the rim, how crooked, how dull
+        y = H - y
         z = lambda q, off: tub_at(s, q)[1] - off
-        sheet = lambda dx, dy, off: loft([[(-w / 2 + dx, y - h / 2 + dy, z(y - h / 2 + dy, off)), (w / 2 - dx, y - h / 2 + dy, z(y - h / 2 + dy, off))],
-                                          [(-w / 2 + dx, y + h / 2 - dy, z(y + h / 2 - dy, off)), (w / 2 - dx, y + h / 2 - dy, z(y + h / 2 - dy, off))]], around=False)
+        def sheet(d, off):
+            rows = []
+            for v in (-h / 2 + d, h / 2 - d):
+                row = [(u + x + skew * v, y + v - skew * x) for x in (-w / 2 + d, w / 2 - d)]
+                rows.append([(x, q, z(q, off)) for x, q in row])
+            return loft(rows, around=False)
         front_ = lambda m: m if m.polygons[0].normal.y > 0 else (m.flip_normals(), m)[1]    # Blender's +y is the game's -z
-        if near:
-            part.put(front_(sheet(0, 0, 0.0020)), (0.9, 0.9, 0.9, 0.3), LID)
-        part.put(front_(sheet(0.009, 0.009, 0.0032)), lambda p, n_: (*mix(PALE, DUST, min(0.6, dirt * (0.18 + 0.4 * max(0, rough(p, 9, seed))))), 0.42))
+        if near and w > 0.12:
+            part.put(front_(sheet(0, 0.0020)), (0.7, 0.68, 0.64, 0.45), LID)
+        part.put(front_(sheet(0.006 if w > 0.12 else 0, 0.0032)), (*mix(PALE, DUST, tone), 0.5), BODY)
     # ------------------------------------------------ axle, its housing, two wheels
     a = tub_at(s, 0.1)[0]
     if near:
@@ -224,13 +229,16 @@ def of(colour, gloss, open_):
 
 
 LOOKS = {
-    '120': dict(size=120, seed=3, dirt=0.35),
-    '120-worn': dict(size=120, seed=11, dirt=1.25, lid=(2.2, 1.6, 0.9), cap=False, label=False),
-    '120-sack': dict(size=120, seed=19, dirt=0.7, lid=(15, 0.8, -0.8), label=False, inside=of(lin('#2c3138'), 0.33, 15)),
-    '240': dict(size=240, seed=29, dirt=0.4),
-    '240-worn': dict(size=240, seed=37, dirt=1.2, lid=(1.6, -1.4, -0.8), cap=False),
-    '240-sack': dict(size=240, seed=43, dirt=0.7, lid=(12, -0.8, 0.8), label=False, inside=of(lin('#e6d98f'), 0.30, 12)),
-    '240-card': dict(size=240, seed=53, dirt=0.6, lid=(11, 0.6, 0.6), inside=cartons),
+    '120': dict(size=120, seed=3, dirt=0.35, label=(0.135, 0.17, 0.0, 0.36, 0.02, 0.25)),
+    '120-plain': dict(size=120, seed=7, dirt=0.6),
+    '120-small': dict(size=120, seed=9, dirt=0.5, label=(0.085, 0.055, -0.075, 0.27, -0.06, 0.45)),
+    '120-worn': dict(size=120, seed=11, dirt=1.25, lid=(2.2, 1.6, 0.9), cap=False, label=(0.10, 0.075, 0.05, 0.42, 0.10, 0.7)),
+    '120-sack': dict(size=120, seed=19, dirt=0.7, lid=(15, 0.8, -0.8), inside=of(lin('#2c3138'), 0.33, 15)),
+    '240': dict(size=240, seed=29, dirt=0.4, label=(0.16, 0.20, 0.01, 0.41, -0.015, 0.3)),
+    '240-plain': dict(size=240, seed=31, dirt=0.6),
+    '240-worn': dict(size=240, seed=37, dirt=1.2, lid=(1.6, -1.4, -0.8), cap=False, label=(0.11, 0.08, 0.08, 0.33, 0.07, 0.6)),
+    '240-sack': dict(size=240, seed=43, dirt=0.7, lid=(12, -0.8, 0.8), inside=of(lin('#e6d98f'), 0.30, 12)),
+    '240-card': dict(size=240, seed=53, dirt=0.6, lid=(11, 0.6, 0.6), inside=cartons, label=(0.14, 0.10, -0.06, 0.38, 0.03, 0.5)),
 }
 if __name__ == '__main__':
     bpy.ops.wm.read_factory_settings(use_empty=True)

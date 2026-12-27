@@ -28,6 +28,9 @@ export interface BinLook {
 
 export const isBin = (model: string): boolean => model.startsWith('wheelie-');
 
+/** Shut and sound: with a label of some size and place, or with none. */
+const shut = (h: number, large: boolean): string => (h < 0.4 ? '-plain' : h < 0.7 && !large ? '-small' : '');
+
 /** How the bin that stands at a place looks. Pure. */
 export function binLook(model: string, x: number, z: number): BinLook {
   const kind = model.slice('wheelie-'.length) as BinKind;
@@ -35,7 +38,7 @@ export function binLook(model: string, x: number, z: number): BinLook {
   const h = hash(x, z + 5.7);
   // organic waste is carried in loose: its lid closes. Cardboard is what holds a paper lid open, a tied bag the others
   const full = h < FULL && kind !== 'bio' && (kind !== 'paper' || large);
-  const end = full ? (kind === 'paper' ? '-card' : '-sack') : h < FULL + WORN ? '-worn' : '';
+  const end = full ? (kind === 'paper' ? '-card' : '-sack') : h < FULL + WORN ? '-worn' : shut(hash(x + 1.7, z - 4.3), large);
   // the large bag is the pale yellow one for packaging, the small one is dark
   const size = full && kind !== 'paper' ? (kind === 'yellow' ? 240 : 120) : large ? 240 : 120;
   return { look: `${size}${end}`, lid: LIDS[kind], faded: hash(x - 8.3, z + 2.9) ** 2 };

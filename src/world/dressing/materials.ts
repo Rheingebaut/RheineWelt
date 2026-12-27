@@ -3,6 +3,7 @@
 // so a lamp with its glass globe apart costs one draw call, and all kinds share one shader.
 import { LAMP_NOW } from '../night/dark';
 import * as THREE from 'three';
+import { GRIMY, grimeFragment, grimeVertex } from './grime';
 import { brightens } from '../night/beams';
 import { isOn } from '../../core/switches';
 import { reflectStreet } from '../../vehicles/paint';
@@ -109,6 +110,7 @@ export async function carMaterials(base: string, plateCell: [number, number], an
   await halve(pictures); // at three metres one sees no difference, and it is the largest picture of all
   const opaque = new THREE.MeshStandardMaterial({ map: pictures, vertexColors: true, roughness: 1, metalness: 1 });
   opaque.name = 'parked car';
+  const dirty = isOn('mouldedBins');
   opaque.onBeforeCompile = (s) => {
     reflectStreet(s, 1);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 _surf; attribute vec4 iPaint; varying vec2 vSurf; flat varying vec4 vPaint;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurf = _surf; vPaint = iPaint;');
@@ -118,11 +120,15 @@ export async function carMaterials(base: string, plateCell: [number, number], an
         { vec2 at = vMapUv;
           if (part > 1.5 && part < 2.5) { float cell = mod(floor(vPaint.a + .5), ${METALLIC}.); at += vec2(mod(cell, 2.), floor(cell / 2.)) * vec2(${plateCell.join()}); }
           diffuseColor.rgb *= textureGrad(map, at, dFdx(vMapUv), dFdy(vMapUv)).rgb * (part > .5 && part < 1.5 ? vPaint.rgb : vec3(1.)); }`)
-      .replace('#include <roughnessmap_fragment>', isOn('mouldedBins')
+      .replace('#include <roughnessmap_fragment>', dirty
         // lacquer has .38 in the file; what is rougher is the plastic of a bin's lid (bin-look.ts)
-        ? 'float roughnessFactor = part > .5 && part < 1.5 && vSurf.x < .4 ? min(vSurf.x, .2) : vSurf.x;'
+        ? 'float roughnessFactor = part > .5 && part < 1.5 && vSurf.x < .4 ? min(vSurf.x, .2) : vSurf.x + (.85 - vSurf.x) * filth;'
         : 'float roughnessFactor = part > .5 && part < 1.5 ? min(vSurf.x, .2) : vSurf.x;')
       .replace('#include <metalnessmap_fragment>', `float metalnessFactor = part > .5 && part < 1.5 ? .45 * step(${METALLIC - 0.5}, vPaint.a) : vSurf.y;`);
+    if (!dirty) return;
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${grimeVertex.head}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${grimeVertex.body}`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${grimeFragment.head}`)
+      .replace('#include <alphatest_fragment>', `float filth = part > ${GRIMY - 0.5} ? grime(diffuseColor.rgb) : 0.;\n#include <alphatest_fragment>`);
   };
   opaque.customProgramCacheKey = () => 'parked-car';
 
