@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from kit import GALV, GLOW_MOST, RAILS, STEEL, Part, V, cell, rgb, save  # noqa: E402
+from kit import GALV, GLOW_MOST, RAILS, STEEL, Part, V, cell, part_of, rgb, save  # noqa: E402
 from entrance import LIFT, bar, in_hall  # noqa: E402
 from machines import ticket_machine, validator  # noqa: E402
 from rooms import BASE, ROOMS, here, lamplight, tone, walls  # noqa: E402
@@ -23,6 +23,8 @@ HALL_EAVE, WING_EAVE, LOW, LOW_TOP, PASSAGE = 55.1, 53.85, 47.35, 48.6, 46.55
 #: board, wall and lamp colours of the restaurant
 OWN, OWN_LIGHT = 0x27785a, 0xf0e6cc
 SHOP = 0x9c3a30
+#: on the front and in the hall
+CLOCKS = json.loads((RAILS / 'benrath.json').read_text())['building_clocks']
 rnd = random.Random(31)
 #: lit windows in the evening
 LIGHTS = [(0, 0, 0), (0, 0, 0), (.55, .4, .22), (.42, .34, .24)]
@@ -103,7 +105,8 @@ def front(m):
         for s in (a + .025, b - .025):
             side.box(m.body, s - .025, s + .025, c, d, -.2, -.14, 0xb9b08c, skip='tb')
         m.clear.face([side.at(a, c, -.17), side.at(b, c, -.17), side.at(b, d, -.17), side.at(a, d, -.17)], 0x3c4a4c, ('to', side.out), glow=.42 * GLOW_MOST)
-    clock(m, side, left + 8.1, (y0 + y1) / 2 + .05)
+    face = CLOCKS[0]
+    clock(m.body, side, face['z'] - A[1], face['y'])
     # three doors between pillars of brick
     for z, wide in ((-1001.85, 2.3), (-994.65, 2.3), (-987.35, 1.3)):
         s = t(z)
@@ -128,17 +131,14 @@ def pillar(m, side, a, b, low, high, deep):
         m.solid.face([side.at(s, y, n) for s, n, y in pts], 0xffffff, ('to', out))
 
 
-def clock(m, side, s, y):
-    n, big = 40, 1.0
+def clock(part, side, s, y, big=1.0, n=40):
     rim = [(math.cos(k / n * math.tau), math.sin(k / n * math.tau)) for k in range(n)]
     at = lambda q, r, o: side.at(s + q[0] * r, y + q[1] * r, o)  # noqa: E731
     for q, r in zip(rim, rim[1:] + rim[:1]):
-        m.body.face([at(q, big, .0), at(r, big, .0), at(r, big, .2), at(q, big, .2)], 0x24458f, ('to', side.dir(q[0], q[1], 0)))
-        m.body.face([at(q, big, .2), at(r, big, .2), at(r, big - .11, .17), at(q, big - .11, .17)], 0x2c52a5, ('to', side.out))
-    m.body.face([at(q, big - .11, .16) for q in rim], 0xe9edf0, ('to', side.out), uv=[cell('clock', .5 + q[0] * .48, .5 + q[1] * .48) for q in rim], glow=.7)
-    for turn, long, w in ((-52, .5, .05), (-12, .78, .035)):
-        c, d = math.cos(math.radians(turn)), math.sin(math.radians(turn))
-        m.body.face([side.at(s + u * c - v * d, y + u * d + v * c, .185) for u, v in ((-w, -.12), (w, -.12), (w, long), (-w, long))], 0x14171a, ('to', side.out))
+        part.face([at(q, big, .0), at(r, big, .0), at(r, big, .2), at(q, big, .2)], 0x24458f, ('to', side.dir(q[0], q[1], 0)))
+        part.face([at(q, big, .2), at(r, big, .2), at(r, big * .89, .17), at(q, big * .89, .17)], 0x2c52a5, ('to', side.out))
+    part.face([at(q, big * .89, .16) for q in rim], 0xe9edf0, ('to', side.out), uv=[cell('clock', .5 + q[0] * .48, .5 + q[1] * .48) for q in rim], glow=.7)
+    # its hands run: src/world/stations/index.ts, place in benrath.json
 
 
 def door(m, side, s, wide):
@@ -423,25 +423,30 @@ def inside(m):
                 z = z0 + (z1 - z0) * (k + .5) / 3
                 part.box(here((x0 + x1) / 2, y - .15, z), (x1 - x0, .3, .5), 0xe0d8bf, skip='tlr')
     # six globes of glass on thin rods
-    for x in (652.0, 656.3):
-        for z in (-1003.6, -998.3, -993.0):
-            c = V(here(x, FLOOR + 4.2 + .225, z))
-            part.ball(c, .225, 12, 7, 0xffe9c8, glow=3.2)
-            part.tube(c + V((0, .2, 0)), c + V((0, 51.98 - FLOOR - 4.425, 0)), .012, .012, 5, STEEL)
-            part.tube(c + V((0, .19, 0)), c + V((0, .29, 0)), .07, .05, 10, 0x8d8470)
-            m.lamps += [(tuple(c - V((0, .4, 0))), 4.0), (tuple(c + V((0, .5, 0))), 2.0)]
+    for x, z in json.loads((RAILS / 'benrath.json').read_text())['hall_lamps']:
+        c = V(here(x, FLOOR + 4.2 + .225, z))
+        part.ball(c, .225, 10, 6, 0xffe9c8, glow=3.2)
+        part.tube(c + V((0, .2, 0)), c + V((0, 51.98 - FLOOR - 4.425, 0)), .012, .012, 5, STEEL)
+        part.tube(c + V((0, .19, 0)), c + V((0, .29, 0)), .07, .05, 10, 0x8d8470)
+        m.lamps += [(tuple(c - V((0, .4, 0))), 4.0), (tuple(c + V((0, .5, 0))), 2.0)]
     for x in (660.4, 662.9):
         bar(part, here(x, 46.02, -1004.1), (0, 0, 1), (0, -1, 0), m.lamps, 1.8, long=1.4, wide=.2)
-    # a strip for the blind from the doors to the stair
-    for p, q in (((649.8, -1001.85), (652.4, -1001.85)), ((649.8, -994.65), (652.4, -996.4)), ((652.4, -996.4), (652.4, -1001.85)), ((652.4, -1001.85), (657.4, -1004.1)), ((657.4, -1004.1), (663.4, -1004.1))):
-        way = Side(p, q, (0, 1))
-        part.face([way.at(s, FLOOR + LIFT, n) for s, n in ((-.1, -.15), (way.long + .1, -.15), (way.long + .1, .15), (-.1, .15))], 0x7c7d7c, ('to', (0, 1, 0)))
+    # wet shoes: a mat of ribs sunk into the floor of both doorways
+    for z0, z1 in ((-1002.95, -1000.75), (-995.75, -993.55)):
+        n = 9
+        for k in range(n):
+            a, b = 648.78 + .78 * k / n, 648.78 + .78 * (k + .72) / n
+            part.face([here(a, FLOOR + LIFT, z0), here(b, FLOOR + LIFT, z0), here(b, FLOOR + LIFT, z1), here(a, FLOOR + LIFT, z1)], 0x2c2d2e if k % 2 else 0x37393a, ('to', (0, 1, 0)))
     # over the passage a dark board for departures without a word
     over = Side((658.98, -1005.3), (658.98, -1002.9), (-1, 0))
     over.box(part, 0, 2.4, 46.4, 47.6, 0, .14, 0x14264f, glow=.25, skip='k')
     for k in range(5):
         for a, b in ((.12, .5), (.62, 1.7), (1.95, 2.28)):
             over.box(part, a, b, 46.52 + k * .21, 46.59 + k * .21, .14, .145, 0x9fb4de, glow=.5, skip='klrtb')
+    # who waits in the hall wants to know how long: a clock over the passage to the trains
+    face = CLOCKS[1]
+    clock(part, over, face['z'] + 1005.3, face['y'], face['radius'] / .89, 24)
+    m.things = len(part.faces)
     # along the east wall: the machines for tickets (benrath.json), a bin, two benches
     east = Side((658.98, -1002.0), (658.98, -990.6), (-1, 0))
     for i, q in enumerate(json.loads((RAILS / 'benrath.json').read_text())['ticket_machines']):
@@ -575,4 +580,6 @@ if __name__ == '__main__':
     lamplight(m.body, m.outer, reach=5, base=0)
     m.inside.shade(reach=1.6, least=.5, rays=24)
     lamplight(m.inside, m.lamps, reach=12, base=.05)
-    save('building.glb', [m.body, m.inside, m.screens, m.bricks, m.glass, m.clear, m.solid])
+    # what stands in it shows from near only
+    things = part_of(m.inside, 'hallthings', lambda i, f: i >= m.things)
+    save('building.glb', [m.body, m.inside, things, m.screens, m.bricks, m.glass, m.clear, m.solid])

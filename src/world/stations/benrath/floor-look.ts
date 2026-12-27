@@ -16,11 +16,16 @@ export const floorKinds = (hard: Hard): Record<string, Look> => (isOn('stationBe
   ramp_tiles: hard('asphalt_new', 0.7, [0.34, 0.31, 0.265], { bump: 0.7 }),
   hall_tiles: hard('asphalt_new', 0.7, [0.52, 0.41, 0.285], { bump: 0.25, shine: 0.62 }),
   platform_kerb: hard('asphalt_new', 1.6, [0.235, 0.215, 0.185], { bump: 1, order: 3, joint: 2 }),
+  /** What the blind follow with a stick (guide.ts): ribs along the way, studs where something begins, branches or ends. */
+  guide_ribs: hard('asphalt_new', 0.8, [0.4, 0.385, 0.35], { bump: 0.4, order: 3 }),
+  guide_studs: hard('asphalt_new', 0.8, [0.4, 0.385, 0.35], { bump: 0.4, order: 3 }),
+  guide_ribs_dark: hard('asphalt_new', 0.8, [0.1, 0.099, 0.098], { bump: 0.4, order: 3 }),
+  guide_studs_dark: hard('asphalt_new', 0.8, [0.1, 0.099, 0.098], { bump: 0.4, order: 3 }),
 } : {});
 
 /** Goes where a street's colour `c` and relief `sBump` are ready; `vUvM` = metres to the right of the axis and along it. */
 export const FLOOR_GLSL = (kinds: readonly string[]): string => (isOn('stationBenrath') ? /* glsl */ `
-      if ( vKind >= ${kinds.indexOf('platform_slabs')} && vKind <= ${kinds.indexOf('platform_kerb')} ) {
+      if ( vKind >= ${kinds.indexOf('platform_slabs')} && vKind <= ${kinds.indexOf('guide_studs_dark')} ) {
         float px = max( fwidth( vUvM.x ), fwidth( vUvM.y ) );
         float fine = 1.0 - smoothstep( 0.012, 0.05, px ), each = 1.0 - smoothstep( 0.05, 0.16, px );
         if ( vKind == ${kinds.indexOf('platform_slabs')} ) {
@@ -70,6 +75,19 @@ export const FLOOR_GLSL = (kinds: readonly string[]): string => (isOn('stationBe
           sBump.xy += fine * slope * 0.5 * ( 1.0 - smoothstep( 0.0, 0.006, j ) ) + each * ( vec2( h, sh( id + 9.0 ) ) - 0.5 ) * 0.03;
         } else if ( vKind == ${kinds.indexOf('platform_kerb')} ) {
           c *= 0.82 + 0.34 * sn( vUvM * vec2( 9.0, 1.6 ) );
+        } else if ( vKind >= ${kinds.indexOf('guide_ribs')} ) {
+          // slabs of 30 cm; eight ribs on each, or six rows of studs
+          bool ribs = vKind == ${kinds.indexOf('guide_ribs')} || vKind == ${kinds.indexOf('guide_ribs_dark')};
+          float step1 = ribs ? 0.0375 : 0.05, seen = 1.0 - smoothstep( 0.25 * step1, 0.6 * step1, px );
+          vec2 id = floor( vUvM / 0.30 ), e = fract( vUvM / 0.30 ), q = fract( vUvM / step1 ) - 0.5;
+          float r = ribs ? abs( q.x ) : length( q );
+          float high = 1.0 - smoothstep( 0.24, 0.36, r );
+          // worn pale on top, dirt between
+          c *= ( 0.88 + 0.24 * sh( id + 11.0 ) ) * mix( 1.0, 0.72 + 0.5 * high, seen );
+          vec2 slope = ribs ? vec2( sign( q.x ), 0.0 ) : q / max( r, 0.01 );
+          sBump.xy += seen * slope * 0.8 * smoothstep( 0.2, 0.3, r ) * ( 1.0 - smoothstep( 0.32, 0.42, r ) );
+          vec2 d = min( e, 1.0 - e ) * 0.30;
+          c *= 1.0 - 0.55 * ( 1.0 - smoothstep( 0.0015, 0.0015 + max( px, 0.003 ), min( d.x, d.y ) ) ) * clamp( 0.006 / max( px, 0.001 ), 0.0, 1.0 );
         }
         // chewing gum and drops: small round spots, pale ones and dark ones
         vec2 g = vUvM / 0.37, gi = floor( g );

@@ -160,10 +160,10 @@ function dial(s: Shape, { x, y, z, turn, k, off }: Dial, minute: number): void {
   }
 }
 
-/** The hands of a single clock. */
-export function handsOf(face: Dial, minute: number): THREE.BufferGeometry {
+/** The hands of clocks that are part of a model. */
+export function handsOf(faces: readonly Dial[], minute: number): THREE.BufferGeometry {
   const s = new Shape(PICTURE.white);
-  dial(s, face, minute);
+  for (const face of faces) dial(s, face, minute);
   return s.geometry();
 }
 

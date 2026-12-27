@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from kit import GALV, Part, V, rgb, save  # noqa: E402
+from kit import GALV, Part, V, part_of, rgb, save  # noqa: E402
 from lifts import CLEAR, DARK, INOX, SIGN, cabin, leaves  # noqa: E402
 from rooms import BASE, OX, OZ, ROOMS, WAY, concrete_uv, fields, here, lamplight, tone, walls  # noqa: E402
 
@@ -59,7 +59,7 @@ def clad(part, a, b, low, high, kind, out, size=(1.2, 1.1), dim=1.0):
     d = ((b[0] - a[0]) / long, (b[1] - a[1]) / long)
     whole = (3.6, 3.3)
     if kind in ('mint', 'pale'):  # smooth, a joint every three metres
-        size, whole = (1.5, 1.32), (3.0, 5.28)
+        size, whole = (1.5, 2.64), (3.0, 5.28)
     start = a[0] * d[0] + a[1] * d[1]
     for piece, uv, m in fields([(0, low[0]), (long, low[1]), (long, high[1]), (0, high[0])], size, whole, shift=(start % whole[0], -BASE)):
         pts = [here(a[0] + d[0] * s, y, a[1] + d[1] * s) for s, y in piece]
@@ -105,7 +105,7 @@ def rail(part, points, posts=True, high=.92, sides=6):
 def wall_rail(part, a, b, off):
     """On a wall: a tube on brackets; off = from the wall into the room."""
     a, b, off = V(a) + V((0, .9, 0)), V(b) + V((0, .9, 0)), V(off)
-    part.tube(a, b, .021, .021, 6, TUBE)
+    part.tube(a, b, .021, .021, 5, TUBE)
     n = max(2, round((b - a).length / 1.6))
     for i in range(n):
         m = a.lerp(b, (i + .5) / n)
@@ -132,7 +132,7 @@ def flight(part, row, green):
     e = ((bx - ax) / long, (bz - az) / long)
     o = (-e[1], e[0])
     w = wide / 2 + (.0 if green else .02)
-    cuts = max(1, round(wide / 2))
+    cuts = max(1, math.floor(wide / 2.2))
     tread, edge = (STONE, STONE_EDGE) if green else (STEPS, STEPS_EDGE)
 
     def at(f, side, y):
@@ -355,14 +355,6 @@ def green(part, lamps, solid):
         for p in (a + up, b + up):
             part.ball(p, .0245, 7, 4, GALV)
         solid.face([a, b, b + up, a + up], GREEN, ('to', (1, 0, 0)))
-    # ribbed paving for the blind at the top and at the foot
-    for s0, y0 in ((start - .75, street + .055), (8.55, deep + .006)):
-        for k in range(15):
-            n = -1.75 + k * .3
-            part.face([spot(s0, n, y0), spot(s0 + .29, n, y0), spot(s0 + .29, n + .29, y0), spot(s0, n + .29, y0)], tone(rnd, rgb(0xc9c7bd), .07), ('to', (0, 1, 0)))
-            for r in range(4):
-                m = s0 + .036 + r * .072
-                part.face([spot(m, n, y0 + .003), spot(m + .03, n, y0 + .003), spot(m + .03, n + .29, y0 + .003), spot(m, n + .29, y0 + .003)], 0x9b998f, ('to', (0, 1, 0)))
     # drain at the foot
     for k in range(38):
         n = -1.8 + k * .12
@@ -449,18 +441,16 @@ def tunnel(part, lamps):
     for s in (8.0, 24.4):
         x, z = edge(s, 0)
         board(part, here(x, 44.09, z), north, tuple(-V(north)))
-    # strips that a stick can follow, with branches to lift and stair
-    y = BASE + LIFT
-    strip = lambda a, b, u, w: part.face([here(*p) for p in ((a[0] - u[0] * w, y, a[1] - u[1] * w), (b[0] - u[0] * w, y, b[1] - u[1] * w), (b[0] + u[0] * w, y, b[1] + u[1] * w), (a[0] + u[0] * w, y, a[1] + u[1] * w))], 0x6f7275, ('to', (0, 1, 0)), uv=concrete_uv([(.1, .1), (.9, .1), (.9, .15), (.1, .15)]))  # noqa: E731
-    side = (-T[1], T[0])
-    for a, b in ((1.6, 29.6),):
-        for k in range(8):
-            strip(edge(a + (b - a) * k / 8, 0), edge(a + (b - a) * (k + 1) / 8, 0), side, .15)
-    for x, z in ((676.7, -1013.5), (691.6, -1022.0)):
-        s = through(x, z)
-        strip(edge(s, 3.1), edge(s, .15), T, .15)
-        strip(edge(s, -.15), edge(s, -2.4), T, .15)
-
+    # a pilaster where a corner of the old retaining wall behind it would come through
+    x, z = edge(through(672.86, -1003.95), 0)
+    k = (672.86 - x) * T[1] - (-1003.95 - z) * T[0]
+    x, z = edge(through(672.86, -1003.95), k + .04)
+    part.beam(here(x, BASE, z), here(x, 44.5, z), .3, .16, PALE, up=north, skip='se')
+    # a strip of steel over the joint between the tunnel and the landing before the stair
+    a, b = (669.93, -1008.08), (672.47, -1003.7)
+    k = math.dist(a, b)
+    u = (-(b[1] - a[1]) / k * .05, (b[0] - a[0]) / k * .05)
+    part.face([here(a[0] - u[0], BASE + LIFT, a[1] - u[1]), here(b[0] - u[0], BASE + LIFT, b[1] - u[1]), here(b[0] + u[0], BASE + LIFT, b[1] + u[1]), here(a[0] + u[0], BASE + LIFT, a[1] + u[1])], 0x77797a, ('to', (0, 1, 0)))
     # rails on both walls of the stairs to the platforms, over the landing too
     for low, high in (WAY['stairs'][-4:-2], WAY['stairs'][-2:]):
         d = V((low[2] - low[0], 0, low[1] - low[3])).normalized()
@@ -471,7 +461,7 @@ def tunnel(part, lamps):
             for a, b in zip([q[0] - d * .3, *q], [*q, q[-1] + d * .3]):
                 wall_rail(part, a, b, across * s * -.07)
         lamps.append((tuple(pts[0].lerp(pts[1], .7) + V((0, 2.5, 0))), 1.0))
-    # up to the passage: rails on both walls and in the middle, two lamps, a board, studs for the blind
+    # up to the passage: rails on both walls and in the middle, two lamps, a board (the paving for the blind: guide.ts of the game)
     row = next(r for r in WAY['stairs'] if r[7] == 9)
     foot, end = V(here(row[0], row[5], row[1])), V(here(row[2], row[6], row[3]))
     on = V((.3, 0, 0))
@@ -483,13 +473,6 @@ def tunnel(part, lamps):
         bar(part, here(x, 46.02, z), (0, 0, 1), (0, -1, 0), lamps, 2.4, wide=.2)
     x, z = edge(1.2, 0)
     board(part, here(x, 45.2, z), north, tuple(-V(north)))
-    for x0, y0 in ((666.75, BASE), (663.45, row[6])):
-        for k in range(7):
-            z0 = -1006.2 + k * .6
-            part.face([here(x0, y0 + LIFT, z0 + .01), here(x0 + .6, y0 + LIFT, z0 + .01), here(x0 + .6, y0 + LIFT, z0 + .59), here(x0, y0 + LIFT, z0 + .59)], tone(rnd, rgb(0xb9b7ae), .05), ('to', (0, 1, 0)), uv=concrete_uv([(.1, .3), (.3, .3), (.3, .5), (.1, .5)]))
-            for r in range(5):
-                m = x0 + .05 + r * .115
-                part.face([here(m, y0 + LIFT + .003, z0 + .03), here(m + .05, y0 + LIFT + .003, z0 + .03), here(m + .05, y0 + LIFT + .003, z0 + .57), here(m, y0 + LIFT + .003, z0 + .57)], 0x8d8b84, ('to', (0, 1, 0)))
 
 
 RAILING = 0x4a5a50
@@ -529,7 +512,7 @@ def ramp(part, solid):
             part.beam(a, b, .1, .1, 0x8c8d89, skip='bse')
             # hand rail; its brackets reach back to the wall or to the railing above it
             a, b = [V(at(k, half - .07, rim[k][2] + .88)) for k in (i, j)]
-            part.tube(a, b, .021, .021, 6, TUBE)
+            part.tube(a, b, .021, .021, 5, TUBE)
             for t in (.25, .75):
                 q = a.lerp(b, t)
                 deep = .07 if tops[i] + (tops[j] - tops[i]) * t - BASE > q.y - .06 else .19
@@ -539,7 +522,7 @@ def ramp(part, solid):
             up = V((0, .95, 0))
             part.beam(a + up, b + up, .06, .025, RAILING, skip='se')
             part.beam(a + V((0, .1, 0)), b + V((0, .1, 0)), .03, .015, RAILING, skip='seb')
-            bars = max(1, round(long / .12))
+            bars = max(1, round(long / .135))
             e = (b - a).normalized() * .006
             m = way.normalized()
             for k in range(bars):
@@ -555,6 +538,33 @@ def ramp(part, solid):
             part.face(q, GREY, ('to', V(at(i, half, 43)) - V(at(k, half, 43))))
 
 
+def grate(part, a, b, y, wide=.16):
+    """A channel with a grating from a to b (x, z): water stops here."""
+    long = math.dist(a, b)
+    d = ((b[0] - a[0]) / long, (b[1] - a[1]) / long)
+    at = lambda s, n, o: here(a[0] + d[0] * s - d[1] * n, y + LIFT + o, a[1] + d[1] * s + d[0] * n)  # noqa: E731
+    part.face([at(0, -wide / 2, 0), at(long, -wide / 2, 0), at(long, wide / 2, 0), at(0, wide / 2, 0)], 0x85898a, ('to', (0, 1, 0)))
+    n = round(long / .11)
+    for k in range(n):
+        s = long * (k + .2) / n
+        part.face([at(s, -wide * .36, .003), at(s + .06, -wide * .36, .003), at(s + .06, wide * .36, .003), at(s, wide * .36, .003)], 0x151616, ('to', (0, 1, 0)))
+
+
+def by_reason(part, lamps):
+    """What belongs there because of what happens there."""
+    # rain runs down the ramp: a channel across it before the tunnel
+    grate(part, (670.02, -1001.8), (668.8, -1001.07), BASE)
+    # one walks down the ramp at night too: a lamp in the wall at each level landing
+    rim = WAY['rim']
+    for x, z in ((679.25, -984.4), (677.75, -991.4), (673.1, -997.0)):
+        i = min(range(1, len(rim) - 1), key=lambda k: math.dist(rim[k][:2], (x, z)))
+        q, out = rim[i], (rim[i][5], rim[i][6])
+        long = math.hypot(*out)
+        out = (out[0] / long, out[1] / long)
+        along_ = V(here(rim[i + 1][0], 43, rim[i + 1][1])) - V(here(rim[i - 1][0], 43, rim[i - 1][1]))
+        bar(part, here(q[0] - out[0] * .79, q[2] + .42, q[1] - out[1] * .79), along_, (out[0], 0, -out[1]), lamps, 1.6, long=.6, wide=.12)
+
+
 if __name__ == '__main__':
     body, panes, solid, lamps = Part('entrance'), Part('paneentrance'), Part('entrancesolid'), []
     rooms(body)
@@ -564,7 +574,10 @@ if __name__ == '__main__':
     lift_doors(body, panes, lamps)
     tunnel(body, lamps)
     ramp(body, solid)
+    by_reason(body, lamps)
     body.shade(reach=1.6, least=.45, rays=32)
     # the ramp lies under the open sky
     lamplight(body, lamps, share_at=lambda p: .15 if 668.5 < p[0] + OX < 681.5 and OZ - p[2] > -1001.6 else 1)
-    save('entrance.glb', [body, panes, solid])
+    # the tunnel with the stairs to the platforms shows from near only; the green entrance and the ramp lie open
+    below = part_of(body, 'tunnel', lambda i, f: all(c[0][0] + OX < 699.4 for c in f) and not all(668 < c[0][0] + OX < 681.5 and OZ - c[0][2] > -1001.7 for c in f))
+    save('entrance.glb', [body, below, panes, solid])

@@ -2,8 +2,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { setSwitch } from '../../src/core/switches';
 import { coversOf, floorOf } from '../../src/world/stations/benrath/floor';
+import { guides } from '../../src/world/stations/benrath/guide';
 import { ticketMachineAt, ticketMachines } from '../../src/world/stations/benrath/machines';
 import { columns, fitOf, goneRoofs, solidFit, wing } from '../../src/world/stations/benrath/plan';
+import { TODAY } from '../../src/world/stations/ways';
 import { solids, STATIONS, topAt, type Platform } from '../../src/world/stations/plan';
 
 const platforms = STATIONS.find((s) => s.name === 'Düsseldorf-Benrath')!.platforms;
@@ -52,7 +54,7 @@ describe('Benrath station', () => {
   it('the floor looks up everywhere, lies on the platform and costs little', () => {
     for (const p of platforms) {
       const pieces = floorOf(p, fitOf(p)!);
-      expect(pieces.map((q) => q.kind)).toEqual(expect.arrayContaining(['platform_slabs', 'platform_asphalt', 'platform_kerb', 'platform_patch', 'mark_line']));
+      expect(pieces.map((q) => q.kind)).toEqual(expect.arrayContaining(['platform_slabs', 'platform_asphalt', 'platform_kerb', 'platform_patch', 'mark_line', 'guide_ribs', 'guide_studs']));
       expect(pieces.some((q) => q.kind === 'mark_area')).toBe(p.tracks === '1;2');
       let n = 0;
       for (const { kind, geometry } of pieces) {
@@ -65,9 +67,39 @@ describe('Benrath station', () => {
         }
         for (let i = 0; i < P.count; i++) expect(Math.abs(P.getY(i) + p.y[0]! - topAt(p, -P.getZ(i)))).toBeLessThan(kind === 'platform_asphalt' ? 2 : 0.03);
       }
-      expect(n).toBeLessThan(3500);
+      expect(n).toBeLessThan(4000);
       for (const [t, u] of coversOf(p, fitOf(p)!)) expect(inHole(p, t, u, 0.5), `${p.tracks} at ${t}`).toBe(false);
     }
+  });
+
+  it('a stick finds one unbroken way from the forecourt and from the green entrance to every stair, lift and machine', () => {
+    const way = TODAY[0]!;
+    const { strips, fields } = guides(way);
+    // in which field a point lies, with some centimetres to spare
+    const inField = ([x, z]: readonly [number, number], y: number): number => fields.findIndex((f) => {
+      const [dx, dz] = [x - f.at[0], z - f.at[1]];
+      return Math.abs(f.y - y) < 0.2 && Math.abs(dx * f.d[0] + dz * f.d[1]) < f.long / 2 + 0.05 && Math.abs(dz * f.d[0] - dx * f.d[1]) < f.wide / 2 + 0.05;
+    });
+    const joined = fields.map((_, i) => i);
+    const root = (i: number): number => (joined[i] === i ? i : root(joined[i]!));
+    const join = (a: number, b: number): void => void (joined[root(a)] = root(b));
+    for (const { a, b, y } of strips) {
+      const [i, j] = [inField(a, y), inField(b, y)];
+      expect([i, j], `${a} to ${b}`).not.toContain(-1);
+      join(i, j);
+    }
+    // a stair leads on from its foot to its head; the green one has two flights, the ones to the platforms end where floor.ts goes on
+    const near = (x: number, z: number): number => {
+      const d = fields.map((f) => Math.hypot(f.at[0] - x, f.at[1] - z));
+      return d.indexOf(Math.min(...d));
+    };
+    const at = way.stairs;
+    join(near(at[0]![2]!, at[0]![3]!), near(at[2]![0]!, at[2]![1]!));
+    for (const k of [4, 5]) join(near(at[k]![0]!, at[k]![1]!), near(at[k]![2]!, at[k]![3]!));
+    // two shorter fields lie outside the doors: the threshold is between them and the next
+    for (const z of [-1001.85, -994.65]) join(near(648.05, z), near(650.17, z));
+    expect(new Set(joined.map((_, i) => root(i))).size).toBe(1);
+    for (const m of ticketMachines()) expect(inField([m.stand.x, m.stand.z], m.y)).toBeGreaterThan(-1);
   });
 
   it('the game finds the ticket machines where they stand', () => {

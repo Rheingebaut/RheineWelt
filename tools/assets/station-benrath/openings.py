@@ -63,6 +63,16 @@ def mast(part, p, t, u):
     part.box((u, y + MAST - .09, t), (1.36, .012, .24), LIGHT, skip='t', glow=3.5)
 
 
+def help_post(part, p, t, u):
+    """Where one can call for help: a red and blue column without a word between stair and lift, for who comes from either."""
+    y = top(p, t)
+    part.box((u, y + .75, t), (.34, 1.5, .2), 0x1d2f7c, skip='b')
+    part.box((u, y + 1.8, t), (.34, .6, .2), 0xc9202a, skip='b')
+    for s in (-1, 1):
+        part.box((u, y + 1.2, t + s * .105), (.2, .3, .012), GALV)
+        part.box((u, y + 1.12, t + s * .114), (.06, .06, .01), 0xd8d8d2)
+
+
 if __name__ == '__main__':
     parts = []
     for key, fit in FIT.items():
@@ -73,6 +83,7 @@ if __name__ == '__main__':
                 railing(near, p, ring)
         for c in fit['clocks']:
             clock(near, Roof(p, fit), *c)
+        help_post(near, p, *fit['help'])
         for part in (near, far):
             for kind, t, u, _ in p['items']:
                 if kind == 'lamp':

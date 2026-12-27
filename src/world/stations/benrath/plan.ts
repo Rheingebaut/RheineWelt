@@ -21,6 +21,8 @@ export interface Fit {
   hatched: boolean;
   /** Covers of cable shafts: t, u. */
   covers: [number, number][];
+  /** Column to call for help: t, u. */
+  help: [number, number];
   lift: { kind: string; t: number; u: number; half: [number, number]; high: number };
 }
 const FITS = data.platforms as unknown as Record<string, Fit>;
@@ -69,6 +71,7 @@ export function solidFit(p: Platform, f: Fit): { posts: PostCollision[]; boxes: 
     const { mid } = wing(f, m);
     return [box(m, mid, 0.05, (b - a) / 2, SCREEN), ...[a, m, b].map((t) => box(t, mid, 1.38, 0.05, SCREEN))];
   });
+  boxes.push(box(...f.help, 0.17, 0.12, 2.1));
   boxes.push(box(f.lift.t, f.lift.u, ...f.lift.half, f.lift.high));
   const [t0, , , t1] = f.canopy;
   const at = (t: number, side: number): P3 => {

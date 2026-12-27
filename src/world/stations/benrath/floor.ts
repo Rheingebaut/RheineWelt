@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { geometryOf } from '../../meshes';
 import { lengthOf, ramps, surface, topAt, type P3, type Platform } from '../plan';
+import { CLEAR, DEEP, FIELD, STRIP } from './guide';
 import type { Fit } from './plan';
 
 export interface FloorPiece {
@@ -15,6 +16,8 @@ const BEYOND = 4;
 const EDGE = 0.46;
 /** Middle of the line that keeps people from the edge. */
 const LINE = 1.0;
+/** The strip for the blind behind it: its middle; fields with studs begin where it does and lie on the side of the platform. */
+const GUIDE = LINE + 0.12 + STRIP / 2;
 
 class Sheet {
   private p: number[] = [];
@@ -52,6 +55,23 @@ export function floorOf(p: Platform, fit: Fit): FloorPiece[] {
   }
   for (const tri of ramps(p).top) on('platform_asphalt').add(tri, base, tri.map(([a, , u]) => [u, a]));
 
+  // for the blind: from the head of the stair and from the door of the lift to a node each, from there to the strips along both edges
+  const flat = (kind: string, t0: number, t1: number, u0: number, u1: number, across = false): void => {
+    const ring: [number, number][] = [[t0, u0], [t0, u1], [t1, u1], [t1, u0]];
+    on(kind).add(ring.map(([t, u]): P3 => [t, topAt(p, t) + 0.016, u]), base, ring.map(([t, u]) => (across ? [t - t0, u] : [u - u0, t])));
+  };
+  const stair = p.holes.map(box).find((q) => q.t1 - q.t0 > 4)!;
+  const door = fit.lift.t - fit.lift.half[1];
+  const nodes = ([
+    { u: (stair.u0 + stair.u1) / 2, wide: stair.u1 - stair.u0 - 0.3, long: DEEP, t: stair.t0 - CLEAR - DEEP, node: stair.t0 - 2.4 },
+    { u: fit.lift.u, wide: FIELD, long: FIELD, t: door - 0.15 - FIELD, node: door - 2.6 },
+  ]);
+  for (const { u, wide, long, t, node } of nodes) {
+    flat('guide_studs', t, t + long, u - wide / 2, u + wide / 2);
+    flat('guide_ribs', node + FIELD / 2, t, u - STRIP / 2, u + STRIP / 2);
+    flat('guide_studs', node - FIELD / 2, node + FIELD / 2, u - FIELD / 2, u + FIELD / 2);
+  }
+
   // along the edges; `at` = metres from the edge inwards
   for (const { side, line } of p.edges) {
     const u = (t: number): number => {
@@ -79,6 +99,31 @@ export function floorOf(p: Platform, fit: Fit): FloorPiece[] {
     };
     band('platform_kerb', 0, EDGE, 0.012, (t, off) => [off, t + side * 0.7], (off) => (off > 0 ? 0.75 : 0.1));
     band('mark_line', LINE - 0.055, LINE + 0.055, 0.016, (t, off) => [(off - LINE) / 0.11 + 0.5, t]);
+    // the strip, with a field where one turns off to stair or lift and at both ends
+    const inner = GUIDE - STRIP / 2;
+    const stops = [start + 1, ...nodes.map((q) => q.node), end - 1].sort((a, b) => a - b);
+    for (const t of stops) {
+      const list: [number, number][] = [[t - FIELD / 2, inner], [t + FIELD / 2, inner], [t + FIELD / 2, inner + FIELD], [t - FIELD / 2, inner + FIELD]];
+      const order = side > 0 ? list : [...list].reverse();
+      on('guide_studs').add(four(list, 0.016), base, order.map(([a, off]) => [off - inner, a - t]));
+    }
+    for (const q of nodes) {
+      const [a, b] = [q.u + (side * FIELD) / 2, u(q.node) - side * (inner + FIELD)];
+      flat('guide_ribs', q.node - STRIP / 2, q.node + STRIP / 2, Math.min(a, b), Math.max(a, b), true);
+    }
+    const free = cuts.flatMap((a, i) => {
+      const b = cuts[i + 1];
+      if (b === undefined) return [];
+      // less what the fields take
+      let open: [number, number][] = [[a, b]];
+      for (const t of stops) open = open.flatMap(([c, d]): [number, number][] => [[c, Math.min(d, t - FIELD / 2)], [Math.max(c, t + FIELD / 2), d]]);
+      return open.filter(([c, d]) => d - c > 0.01 && c > stops[0]! && d < stops[stops.length - 1]!);
+    });
+    for (const [a, b] of free) {
+      const list: [number, number][] = [[a, inner], [b, inner], [b, inner + STRIP], [a, inner + STRIP]];
+      const order = side > 0 ? list : [...list].reverse();
+      on('guide_ribs').add(four(list, 0.015), base, order.map(([t, off]) => [off - inner, t]));
+    }
     if (!fit.hatched) continue;
     band('mark_line', 0.04, 0.17, 0.018, (t, off) => [(off - 0.04) / 0.13, t + 1.7]);
     for (let t = start + 1; t < end - 1.5; t += 1.02) {
@@ -90,8 +135,7 @@ export function floorOf(p: Platform, fit: Fit): FloorPiece[] {
 
   // asphalt round the stairs, where the slabs were cut for them, but not where one steps out of them
   for (const h of p.holes.filter((q) => Math.abs(middle(q) - fit.lift.t) > 2)) {
-    const [ts, us] = [0, 1].map((k) => h.filter((_, i) => i % 2 === k)) as [number[], number[]];
-    const [t0, t1, u0, u1] = [Math.min(...ts), Math.max(...ts), Math.min(...us), Math.max(...us)];
+    const { t0, t1, u0, u1 } = box(h);
     const wide = 0.5;
     for (const [a, b, c, d] of [[t0 - 0.3, t1 + wide, u0 - wide, u0], [t0 - 0.3, t1 + wide, u1, u1 + wide], [t1, t1 + wide, u0, u1]] as const) {
       const ring: [number, number][] = [[a, c], [a, d], [b, d], [b, c]];
@@ -104,6 +148,10 @@ export function floorOf(p: Platform, fit: Fit): FloorPiece[] {
   });
 }
 
+const box = (ring: readonly number[]): { t0: number; t1: number; u0: number; u1: number } => {
+  const [ts, us] = [0, 1].map((k) => ring.filter((_, i) => i % 2 === k)) as [number[], number[]];
+  return { t0: Math.min(...ts), t1: Math.max(...ts), u0: Math.min(...us), u1: Math.max(...us) };
+};
 const middle = (ring: readonly number[]): number => ring.reduce((s, v, i) => s + (i % 2 ? 0 : v), 0) / (ring.length / 2);
 
 /** Covers of cable shafts, in reach of the lifts and here and there on the open ends: t, u. */

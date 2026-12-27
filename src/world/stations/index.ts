@@ -11,7 +11,8 @@ import type { Landmark } from '../landmarks';
 import type { World } from '../world';
 import { modelsNow, paneMaterial, type Models } from './benrath/load';
 import { BUILDING, fitOf, wing, type Fit } from './benrath/plan';
-import { frontClock, ownWay, PARTS, SMALL, wayFloor, wayPools, waySolids } from './benrath/way';
+import { guideFloor } from './benrath/guide';
+import { ownClocks, ownWay, PARTS, SMALL, wayFloor, wayPools, waySolids } from './benrath/way';
 import { buildPlatform, hands, handsOf, reach, type Built } from './build';
 import { buildWay } from './build-ways';
 import { belowMaterial, lightBelow, stationMaterials } from './look';
@@ -42,7 +43,7 @@ interface WayIn {
   id: string;
   way: Way;
   root: THREE.Group | null;
-  /** The clock on the front of the building, if it has one, and the minute it shows. */
+  /** The hands of the clocks on the building, if it has any, and the minute they show. */
   clock: { hands: THREE.Mesh; minute: number } | null;
 }
 
@@ -78,7 +79,7 @@ export class Stations {
       }
       if (w.clock && away < 120 && w.clock.minute !== minuteOfDay()) {
         w.clock.hands.geometry.dispose();
-        w.clock.hands.geometry = handsOf(frontClock(w.way), (w.clock.minute = minuteOfDay()));
+        w.clock.hands.geometry = handsOf(ownClocks(w.way), (w.clock.minute = minuteOfDay()));
       }
     }
     for (const o of this.places) {
@@ -159,7 +160,7 @@ export class Stations {
       it.userData.model = true;
       root.add(it);
     }
-    for (const it of this.world.streets?.platform(w.id, wayFloor(w.way)) ?? []) root.add(it);
+    for (const it of this.world.streets?.platform(w.id, [...wayFloor(w.way), ...guideFloor(w.way, (x, z) => this.world.groundAt(x, z))]) ?? []) root.add(it);
     // two floors, two meshes: seen from the lower one edge-on, light on the upper one would come through its walls as a bright line
     const all = wayPools(w.way);
     for (const upper of [false, true]) {
@@ -169,7 +170,7 @@ export class Stations {
       root.add(light);
     }
     const minute = minuteOfDay();
-    const clock = new THREE.Mesh(handsOf(frontClock(w.way), minute), kit);
+    const clock = new THREE.Mesh(handsOf(ownClocks(w.way), minute), kit);
     clock.userData.shadow = 'none';
     root.add(clock);
     w.clock = { hands: clock, minute };

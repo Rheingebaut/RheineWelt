@@ -40,11 +40,9 @@ const floorKind = (y: number): string => (Math.abs(y - HALL) < 0.02 ? 'hall_tile
 /** The high hall itself, not its passage. */
 const isHall = (p: Way['parts'][number]): boolean => p.f[0] === HALL && p.t[0]! > 50;
 
-/** The clock on the front in the frame of the way. */
-export const frontClock = (way: Way): Dial => {
-  const { x, y, z, facing, radius } = BENRATH.front_clock;
-  return { x: x - way.x, y: y - way.parts[0]!.f[0]!, z: z - way.z, turn: (-facing * Math.PI) / 180, k: radius / 0.37, off: 0.19 };
-};
+/** The clocks of the building, on its front and in the hall, in the frame of the way. */
+export const ownClocks = (way: Way): Dial[] => BENRATH.building_clocks.map(({ x, y, z, facing, radius }) =>
+  ({ x: x - way.x, y: y - way.parts[0]!.f[0]!, z: z - way.z, turn: (-facing * Math.PI) / 180, k: radius / 0.37, off: 0.19 }));
 
 /** Level floors in the frame of the way. */
 export function wayFloor(way: Way): FloorPiece[] {
