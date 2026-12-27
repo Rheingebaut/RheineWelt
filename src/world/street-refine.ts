@@ -12,8 +12,8 @@ const OFF = 0.012;
 const SHORT = 0.7;
 const ROUNDS = 5;
 
-/** Before the corners are moved. The same geometry comes back when there is nothing to cut. */
-export function refine(g: THREE.BufferGeometry, { shift, near }: Moving): void {
+/** `rest` lets a picture through in between. Before the corners are moved. The same geometry comes back when there is nothing to cut. */
+export async function refine(g: THREE.BufferGeometry, { shift, near }: Moving, rest: () => Promise<void> | undefined = () => undefined): Promise<void> {
   const index = g.index;
   if (!index) return;
   const names = Object.keys(g.attributes);
@@ -21,8 +21,12 @@ export function refine(g: THREE.BufferGeometry, { shift, near }: Moving): void {
   const at = read[names.indexOf('position')]!;
   const count = at.count;
   const more = read.map(() => [] as number[]);
-  const [X, Z] = [[] as number[], [] as number[]];
-  for (let k = 0; k < count; k++) [X[k], Z[k]] = [at.getX(k), at.getZ(k)];
+  const X: number[] = [];
+  const Z: number[] = [];
+  for (let k = 0; k < count; k++) {
+    X.push(at.getX(k));
+    Z.push(at.getZ(k));
+  }
   const moved: ([number, number] | undefined)[] = [];
   const by = (k: number): [number, number] => (moved[k] ??= shift(X[k]!, Z[k]!));
   const seen = new Map<number, number>();
@@ -33,11 +37,12 @@ export function refine(g: THREE.BufferGeometry, { shift, near }: Moving): void {
     const known = seen.get(key);
     if (known !== undefined) return known;
     let made = -1;
-    if (Math.hypot(X[p]! - X[q]!, Z[p]! - Z[q]!) > SHORT && near(X[p]!, Z[p]!, X[q]!, Z[q]!)) {
+    const long = Math.hypot(X[p]! - X[q]!, Z[p]! - Z[q]!);
+    if (long > SHORT && near(X[p]!, Z[p]!, X[q]!, Z[q]!)) {
       const [x, z] = [(X[p]! + X[q]!) / 2, (Z[p]! + Z[q]!) / 2];
       const [m, a, b] = [shift(x, z), by(p), by(q)];
-      // a move that begins and ends within the edge shows at the quarters
-      const far = [0.25, 0.75].some((f) => {
+      // a move that begins and ends within a long edge shows at the quarters
+      const far = long > 3 && [0.25, 0.75].some((f) => {
         const [dx, dz] = shift(X[p]! + (X[q]! - X[p]!) * f, Z[p]! + (Z[q]! - Z[p]!) * f);
         return Math.hypot(dx - a[0] - (b[0] - a[0]) * f, dz - a[1] - (b[1] - a[1]) * f) > OFF;
       });
@@ -52,10 +57,20 @@ export function refine(g: THREE.BufferGeometry, { shift, near }: Moving): void {
     seen.set(key, made);
     return made;
   };
-  let tris = Array.from(index.array as ArrayLike<number>);
+  // most triangles lie far from any kerb that moves: they stay as they are
+  const far: number[] = [];
+  let tris: number[] = [];
+  for (let k = 0; k < index.count; k += 3) {
+    const [a, b, c] = [index.getX(k), index.getX(k + 1), index.getX(k + 2)];
+    const close = near(Math.min(X[a]!, X[b]!, X[c]!), Math.min(Z[a]!, Z[b]!, Z[c]!), Math.max(X[a]!, X[b]!, X[c]!), Math.max(Z[a]!, Z[b]!, Z[c]!));
+    (close ? tris : far).push(a, b, c);
+  }
+  if (!tris.length) return;
+  await rest();
   for (let round = 0; round < ROUNDS; round++) {
     const next: number[] = [];
     for (let k = 0; k < tris.length; k += 3) {
+      if (k % 1500 === 1497) await rest();
       const [a, b, c] = [tris[k]!, tris[k + 1]!, tris[k + 2]!];
       const [ab, bc, ca] = [middle(a, b), middle(b, c), middle(c, a)];
       const cuts = (ab >= 0 ? 1 : 0) + (bc >= 0 ? 1 : 0) + (ca >= 0 ? 1 : 0);
@@ -81,5 +96,6 @@ export function refine(g: THREE.BufferGeometry, { shift, near }: Moving): void {
     for (let k = 0; k < X.length; k++) for (let c = 0; c < old.itemSize; c++) now.setComponent(k, c, value(n, k, c));
     g.setAttribute(name, now);
   });
-  g.setIndex(tris);
+  for (const k of tris) far.push(k);
+  g.setIndex(far);
 }

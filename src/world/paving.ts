@@ -128,10 +128,10 @@ export const PAVING = (kerb: number, slabs: number, rows: readonly number[], lan
           c *= 1.0 - 0.5 * ( 1.0 - smoothstep( 0.0, 0.6, u + 0.3 * wn( vXZ * 1.9 ) ) ) * wn( vXZ * 0.7 + 3.0 );
           // trenches to the houses, across the pavement: closed with other slabs or simply with asphalt
           float n = floor( v / 13.0 ), kind = wh( vec2( n, 7.0 ) ), from = n * 13.0 + 2.0 + 7.0 * wh( vec2( n, 8.0 ) ), broad = 0.55 + 0.6 * wh( vec2( n, 9.0 ) );
-          if ( kind > 0.74 ) {
+          if ( kind > 0.9 ) {
             float e = min( v - from, from + broad - v ) + 0.02 * ( wn( vec2( u, v ) * 3.0 ) - 0.5 );
             tar = smoothstep( - pw, pw, e ); rim = tar * ( 1.0 - smoothstep( 0.02, 0.03 + pw, e ) );
-          } else if ( kind > 0.45 ) c *= mix( 1.0, kind > 0.6 ? 1.2 : 0.8, step( from, mid.x ) * step( mid.x, from + broad ) );
+          } else if ( kind > 0.45 ) c *= mix( 1.0, kind > 0.65 ? 1.12 : 0.86, step( from, mid.x ) * step( mid.x, from + broad ) );
           // a cable trench along the kerb: two rows of slabs from another year
           float cable = wh( vec2( floor( mid.x / 33.0 ), 21.0 ) );
           if ( cable > 0.55 ) c *= mix( vec3( 1.0 ), cable > 0.78 ? vec3( 1.13, 1.12, 1.09 ) : vec3( 0.86, 0.87, 0.89 ), step( 0.5, mid.y ) * step( mid.y, 1.3 ) );

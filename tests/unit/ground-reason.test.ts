@@ -39,3 +39,31 @@ describe('the reason for laid ground', () => {
     expect(at(reasonGround(p, N, M, [], none).picture, 70, 70)).toBe(LAWN);
   });
 });
+
+/** The smallest street file: one square of a kind, 40 … 60 m both ways. */
+function street(kind: string): ArrayBuffer {
+  const at = new Float32Array([40, 0, 40, 60, 0, 40, 60, 0, 60, 40, 0, 60]);
+  const index = new Uint32Array([0, 1, 2, 0, 2, 3]);
+  const json = new TextEncoder().encode(JSON.stringify({
+    nodes: [{ mesh: 0, extras: { kind } }], meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 1 }] }],
+    accessors: [{ bufferView: 0, componentType: 5126, count: 4 }, { bufferView: 1, componentType: 5125, count: 6 }],
+    bufferViews: [{ byteOffset: 0, byteLength: 48 }, { byteOffset: 48, byteLength: 24 }],
+  }));
+  const long = Math.ceil(json.length / 4) * 4;
+  const file = new Uint8Array(20 + long + 8 + 72).fill(32);
+  const v = new DataView(file.buffer);
+  v.setUint32(12, long, true);
+  file.set(json, 20);
+  file.set(new Uint8Array(at.buffer), 28 + long);
+  file.set(new Uint8Array(index.buffer), 76 + long);
+  return file.buffer;
+}
+
+it('below a street the lawn beside it is drawn, and whoever asks gets the street: asphalt, gravel or earth', () => {
+  for (const [kind, cls] of [['road_asphalt', ASPHALT], ['path_gravel', 3], ['path_earth', 7], ['verge_grass', LAWN]] as const) {
+    const p = new Uint8Array(N * N).fill(LAWN);
+    put(p, 38, 38, 62, 62, PAVED); // the photo's own, wider copy of the street
+    const r = reasonGround(p, N, M, [], { ...none, streets: street(kind) });
+    expect([at(r.picture, 50, 50), at(r.picture, 39, 50), at(r.street, 50, 50), at(r.street, 39, 50)], kind).toEqual([LAWN, LAWN, cls, 0]);
+  }
+});

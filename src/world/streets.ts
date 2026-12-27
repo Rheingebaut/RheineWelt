@@ -617,7 +617,7 @@ export class Streets {
       for (const o of gltf.scene.children as THREE.Mesh[]) {
         await breathe();
         if (t.even && !TRACKS.test(String(o.userData.kind))) {
-          refine(o.geometry, t.even);
+          await refine(o.geometry, t.even, breathe);
           const P = o.geometry.getAttribute('position');
           for (let k = 0; k < P.count; k++) {
             const [x, z] = [P.getX(k), P.getZ(k)];

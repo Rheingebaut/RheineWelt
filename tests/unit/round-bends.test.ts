@@ -56,7 +56,7 @@ it('beside a track and at a bridge the line stays', () => {
   expect(fixedBy({ roads: [{ line, bridge: true }, { line }] })).toHaveLength(1);
 });
 
-it('the asphalt gets corners where its edge has to follow, and no crack opens', () => {
+it('the asphalt gets corners where its edge has to follow, and no crack opens', async () => {
   const line = curve();
   const e = new EvenKerbs([kerb(line)], [], [], tile);
   // the carriageway beside the kerb: a corner at each corner of the line, as the bake makes it
@@ -66,7 +66,7 @@ it('the asphalt gets corners where its edge has to follow, and no crack opens', 
   const tris: number[] = [];
   for (let i = 0; i + 3 < at.length / 3; i += 2) tris.push(i, i + 1, i + 2, i + 1, i + 3, i + 2);
   const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(at, 3)).setIndex(tris);
-  refine(g, e);
+  await refine(g, e);
   const [P, I] = [g.getAttribute('position'), g.index!];
   const used = new Map<string, number>();
   for (let k = 0; k < I.count; k += 3) for (const [a, b] of [[0, 1], [1, 2], [2, 0]] as const) {

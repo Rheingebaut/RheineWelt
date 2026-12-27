@@ -41,12 +41,25 @@ export interface Reasons {
   z0: number;
 }
 
-/** What the streets cover: 0 nothing, 1 something green, 2 laid ground, 3 a track. */
+/** What the streets cover; the higher counts where two meet. */
+const enum Cover {
+  nothing = 0,
+  green = 1,
+  earth = 2,
+  gravel = 3,
+  track = 4,
+  hard = 5,
+}
+const coverOf = (kind: string): Cover =>
+  /^(verge|bank_grass)/.test(kind) ? Cover.green : /_earth$/.test(kind) ? Cover.earth : /_gravel$/.test(kind) ? Cover.gravel : /^(ballast|rail|sleeper)/.test(kind) ? Cover.track : Cover.hard;
+/** … and the class of each for whoever asks. */
+const CLASS = [0, LAWN, SOIL, GRAVEL, BALLAST, ASPHALT];
+
 function covered(file: ArrayBuffer, n: number, metres: number, x0: number, z0: number): Uint8Array {
   const out = new Uint8Array(n * n);
   eachRoadTriangle(file, (kind, t) => {
     if (/_edge$/.test(kind)) return;
-    const v = /^(verge|bank_grass)/.test(kind) ? 1 : /^(ballast|rail|sleeper)/.test(kind) ? 3 : 2;
+    const v = coverOf(kind);
     const [ax, ay, bx, by, cx, cy] = [0, 1, 2, 3, 4, 5].map((i) => (t[i]! - (i % 2 ? z0 : x0)) / metres - 0.5) as [number, number, number, number, number, number];
     const d = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
     if (Math.abs(d) < 1e-9) return;
@@ -173,7 +186,7 @@ export function reasonGround(picture: Uint8Array, n: number, metres: number, sla
     }
   }
   const [toHome, toOther] = [distances(n, metres, (k) => home[k] === 1), distances(n, metres, (k) => other[k] === 1)];
-  const toRails = distances(n, metres, (k) => cover[k] === 3 || (picture[k] === BALLAST && !cover[k]));
+  const toRails = distances(n, metres, (k) => cover[k] === Cover.track || (picture[k] === BALLAST && !cover[k]));
 
   const laid = (k: number): boolean => !cover[k] && (picture[k] === ASPHALT || picture[k] === PAVED);
   const deep = distances(n, metres, (k) => !laid(k));
@@ -192,5 +205,5 @@ export function reasonGround(picture: Uint8Array, n: number, metres: number, sla
   spread(out, n, (k) => gone[k] === 1, (c) => GREEN[c] === 1, LAWN);
   // below the streets
   spread(out, n, (k) => cover[k]! > 0 && picture[k] !== HOUSE && picture[k] !== WATER, (c) => c !== HOUSE && c !== WATER && c !== SOIL, LAWN);
-  return { picture: out, street: cover.map((c) => [0, LAWN, ASPHALT, BALLAST][c]!) };
+  return { picture: out, street: cover.map((c) => CLASS[c]!) };
 }
