@@ -6,7 +6,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { dataUrl } from '../../../core/base';
 import { CarGlass } from '../../../vehicles/paint';
 
-const FILES = ['canopy', 'openings', 'lifts', 'entrance'];
+const FILES = ['canopy', 'openings', 'lifts', 'entrance', 'building', 'kiosk'];
 export type Models = Map<string, THREE.BufferGeometry>;
 
 /** The panes of the lifts wear the window glass of the cars, whose program is always there: it mirrors the sky over a street and
@@ -15,10 +15,10 @@ let panes: THREE.Material | null = null;
 export const paneMaterial = (): THREE.Material => (panes ??= new CarGlass({ name: 'glass', color: 0xffffff, roughness: 0.03, depthWrite: false }));
 
 /** The file is small (kit.py): places as whole numbers, the roots of the colours, and as their fourth part how strongly the
- *  point shines at night, or how much a pane covers. */
-function open(g: THREE.BufferGeometry, scale: number, from: readonly number[], pane: boolean): THREE.BufferGeometry {
+ *  point shines at night, how much a pane covers, or how far below its eaves brickwork lies. */
+function open(g: THREE.BufferGeometry, scale: number, from: readonly number[], four: boolean): THREE.BufferGeometry {
   const [p, c] = [g.getAttribute('position'), g.getAttribute('color')];
-  const each = pane ? 4 : 3;
+  const each = four ? 4 : 3;
   const [place, colour, glow] = [new Float32Array(c.count * 3), new Uint16Array(c.count * each), new Uint16Array(c.count)];
   for (let i = 0; i < c.count; i++) {
     for (let k = 0; k < 3; k++) place[i * 3 + k] = p.getComponent(i, k) * scale + from[k]!;
@@ -31,6 +31,15 @@ function open(g: THREE.BufferGeometry, scale: number, from: readonly number[], p
   return g;
 }
 
+/** Brickwork wears the clinker of the houses, whose places in the picture are 1/256 m; the file has 1/64 (shell.py). Windows wear
+ *  the glass of the landmarks, 1/4096 of a window. */
+function dressed(name: string, g: THREE.BufferGeometry): THREE.BufferGeometry {
+  const uv = g.getAttribute('uv');
+  const [to, times] = name.startsWith('brick') ? ['uv', 64 * 256] as const : name.startsWith('window') ? ['pane', 4096] as const : [null, 0] as const;
+  if (to) g.setAttribute(to, new THREE.BufferAttribute(Float32Array.from({ length: uv.count * 2 }, (_, i) => uv.getComponent(i >> 1, i % 2) * times), 2));
+  return g;
+}
+
 async function read(): Promise<Models> {
   const found = new Map<string, THREE.BufferGeometry[]>();
   for (const file of FILES) {
@@ -38,8 +47,8 @@ async function read(): Promise<Models> {
     // one node for each mesh, in the same order
     const { nodes } = gltf.parser.json as { nodes: { name: string; scale: number[]; translation: number[] }[] };
     for (const [i, { name, scale, translation }] of nodes.entries()) {
-      const g = open(((await gltf.parser.getDependency('mesh', i)) as THREE.Mesh).geometry, scale[0]!, translation, name.startsWith('pane'));
-      found.set(name, [...(found.get(name) ?? []), g]);
+      const g = open(((await gltf.parser.getDependency('mesh', i)) as THREE.Mesh).geometry, scale[0]!, translation, /^(pane|brick|window)/.test(name));
+      found.set(name, [...(found.get(name) ?? []), dressed(name, g)]);
     }
   }
   return new Map([...found].map(([name, list]) => {

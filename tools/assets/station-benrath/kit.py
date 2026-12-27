@@ -19,7 +19,7 @@ FIT = json.loads((RAILS / 'benrath.json').read_text())['platforms']
 PLATFORMS = {p['id']: p for s in json.loads((RAILS / 'stations.json').read_text())['stations'] for p in s['platforms'] if p['id'] in FIT}
 SIZE = 1024
 #: x, y from the top left, width, height
-CELLS = {'white': (0, 0, 32, 32), 'clock': (0, 40, 200, 200), 'boards0': (0, 728, 1024, 128), 'boards1': (0, 860, 1024, 128), 'concrete': (800, 40, 220, 260)}
+CELLS = {'white': (0, 0, 32, 32), 'clock': (0, 40, 200, 200), 'boards0': (0, 728, 1024, 128), 'boards1': (0, 860, 1024, 128), 'concrete': (800, 40, 220, 260), 'brick': (0, 990, 1024, 33)}
 STEEL = 0x363a40
 GALV = 0x9aa0a2
 GLOW_MOST = 8

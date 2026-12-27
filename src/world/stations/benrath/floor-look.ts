@@ -11,8 +11,10 @@ export const floorKinds = (hard: Hard): Record<string, Look> => (isOn('stationBe
   platform_asphalt: hard('asphalt', 1.7, [0.168, 0.16, 0.148], { bump: 0.9 }),
   /** Along the railing of a stair and at the housings of the lifts. */
   platform_patch: hard('asphalt', 1.3, [0.125, 0.117, 0.104], { bump: 1, order: 2 }),
-  /** Below the station. */
-  tunnel_tiles: hard('asphalt_new', 0.7, [0.36, 0.29, 0.215], { bump: 0.5, shine: 0.5 }),
+  /** Below the station, on the ramp, in the hall. */
+  tunnel_tiles: hard('asphalt_new', 0.7, [0.45, 0.335, 0.24], { bump: 0.5, shine: 0.5 }),
+  ramp_tiles: hard('asphalt_new', 0.7, [0.34, 0.31, 0.265], { bump: 0.7 }),
+  hall_tiles: hard('asphalt_new', 0.7, [0.52, 0.41, 0.285], { bump: 0.25, shine: 0.62 }),
   platform_kerb: hard('asphalt_new', 1.6, [0.235, 0.215, 0.185], { bump: 1, order: 3, joint: 2 }),
 } : {});
 
@@ -52,9 +54,14 @@ export const FLOOR_GLSL = (kinds: readonly string[]): string => (isOn('stationBe
           c *= 1.0 - 0.45 * fine * ( 1.0 - smoothstep( 0.002, 0.007, crack ) );
           float grown = smoothstep( 0.05, 0.0, seam ) * smoothstep( 0.5, 0.75, sn( vUvM * 1.1 + 5.0 ) );
           c = mix( c, vec3( 0.07, 0.078, 0.03 ), 0.6 * grown );
-        } else if ( vKind == ${kinds.indexOf('tunnel_tiles')} ) {
-          // tiles of 30 cm, straight joints; swept towards the walls
-          vec2 q = vUvM / 0.30, id = floor( q ), f = fract( q ), d = min( f, 1.0 - f ) * 0.30;
+        } else if ( vKind >= ${kinds.indexOf('tunnel_tiles')} && vKind <= ${kinds.indexOf('hall_tiles')} ) {
+          // tunnel: 60 x 30 cm across the way, half a slab on from row to row; ramp 30 cm, hall 40 cm with straight joints
+          bool inHall = vKind == ${kinds.indexOf('hall_tiles')}, below = vKind == ${kinds.indexOf('tunnel_tiles')};
+          vec2 size = below ? vec2( 0.60, 0.30 ) : vec2( inHall ? 0.40 : 0.30 );
+          vec2 q = vUvM / size;
+          if ( below ) q.x += 0.5 * mod( floor( q.y ), 2.0 );
+          vec2 id = floor( q ), f = fract( q ), d = min( f, 1.0 - f ) * size;
+          if ( inHall ) c *= 0.9 + 0.3 * fine * ( sn( vUvM * 48.0 ) - 0.35 );
           float h = sh( id + 2.0 ), j = min( d.x, d.y );
           c *= mix( 1.0, 0.86 + 0.28 * h, 0.25 + 0.75 * each ) * ( sh( id + 40.0 ) > 0.97 ? 0.7 : 1.0 );
           float gap = ( 1.0 - smoothstep( 0.001, 0.001 + max( px, 0.003 ), j ) ) * clamp( 0.006 / max( px, 0.001 ), 0.0, 1.0 );

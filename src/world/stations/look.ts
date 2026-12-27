@@ -68,6 +68,7 @@ function paint(): HTMLCanvasElement {
   if (isOn('stationBenrath')) {
     boards(p);
     concrete(p);
+    bricks(p);
   }
   // name boards
   p.textAlign = 'center';
@@ -106,6 +107,21 @@ function boards(p: CanvasRenderingContext2D): void {
       p.fillStyle = 'rgba(46,42,36,.62)';
       p.fillRect(x, y, 2.6, 128);
     }
+  }
+}
+
+/** Three courses of brickwork in a strip of 6.66 m x 21 cm that lies on itself; its middle course begins and ends at the border. */
+function bricks(p: CanvasRenderingContext2D): void {
+  let seed = 77;
+  const rnd = (): number => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const [top, course, long] = [990, 11, 1024 / 27];
+  p.fillStyle = 'rgb(118,112,104)';
+  p.fillRect(0, top - 1, SIZE, 35);
+  for (let k = 0; k < 3; k++) for (let i = -1; i < 27; i++) {
+    const v = 176 + rnd() * 72;
+    p.fillStyle = `rgb(${v},${v * (0.95 + rnd() * 0.05)},${v * (0.93 + rnd() * 0.07)})`;
+    const x = (i + [0, 0.5, 0.25][k]!) * long;
+    for (const [y, h] of k ? [[top + k * course - 5, course - 1.6]] : [[top, 4.4], [top + 3 * course - 5, 5]]) p.fillRect(x, y!, long - 1.6, h!);
   }
 }
 

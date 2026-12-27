@@ -128,6 +128,8 @@ export class Landmark {
   /** Building parts (main house, wing, orangery …): each switches level by its own distance. */
   private parts = new Map<string, { near: THREE.Mesh[]; far: THREE.Mesh[]; box: THREE.Box3 }>();
   private loader = new GLTFLoader();
+  /** Another model stands in its place (a station's own building, src/world/stations/): nothing of this one shows. */
+  replaced = false;
   private glass: THREE.Material;
   private casterMat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
   private info: LandmarkInfo | null = null;
@@ -146,6 +148,12 @@ export class Landmark {
     this.near.visible = false;
     this.casters.name = 'landmark shadows';
     this.group.add(this.near, this.far, this.casters);
+  }
+
+  /** What the parts made of this material wear, for the model that stands in its place. */
+  wearing(material: string): THREE.Material | null {
+    for (const p of this.parts.values()) for (const m of p.far) if (m.name.endsWith(material)) return m.material as THREE.Material;
+    return null;
   }
 
   /** Seen over the town: stays in the picture when its tile is not there in detail. */
@@ -245,6 +253,7 @@ export class Landmark {
    * (quality setting). Parts that exist only in detail (the tubs) show within `farDistance`.
    */
   update(eye: THREE.Vector3, share = 1): void {
+    if (this.replaced) this.group.visible = false;
     for (const [key, p] of this.parts) {
       const off = (key.startsWith('winter_') && this.season !== 'winter') || (key.startsWith('summer_') && this.season !== 'summer');
       const d = p.box.distanceToPoint(eye);

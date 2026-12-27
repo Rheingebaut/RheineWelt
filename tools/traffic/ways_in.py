@@ -139,7 +139,7 @@ class Way:
     def __init__(self, station, name):
         self.station, self.name = station, name
         self.parts, self.stairs, self.lifts, self.open, self.routes = [], [], [], [], []
-        self.clear, self.gone, self.covers, self.doors = [], [], [], []
+        self.clear, self.gone, self.covers, self.doors, self.rim = [], [], [], [], []
 
     def part(self, ring, floor, top, roof=False, rail=0.0, gate=(), under=None, cut=False):
         """floor, top: one height, or one for every corner; top "ground" = the highest ground there, for all corners.
@@ -197,9 +197,10 @@ class Way:
         u = ((b[0] - a[0]) / n, (b[1] - a[1]) / n)
         self.doors.append([round(v, 3) for v in (*lerp(a, b, 0.5), *u, n / 2, wide / 2, y0, y1)])
 
-    def to_platform(self, p, a, b, wide, floor, ceiling, covered=0.0, notch=False):
+    def to_platform(self, p, a, b, wide, floor, ceiling, covered=0.0, notch=False, flights=None):
         """A stair from the tunnel up through a platform; `covered` metres of it lie under the paving.
-        notch: the paving ends beside the stair instead of having a hole, so the stair brings its own parapet."""
+        notch: the paving ends beside the stair instead of having a hole, so the stair brings its own parapet.
+        flights: (length of each of two flights, steps of each): the rest of the way is a landing between them."""
         # the hole in the paving says where the stair comes into the open, where it ends and how wide it is
         n = math.dist(a, b)
         ex, ez = (b[0] - a[0]) / n, (b[1] - a[1]) / n
@@ -214,6 +215,19 @@ class Way:
                 wide, covered, n = max(across) - min(across), max(0.0, min(along)), max(along)
         top = platform_top(p, *b)
         self.joint(a, b, wide, floor, ceiling)
+        if flights:
+            long, steps = flights
+            mid = (floor + top) / 2
+            turn = [(0, floor), (long, mid), (n - long, mid), (n, top)]
+            high = lambda s: next(ya + (yb - ya) * (s - sa) / (sb - sa) for (sa, ya), (sb, yb) in zip(turn, turn[1:]) if s <= sb + 1e-6)  # noqa: E731
+            marks = sorted({0, long, n - long, n, *([covered] if covered > 0.1 else [])})
+            for s0, s1 in zip(marks, marks[1:]):
+                p0, p1, under = lerp(a, b, s0 / n), lerp(a, b, s1 / n), s1 <= covered + 1e-6
+                y0, y1 = (platform_top(p, *q) - (LINTEL if under else 0) for q in (p0, p1))
+                self.strip(p0, p1, wide, high(s0), high(s1), y0, max(y1, high(s1)), roof=under, gate=(END,) if s1 == n else ())
+            for s0, s1 in ((0, long), (n - long, n)):
+                self.stairs.append([*lerp(a, b, s0 / n), *lerp(a, b, s1 / n), wide, high(s0), high(s1), steps])
+            return
         m = lerp(a, b, covered / n)
         y = floor + (top - floor) * covered / n
         if covered > 0.1:
@@ -250,6 +264,7 @@ class Way:
             "fronts": [[r(v) for v in w] for w in walls], "sills": [[r(v) for v in w] for w in low],
             "clear": [[r(v) for q in o for v in q] for o in self.clear],
             "doors": self.doors, "gone": self.gone, "covers": self.covers, "routes": self.routes,
+            **({"rim": self.rim} if self.rim else {}),
             "open": [[r(v) for q in wider(o) for v in q] for o in self.open],
         }
 
@@ -313,17 +328,25 @@ def benrath():
     return [w]
 
 
+#: floor of the hall in Benrath, a hand above the forecourt
+HALL = 43.42
+
+
 def benrath_today():
-    """Benrath as it is today. Seen in photographs: the green entrance in the east with its folded roof, a stair of two flights
-    (15 steps each), a second stair up at the far end of the green part; the lifts below. Told by a local: two flights down, a
-    tunnel under the tracks with two lifts, up again at the station building, a ramp for wheelchairs around the outside.
-    Worked out: the floor under the tracks, so that the stairs to the platforms, whose length is mapped, get steps of
-    16 x 30 cm; the ramp between its two mapped walls then falls by 8.6 %. Everything else is assumed."""
+    """Benrath as it is today, after the building drafts of the project's architect. Seen in photographs: the green entrance in the
+    east with its folded roof, a stair of two flights (15 steps each), a second stair up at the far end of the green part, the
+    landing in the stairs to the platforms. Told by a local: two flights down, a tunnel under the tracks with two lifts, up
+    again at the station building, a ramp for wheelchairs around the outside, only the east green. Drafted: the floor under the
+    tracks, so that the ramp on its mapped footway falls by 6 % between landings. Everything else is assumed."""
     w = Way("Düsseldorf-Benrath", "underpass")
-    deep, mid, f, c, hall = 39.1, 41.325, 41.2, 43.6, 43.42
-    # under the tracks, neutral: the mapped tunnel 230112119
-    w.part([(668.0, -1007.1), (694.3, -1022.1), (696.8, -1017.6), (670.0, -1002.3)], f, c, roof=True)
-    w.part([(668.0, -1007.1), (670.0, -1002.3), (668.6, -1001.5), (667.3, -1003.7)], f, c, roof=True)
+    deep, mid, f, c, hall, high = 39.1, 41.325, 41.9, 44.5, HALL, 46.02
+    # under the tracks: the mapped tunnel 230112119, from the landing below the building
+    # neutral, then pale green round the lift to 1/2
+    n0, n1, s1, s0 = (669.9, -1008.18), (694.3, -1022.1), (696.8, -1017.6), (672.4, -1003.67)
+    a, b = lerp(n0, n1, .7116), lerp(s0, s1, .7143)
+    w.part([n0, a, b, s0], f, c, roof=True)
+    w.part([a, n1, s1, b], f, c, roof=True)
+    w.part([(666.6, -1006.2), (670.0, -1007.9), (672.5, -1003.7), (669.9, -1002.5), (668.35, -1001.85), (666.6, -1002.0)], f, high, roof=True)
 
     # the green part: s metres from the top of the stair towards the tracks, n to the right (north) of its axis
     top, d = (716.6, -1032.3), (-.863, .505)
@@ -337,56 +360,80 @@ def benrath_today():
     w.part(field(3.8, 8.2, south, north), [mid, deep, deep, mid], "ground")
     w.part(field(8.2, 10.0, south, north), deep, "ground")
     w.part(field(10.0, 18.2, -3.0, 2.6), deep, 41.8, roof=True)
-    w.part(field(18.2, 22.1, -2.6, 2.4), [deep, f, f, deep], [41.8, c, c, 41.8], roof=True)
-    w.part(field(22.1, 24.9, -2.5, 2.3), f, c, roof=True)
+    w.part(field(18.2, 23.0, -2.6, 2.4), [deep, f, f, deep], [41.8, c, c, 41.8], roof=True)
+    w.part(field(23.0, 24.9, -2.5, 2.3), f, c, roof=True)
     # from the foot up: the wide stair, and the narrow one between the two channels for bicycles
     for a, b, ya, yb in ((start, 2.2, street, mid), (3.8, 8.2, mid, deep)):
         for n, wide in ((.45, 4.6), (-2.7, .62)):
             w.stairs.append([*at(b, n), *at(a, n), wide, yb, ya, 15])
-    w.stairs.append([*at(18.2, -.1), *at(22.1, -.1), 5.0, deep, f, 13])
+    w.stairs.append([*at(18.2, -.1), *at(23.0, -.1), 5.0, deep, f, 17])
     # recesses with splayed walls before the doors of the lifts; the wall of the tunnel runs along e
     e = (.8686, -.4954)
     for x, z in ((676.7, -1013.5), (691.6, -1022.0)):
         q = (-e[1], e[0])  # into the tunnel
-        k = 1.25 + .0
         foot = lambda u, v: (x + e[0] * u + q[0] * v, z + e[1] * u + q[1] * v)  # noqa: E731, B023
-        w.part([foot(-1.75, k + .25), foot(1.75, k + .25), foot(.8, k - .8), foot(-.8, k - .8)], f, 43.5, roof=True)
+        w.part([foot(-1.75, 1.5), foot(1.75, 1.5), foot(.8, .45), foot(-.8, .45)], f, c - .1, roof=True)
 
-    # up into the hall, and its floor
-    a, b = (668.4, -1004.7), (664.4, -1004.7)
-    w.joint(a, b, 3.6, f, c, 1.2)
-    w.strip(a, b, 3.6, f, hall, c, 45.9, roof=True)
-    w.stairs.append([*a, *b, 3.6, f, hall, 13])
+    # up to the passage and the hall
+    a, b = (666.6, -1004.1), (664.2, -1004.1)
+    w.strip(a, b, 4.2, f, hall, high, high, roof=True)
+    w.stairs.append([*a, *b, 4.2, f, hall, 9])
+    # the hall, the restaurant beside it (left when one comes in), the passage to the stair; the three doors to the forecourt. The
+    # kiosk (right) stands in the hall as a model of its own
+    box = lambda x0, x1, z0, z1: [(x0, z0), (x1, z0), (x1, z1), (x0, z1)]  # noqa: E731
+    w.part(box(649.6, 659.0, -1006.7, -982.5), hall, 52.0, roof=True)
+    w.part(box(651.6, 662.4, -1013.0, -1007.3), hall, 46.42, roof=True)
+    w.part(box(653.4, 658.6, -1007.3, -1006.7), hall, 46.22, roof=True)
+    w.part(box(659.0, 664.25, -1006.2, -1002.0), hall, high, roof=True)
+    for z, half in ((-1001.85, 1.15), (-994.65, 1.15), (-987.35, .65)):
+        w.part(box(648.7, 649.6, z - half, z + half), hall, 46.1, roof=True, gate=(3,))
 
-    # the ramp between the two curved walls (mapped as walls); its fall is even
-    line = [(679.0, -982.1), (679.4, -985.0), (679.1, -987.6), (677.95, -990.8), (676.5, -993.3), (674.6, -995.3), (672.35, -997.1), (671.3, -998.3), (670.2, -1000.2), (669.4, -1002.2)]
-    long = [0.0]
-    for p, q in zip(line, line[1:]):
-        long.append(long[-1] + math.dist(p, q))
-    high = ground(*line[0])
-    y = [high + (f - high) * v / long[-1] for v in long]
-    side = []
+    # the ramp on the mapped footway: four runs of 6 % and three level landings
+    line = [(677.1, -978.7), (678.5, -981.1), (679.2, -983.7), (679.3, -985.2), (679.05, -987.8), (678.1, -990.6), (677.4, -991.9), (675.9, -994.1),
+            (673.7, -996.1), (672.6, -997.0), (671.0, -998.8), (669.4, -1001.5)]
+    fixed = {0: min(43.25, ground(*line[0])), 2: 42.91, 3: 42.91, 5: 42.58, 6: 42.58, 8: 42.24, 9: 42.24, 11: f}
+    y = []
+    for i, p in enumerate(line):
+        k0, k1 = max(k for k in fixed if k <= i), min(k for k in fixed if k >= i)
+        way = [math.dist(line[k], line[k + 1]) for k in range(k0, k1)]
+        y.append(fixed[k0] + (fixed[k1] - fixed[k0]) * (sum(way[:i - k0]) / sum(way) if way else 0))
+    half, side = .8, []
     for i, p in enumerate(line):
         a, b = line[max(0, i - 1)], line[min(len(line) - 1, i + 1)]
         n = math.dist(a, b)
-        side.append((-(b[1] - a[1]) / n * .82, (b[0] - a[0]) / n * .82))
+        side.append((-(b[1] - a[1]) / n * half, (b[0] - a[0]) / n * half))
     for i in range(len(line) - 1):
         (p, q), (m, n) = line[i:i + 2], side[i:i + 2]
         ring = [(p[0] + m[0], p[1] + m[1]), (q[0] + n[0], q[1] + n[1]), (q[0] - n[0], q[1] - n[1]), (p[0] - m[0], p[1] - m[1])]
-        w.part(ring, [y[i], y[i + 1], y[i + 1], y[i]], "ground", gate=(START,) if i == 0 else ())
+        w.part(ring, [y[i], y[i + 1], y[i + 1], y[i]], "ground", rail=1.0, gate=(START,) if i == 0 else ())
+    # through the wall of the building
+    m, inner = side[-1], (668.95, -1002.45)
+    p = line[-1]
+    w.part([(p[0] + m[0], p[1] + m[1]), (inner[0] + m[0], inner[1] + m[1]), (inner[0] - m[0], inner[1] - m[1]), (p[0] - m[0], p[1] - m[1])], f, f + 2.3, roof=True)
+    w.door((669.95, -1000.55), (668.75, -1002.8), 1.7, f - 0.3, f + 2.3)
+    # places, floor and the ground beside, for its walls: x, z, floor, ground to the right of the way down (the bank, up to 2.5 m away), ground to the left
+    w.rim = []
+    for i, p in enumerate(line):
+        beside = [max(ground(p[0] + side[i][0] * k * s, p[1] + side[i][1] * k * s) for k in ((1.05, 1.4, 2.0, 2.6, 3.2) if s > 0 else (1.05, 1.4))) for s in (1, -1)]
+        w.rim.append([round(v, 3) for v in (*p, y[i], *beside, *side[i])])
 
-    w.to_platform(platform(w.station, "1;2"), (694.7, -1016.5), (699.4, -1008.4), 2.9, f, c)
-    w.to_platform(platform(w.station, "3;4"), (679.8, -1008.0), (684.4, -1000.1), 2.9, f, c)
+    w.to_platform(platform(w.station, "1;2"), (694.7, -1016.5), (699.4, -1008.4), 2.9, f, c, flights=(3.6, 13))
+    w.to_platform(platform(w.station, "3;4"), (679.8, -1008.0), (684.4, -1000.1), 2.9, f, c, flights=(3.6, 13))
     for tracks, x, z, dx, dz in (("3;4", 676.7, -1013.5, 0.6, 1.0), ("1;2", 691.6, -1022.0, 0.6, 1.0)):
         y0 = platform_top(platform(w.station, tracks), x, z)
         w.lift(x, z, dx, dz, 2.3, y0, y0 + 2.7, f)
-    w.gone = rings_near(w.station, (715.0, -1028.6), fn="51009_1610")
-    # the station building of the world is cut where the ways go through it
-    w.door((670.3, -1005.4), (672.5, -1006.6), 5.6, f - 0.3, c)
-    w.door((669.75, -1001.1), (669.1, -1003.2), 1.7, f - 0.3, c)
-    ramp = ("Bahnhofsvorplatz, Rampe um das Gebäude", [(678.6, -979.0), *line, (669.3, -1004.2)])
-    east = ("Max-Schmeling-Straße", [at(v, 0) for v in (-5, start, 2.2, 3.8, 8.2, 18.2, 22.1, 25.4)])
-    for name, path in (ramp, east):
+    # the roof over the stair, the station building with its door bays and the low wing: all of them are models now; a small hut
+    # on the forecourt that no photograph shows any more
+    w.gone = [*rings_near(w.station, (715.0, -1028.6), fn="51009_1610"), *rings_near(w.station, (655.0, -995.0), (653.0, -1020.0), fn="31001_3091"),
+              *rings_near(w.station, (643.5, -1009.0), fn="51009_1700"), [647.4, -1008.0, 649.6, -1008.0, 649.6, -981.0, 647.4, -981.0]]
+    # the high walls of the baked world on both sides of the ramp: strips along it, because they are bent
+    for (p, q), (m, n) in zip(zip(line, line[1:]), zip(side, side[1:])):
+        k = 1.35 / half
+        w.gone.append([round(v, 2) for v in (p[0] + m[0] * k, p[1] + m[1] * k, q[0] + n[0] * k, q[1] + n[1] * k, q[0] - n[0] * k, q[1] - n[1] * k, p[0] - m[0] * k, p[1] - m[1] * k)])
+    front = ("Bahnhofsvorplatz, durch die Halle", [(643.0, -1001.85), (648.0, -1001.85), (652.5, -1002.4), (657.5, -1004.1), (664.2, -1004.1), (666.6, -1004.1), (669.8, -1005.2)])
+    ramp = ("Bahnhofsvorplatz, Rampe um das Gebäude", [(674.5, -977.0), *line, (669.0, -1003.2), (670.4, -1005.4)])
+    east = ("Max-Schmeling-Straße", [at(v, 0) for v in (-5, start, 2.2, 3.8, 8.2, 18.2, 23.0, 25.4)])
+    for name, path in (front, ramp, east):
         w.route(name, "1;2", *path, (693.2, -1019.0), (694.7, -1016.5), (699.4, -1008.4), (700.6, -1006.4))
         w.route(name, "3;4", *path, (678.5, -1010.3), (679.8, -1008.0), (684.4, -1000.1), (685.6, -998.0))
     return [w]

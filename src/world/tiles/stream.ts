@@ -1097,7 +1097,7 @@ export class TileStream {
     this.vegetation?.forest.refresh();
     for (const mark of this.landmarks) {
       const t = this.at(mark.entry.anchor[0], mark.entry.anchor[2]);
-      mark.group.visible = mark.skyline || (!!t && this.shown.has(t.id));
+      mark.group.visible = !mark.replaced && (mark.skyline || (!!t && this.shown.has(t.id)));
     }
     this.overview?.setDetailed(this.shown, this.standby);
   }

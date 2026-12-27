@@ -7,10 +7,11 @@ import { minuteOfDay } from '../light-clock';
 import { geometryOf } from '../meshes';
 import { lampHeads } from '../night/glow';
 import { setTrodden } from '../vegetation/trodden';
+import type { Landmark } from '../landmarks';
 import type { World } from '../world';
-import { modelsNow, paneMaterial } from './benrath/load';
-import { fitOf, wing, type Fit } from './benrath/plan';
-import { ownWay, wayFloor, wayPools, waySolid } from './benrath/way';
+import { modelsNow, paneMaterial, type Models } from './benrath/load';
+import { BUILDING, fitOf, wing, type Fit } from './benrath/plan';
+import { ownWay, PARTS, SMALL, wayFloor, wayPools, waySolids } from './benrath/way';
 import { buildPlatform, hands, reach, type Built } from './build';
 import { buildWay } from './build-ways';
 import { belowMaterial, lightBelow, stationMaterials } from './look';
@@ -64,6 +65,11 @@ export class Stations {
         this.dig(w);
         built = true;
       }
+      if (w.root && ownWay(w.way)) for (const it of w.root.children) {
+        const most = SMALL[it.name];
+        const c = most && (it as THREE.Mesh).geometry.boundingSphere!.center;
+        if (c) it.visible = Math.hypot(eye.x - w.way.x - c.x, eye.z - w.way.z - c.z) < most;
+      }
     }
     for (const o of this.places) {
       const away = Math.hypot(eye.x - o.x, eye.z - o.z) - o.r;
@@ -105,28 +111,20 @@ export class Stations {
     const root = new THREE.Group();
     root.name = w.id;
     root.position.set(w.way.x, w.way.parts[0]!.f[0]!, w.way.z);
-    const panes = own ? own.get('paneentrance') : null;
-    for (const [g, m] of [[built ? built.body : own && own.get('entrance'), own ? belowMaterial(this.world.night, this.anisotropy) : kit], [built?.ground, ground], [panes, panes && paneMaterial()]] as const) {
-      if (!g || !m) continue;
+    for (const [g, m] of [[built?.body, kit], [built?.ground, ground]] as const) {
+      if (!g) continue;
       const it = new THREE.Mesh(g, m);
-      it.userData.shadow = g === panes ? 'none' : 'both';
-      it.userData.model = !!own;
+      it.userData.shadow = 'both';
       root.add(it);
     }
-    if (own) {
-      for (const it of this.world.streets?.platform(w.id, wayFloor(w.way)) ?? []) root.add(it);
-      const light = new THREE.Mesh(this.pools(wayPools(w.way)), this.light);
-      light.userData.shadow = 'none';
-      root.add(light);
-    }
+    if (own) this.model(w, root, own, kit);
     root.updateMatrixWorld(true);
     this.group.add(root);
     const s = solidWay(w.way);
     this.physics.openTile(w.id);
     this.physics.addMesh(w.id, { ...s.ground, kind: 'kerb' });
     this.physics.addMesh(w.id, { ...s.walls, kind: 'building' });
-    const more = own && own.get('entrancesolid');
-    if (more) this.physics.addMesh(w.id, { ...waySolid(w.way, more), kind: 'building' });
+    if (own) for (const more of waySolids(w.way, own)) this.physics.addMesh(w.id, { ...more, kind: 'building' });
     this.physics.addObjects(w.id, [], s.boxes);
     // what lies above the ground carries him as a platform does; what lies below is in the world's openings
     this.world.raise(w.id, w.way.parts.some((p) => p.u) ? s.ground : null);
@@ -134,7 +132,37 @@ export class Stations {
     w.root = root;
   }
 
+  /** The way below Benrath and the building over it, as models. */
+  private model(w: WayIn, root: THREE.Group, models: Models, kit: THREE.Material): void {
+    const mark = this.building();
+    const wears = {
+      kit, below: belowMaterial(this.world.night, this.anisotropy), pane: paneMaterial(),
+      // brickwork and window glass are those of the houses
+      clinker: mark?.wearing('clinker') ?? kit, glass: mark?.wearing('glass') ?? kit,
+    };
+    for (const [name, look] of PARTS) {
+      const g = models.get(name);
+      if (!g) continue;
+      const it = new THREE.Mesh(g, wears[look]);
+      it.name = name;
+      it.userData.shadow = look === 'pane' ? 'none' : 'both';
+      it.userData.model = true;
+      root.add(it);
+    }
+    for (const it of this.world.streets?.platform(w.id, wayFloor(w.way)) ?? []) root.add(it);
+    const light = new THREE.Mesh(this.pools(wayPools(w.way)), this.light);
+    light.userData.shadow = 'none';
+    root.add(light);
+    if (mark) mark.replaced = true;
+  }
+
+  private building(): Landmark | undefined {
+    return this.world.landmarks.find((l) => l.entry.name === BUILDING);
+  }
+
   private fill(w: WayIn): void {
+    const mark = ownWay(w.way) ? this.building() : undefined;
+    if (mark) mark.group.visible = !(mark.replaced = false);
     this.group.remove(w.root!);
     w.root!.traverse((q) => {
       // the models stay for the next time

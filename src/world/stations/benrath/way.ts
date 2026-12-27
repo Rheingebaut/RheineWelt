@@ -5,13 +5,33 @@ import * as THREE from 'three';
 import { geometryOf } from '../../meshes';
 import { facesOf, TODAY, type Point, type Way } from '../ways';
 import type { FloorPiece } from './floor';
+import type { Models } from './load';
+
+interface Solid {
+  vertices: Float32Array;
+  indices: Uint32Array;
+}
 
 export const ownWay = (w: Way): boolean => TODAY.includes(w);
 
-/** Along the tunnel: the tiles lie with it. */
+/** The meshes of the models and what each wears: `below` = lamps that burn by day too, `kit` = the stations' picture. */
+export const PARTS = [
+  ['entrance', 'below'], ['building', 'kit'], ['hall', 'below'], ['kiosk', 'below'], ['brickwalls', 'clinker'], ['window', 'glass'],
+  ['paneentrance', 'pane'], ['panehall', 'pane'], ['panekiosk', 'pane'],
+] as const;
+/** Small things that show from so near only, metres. */
+export const SMALL: Record<string, number> = { kiosk: 70, panekiosk: 70 };
+const SOLID = ['entrancesolid', 'buildingsolid', 'kiosksolid'];
+
+/** Along the tunnel: the tiles lie with it; those of the hall with its walls. */
 const ALONG = [0.8686, -0.4954] as const;
+const SQUARE = [1, 0] as const;
 /** Steeper than this over one room, its floor is a stair and part of the model. */
 const LEVEL = 0.6;
+
+/** Which floor lies at this height: the hall, the ramp (between it and the tunnel), the tunnel. */
+const HALL = 43.42;
+const floorKind = (y: number): string => (Math.abs(y - HALL) < 0.02 ? 'hall_tiles' : y > 41.95 && y < HALL ? 'ramp_tiles' : 'tunnel_tiles');
 
 /** Level floors in the frame of the way. */
 export function wayFloor(way: Way): FloorPiece[] {
@@ -21,11 +41,13 @@ export function wayFloor(way: Way): FloorPiece[] {
     const y = ring.map((q) => q[1]);
     const slope = Math.max(...y) - Math.min(...y);
     if (slope > LEVEL) continue;
-    const l = (lists[slope > 0.02 ? 'platform_patch' : 'tunnel_tiles'] ??= { p: [], uv: [], index: [] });
+    const kind = floorKind(Math.max(...y));
+    const [ax, az] = kind === 'hall_tiles' ? SQUARE : ALONG;
+    const l = (lists[kind] ??= { p: [], uv: [], index: [] });
     const first = l.p.length / 3;
     for (const [x, h, z] of ring as Point[]) {
       l.p.push(x - way.x, h - base + 0.004, z - way.z);
-      l.uv.push(x * ALONG[1] - z * ALONG[0], x * ALONG[0] + z * ALONG[1]);
+      l.uv.push(x * az - z * ax, x * ax + z * az);
     }
     for (let i = 1; i + 1 < ring.length; i++) l.index.push(first, first + i + 1, first + i);
   }
@@ -54,8 +76,10 @@ export function wayPools(way: Way): [number, number, number, number][] {
   });
 }
 
-/** Parapet, tall wall and roof over the green stair, in the world's frame. */
-export function waySolid(way: Way, model: THREE.BufferGeometry): { vertices: Float32Array; indices: Uint32Array } {
+/** What of the models is solid, in the world's frame. */
+export const waySolids = (way: Way, models: Models): Solid[] => SOLID.flatMap((name) => models.get(name) ?? []).map((g) => solidOf(way, g));
+
+function solidOf(way: Way, model: THREE.BufferGeometry): Solid {
   const p = model.getAttribute('position');
   const base = way.parts[0]!.f[0]!;
   return {

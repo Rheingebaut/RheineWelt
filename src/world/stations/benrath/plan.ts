@@ -29,6 +29,9 @@ export const fitOf = (p: Platform): Fit | null => (isOn('stationBenrath') ? FITS
 /** Outlines of the flat roofs of the baked world that the canopies stand for. */
 export const goneRoofs = (): number[][] => (isOn('stationBenrath') ? data.gone : []);
 
+/** The landmark for which the model of the station building stands. */
+export const BUILDING = data.building;
+
 /** Does the model of a lift stand here, so that only its lower door is left to draw? */
 export const ownLift = (x: number, z: number): boolean => isOn('stationBenrath') && STATIONS.some((s) => s.platforms.some((p) => {
   const f = FITS[p.id];
