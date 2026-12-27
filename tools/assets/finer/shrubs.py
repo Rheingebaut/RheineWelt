@@ -26,13 +26,13 @@ KINDS = {
                     wood=(.42, .055, .035), high=1.9, wide=1.0, stems=16, lean=.36, arch=.16, cards=700, bare=True),
     'rhododendron': dict(leaf=(.115, .036, .50, 1.1), sit='rosette', card=(.25, .46), n=(10, 60), green=(.040, .088, .030), rib=1.7,
                          wood=(.20, .16, .12), high=1.55, wide=1.05, stems=7, lean=.62, arch=.05, cards=860, core=.44, bare=False),
-    'laurel': dict(leaf=(.115, .044, .50, 1.2), sit='turns', card=(.27, .48), n=(11, 62), green=(.075, .165, .032), rib=1.35,
+    'laurel': dict(leaf=(.115, .044, .50, 1.2), sit='turns', card=(.27, .48), n=(11, 62), green=(.070, .135, .038), rib=1.35,
                    wood=(.18, .17, .10), high=1.9, wide=.95, stems=8, lean=.34, arch=.06, cards=900, core=.48, bare=False),
     'box': dict(leaf=(.021, .012, .50, .9), sit='turns', card=(.095, .20), n=(30, 170), green=(.080, .150, .030), rib=1.15,
                 wood=(.20, .18, .12), high=.95, wide=.47, stems=9, lean=.50, arch=0, cards=1050, core=.80, ball=True, bare=False),
     'yew': dict(leaf=(.028, .0036, .50, 1.0), sit='comb', card=(.17, .32), n=(52, 380), green=(.034, .075, .022), rib=1.1,
                 wood=(.24, .13, .09), high=1.9, wide=.85, stems=8, lean=.30, arch=.04, cards=1250, core=.46, bare=False),
-    'thuja': dict(leaf=(.040, .0075, .55, .8), sit='fan', card=(.20, .36), n=(56, 330), green=(.060, .120, .034), rib=1.05,
+    'thuja': dict(leaf=(.040, .0075, .55, .8), sit='fan', card=(.20, .36), n=(56, 330), green=(.058, .098, .042), rib=1.05,
                   wood=(.26, .16, .10), high=2.3, wide=.46, stems=4, lean=.08, arch=0, cards=860, core=.72, cone=True, bare=False),
 }
 ORDER = list(KINDS)
@@ -43,9 +43,9 @@ CELL = 0.25                                              # four by four; two upp
 def leaf_at(b, layer, x, y, a, size, spec, tone, z, shade=False):
     """One leaf from its stalk at (x, y) along direction a, pointed, a lighter midrib, darker towards the stalk; under it its own shade."""
     if not shade:
-        leaf_at(b, layer, x, y, a, size * 1.05, spec, .34, z - .0003, True)
+        leaf_at(b, layer, x, y, a, size * 1.025, spec, .60, z - .0003, True)
     long, wide, belly, point = spec['leaf']
-    long, wide = long * size, wide * size * (1.10 if shade else 1)
+    long, wide = long * size, wide * size * (1.06 if shade else 1)
     ca, sa = math.cos(a), math.sin(a)
     outline = []
     for k in range(9):
@@ -241,7 +241,7 @@ def soil(part, r, rad, near):
             t = r.uniform(.75, 1.2)
             part.v.append(B((w * math.cos(a), h, w * math.sin(a))))
             part.nor.append(B(unit(V((math.cos(a) * .3 * q, 1, math.sin(a) * .3 * q)))))
-            part.col.append((.085 * t, .058 * t, .036 * t, 1))
+            part.col.append((.046 * t, .038 * t, .030 * t, 1))
             part.uv.append((w * math.cos(a) * 3, w * math.sin(a) * 3))
             part.wind.append((0, 0, 0))
         if i:
@@ -257,7 +257,7 @@ def soil(part, r, rad, near):
             for q in (c - u - v, c - u + v, c + u + v, c + u - v):
                 part.v.append(B(q))
                 part.nor.append(B((0, 1, 0)))
-                part.col.append((.12 * g, .075 * g, .042 * g, 1))
+                part.col.append((.070 * g, .054 * g, .040 * g, 1))
                 part.uv.append((q.x * 3, q.z * 3))
                 part.wind.append((0, 0, 0))
             part.f.append((i0, i0 + 1, i0 + 2, i0 + 3))
@@ -277,7 +277,7 @@ def core(part, seed, spec, H, W, level):
         v.co = B((q[0] * W * f * s, max(.02, y - (.06 if spec.get('ball') else 0) * (1 - k)), q[2] * W * f * s))
     b.to_mesh(m)
     b.free()
-    part.put(m, tuple(q * .17 for q in spec['green']), None, None, angle=180, uvs=lambda q, n: (q[0] * 2, q[1] * 2))
+    part.put(m, tuple(q * .48 for q in spec['green']), None, None, angle=180, uvs=lambda q, n: (q[0] * 2, q[1] * 2))
 
 
 def form(spec, t):

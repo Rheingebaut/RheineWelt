@@ -450,7 +450,7 @@ def stencil(figure):
 
 def signal_head(part, near, low, lamps, lit, dirt, seed, walk):
     """Chambers one above the other, each with door, hinges, lens and hood. It looks along -z, or along -x for people on foot."""
-    way = Matrix.Rotation(math.radians(-90), 4, 'Z') if walk else Matrix.Identity(4)
+    way = Matrix.Rotation(math.radians(90), 4, 'Z') if walk else Matrix.Identity(4)
 
     def put(m, colour, cell='plastic', kind=0, angle=40):
         m.transform(way)
