@@ -59,7 +59,7 @@ for season in ('bare', 'leaf'):
             a = a.copy(); a[:, [0, -1]] = 0; a[0] = 0
             y, x = (i % R) * CELL, (i // R * VIEWS + view) * CELL
             C[y:y + CELL, x:x + CELL] = np.dstack([rgb, np.clip(a, 0, 1)]); N[y // K:(y + CELL) // K, x // K:(x + CELL) // K] = n
-    Image.fromarray((C * 255 + 0.5).astype('uint8'), 'RGBA').save(VEG / f'trees/textures/far_{season}.webp', quality=86, alpha_quality=70, exact=True, method=4)  # the cover is what weighs; coarser steps of it are not seen
+    Image.fromarray((C * 255 + 0.5).astype('uint8'), 'RGBA').save(VEG / f'trees/textures/far_{season}.webp', quality=74 if season == 'bare' else 86, alpha_quality=30 if season == 'bare' else 50, exact=True, method=4)  # the cover is what weighs; coarser steps of it are not seen
     Image.fromarray((np.clip(N, 0, 1) * 255 + 0.5).astype('uint8')).save(VEG / f'trees/textures/far_{season}_n.webp', quality=80, method=4)
     print(season, C.shape, len(rows), 'rows')
 own['far'] = dict(color='trees/textures/far_*.webp', normal='trees/textures/far_*_n.webp', views=VIEWS, rows=R, blocks=BLOCKS, kept=kept)
