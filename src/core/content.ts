@@ -2,6 +2,7 @@
 // (docs/contracts/content.md). Places get their spawn point in world coordinates here.
 import { FileCheck, isLatLon } from './check';
 import { compassToHeading, latLonToWorld } from './coords';
+import { isOn } from './switches';
 import type { BalanceDef, BarrierDef, GameConfig, GoodDef, GoodKind, PersonDef, PickupDef, Place, PlaceDef, ShopDef } from './types';
 
 export interface Content {
@@ -198,6 +199,14 @@ export function buildContent(raw: RawContent, found: string[] = []): Content {
   };
 }
 
+/** Takes out every place where the game builds a stand, who stands there and that person's shop, so that nothing points at empty ground. */
+export function withoutStands(c: Content): Content {
+  for (const place of c.places.values()) if (place.prop) c.places.delete(place.id);
+  for (const person of c.people.values()) if (!c.places.has(person.place)) c.people.delete(person.id);
+  for (const shop of c.shops.values()) if (!c.people.has(shop.keeper)) c.shops.delete(shop.id);
+  return c;
+}
+
 /** Reads the content files of the engine and of the region at build time (Vite). */
 export function loadContent(): Content {
   const found: string[] = [];
@@ -212,7 +221,7 @@ export function loadContent(): Content {
       });
   const one = <T>(files: Record<string, unknown>): T => Object.values(files)[0] as T;
   try {
-    return buildContent(
+    const content = buildContent(
       {
         config: one<GameConfig>(import.meta.glob('@region/content/game.json', { eager: true, import: 'default' })),
         balance: one<BalanceDef>(import.meta.glob('/content/balance.json', { eager: true, import: 'default' })),
@@ -225,6 +234,7 @@ export function loadContent(): Content {
       },
       found,
     );
+    return isOn('boxStands') ? content : withoutStands(content);
   } catch (err) {
     showOnPage(err instanceof Error ? err.message : String(err));
     throw err;
