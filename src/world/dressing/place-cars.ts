@@ -113,7 +113,7 @@ export function placeCars(site: Site, rows: readonly ParkingRow[], catalogue: Ca
     if (site.trunk(q, 0.15)) return 'tree';
     const reach = Math.hypot(q.hx, q.hz);
     // at the kerb only the car itself counts: people park right up to the lowered stones of a drive
-    if (where === 'kerb' ? site.kept(q.x, q.z, reach + 0.2) && [...pts, ...rectCorners(q, 0.2)].some(([x, z]) => site.kept(x, z, 0)) : site.kept(q.x, q.z, reach * 0.8)) return KEPT;
+    if (where === 'kerb' && site.hasDrives ? site.kept(q.x, q.z, reach + 0.2) && [...pts, ...rectCorners(q, 0.2)].some(([x, z]) => site.kept(x, z, 0)) : site.kept(q.x, q.z, reach * 0.8)) return KEPT;
     if (keep.some((k) => rectCorners(q).some(([x, z]) => Math.hypot(x - k.x, z - k.z) < k.r) || Math.hypot(q.x - k.x, q.z - k.z) < k.r)) return 'hydrant or stop';
     for (const { line, gap } of crossings) {
       for (let i = 0; i + 3 < line.length; i += 2) {
@@ -300,7 +300,7 @@ export function placeCars(site: Site, rows: readonly ParkingRow[], catalogue: Ca
         behindDrive = false;
         s += m.size[2] + 0.55 + 0.9 * hash(mid.x, mid.z);
       } else {
-        behindDrive = last === KEPT;
+        behindDrive = site.hasDrives && last === KEPT;
         s += behindDrive ? 0.4 : 1;
       }
     }

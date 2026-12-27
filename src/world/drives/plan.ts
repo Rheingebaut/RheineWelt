@@ -273,11 +273,11 @@ export function slabsOf(d: Drive): Slab[] {
 }
 
 /** The drive and its mouth on the road as strips: from, to and half the width. Nothing is put there. */
-export function stripsOf(d: Drive): { ax: number; az: number; bx: number; bz: number; r: number }[] {
+export function stripsOf(d: Drive): { ax: number; az: number; bx: number; bz: number; r: number; drive: true }[] {
   const over = (d.pavement ?? 0) + 1.2;
   const most = Math.max(...d.lanes.map((l) => l.long));
   return d.lanes.map((l) => {
     const end = l.long > most - 2.5 ? l.long + over : l.long;
-    return { ax: l.x, az: l.z, bx: l.x + d.nx * end, bz: l.z + d.nz * end, r: STRIP * 0.55 };
+    return { ax: l.x, az: l.z, bx: l.x + d.nx * end, bz: l.z + d.nz * end, r: STRIP * 0.55, drive: true };
   });
 }

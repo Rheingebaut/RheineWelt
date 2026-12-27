@@ -37,6 +37,8 @@ export interface KeepFree {
   bx: number;
   bz: number;
   r: number;
+  /** A garage drive and its mouth on the road. */
+  drive?: boolean;
 }
 
 /** The strips by squares: a town has thousands of them (front walks, drives), and every weed asks. */
@@ -128,6 +130,8 @@ export class Site {
   private deckBoxes: { x0: number; x1: number; z0: number; z1: number }[];
   private green = new Taken();
   private strips: KeepIndex;
+  /** Garage drives are laid here (switch `garageDrives`). */
+  readonly hasDrives: boolean;
 
   constructor(
     readonly tiles: readonly SiteTile[],
@@ -147,6 +151,7 @@ export class Site {
     this.ways = new RoadIndex(lines);
     this.kerbs = new KerbIndex(kerbs);
     this.strips = new KeepIndex(keepFree);
+    this.hasDrives = keepFree.some((k) => k.drive);
     this.deckBoxes = decks.map((d) => {
       const [xs, zs] = [d.line.map((p) => p[0]), d.line.map((p) => p[2])];
       return { x0: Math.min(...xs) - d.half, x1: Math.max(...xs) + d.half, z0: Math.min(...zs) - d.half, z1: Math.max(...zs) + d.half };

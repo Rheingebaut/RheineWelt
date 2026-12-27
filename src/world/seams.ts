@@ -23,7 +23,7 @@ const lies = (kind: string): Lies => (HARD.test(kind) ? Lies.hard : /^(verge|ban
 const CELL = 0.25;
 /** Width of the edging stone, of the worn strip beside it and of the fringe on open ground, metres. */
 const STONE = 0.09;
-const WORN = isOn('realPavements') ? 0.14 : 0.3;
+const WORN = 0.3;
 const FRINGE = 0.6;
 /** Border stones between a pavement and a yard: wider, and proud of the slabs, which rise towards the kerb. */
 const BORDER = { wide: 0.16, up: 0.016 };
@@ -186,7 +186,7 @@ export async function seams(surfaces: readonly Surface[], heightAt: HeightAt, ti
   }
   const [stone, worn, fringe] = [new Band('kerb'), new Band(isOn('realPavements') ? 'worn_earth_edge' : 'path_earth_edge'), new Band('verge_grass_edge')];
   // beside clean slabs a dark joint where the lawn begins, not a band of brown earth
-  const [strong, weak] = isOn('realPavements') ? [0.5, 0.3] : [1, 0.7];
+  const [strong, weak, reach] = isOn('realPavements') ? [0.5, 0.3, 0.14] : [1, 0.7, WORN];
   const yard = new Band('yard_paving');
   for (const [list, isHard] of [[hard!, true], [slopes!, false]] as const) {
     for (const line of outlines(list)) {
@@ -231,7 +231,7 @@ export async function seams(surfaces: readonly Surface[], heightAt: HeightAt, ti
           const [wide, up] = way === null ? [STONE, 0.006] : [BORDER.wide, BORDER.up];
           stone.row([at(-wide - 0.02, up), at(-wide, up), at(-0.01, up), at(0.004, up - 0.002), at(0.012, -0.05)],
             [[0, along], [0.02, along], [wide, along], [wide + 0.02, along], [wide + 0.07, along]], [[1, 1], [0.1, 1], [0.1, 1], [1, 1], [1, 1]], joined);
-          const w = [at(0, 0.012), at(WORN / 3, 0.014), at(WORN, 0.014)];
+          const w = [at(0, 0.012), at(reach === WORN ? 0.1 : reach / 3, 0.014), at(reach, 0.014)];
           // on paved ground there is no bare earth
           const bare = way === null ? strong : 0;
           worn.row(w, plain(w), [[0.45, bare], [0.2, way === null ? weak : 0], [0, 0]], joined);
