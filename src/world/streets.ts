@@ -27,6 +27,7 @@ import { driveMeshes, pavedDrives } from './drives/mesh';
 import { lowered, type Drive } from './drives/plan';
 import type { LaidAt } from './ground-picture';
 import type { EvenKerbs } from './kerb-line';
+import { refine } from './street-refine';
 import type { Levels } from './levels';
 import { breathe } from './tiles/pace';
 import { DELIGHT_FN, SURFACE_LOOK, detailTexture, loadStack, type GroundKit, type SurfaceClass } from './surfaces';
@@ -583,11 +584,14 @@ export class Streets {
       if (edit) settleStreets(g, edit.settle);
       if (edit?.lower) lowerStreets(g, edit.lower);
     };
+    /** Trams and trains run on lines of their own. */
+    const TRACKS = /^(tram_|rail$|sleeper|ballast)/;
     const onGround = /^(path_|drive_|ballast|rail$|sleeper)/;
     for (const gltf of [roads, marks]) {
       for (const o of gltf.scene.children as THREE.Mesh[]) {
         await breathe();
-        if (t.even) {
+        if (t.even && !TRACKS.test(String(o.userData.kind))) {
+          refine(o.geometry, t.even);
           const P = o.geometry.getAttribute('position');
           for (let k = 0; k < P.count; k++) {
             const [x, z] = [P.getX(k), P.getZ(k)];

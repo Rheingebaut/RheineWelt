@@ -30,7 +30,7 @@ import { Dressing, DressingPlanner, cutOutlines } from '../dressing';
 import { neighbourhood } from '../dressing/tile-plan';
 import { isDriven, keepDriven } from '../drives/driven';
 import { laidIn } from '../ground-picture';
-import { EvenKerbs } from '../kerb-line';
+import { EvenKerbs, fixedBy } from '../kerb-line';
 import { Levels } from '../levels';
 import type { KeepFree } from '../dressing/site';
 import { buildGroundGeometry, chunkGround } from '../ground';
@@ -512,7 +512,7 @@ export class TileStream {
   private come(t: Tile, f: NearFiles): void {
     const { host, sink, manifest: m } = this;
     if (isOn('realPavements') && f.road && f.kerbs.length) {
-      f.even = new EvenKerbs(f.kerbs, f.parking ?? [], t.data?.buildings ?? [], { x0: t.x0, z0: t.z0, size: m.tileSize });
+      f.even = new EvenKerbs(f.kerbs, f.parking ?? [], t.data?.buildings ?? [], { x0: t.x0, z0: t.z0, size: m.tileSize, fixed: fixedBy(t.data) });
       f.kerbs = f.even.kerbs;
       f.road.solid = { ...f.road.solid, vertices: f.even.move(f.road.solid.vertices) };
     }

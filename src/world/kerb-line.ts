@@ -30,6 +30,29 @@ const CLEAR = 0.45;
 /** How far beside the kerb carriageway and paving move with it, metres. */
 const FADE = 2.6;
 const CELL = 4;
+/** The baked line bends in straight pieces of some seven metres, as the map does. It is drawn round with a bell curve of at most so
+ * many metres; a wider one leaves waves. */
+const BELL = 5;
+/** Metres to both sides that a bell of one metre reaches. */
+const REACH = 2.5;
+/** Most that this moves the line, metres. */
+const SOFTLY = 0.35;
+/** From one place to the next the bell grows by so much per metre, or its change would be a kink itself. */
+const GROWS = 0.4;
+
+export interface KerbTile {
+  x0: number;
+  z0: number;
+  size: number;
+  /** Lines beside which a kerb is not drawn round, and how near: see `fixedBy`. */
+  fixed?: readonly { line: readonly number[]; by: number }[];
+}
+
+/** Tracks run on lines of their own, and bridges and tunnels are models of their own: the kerb must meet them as before. */
+export const fixedBy = (map: { rails?: readonly { line: readonly number[] }[]; roads?: readonly { line: readonly number[]; bridge?: unknown; tunnel?: unknown }[] } | null | undefined): NonNullable<KerbTile['fixed']> => [
+  ...(map?.rails ?? []).map(({ line }) => ({ line, by: 3 })),
+  ...(map?.roads ?? []).filter((r) => r.bridge || r.tunnel).map(({ line }) => ({ line, by: 8 })),
+];
 
 export interface Judged {
   x: number;
@@ -79,11 +102,13 @@ const toLine = (x: number, z: number, line: readonly number[]): number => {
 export class EvenKerbs {
   readonly kerbs: KerbLine[];
   readonly judged: Judged[] = [];
+  /** Kerbs with bends that were drawn round. */
+  rounded = 0;
   private cells = new Map<number, Move[]>();
 
   private houses: RingIndex;
 
-  constructor(kerbs: readonly KerbLine[], parking: readonly ParkingRow[], buildings: readonly { ring: number[] }[], private tile: { x0: number; z0: number; size: number }) {
+  constructor(kerbs: readonly KerbLine[], parking: readonly ParkingRow[], buildings: readonly { ring: number[] }[], private tile: KerbTile) {
     this.houses = new RingIndex(buildings.map((b) => b.ring));
     const bays = parking.filter((p) => p.kind === 'bay');
     this.kerbs = kerbs.map((k) => this.even(k, bays));
@@ -104,6 +129,12 @@ export class EvenKerbs {
     const t = Math.min(1, Math.sqrt(best) / reach);
     const f = (1 - t) / sum;
     return [dx * f, dz * f];
+  };
+
+  /** Whether anything moves near a stretch. */
+  readonly near = (ax: number, az: number, bx: number, bz: number): boolean => {
+    for (let p = Math.floor(Math.min(ax, bx) / CELL); p <= Math.floor(Math.max(ax, bx) / CELL); p++) for (let q = Math.floor(Math.min(az, bz) / CELL); q <= Math.floor(Math.max(az, bz) / CELL); q++) if (this.cells.has(p * 100003 + q)) return true;
+    return false;
   };
 
   /** Moves corners [x, y, z, …]. */
@@ -216,8 +247,86 @@ export class EvenKerbs {
       moved = true;
       for (let i = a; i <= b; i++) [nx[i], nz[i]] = to[i - a]!;
     }
+    if (this.round(k, bays, s, nx, nz)) moved = true;
     if (!moved) return k;
     return this.redraw(k, at, s, x, z, nx, nz);
+  }
+
+  /** Bends in straight pieces become curves. Corners, bays, tracks, bridge ends, houses and the border of the tile stay. */
+  private round(k: KerbLine, bays: readonly ParkingRow[], s: readonly number[], x: number[], z: number[]): boolean {
+    const n = s.length;
+    const { x0, z0, size, fixed = [] } = this.tile;
+    const step = s[1]! - s[0]!;
+    const turn = new Float64Array(n + 1);
+    for (let i = 1; i < n - 1; i++) {
+      const [ax, az, bx, bz] = [x[i]! - x[i - 1]!, z[i]! - z[i - 1]!, x[i + 1]! - x[i]!, z[i + 1]! - z[i]!];
+      turn[i + 1] = turn[i]! + Math.atan2(ax * bz - az * bx, ax * bx + az * bz) * DEG;
+    }
+    turn[n] = turn[n - 1]!;
+    // the widest bell at each point: none where the line must stay, and it may not reach there
+    const bell = new Float64Array(n);
+    const row = k.line.filter((_, i) => !(i & 1));
+    const col = k.line.filter((_, i) => i & 1);
+    const box = [Math.min(...row) - 9, Math.min(...col) - 9, Math.max(...row) + 9, Math.max(...col) + 9] as const;
+    const near = fixed.filter(({ line }) => {
+      const [X, Z] = [line.filter((_, i) => !(i & 1)), line.filter((_, i) => i & 1)];
+      return Math.min(...X) < box[2] && Math.max(...X) > box[0] && Math.min(...Z) < box[3] && Math.max(...Z) > box[1];
+    });
+    for (let i = 0; i < n; i++) {
+      const [px, pz] = [x[i]!, z[i]!];
+      const stays =
+        Math.abs(turn[Math.min(n, i + 13)]! - turn[Math.max(0, i - 12)]!) > CORNER ||
+        Math.min(px - x0, pz - z0, x0 + size - px, z0 + size - pz) < RIM ||
+        bays.some((p) => toLine(px, pz, p.line) < 2.6) ||
+        near.some((f) => toLine(px, pz, f.line) < f.by) ||
+        k.drops.some(([from, till, why]) => why === 'tram' && from < s[i]! + 1 && till > s[i]! - 1);
+      bell[i] = stays ? 0 : Math.min(BELL, Math.min(i, n - 1 - i) * step * (1 / REACH));
+    }
+    const ease = (): void => {
+      for (let i = 1; i < n; i++) bell[i] = Math.min(bell[i]!, bell[i - 1]! + GROWS * step);
+      for (let i = n - 2; i >= 0; i--) bell[i] = Math.min(bell[i]!, bell[i + 1]! + GROWS * step);
+    };
+    ease();
+    const soft = (v: ArrayLike<number>, i: number): number => {
+      const r = Math.min(i, n - 1 - i, Math.floor((bell[i]! * REACH) / step));
+      if (r < 1) return v[i]!;
+      let [sum, all] = [1, v[i]!];
+      for (let q = 1; q <= r; q++) {
+        const w = Math.exp(-(((q * step) / bell[i]!) ** 2) / 2);
+        [sum, all] = [sum + 2 * w, all + w * (v[i - q]! + v[i + q]!)];
+      }
+      return all / sum;
+    };
+    // what the bell took away is softened too and given back once: a wide curve then keeps its radius
+    const course = (v: readonly number[]): Float64Array => {
+      const once = Float64Array.from(v, (_, i) => soft(v, i));
+      const lost = Float64Array.from(v, (w, i) => w - once[i]!);
+      return once.map((w, i) => w + soft(lost, i));
+    };
+    let [X, Z] = [course(x), course(z)];
+    for (let pass = 0; pass < 6; pass++) {
+      let far = false;
+      for (let i = 0; i < n; i++) {
+        if (!bell[i]) continue;
+        const l = Math.hypot(X[i]! - x[i]!, Z[i]! - z[i]!);
+        const [q, r] = [Math.max(0, i - 1), Math.min(n - 1, i + 1)];
+        const [ux, uz] = [x[r]! - x[q]!, z[r]! - z[q]!];
+        const u = Math.hypot(ux, uz) || 1;
+        const house = l > 0.01 && (this.houses.has(X[i]!, Z[i]!) || this.houses.has(X[i]! - (uz / u) * CLEAR, Z[i]! + (ux / u) * CLEAR));
+        if (!house && l <= SOFTLY) continue;
+        bell[i] = house ? 0 : bell[i]! * Math.sqrt(SOFTLY / l) * 0.95;
+        far = true;
+      }
+      if (!far) break;
+      ease();
+      [X, Z] = [course(x), course(z)];
+    }
+    let most = 0;
+    for (let i = 0; i < n; i++) most = Math.max(most, Math.hypot(X[i]! - x[i]!, Z[i]! - z[i]!));
+    if (most < 0.02) return false;
+    for (let i = 0; i < n; i++) [x[i], z[i]] = [X[i]!, Z[i]!];
+    this.rounded += 1;
+    return true;
   }
 
   /** The line with its new course; what is told by metres along it goes with it. */
@@ -245,7 +354,8 @@ export class EvenKerbs {
     }
     const now = lengths(out.line);
     out.drops = k.drops.map(([a, b, why]) => [between(sorted, now, a), between(sorted, now, b), why]);
-    for (let i = 0; i < n; i++) {
+    // every half metre is enough to say how far it moves in between
+    for (let i = 0; i < n; i += 2) {
       if (!off(i) && !(i && off(i - 1)) && !(i < n - 1 && off(i + 1)) && !(i > 9 && off(i - 10)) && !(i < n - 10 && off(i + 10))) continue;
       const [a, b] = [Math.max(0, i - 1), Math.min(n - 1, i + 1)];
       const l = Math.hypot(x[b]! - x[a]!, z[b]! - z[a]!) || 1;

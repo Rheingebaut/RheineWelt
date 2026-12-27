@@ -1,7 +1,7 @@
 // Decides away from the main thread what stands where in the streets, one tile at a time (loading by
 // distance; the rules are in tile-plan.ts). It reads a tile's files when the tile or a neighbour is
 // asked for, never the whole world.
-import { EvenKerbs } from '../kerb-line';
+import { EvenKerbs, fixedBy } from '../kerb-line';
 import type { InventedFurniture, Manifest, StreetEdges, TileData } from '../../core/types';
 import { handOver, type BarrierFile } from '../barriers/plan';
 import { parseShrubs, parseTrees } from '../layers';
@@ -86,7 +86,7 @@ async function read(base: string, m: Manifest, t: Manifest['tiles'][number], fen
     const bytes = (url: string): Promise<ArrayBuffer> => fetchOk(url).then((r) => r.arrayBuffer());
     const dir = m.roads?.tiles.includes(t.id) ? `${base}/${m.roads.path}/${t.id}` : null;
     const [mapped, edged] = [layer(base, m, t, fences), dir ? fetchOk(`${dir}/edges.json`).then((r) => r.json() as Promise<StreetEdges>) : null];
-    const line = straight && edged ? Promise.all([edged, mapped]).then(([e, map]) => new EvenKerbs(e.kerbs, e.parking, map.buildings, { x0: t.x0, z0: t.z0, size: m.tileSize })) : null;
+    const line = straight && edged ? Promise.all([edged, mapped]).then(([e, map]) => new EvenKerbs(e.kerbs, e.parking, map.buildings, { x0: t.x0, z0: t.z0, size: m.tileSize, fixed: fixedBy(map) })) : null;
     const garages = drives ? Promise.all([mapped, line ?? edged]).then(([map, edges]) => drivesOfTile(base, m, t, map, edges?.kerbs)).catch(() => []) : Promise.resolve([]);
     // the same reasons for laid ground as in the picture (tiles/worker.ts)
     const why = tidy && gardens ? Promise.all([mapped, dir ? bytes(`${dir}/roads.glb`) : null]).then(([map, file]): Reasons => ({ x0: t.x0, z0: t.z0, streets: file, areas: map.areas ?? [], buildings: map.buildings, roads: map.roads })) : null;
