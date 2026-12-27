@@ -4,11 +4,10 @@
 // the lid tells the kind and is a colour per copy, so that all kinds share one mesh per look. They are drawn with the material of
 // the parked cars, which mirrors sky, street and lamps; no shader program comes with them.
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { dataUrl } from '../../core/base';
 import type { Placed } from './catalogue';
 import { hash } from './geometry';
 import type { LayerModel } from './layer';
+import { mouldedModels } from './moulded';
 
 export type BinKind = 'rest' | 'paper' | 'bio' | 'yellow';
 const LIDS: Record<BinKind, string> = { rest: '#1d1f20', paper: '#1d5ba6', bio: '#63452c', yellow: '#f0b400' };
@@ -55,22 +54,4 @@ export function binPaint(o: Pick<Placed, 'model' | 'x' | 'z'>): [string, [number
 /** Metres to which the full and the simple shape are drawn. */
 const [NEAR, FAR] = [15, 90];
 
-/** Null when the file is missing: the kit's own bins are drawn then. */
-export async function binModels(material: THREE.Material): Promise<Map<string, LayerModel> | null> {
-  try {
-    const gltf = await new GLTFLoader().loadAsync(dataUrl('/models/props/bins.glb'));
-    const names = (gltf.parser.json as { meshes: { name: string }[] }).meshes.map((m) => m.name);
-    const found = new Map(await Promise.all(names.map(async (name, i) => [name, ((await gltf.parser.getDependency('mesh', i)) as THREE.Mesh).geometry] as const)));
-    const models = new Map<string, LayerModel>();
-    for (const [name, near] of found) {
-      const look = /^(.*)\.near$/.exec(name)?.[1];
-      if (!look) continue;
-      for (const g of [near, found.get(`${look}.far`)!]) g.computeBoundingSphere();
-      models.set(look, { levels: [{ parts: [{ geometry: near, material }], to: NEAR, shadow: 'both' }, { parts: [{ geometry: found.get(`${look}.far`)!, material }], to: FAR, shadow: 'both' }], radius: 1.35 });
-    }
-    return models;
-  } catch (e) {
-    console.warn('world: moulded bins not loaded, the simple ones are drawn', e);
-    return null;
-  }
-}
+export const binModels = (material: THREE.Material): Promise<Map<string, LayerModel> | null> => mouldedModels('bins.glb', material, { near: NEAR, far: FAR }, 1.35);

@@ -19,7 +19,7 @@ float grimeNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2.
 /** rough = of the clean thing. Returns how dirty the spot is, for the roughness. */
 float grime(inout vec3 c, float rough) {
   vec3 n = normalize(vWorldTurn); vec3 p = vSpot;
-  float s = vSeed, much = (.4 + .6 * s) * mix(.3, 1., smoothstep(.2, .4, rough)), far = smoothstep(30., 8., length(vViewPosition));
+  float s = vSeed, much = (.4 + .6 * s) * mix(.3, 1.25, smoothstep(.2, .4, rough)), far = smoothstep(30., 8., length(vViewPosition));
   float along = p.x + p.z * 1.37 + s * 13.;
   float broad = grimeNoise(vec2(along * 11., p.y * 4.)), upright = 1. - abs(n.y);
   float dust = smoothstep(.35, .95, n.y) * (.4 + .4 * broad), splash = smoothstep(.5, .02, p.y) * (.15 + .7 * broad);
@@ -29,13 +29,13 @@ float grime(inout vec3 c, float rough) {
   c *= 1. - .5 * much * run;
   c += vec3(.05, .047, .04) * much * smoothstep(.62, .98, grimeNoise(vec2(along * 60. + 31., p.y * 1.7))) * upright * far;
   float green = smoothstep(.15, .9, -n.z) * smoothstep(.45, .85, broad + .35 * grimeDice(vec2(s, 3.)) - .05 * p.y) * .65;
-  c = mix(c, vec3(.05, .068, .022), green);
+  c = mix(c, vec3(.05, .068, .022), min(.8, green * 1.3));
   float r = length(p.xz);
   if (r < .1 && p.y > 1.4 && p.y < 2.1 && far > 0.) { // posts only: paper that somebody tore off again
     float turn = atan(p.z, p.x);
     for (int i = 0; i < 3; i++) {
       vec2 k = vec2(s * 7., float(i));
-      if (grimeDice(k) > .62) continue;
+      if (grimeDice(k) > .75) continue;
       vec2 at = vec2(abs(mod(turn - 6.2832 * grimeDice(k + 1.) + 3.1416, 6.2832) - 3.1416) * r, p.y - 1.5 - .5 * grimeDice(k + 2.));
       vec2 half_ = vec2(.022 + .02 * grimeDice(k + 3.), .025 + .035 * grimeDice(k + 4.));
       float torn = grimeNoise(vec2(at.x * 90., at.y * 90.) + k * 9.), whole = grimeDice(k + 5.);

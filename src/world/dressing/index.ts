@@ -15,13 +15,16 @@ import { posterItems, posterModels, posterSheet } from './posters/look';
 import { graffitiItems, graffitiModels, graffitiSheet } from './graffiti-look';
 import { InstanceLayer, type LayerItem, type LayerLevel, type LayerModel } from './layer';
 import { binModels, binPaint, isBin } from './bin-look';
+import { mouldedModels } from './moulded';
+import { SIGNAL_LEVELS, buttonPaint, isSignal } from './signal-look';
+import { STOP_LEVELS, printItems, printModels, stopFlags, stopName, type Flags } from './stop-look';
 import { GLOWS, METALLIC, carMaterials, kitMaterials, lampLightMaterial, rectFromInstance, type CarMaterials, type KitMaterials } from './materials';
 import { isPlain } from '../../vehicles/palette';
 import { REACH } from '../../vehicles/shade';
 import { collisionOf, fetchOk, planTown, surfaceFiles, type DressingPlan, type DressingStats, type PlanInput } from './plan';
 import { withSignModels } from './place-signs';
 import { loadSigns, SIGNS, type SignBook } from './sign-facts';
-import { plateItems, postItems, signIds, signLook } from './sign-layer';
+import { plateItems, plateMaterial, postItems, signIds, signLook } from './sign-layer';
 import type { KeepFree, SiteTile, readDecks } from './site';
 import { SurfaceMap } from './surface-map';
 import { dressingParts } from './switches';
@@ -211,6 +214,10 @@ export class Dressing {
   /** Parked cars that are away for a while, because their street is closed. */
   private away: ((c: Placed) => boolean) | null = null;
   private make: Maker[] = [];
+  /** The traffic lights are the modelled ones, whose lit lamps have places of their own (src/signals/lamp-look.ts). */
+  modelledSignals = false;
+  /** Boards of the stops; null = the round sign with a name plate. */
+  private flags: Flags | null = null;
   /** The points of the traffic lights. */
   private signals: THREE.BufferGeometry[] = [];
   /** Street names of single tiles. */
@@ -476,7 +483,22 @@ export class Dressing {
       this.signs ? this.addSigns(this.signs, anisotropy) : null,
     ]);
     const bins = carLook && isOn('mouldedBins') ? await binModels(carLook.opaque) : null;
-    this.addKit(kitMeshes, kitLook, bins !== null);
+    // without `signals` nobody lights the lamps of the modelled ones: the kit's have theirs painted on
+    const lights = carLook && isOn('mouldedSignals') ? await mouldedModels('signals.glb', carLook.opaque, SIGNAL_LEVELS, 3.8) : null;
+    this.modelledSignals = lights !== null;
+    const stops = carLook && this.flags ? await mouldedModels('stops.glb', carLook.opaque, STOP_LEVELS, 3.4) : null;
+    this.addKit(kitMeshes, kitLook, (model) => (bins !== null && isBin(model)) || (lights !== null && isSignal(model)));
+    if (lights) {
+      this.layer(new InstanceLayer('traffic lights', lights, { name: 'iPaint', size: 4 }), function* (p) {
+        for (const o of p.objects) if (isSignal(o.model)) yield { id: o.id, model: 'light', matrix: matrixOf(o), data: buttonPaint(o) };
+      });
+    }
+    if (stops) {
+      const flags = this.flags;
+      this.layer(new InstanceLayer('stop posts', stops, { name: 'iPaint', size: 4 }), function* (p) {
+        for (const o of p.objects) if (stopName(o, flags) !== null) yield { id: `${o.id}#post0`, model: 'stop', matrix: matrixOf({ ...o, scaleX: 1 }), data: [1, 1, 1, 0] };
+      });
+    }
     if (bins) {
       this.layer(new InstanceLayer('house bins', bins, { name: 'iPaint', size: 4 }), function* (p) {
         for (const o of p.objects) {
@@ -504,7 +526,7 @@ export class Dressing {
     this.make.push({ layer, items });
   }
 
-  private addKit(meshes: Map<string, THREE.BufferGeometry>, look: KitMaterials, binsApart: boolean): void {
+  private addKit(meshes: Map<string, THREE.BufferGeometry>, look: KitMaterials, apart: (model: string) => boolean = () => false): void {
     const models = new Map<string, LayerModel>();
     for (const [id, m] of Object.entries(this.kit.models)) {
       const parts = (level: string): LayerLevel['parts'] => (['opaque', 'cutout', 'glass'] as const).flatMap((k) => {
@@ -523,7 +545,7 @@ export class Dressing {
       });
     }
     this.layer(new InstanceLayer('street kit', models), function* (p) {
-      for (const o of p.objects) if (!binsApart || !isBin(o.model)) yield { id: o.id, model: o.model, matrix: matrixOf(o) };
+      for (const o of p.objects) if (!apart(o.model)) yield { id: o.id, model: o.model, matrix: matrixOf(o) };
     });
   }
 
@@ -682,8 +704,15 @@ export class Dressing {
     };
     const [faces, words] = await Promise.all([picture(`${SIGNS}/signs.webp`), book.words ? picture(book.words) : null]);
     const look = signLook(faces, words, this.night);
-    for (const l of look.plates) this.layer(new InstanceLayer(l.name, l.models, { name: 'iRect', size: 4 }), (p) => plateItems(p.objects, book, l.words, matrixOf));
-    this.layer(new InstanceLayer('sign posts', look.posts), (p) => postItems(p.objects, matrixOf));
+    const flags = isOn('mouldedStops') && isOn('parkedCars') ? await stopFlags(book) : null;
+    if (flags) {
+      const print = printModels(plateMaterial(await picture(flags.picture), this.night));
+      this.layer(new InstanceLayer('stop boards', print, { name: 'iRect', size: 4 }), (p) => printItems(p.objects, flags, matrixOf));
+    }
+    this.flags = flags;
+    const plain = (p: { objects: readonly Placed[] }): readonly Placed[] => (flags ? p.objects.filter((o) => stopName(o, flags) === null) : p.objects);
+    for (const l of look.plates) this.layer(new InstanceLayer(l.name, l.models, { name: 'iRect', size: 4 }), (p) => plateItems(plain(p), book, l.words, matrixOf));
+    this.layer(new InstanceLayer('sign posts', look.posts), (p) => postItems(plain(p), matrixOf));
   }
 
   /** Indicators of parked cars whose alarm goes: car id and until when, in milliseconds. */

@@ -1,6 +1,7 @@
 // Draws the traffic signs: one flat plate for every shape (the picture's clear corners cut it), one tube
 // for every post and arm. So all faces of a picture are one draw call, and all posts another.
 import * as THREE from 'three';
+import { isOn } from '../../core/switches';
 import type { Placed } from './catalogue';
 import type { LayerItem, LayerModel } from './layer';
 import type { SignBook } from './sign-facts';
@@ -48,8 +49,12 @@ const HEAD = '#include <common>\nattribute vec4 iRect; attribute float aPart; va
 /** Thin the edge less in the smaller levels of the picture, so that far signs keep their size. */
 const CUT = `{ vec2 tx = vMapUv * vec2(textureSize(map, 0)); float lv = max(0., .5 * log2(max(dot(dFdx(tx), dFdx(tx)), dot(dFdy(tx), dFdy(tx))))); diffuseColor.a = vPart > 1.5 ? 1. : min(1., diffuseColor.a * (1. + lv * .3)); }`;
 
+/** A grey-green film in the lower corners and along the edges, where the rain leaves what it carries. */
+const FILM = `{ vec2 q = min(vAt, 1. - vAt); float edge = smoothstep(.12, 0., min(q.x, q.y)), low = smoothstep(.65, 1., vAt.y);
+            float patchy = .5 + .5 * sin(vAt.x * 19. + vAge * 50.) * sin(vAt.y * 27. + vAge * 31.); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.2, .205, .15), (.3 + .5 * vAge) * patchy * max(edge * .8, low * .6)); }`;
+
 /** `seen`: metres at which headlights begin to light the face up, and at which it is as bright as it gets. */
-function plateMaterial(map: THREE.Texture, night: { value: number }, seen: readonly [number, number] = [75, 8]): THREE.MeshStandardMaterial {
+export function plateMaterial(map: THREE.Texture, night: { value: number }, seen: readonly [number, number] = [75, 8]): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ map, alphaTest: 0.5, roughness: 0.45 });
   m.name = 'traffic sign';
   m.onBeforeCompile = (s) => {
@@ -61,6 +66,7 @@ function plateMaterial(map: THREE.Texture, night: { value: number }, seen: reado
         if (vPart > .5) diffuseColor.rgb = vec3(.36, .37, .38) * (.86 + .14 * vAge) * (vPart > 1.5 ? .8 : 1.);
         else { // sun-bleached a little, and dirt that ran down from the upper edge
           float g = dot(diffuseColor.rgb, vec3(.3, .6, .1)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(g * .8 + .06), .16 * vAge * vAge);
+          ${isOn('mouldedStops') ? FILM : ''}
           float run = .5 + .5 * sin(vAt.x * (23. + 17. * vAge) + vAge * 40.) * sin(vAt.x * 61. + vAge * 9.);
           diffuseColor.rgb *= 1. - .22 * vAge * run * smoothstep(.75, 0., vAt.y) - .05 * vAge; }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nif (vPart > .5) roughnessFactor = .55;')

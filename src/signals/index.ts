@@ -23,12 +23,12 @@ export function createSignals(o: { scene: THREE.Scene; world: World; player: Pla
     draw(eye: THREE.Vector3, dt: number): void {
       if (!lenses && world.dressing) {
         lenses = new Lenses(world.dressing, plan);
-        o.scene.add(lenses.mesh);
+        o.scene.add(lenses.lamps?.group ?? lenses.mesh);
       }
       lenses?.update(eye, dt);
     },
     state: () => ({
-      now: plan.now, lamps: lenses?.heads.length ?? 0, drawn: lenses?.mesh.count ?? 0,
+      now: plan.now, lamps: lenses?.heads.length ?? 0, drawn: lenses?.drawn ?? 0,
       junctions: plan.junctions.map((j) => ({ x: j.x, z: j.z, cycle: j.cycle, stages: j.stages.length, arms: j.arms.map((a) => ({ road: a.road.name ?? a.road.class, stage: a.stage, phase: phaseAt(a, plan.now) })) })),
     }),
   };
