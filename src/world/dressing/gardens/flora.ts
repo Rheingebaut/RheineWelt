@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { vegetationUniforms } from '../../vegetation/foliage';
 import type { WeedLook } from '../weed-layer';
+import { isOn } from '../../../core/switches';
 
 /** Colour numbers of the shader below; SUMMER or WINTER is added to what is there only then. */
 const enum C { box = 0, conifer = 1, leaf = 2, stalk = 3, dry = 4, bloom = 5, grey = 6, heath = 7, straw = 8, cover = 9, kale = 10, red = 11 }
@@ -82,6 +83,8 @@ function cone(): Plant {
 }
 function hydrangea(): Plant {
   const p = new Plant(37);
+  // in winter a thicket of bare wood carries the dry heads, not one stalk each
+  if (isOn('gardenGroups')) for (let i = 0; i < 26; i++) p.stalk(0.16 * Math.cos(i * 2.4), 0.16 * Math.sin(i * 2.4), i * 2.4 + p.r(), 0.1 + 0.32 * p.r(), 0.35 + 0.4 * p.r(), 0.008, (i % 3 ? C.stalk : C.dry) + WINTER);
   p.lump(0, 0.42, 0, 0.52, 0.4, C.leaf + SUMMER);
   for (let i = 0; i < 9; i++) {
     const [a, d] = [i * 2.4, 0.16 + 0.3 * Math.sqrt((i + 0.5) / 9)];
@@ -130,6 +133,15 @@ function grass(): Plant {
 }
 function cover(): Plant {
   const p = new Plant(131);
+  if (isOn('gardenGroups')) {
+    // a flat mat of leaves; the dark below them is no shape of its own
+    p.lump(0, 0.06, 0, 0.6, 0.18, C.cover, 1, 0.3);
+    for (let i = 0; i < 64; i++) {
+      const [a, d] = [i * 2.4, 0.85 * Math.sqrt((i + 0.5) / 64)];
+      p.leaf(Math.cos(a) * d, 0.12 + 0.24 * (1 - d) * p.r(), Math.sin(a) * d, a + 1.6 * (p.r() - 0.5), 0.26 + 0.1 * p.r(), 0.085, 0.16 + 0.22 * p.r(), 0.18, 0.7 + 0.5 * p.r(), C.cover);
+    }
+    return p;
+  }
   for (const [x, z, w] of [[0, 0, 0.7], [0.5, 0.25, 0.5], [-0.35, 0.45, 0.5]] as const) p.lump(x, 0.25, z, w, 0.45, C.cover, 0, 0.25);
   for (let i = 0; i < 12; i++) p.leaf(Math.cos(i * 2.4) * 0.5, 0.45, Math.sin(i * 2.4) * 0.5, i * 1.7, 0.35, 0.12, 0.25, 0.2, 0.8 + 0.4 * p.r(), C.cover);
   return p;

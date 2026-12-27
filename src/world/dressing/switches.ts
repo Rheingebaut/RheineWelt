@@ -21,6 +21,8 @@ export interface DressingParts {
   posters?: boolean;
   /** Gardens of the houses (switch `gaerten`). */
   gardens?: boolean;
+  /** Their beds in groups instead of rows (switch `gardenGroups`). */
+  groups?: boolean;
 }
 
 export const DRESSING = {
@@ -31,4 +33,4 @@ export const DRESSING = {
 };
 
 /** What is asked for at the start of the game. */
-export const dressingParts = (): DressingParts => ({ plots: DRESSING.plots, borders: !isOn('barriers'), wear: DRESSING.wear, parked: isOn('parkedCars'), graves: isOn('graves'), weeds: isOn('unkraut'), graffiti: isOn('graffiti'), posters: isOn('posters'), gardens: isOn('gaerten') });
+export const dressingParts = (): DressingParts => ({ plots: DRESSING.plots, borders: !isOn('barriers'), wear: DRESSING.wear, parked: isOn('parkedCars'), graves: isOn('graves'), weeds: isOn('unkraut'), graffiti: isOn('graffiti'), posters: isOn('posters'), gardens: isOn('gaerten'), groups: isOn('gardenGroups') });

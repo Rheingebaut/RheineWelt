@@ -10,6 +10,7 @@ import { Surface } from '../surface-map';
 import { Lines, findBorders, type Border } from './borders';
 import { GARDEN, type GardenModel, type GardenThing } from './kit';
 import { PAINT_CELL, Painter, Paving, type Paint } from './paint';
+import { bedGroups } from './groups';
 import { DRY, FLORA, Flora, SETS } from './species';
 import { Cell, at, claim, climb, findPlots, fromAxes, inAxes, ownerAt, pick, type Door, type Home, type HomeKind } from './plots';
 
@@ -60,6 +61,8 @@ export interface GardenStats {
 export const MOST = { things: 2000, fence: 7000, hedge: 4000, shrubs: 900, trees: 220, beds: 14000 };
 
 export interface GardenInput {
+  /** Beds planted in groups (switch `gardenGroups`) instead of rows. */
+  groups?: boolean;
   site: Site;
   tiles: readonly SiteTile[];
   own: Area;
@@ -480,6 +483,16 @@ export function designGardens(input: GardenInput): GardenPart {
     }
     function plantRows(): void {
       const [u0, u1] = [-h.a + 0.2, h.a - 0.2];
+      /** A bed in groups: from `from` metres before the wall, `deep` metres wide; turned round for the bed at the street, whose back is the fence. */
+      const group = (from: number, deep: number, no: number, turned = false): void => {
+        for (const s of bedGroups(u1 - u0, deep, set, (k) => pick(h.seed ^ Math.imul(no + 1, 7919), k))) plant(s.what, ...fromAxes(h, u0 + s.along, h.b + from + (turned ? deep - s.deep : s.deep)));
+      };
+      if (input.groups && (layout === 'bed' || wallBed)) {
+        if (layout === 'bed') for (let f = 0.1, i = 0; f < room0 - 0.5; f += 1.7, i++) group(f, Math.min(1.7, room0 - f - 0.15), i);
+        else group(0.1, wallBed - 0.1, 0);
+        if (streetBed) group(room0 - streetBed, streetBed, 9, true);
+        if (ring) for (const s of bedGroups(2 * ring, 2 * ring, set, (k) => pick(h.seed ^ 104729, k))) if (Math.hypot(s.along - ring, s.deep - ring) < ring - 0.15) plant(s.what, ...fromAxes(h, ringU + s.along - ring, ringW + s.deep - ring));
+      } else
       if (layout === 'gravel') for (let f = 0.8, i = 0; f < room0 - 0.4; f += 1.7, i++) row(set[Math.min(i, 2)]!, h.b + f, u0, u1, 1.7);
       else if (layout === 'bed') for (let f = 0.45, i = 0; f < room0 - 0.3; f += 0.85, i++) row(set[Math.min(i, 2)]!, h.b + f, u0, u1);
       else if (wallBed) {
