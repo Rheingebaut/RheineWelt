@@ -3,14 +3,16 @@ flat canopy, a lower wing of two storeys with a corner window towards the tracks
 to the trains. Inside the open hall and the entrance of a restaurant (invented, blank boards); the kiosk is kiosk.py.
 Outlines: Geobasis NRW; what is seen on photographs from the forecourt and from platform 3/4 is built after them.
   blender -b --python tools/assets/station-benrath/building.py"""
+import json
 import math
 import random
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from kit import GALV, GLOW_MOST, STEEL, Part, V, cell, rgb, save  # noqa: E402
+from kit import GALV, GLOW_MOST, RAILS, STEEL, Part, V, cell, rgb, save  # noqa: E402
 from entrance import LIFT, bar, in_hall  # noqa: E402
+from machines import ticket_machine, validator  # noqa: E402
 from rooms import BASE, ROOMS, here, lamplight, tone, walls  # noqa: E402
 from shell import CREAM, Side, flat_roof, grown, tiles  # noqa: E402
 
@@ -36,6 +38,7 @@ LOW_WING = [(650.3, -1007.25), (650.3, -1009.2), (639.5, -1028.9), (651.0, -1035
 class Made:
     def __init__(self):
         self.body, self.inside, self.bricks, self.glass, self.clear, self.solid = (Part(n) for n in ('building', 'hall', 'brickwalls', 'window', 'panehall', 'buildingsolid'))
+        self.screens = Part('ticketscreen')
         self.lamps, self.outer = [], []
 
 
@@ -439,15 +442,14 @@ def inside(m):
     for k in range(5):
         for a, b in ((.12, .5), (.62, 1.7), (1.95, 2.28)):
             over.box(part, a, b, 46.52 + k * .21, 46.59 + k * .21, .14, .145, 0x9fb4de, glow=.5, skip='klrtb')
-    # along the east wall: two machines for tickets, a bin, two benches
+    # along the east wall: the machines for tickets (benrath.json), a bin, two benches
     east = Side((658.98, -1002.0), (658.98, -990.6), (-1, 0))
-    for s in (1.0, 2.2):
-        east.box(part, s, s + .9, FLOOR, 45.3, 0, .62, 0xb9bcbd, skip='kb')
-        east.box(part, s, s + .9, 45.0, 45.3, .62, .66, 0xb3242b, skip='k')
-        east.box(part, s, s + .12, FLOOR + .1, 45.0, .62, .64, 0xb3242b, skip='k')
-        east.box(part, s + .2, s + .72, 44.45, 44.85, .62, .635, 0x3c78a8, skip='k', glow=1.2)
-        east.box(part, s + .2, s + .72, 43.75, 44.05, .62, .63, 0x2f3437, skip='k')
-        solid_box(m, east, s, s + .9, FLOOR, 45.3, 0, .62)
+    for i, q in enumerate(json.loads((RAILS / 'benrath.json').read_text())['ticket_machines']):
+        c = math.radians(q['facing'])
+        out = (math.sin(c), -math.cos(c))
+        wall = Side((q['x'], q['z']), (q['x'] + out[1], q['z'] - out[0]), out)
+        ticket_machine(part, m.screens, wall, -.475, q['floor'], seed=i + 1)
+        solid_box(m, wall, -.475, .475, q['floor'], q['floor'] + 1.92, 0, .7)
     bin_(m, (658.72, -998.15))
     bin_(m, (649.92, -999.65))
     for s in (4.6, 7.4):
@@ -460,9 +462,7 @@ def inside(m):
         solid_box(m, east, s, s + 2.2, FLOOR, 44.4, .05, .55)
     # two orange posts that stamp tickets, a machine for cash, a board with a map that has no words
     for z in (-1005.7, -1002.5):
-        part.box(here(659.75, FLOOR + .6, z), (.1, 1.2, .1), STEEL, skip='b')
-        part.box(here(659.75, FLOOR + 1.3, z), (.24, .42, .2), 0xe06a1c)
-        part.box(here(659.62, FLOOR + 1.32, z), (.02, .05, .12), 0x22262a)
+        validator(part, Side((659.75, z), (659.75, z + 1), (-1, 0)), 0, 0, FLOOR)
     west = Side((649.62, -1004.9), (649.62, -1004.1), (1, 0))
     west.box(part, 0, .8, FLOOR, 45.2, 0, .6, 0x3b4f8f, skip='kb')
     west.box(part, .1, .7, 44.5, 44.9, .6, .61, 0x7fa9d6, glow=1.2, skip='k')
@@ -575,4 +575,4 @@ if __name__ == '__main__':
     lamplight(m.body, m.outer, reach=5, base=0)
     m.inside.shade(reach=1.6, least=.5, rays=24)
     lamplight(m.inside, m.lamps, reach=12, base=.05)
-    save('building.glb', [m.body, m.inside, m.bricks, m.glass, m.clear, m.solid])
+    save('building.glb', [m.body, m.inside, m.screens, m.bricks, m.glass, m.clear, m.solid])

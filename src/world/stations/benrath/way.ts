@@ -6,6 +6,7 @@ import { geometryOf } from '../../meshes';
 import { facesOf, TODAY, type Point, type Way } from '../ways';
 import type { FloorPiece } from './floor';
 import type { Models } from './load';
+import { SCREEN } from './machines';
 
 interface Solid {
   vertices: Float32Array;
@@ -16,7 +17,7 @@ export const ownWay = (w: Way): boolean => TODAY.includes(w);
 
 /** The meshes of the models and what each wears: `below` = lamps that burn by day too, `kit` = the stations' picture. */
 export const PARTS = [
-  ['entrance', 'below'], ['building', 'kit'], ['hall', 'below'], ['kiosk', 'below'], ['brickwalls', 'clinker'], ['window', 'glass'],
+  ['entrance', 'below'], ['building', 'kit'], ['hall', 'below'], [SCREEN, 'below'], ['kiosk', 'below'], ['brickwalls', 'clinker'], ['window', 'glass'],
   ['paneentrance', 'pane'], ['panehall', 'pane'], ['panekiosk', 'pane'],
 ] as const;
 /** Small things that show from so near only, metres. */

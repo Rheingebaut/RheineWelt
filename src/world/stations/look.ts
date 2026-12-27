@@ -14,6 +14,8 @@ export const PICTURE = {
   white: rect(0, 0, 32, 32),
   /** Ribs of the strip for the blind. */
   ribs: rect(40, 0, 88, 32),
+  /** Screen of the ticket machines (switch `stationBenrath`): blank fields. */
+  screen: rect(0, 242, 92, 78),
   clock: rect(0, 40, 200, 200),
   departures: rect(210, 40, 180, 260),
   arrivals: rect(400, 40, 180, 260),
@@ -69,6 +71,7 @@ function paint(): HTMLCanvasElement {
     boards(p);
     concrete(p);
     bricks(p);
+    screen(p);
   }
   // name boards
   p.textAlign = 'center';
@@ -123,6 +126,21 @@ function bricks(p: CanvasRenderingContext2D): void {
     const x = (i + [0, 0.5, 0.25][k]!) * long;
     for (const [y, h] of k ? [[top + k * course - 5, course - 1.6]] : [[top, 4.4], [top + 3 * course - 5, 5]]) p.fillRect(x, y!, long - 1.6, h!);
   }
+}
+
+/** What a ticket machine shows as long as nobody uses it: coloured fields without a word. */
+function screen(p: CanvasRenderingContext2D): void {
+  const [x, y] = [0, 242];
+  const field = (colour: string, a: number, b: number, w: number, h: number): void => {
+    p.fillStyle = colour;
+    p.fillRect(x + a, y + b, w, h);
+  };
+  field('#dfe8ea', 0, 0, 92, 78);
+  field('#566673', 0, 0, 92, 11);
+  field('#c4ccd0', 5, 4, 30, 3);
+  ['#c9503f', '#7f97a6', '#7f97a6', '#d9a441', '#6d9a78', '#7f97a6'].forEach((colour, i) => field(colour, 6 + (i % 2) * 42, 17 + Math.floor(i / 2) * 15, 38, 11));
+  field('#aab4ba', 6, 66, 22, 7);
+  field('#4f8a5c', 62, 66, 24, 7);
 }
 
 /** Smooth concrete with the joints of its formwork, 3.6 m wide and 3.3 m high. */

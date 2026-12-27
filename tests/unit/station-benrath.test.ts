@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { setSwitch } from '../../src/core/switches';
 import { coversOf, floorOf } from '../../src/world/stations/benrath/floor';
+import { ticketMachineAt, ticketMachines } from '../../src/world/stations/benrath/machines';
 import { columns, fitOf, goneRoofs, solidFit, wing } from '../../src/world/stations/benrath/plan';
 import { solids, STATIONS, topAt, type Platform } from '../../src/world/stations/plan';
 
@@ -67,5 +68,21 @@ describe('Benrath station', () => {
       expect(n).toBeLessThan(3500);
       for (const [t, u] of coversOf(p, fitOf(p)!)) expect(inHole(p, t, u, 0.5), `${p.tracks} at ${t}`).toBe(false);
     }
+  });
+
+  it('the game finds the ticket machines where they stand', () => {
+    const all = ticketMachines();
+    expect(all).toHaveLength(2);
+    for (const m of all) {
+      expect(ticketMachineAt(m.stand)?.id).toBe(m.id);
+      // in front of it, looking at it
+      const a = (m.stand.compass * Math.PI) / 180;
+      const [dx, dz] = [m.x - m.stand.x, m.z - m.stand.z];
+      expect((dx * Math.sin(a) - dz * Math.cos(a)) / Math.hypot(dx, dz)).toBeCloseTo(1, 5);
+      expect(Math.hypot(dx, dz)).toBeGreaterThan(0.72 + 0.4);
+    }
+    expect(ticketMachineAt({ x: all[0]!.x - 6, y: all[0]!.y, z: all[0]!.z })).toBeNull();
+    setSwitch('stationBenrath', false);
+    expect(ticketMachines()).toEqual([]);
   });
 });

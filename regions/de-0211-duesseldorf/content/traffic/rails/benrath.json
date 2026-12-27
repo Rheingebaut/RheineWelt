@@ -5,6 +5,10 @@
   [688.0, -1038.1, 709.0, -1001.7, 700.5, -996.8, 679.6, -1033.4]
  ],
  "building": "bahnhof",
+ "ticket_machines": [
+  { "id": "benrath-hall-1", "x": 658.98, "z": -1000.55, "floor": 43.42, "facing": 270 },
+  { "id": "benrath-hall-2", "x": 658.98, "z": -999.35, "floor": 43.42, "facing": 270 }
+ ],
  "kiosk": { "x": 658.96, "z": -990.6, "floor": 43.42, "wide": 9.32, "deep": 8.06, "high": 3.2, "side_door": [2.6, 3.9] },
  "platforms": {
   "r4060911": {

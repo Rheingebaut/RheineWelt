@@ -19,7 +19,7 @@ FIT = json.loads((RAILS / 'benrath.json').read_text())['platforms']
 PLATFORMS = {p['id']: p for s in json.loads((RAILS / 'stations.json').read_text())['stations'] for p in s['platforms'] if p['id'] in FIT}
 SIZE = 1024
 #: x, y from the top left, width, height
-CELLS = {'white': (0, 0, 32, 32), 'clock': (0, 40, 200, 200), 'boards0': (0, 728, 1024, 128), 'boards1': (0, 860, 1024, 128), 'concrete': (800, 40, 220, 260), 'brick': (0, 990, 1024, 33)}
+CELLS = {'white': (0, 0, 32, 32), 'clock': (0, 40, 200, 200), 'screen': (0, 242, 92, 78), 'boards0': (0, 728, 1024, 128), 'boards1': (0, 860, 1024, 128), 'concrete': (800, 40, 220, 260), 'brick': (0, 990, 1024, 33)}
 STEEL = 0x363a40
 GALV = 0x9aa0a2
 GLOW_MOST = 8
@@ -47,11 +47,12 @@ V = Vector
 
 class Part:
     def __init__(self, name):
-        self.name, self.faces = name, []
+        self.name, self.faces, self.even = name, [], set()
         self.rnd = random.Random(name)
 
-    def face(self, points, colour, out, uv=None, glow=0, normals=None, dim=1.0):
-        """A flat piece that looks away from the point `out`, or along it if it is ('to', direction)."""
+    def face(self, points, colour, out, uv=None, glow=0, normals=None, dim=1.0, even=False):
+        """A flat piece that looks away from the point `out`, or along it if it is ('to', direction). even: `shade`
+        leaves it as it is (a plate round something that stands out a little)."""
         pts = [V(p) for p in points]
         mid = sum(pts, V((0, 0, 0))) / len(pts)
         n = sum(((pts[i] - pts[0]).cross(pts[i + 1] - pts[0]) for i in range(1, len(pts) - 1)), V((0, 0, 0)))
@@ -66,6 +67,8 @@ class Part:
         c = [q * dim for q in (rgb(colour) if isinstance(colour, int) else colour)]
         glow = glow if isinstance(glow, (list, tuple)) else [glow] * len(pts)
         uv = uv or [cell('white', .5, .5)] * len(pts)
+        if even:
+            self.even.add(len(self.faces))
         order = range(len(pts) - 1, -1, -1) if turn else range(len(pts))
         self.faces.append([(tuple(pts[i]), tuple(V(normals[i]).normalized()) if normals else tuple(n), uv[i], c, glow[i]) for i in order])
 
@@ -131,7 +134,9 @@ class Part:
             if .1 < d.length < 1:
                 dirs.append(d.normalized())
         seen = {}
-        for f in self.faces:
+        for k, f in enumerate(self.faces):
+            if k in self.even:
+                continue
             mid = sum((V(c[0]) for c in f), V((0, 0, 0))) / len(f)
             for i, (p, n, uv, c, g) in enumerate(f):
                 key = tuple(round(x, 3) for x in (*p, *n))

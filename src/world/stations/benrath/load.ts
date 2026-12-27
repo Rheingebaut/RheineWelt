@@ -5,6 +5,8 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { dataUrl } from '../../../core/base';
 import { CarGlass } from '../../../vehicles/paint';
+import { PICTURE } from '../look';
+import { SCREEN } from './machines';
 
 const FILES = ['canopy', 'openings', 'lifts', 'entrance', 'building', 'kiosk'];
 export type Models = Map<string, THREE.BufferGeometry>;
@@ -34,6 +36,14 @@ function open(g: THREE.BufferGeometry, scale: number, from: readonly number[], f
 /** Brickwork wears the clinker of the houses, whose places in the picture are 1/256 m; the file has 1/64 (shell.py). Windows wear
  *  the glass of the landmarks, 1/4096 of a window. */
 function dressed(name: string, g: THREE.BufferGeometry): THREE.BufferGeometry {
+  if (name === SCREEN) {
+    // 0 … 1 over each screen: kept as `uv1` for a picture of its own, `uv` is its place in the stations' picture
+    const whole = g.getAttribute('uv');
+    const [u0, v0, u1, v1] = PICTURE.screen;
+    g.setAttribute('uv1', whole);
+    g.setAttribute('uv', new THREE.BufferAttribute(Float32Array.from({ length: whole.count * 2 }, (_, i) => (i % 2 ? v0 + whole.getY(i >> 1) * (v1 - v0) : u0 + whole.getX(i >> 1) * (u1 - u0))), 2));
+    return g;
+  }
   const uv = g.getAttribute('uv');
   const [to, times] = name.startsWith('brick') ? ['uv', 64 * 256] as const : name.startsWith('window') ? ['pane', 4096] as const : [null, 0] as const;
   if (to) g.setAttribute(to, new THREE.BufferAttribute(Float32Array.from({ length: uv.count * 2 }, (_, i) => uv.getComponent(i >> 1, i % 2) * times), 2));
