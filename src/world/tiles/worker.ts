@@ -104,9 +104,10 @@ async function streetsOf({ x0, z0, streets }: NonNullable<PictureRequest['reason
   return mended({ file, hide: new Uint8Array(hide) }, edges.kerbs, d.buildings ?? [], { x0, z0, size: TILE }, { roads: d.roads ?? [], areas: d.areas ?? [], buildings: d.buildings ?? [], pois: d.pois });
 }
 
-async function reasonsOf({ x0, z0 }: NonNullable<PictureRequest['reasons']>, data: Promise<TileData>, streets: Promise<StreetFiles | null>): Promise<Reasons> {
+async function reasonsOf({ x0, z0 }: NonNullable<PictureRequest['reasons']>, data: Promise<TileData>, streets: Promise<StreetFiles | null>, laid: readonly GroundPaint[] = []): Promise<Reasons> {
   const [d, made] = await Promise.all([data, streets]);
-  return { x0, z0, streets: made?.file ?? null, areas: d.areas ?? [], buildings: d.buildings ?? [], roads: d.roads ?? [], pois: d.pois };
+  const gravel = laid.filter((g) => g.class === 'gravel').flatMap((g) => (g.ring ? [g.ring] : (d.areas ?? []).filter((a) => a.id === g.area).map((a) => a.rings[0]!)));
+  return { x0, z0, streets: made?.file ?? null, areas: d.areas ?? [], buildings: d.buildings ?? [], roads: d.roads ?? [], pois: d.pois, gravel };
 }
 
 function planOf(q: PictureRequest): Promise<Plan> {
@@ -118,7 +119,7 @@ function planOf(q: PictureRequest): Promise<Plan> {
     mend.catch(() => undefined); // told with the reasons
     const [file, reasons, drives, streets] = await Promise.all([
       blob(`${q.url}/surface.png`),
-      q.reasons ? reasonsOf(q.reasons, data!, mend).catch((e: unknown) => (console.warn(`world: laid ground of ${q.url} not judged`, e), null)) : null,
+      q.reasons ? reasonsOf(q.reasons, data!, mend, q.paint?.ground).catch((e: unknown) => (console.warn(`world: laid ground of ${q.url} not judged`, e), null)) : null,
       q.drives ? drivesOfTile(q.drives.base, q.drives.world, q.drives.tile).catch((e: unknown) => (console.warn(`world: no garage drives in ${q.url}`, e), [])) : [],
       mend.catch(() => null),
     ]);
