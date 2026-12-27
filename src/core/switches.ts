@@ -212,6 +212,9 @@ const DEFAULTS = {
   cleanGround: PLAYER,
   /** Railings, fences, guard rails and gates near the eye throw shadows (src/world/barriers/layer.ts); needs `barriers`. */
   furnitureShadows: PLAYER,
+  /** Fences, railings and garden gates with posts, caps and real rods, drawn only where a run closes something off
+   *  (src/world/barriers/fences.ts, runs.ts); needs `barriers`. */
+  realFences: PLAYER,
   riverLevel: false, // the Rhine rises and falls by the calendar: floods, dry gravel (src/water/level/), docs/dev/river-level.md
   /** The dark under every vehicle worked out from its body and tyres instead of a painted patch (src/vehicles/shade.ts). */
   carShade: PLAYER,

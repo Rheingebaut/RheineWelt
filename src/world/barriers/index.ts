@@ -1,7 +1,7 @@
 // Fences, walls, guard rails, railings and gates (docs/contracts/world.md, `barriers/`). Behind the
 // switch `barriers`; hedges by rule go to the vegetation, bollards stay with the street furniture.
 import type { BarrierLine, GroundAt, Manifest, MapPoint } from '../../core/types';
-import { type BarrierFile, type BarrierPlan, handOver, planBarriers } from './plan';
+import { type BarrierFile, type BarrierPlan, handOver, inUse, planBarriers } from './plan';
 
 import type { BarrierLayer } from './layer';
 
@@ -21,7 +21,7 @@ export class Barriers {
       here.map(async (id) => {
         const r = await fetch(`${base}/${entry.path}/${id}.json`);
         if (!r.ok) throw new Error(`barriers of ${id}: ${r.status}`);
-        return [id, (await r.json()) as BarrierFile] as const;
+        return [id, inUse((await r.json()) as BarrierFile)] as const;
       }),
     );
     return new Barriers(new Map(files));

@@ -8,6 +8,7 @@ import { type BarrierPlan, type Panel, SORTS } from './plan';
 import { OWN, PAINT, type PanelShape, panelShape, pieceShape, wirePicture } from './shapes';
 import { geometryOf, wallMaterial, type WallLook } from '../meshes';
 import type { RGB } from '../shapes';
+import { type FenceShape, fenceShape, gateShape, heightStep, seed } from './fences';
 import { bridges, postsOf, railingShapes, railOf } from '../finer/railing';
 import type { Shapes } from '../finer/load';
 
@@ -15,6 +16,10 @@ import type { Shapes } from '../finer/load';
 const LIMITS = [40, 150] as const;
 /** The same for the shadows of thin things: beyond the end of the middle shadow band (look.ts), so that nobody sees them come and go. */
 const SHADOW_LIMIT = 75;
+/** Wire mesh nearer than this many metres is made of rods; beyond it, where a rod is finer than a point of the picture, of a see-through one. */
+const RODS = 13;
+/** Panels with rods at a time, by kind. */
+const RODDED = 40;
 
 export interface BarrierStats {
   panels: number;
@@ -44,14 +49,39 @@ interface Cell {
   shadows: THREE.Mesh[];
 }
 
+type Put = (c: Cell, key: string, geometry: THREE.BufferGeometry, material: THREE.Material, shadow: boolean, m: THREE.Matrix4, colour: RGB) => void;
+/** A panel of wire mesh: its see-through sheet (`key`, `index`, `m`) and the rods in its place. */
+interface Wire {
+  cell: Cell;
+  key: string;
+  index: number;
+  m: THREE.Matrix4;
+  mesh?: THREE.InstancedMesh;
+  name: string;
+  geometry: THREE.BufferGeometry;
+  material: THREE.Material;
+  /** Height the rods are drawn for. */
+  tall: number;
+  x: number;
+  z: number;
+  colour: RGB;
+  near: boolean;
+}
+
 export class BarrierLayer {
   readonly group = new THREE.Group();
   readonly stats: BarrierStats = { panels: 0, pieces: 0, cells: 0, nearTriangles: 0, farTriangles: 0, nearMeshes: 0, farMeshes: 0 };
   private cells: Cell[] = [];
   /** Gates, lift gates, cycle barriers and where their copies are. */
-  private things: { piece: BarrierPlan['pieces'][number]; cell: Cell; index: number }[] = [];
+  private things: { piece: BarrierPlan['pieces'][number]; cell: Cell; key: string; index: number }[] = [];
+  /** Panels of wire mesh and, by kind, the rods that stand in for those near the eye. */
+  private wires: Wire[] = [];
+  private rods = new Map<string, THREE.InstancedMesh>();
+  private rodsAt = new THREE.Vector3(Infinity, 0, 0);
   /** Posts of the cast-iron railing by the panel they fall with. */
   private posts = new Map<Panel, BarrierLayer['laid']>();
+  /** Where a post stands already. */
+  private standing = new Set<string>();
   private laid: { panel: Panel; cell: Cell; near: { key: string; index: number }[]; far: [number, number] }[] = [];
 
   private constructor() {
@@ -84,10 +114,17 @@ export class BarrierLayer {
       b.colours.push(colour);
     };
     const shapes = new Map<string, PanelShape>();
+    const real = isOn('realFences');
     for (const plan of plans) {
       if (railing) this.railings(plan.panels, railing, mats, cellAt, put);
       for (const p of plan.panels) {
         if (railing && railOf(p)) continue;
+        const high = heightStep(p.h);
+        const fence = real ? fenceShape(p.sort, high) : null;
+        if (fence) {
+          this.fence(p, fence, high, mats, cellAt, put);
+          continue;
+        }
         let shape = shapes.get(p.sort);
         if (!shape) shapes.set(p.sort, (shape = panelShape(p.sort)));
         const [dx, dy, dz] = [p.b[0] - p.a[0], p.b[1] - p.a[1], p.b[2] - p.a[2]];
@@ -111,12 +148,14 @@ export class BarrierLayer {
         this.stats.panels++;
       }
       for (const p of plan.pieces) {
-        const { geometry, stretch } = pieceOf(p.t);
-        const [sx, sy] = stretch === 'width' ? [p.w, p.h ?? 1] : [1, 1];
+        const gate = real && (p.t === 'gate' || p.t === 'gate_wide');
+        const { geometry, stretch } = gate ? gateOf(p.c, p.w, p.h ?? 1) : pieceOf(p.t);
+        const key = gate ? `gate ${p.c ?? ''} ${p.w.toFixed(1)} ${heightStep(p.h ?? 1).toFixed(1)}` : p.t;
+        const [sx, sy] = gate ? [1, (p.h ?? 1) / heightStep(p.h ?? 1)] : stretch === 'width' ? [p.w, p.h ?? 1] : [1, 1];
         const m = new THREE.Matrix4().set(p.u[0] * sx, 0, -p.u[1] * sx, p.x, 0, sy, 0, p.y, p.u[1] * sx, 0, p.u[0] * sx, p.z, 0, 0, 0, 1);
         const cell = cellAt(p.x, p.y, p.z);
-        this.things.push({ piece: p, cell, index: cell.batches.get(p.t)?.matrices.length ?? 0 });
-        put(cell, p.t, geometry, mats.plain, false, m, (p.c && PAINT[p.c]) || OWN[p.t] || PAINT.zinc!);
+        this.things.push({ piece: p, cell, key, index: cell.batches.get(key)?.matrices.length ?? 0 });
+        put(cell, key, geometry, mats.plain, false, m, (p.c && PAINT[p.c]) || OWN[p.t] || PAINT.zinc!);
         this.stats.pieces++;
       }
     }
@@ -136,7 +175,7 @@ export class BarrierLayer {
         this.stats.nearMeshes++;
         if (thinShadows && !b.shadow && !b.material.transparent) {
           for (const [layer, more] of STOUTER) {
-            const caster = new THREE.InstancedMesh(stout(simple.get(b.geometry) ?? b.geometry, more), CASTER, 0);
+            const caster = new THREE.InstancedMesh(stout(simple.get(b.geometry)?.[layer === LAYER_SHADOW_NEAR ? 0 : 1] ?? b.geometry, more), CASTER, 0);
             caster.instanceMatrix = mesh.instanceMatrix; // what falls over takes its shadow with it
             caster.count = b.matrices.length;
             caster.name = `barriers shadow ${name}`;
@@ -171,10 +210,86 @@ export class BarrierLayer {
     for (const t of this.things) if (t.piece.down) this.tipped(t);
   }
 
+  /** One panel of a fence with posts of their own: a post at each joint, corner and end, once. */
+  private fence(p: Panel, shape: FenceShape, high: number, mats: Materials, cellAt: (x: number, y: number, z: number) => Cell, put: Put): void {
+    const [dx, dy, dz] = [p.b[0] - p.a[0], p.b[1] - p.a[1], p.b[2] - p.a[2]];
+    const flat = Math.hypot(dx, dz) || 1;
+    const long = SORTS[p.sort]!.length;
+    const at = (tall: number): THREE.Matrix4 => new THREE.Matrix4().set(dx / long, 0, -dz / flat, p.a[0], dy / long, tall, 0, p.a[1], dz / long, 0, dx / flat, p.a[2], 0, 0, 0, 1);
+    const paint = aged((p.colour && PAINT[p.colour]) || OWN[p.sort] || PAINT.wood!, p.age ?? 0.5, shape.surface === 'plain' && p.colour !== 'white');
+    const cell = cellAt((p.a[0] + p.b[0]) / 2, p.a[1], (p.a[2] + p.b[2]) / 2);
+    const count = (key: string): number => cell.batches.get(key)?.matrices.length ?? 0;
+    const add = (key: string, g: THREE.BufferGeometry, material: THREE.Material, m: THREE.Matrix4, colour: RGB): { key: string; index: number } => {
+      const one = { key, index: count(key) };
+      put(cell, key, g, material, false, m, colour);
+      return one;
+    };
+    const name = `${p.sort} ${high.toFixed(1)}`;
+    const old = (olds[p.sort] ??= panelShape(p.sort));
+    simple.set(shape.panel, shape.shade);
+    const mine: BarrierLayer['laid'][number] = { panel: p, cell, near: [add(name, shape.panel, mats[shape.surface], at(p.h / high), paint)], far: [cell.bands.position.length / 3, 0] };
+    if (shape.rods && old.wire) {
+      const one = add(`${p.sort} wire`, old.wire.geometry, mats[old.wire.picture], at(p.h), paint);
+      mine.near.push(one);
+      this.wires.push({ ...one, cell, name, geometry: shape.rods, material: mats.metal, tall: p.h / (p.h / high), m: at(p.h), x: (p.a[0] + p.b[0]) / 2, z: (p.a[2] + p.b[2]) / 2, colour: paint, near: false });
+    }
+    for (const [y0, y1, own] of old.far) band(cell.bands, p.a, p.b, y0 * p.h, y1 * p.h, own ?? paint, 0);
+    if (old.farBars) bars(cell.bands, p.a, p.b, old.farBars, p.h, paint);
+    mine.far[1] = cell.bands.position.length / 3;
+    this.laid.push(mine);
+    this.stats.panels++;
+    if (!shape.post) return;
+    for (const [x, y, z] of [p.a, p.b]) {
+      const key = `${p.sort} ${Math.round(x * 10)} ${Math.round(z * 10)}`;
+      if (this.standing.has(key)) continue;
+      this.standing.add(key);
+      const m = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler((seed(x, z, 1) - 0.5) * 2 * shape.lean, Math.atan2(-dz, dx), (seed(x, z, 2) - 0.5) * 2 * shape.lean, 'YXZ')).scale(new THREE.Vector3(1, p.h / high, 1)).setPosition(x, y, z);
+      const post: BarrierLayer['laid'][number] = { panel: p, cell, near: [add(`${p.sort} post ${high.toFixed(1)}`, shape.post, mats[shape.surface], m, paint)], far: [0, 0] };
+      (this.posts.get(p) ?? this.posts.set(p, []).get(p)!).push(post);
+    }
+  }
+
+  /** Real rods for the wire mesh round the eye, the see-through picture for the rest. */
+  private weave(x: number, y: number, z: number): void {
+    if (Math.hypot(x - this.rodsAt.x, y - this.rodsAt.y, z - this.rodsAt.z) < 0.7) return;
+    this.rodsAt.set(x, y, z);
+    for (const r of this.rods.values()) r.count = 0;
+    const m = new THREE.Matrix4();
+    for (const w of this.wires) {
+      const far = Math.hypot(w.x - x, w.z - z);
+      if (far > RODS * 1.2 && !w.near) continue;
+      const mesh = (w.mesh ??= w.cell.levels[0]!.find((n) => n.name === `barriers ${w.key}`) as THREE.InstancedMesh);
+      let rods = this.rods.get(w.name);
+      const near = far < RODS * (w.near ? 1.1 : 1) && (rods?.count ?? 0) < RODDED;
+      if (near) {
+        if (!rods) {
+          rods = new THREE.InstancedMesh(w.geometry, w.material, RODDED);
+          rods.name = `barriers rods ${w.name}`;
+          rods.userData.shadow = 'receive';
+          rods.frustumCulled = rods.matrixAutoUpdate = false;
+          rods.count = 0;
+          this.rods.set(w.name, rods);
+          this.group.add(rods);
+        }
+        rods.setMatrixAt(rods.count, m.copy(w.m).scale(ONE.set(1, 1 / w.tall, 1)));
+        rods.setColorAt(rods.count++, TINT.setRGB(...w.colour, THREE.LinearSRGBColorSpace));
+      }
+      if (near === w.near) continue;
+      w.near = near;
+      mesh.setMatrixAt(w.index, near ? NOTHING : w.m);
+      mesh.instanceMatrix.needsUpdate = true;
+    }
+    for (const r of this.rods.values()) {
+      r.visible = r.count > 0;
+      r.instanceMatrix.needsUpdate = true;
+      if (r.instanceColor) r.instanceColor.needsUpdate = true;
+    }
+  }
+
   /** Panels that wear the cast-iron railing (switch `finerProps`): rails from joint to joint, posts upright at the joints. */
   private railings(planned: readonly Panel[], shapes: Shapes, mats: Materials, cellAt: (x: number, y: number, z: number) => Cell, put: (c: Cell, key: string, g: THREE.BufferGeometry, m: THREE.Material, shadow: boolean, at: THREE.Matrix4, colour: RGB) => void): void {
     const panels = planned.filter((p) => railOf(p));
-    for (const part of ['rails', 'bars', 'post']) simple.set(shapes.get(`${part}.near`)!, shapes.get(`${part}.far`)!);
+    for (const part of ['rails', 'bars', 'post']) simple.set(shapes.get(`${part}.near`)!, [shapes.get(`${part}.far`)!, shapes.get(`${part}.far`)!]);
     const mine = [...panels, ...bridges(panels)].map((p) => {
       const kind = railOf(p)!;
       const [dx, dy, dz] = [p.b[0] - p.a[0], p.b[1] - p.a[1], p.b[2] - p.a[2]];
@@ -226,8 +341,8 @@ export class BarrierLayer {
   }
 
   /** A gate, lift gate or cycle barrier lies down in one piece. */
-  private tipped({ piece: p, cell, index }: BarrierLayer['things'][number]): void {
-    const mesh = cell.levels[0]!.find((n) => n.name === `barriers ${p.t}`) as THREE.InstancedMesh | undefined;
+  private tipped({ piece: p, cell, key, index }: BarrierLayer['things'][number]): void {
+    const mesh = cell.levels[0]!.find((n) => n.name === `barriers ${key}`) as THREE.InstancedMesh | undefined;
     if (!mesh) return;
     const m = new THREE.Matrix4();
     mesh.getMatrixAt(index, m);
@@ -237,14 +352,20 @@ export class BarrierLayer {
   }
 
   private flat({ panel: p, cell, near, far }: BarrierLayer['laid'][number]): void {
-    const foot = new THREE.Vector3(...p.a);
+    const foot = new THREE.Vector3(...(p.base ?? p.a));
     const axis = new THREE.Vector3(...p.b).sub(foot).normalize();
     const turn = new THREE.Matrix4().makeTranslation(foot.x, foot.y + 0.06, foot.z).multiply(new THREE.Matrix4().makeRotationAxis(axis, 1.5 * p.down!)).multiply(new THREE.Matrix4().makeTranslation(-foot.x, -foot.y, -foot.z));
     const m = new THREE.Matrix4();
     for (const { key, index } of near) {
       const mesh = cell.levels[0]!.find((n) => n.name === `barriers ${key}`) as THREE.InstancedMesh | undefined;
       if (!mesh) continue;
-      mesh.getMatrixAt(index, m);
+      const wire = this.wires.find((w) => w.cell === cell && w.key === key && w.index === index);
+      if (wire) {
+        m.copy(wire.m);
+        wire.m.premultiply(turn);
+        wire.near = false;
+        this.rodsAt.x = Infinity;
+      } else mesh.getMatrixAt(index, m);
       mesh.setMatrixAt(index, m.premultiply(turn));
       mesh.instanceMatrix.needsUpdate = true;
     }
@@ -256,12 +377,33 @@ export class BarrierLayer {
 
   update(camera: THREE.Camera): void {
     const e = camera.matrixWorld.elements;
+    if (this.wires.length) this.weave(e[12]!, e[13]!, e[14]!);
     for (const c of this.cells) {
       showLevel(c, LIMITS, e[12]!, e[13]!, e[14]!);
       const seen = distanceToBox(e[12]!, e[13]!, e[14]!, c.box) < SHADOW_LIMIT;
       for (const m of c.shadows) m.visible = seen;
     }
   }
+}
+
+const olds: Record<string, PanelShape> = {};
+const ONE = new THREE.Vector3();
+const TINT = new THREE.Color();
+const NOTHING = new THREE.Matrix4().makeScale(0, 0, 0);
+
+/** Paint after some years: bleached a little, timber gone grey. */
+function aged(c: RGB, age: number, timber: boolean): RGB {
+  const grey = (c[0] + c[1] + c[2]) / 3 + 0.03;
+  const [k, light] = [timber ? 0.55 * age : 0.12 * age, 0.88 + 0.24 * age];
+  return [(c[0] + (grey - c[0]) * k) * light, (c[1] + (grey - c[1]) * k) * light, (c[2] + (grey - c[2]) * k) * light];
+}
+
+const gates = new Map<string, { geometry: THREE.BufferGeometry; stretch: 'none' }>();
+function gateOf(paint: string | undefined, w: number, h: number): { geometry: THREE.BufferGeometry; stretch: 'none' } {
+  const key = `${paint} ${w.toFixed(1)} ${heightStep(h).toFixed(1)}`;
+  let g = gates.get(key);
+  if (!g) gates.set(key, (g = { geometry: gateShape(paint, Number(w.toFixed(1)), heightStep(h)), stretch: 'none' }));
+  return g;
 }
 
 const pieces = new Map<string, ReturnType<typeof pieceShape>>();
@@ -324,7 +466,7 @@ const CASTER = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
 /** By band the metres a bar is thickened on every side: thinner than about two points of the map (2 and 6 cm apart) it would come and go. */
 const STOUTER = [[LAYER_SHADOW_NEAR, 0.012], [LAYER_SHADOW_MIDDLE, 0.03]] as const;
 /** The simple shape that throws the shadow of a detailed one. */
-const simple = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
+const simple = new WeakMap<THREE.BufferGeometry, readonly [near: THREE.BufferGeometry, middle: THREE.BufferGeometry]>();
 const stouts = new Map<number, WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>>(STOUTER.map(([, more]) => [more, new WeakMap()]));
 function stout(g: THREE.BufferGeometry, more: number): THREE.BufferGeometry {
   let out = stouts.get(more)!.get(g);

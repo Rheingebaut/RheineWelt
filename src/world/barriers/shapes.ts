@@ -47,9 +47,9 @@ const PALE: RGB = [0.72, 0.72, 0.7];
 const CONCRETE: RGB = [0.36, 0.355, 0.335];
 const TIMBER: RGB = [0.2, 0.135, 0.085];
 /** A colour of its own on a panel that is painted: what is left after the paint of the run is laid over it. */
-const under = (own: RGB, paint: RGB): RGB => [own[0] / paint[0], own[1] / paint[1], own[2] / paint[2]];
+export const under = (own: RGB, paint: RGB): RGB => [own[0] / paint[0], own[1] / paint[1], own[2] / paint[2]];
 
-class Build {
+export class Build {
   readonly parts: THREE.BufferGeometry[] = [];
 
   add(g: THREE.BufferGeometry, colour: RGB): this {
@@ -208,6 +208,12 @@ export function panelShape(sort: string): PanelShape {
       for (const x of [0, L]) b.box(x - 0.045, x + 0.045, 0, 0.95, -0.11, -0.02);
       return { height: 1, solid: b.done(), far: [[0.12, 0.42], [0.55, 0.9]] };
     }
+    case 'board':
+      b.box(0, L, 0.05, 1, 0, 0.04).box(-0.045, 0.045, 0, 1, -0.045, 0.045);
+      return { height: 1, solid: b.done(), far: [[0.05, 1]] };
+    case 'crest':
+      for (const y of [0.05, 0.75]) b.bar([0, y, 0], [L, y, 0], 0.03, 0.03);
+      return { height: 1, solid: b.done(), far: [[0.03, 0.12], [0.7, 0.8]], farBars: { n: 5, wide: 0.05, y0: 0, y1: 1 } };
     case 'rail': {
       const n = 15;
       for (let i = 0; i < n; i++) b.bar([((i + 0.5) / n) * L, 0.1, 0], [((i + 0.5) / n) * L, 0.94, 0], 0.016, 0.016);
