@@ -277,7 +277,7 @@ class Tree:
         elif main: parts = [(np.array([-0.25, 0.5, 0.4 * H, 0.7 * H, top]), many)]
         else: y0 = self.twin.p[0, 1]; parts = [(np.concatenate([[y0 - 0.3, y0 + 0.02 * H], np.linspace(y0 + 0.06 * H, 0.5 * H, 4 if level == 0 else 2)]), (12, 7, 3)[level]), (np.linspace(0.5 * H, top, (6, 4, 3)[level])[1:], (6, 7, 3)[level])]
         tiles = max(1, round(2 * math.pi * g / s['rep'])); metre = 2 * math.pi * g / tiles; slim = (0, 0.012, 0.012)[level]
-        depth = s['ridge'] * min(1.25, max(0.0, (g - 0.05) / 0.24)) if level == 0 and main else 0.0; old = None
+        depth = s['ridge'] * min(1.25, max(0.0, (g - 0.05) / 0.24)) if level == 0 and main else 0.0; old = None; line = []
         R = np.random.default_rng([5, many, size]); wander, chance = Noise(self.M, f=2.0) if main and level == 0 else None, R.uniform(0.35, 1.0, many)
         for q, (ys, cols) in enumerate(parts):
             k = np.arange(cols); A, Y = np.meshgrid(k / cols * 2 * math.pi, ys); out = np.zeros_like(A) - slim; pit = np.zeros_like(A)
@@ -307,7 +307,8 @@ class Tree:
                 else:
                     for i in range(cols): m.tri(low[2 * i], high_[i], low[2 * i + 1]); m.tri(low[2 * i + 1], high_[i], high_[i + 1]); m.tri(low[2 * i + 1], high_[i + 1], low[2 * i + 2])
             for a, b in zip(ring, ring[1:]): self.band(m, a, b)
-            old = (ring[-1], N[-1])
+            old = (ring[-1], N[-1]); mid = self.middle(ys, main); line.append(np.c_[mid, np.linalg.norm(P - mid[:, None], axis=-1).min(1)])
+        line = np.vstack(line); return line[:, :3], line[:, 3], parts[-1][1]
 
     @staticmethod
     def band(m, a, c):
@@ -365,8 +366,9 @@ class Tree:
     def wood(self, level):
         """Trunk, then boughs, then branches, thickest first, as long as the triangles last. `drawn` says which ones made it."""
         m = Mesh(); limit = (WOOD0[self.size], WOOD1[self.size], WOOD2)[level]; self.drawn = getattr(self, 'drawn', []); drawn = []; self.drawn.append(drawn)
-        self.stem(m, level)
-        if self.twin: self.stem(m, level, False)
+        self.lines = getattr(self, 'lines', []); lines = {}; self.lines.append(lines)  # each piece as it is drawn: places and radii
+        lines[self.branches[0]] = self.stem(m, level)
+        if self.twin: lines[self.twin] = self.stem(m, level, False)
         if level < 2: self.wounds(m, level)
         for b in sorted((b for b in self.branches if b.order), key=lambda b: (b.order, -b.r[0])):
             r = b.r[0]; thick = r > (0.05 if self.size == 2 else 0.035)
@@ -377,18 +379,21 @@ class Tree:
             else:
                 if b.order >= 2: continue
                 sides, keep = 3, 2
-            if m.triangles + sides * (2 * keep - 1 + (6 if level == 0 and b.order == 1 else 0)) > limit: continue
-            self.limb(m, b, sides, keep, level); drawn.append(b)
+            if b.parent not in lines or m.triangles + sides * (2 * keep - 1 + (6 if level == 0 and b.order == 1 else 0)) > limit: continue  # nothing grows from a branch that is not there
+            lines[b] = self.limb(m, b, sides, keep, level, lines[b.parent]); drawn.append(b)
         return m
 
-    def limb(self, m, b, sides, keep, level):
-        """A bough or branch: an oval collar where it leaves its parent, not quite round, thinner by fits and starts, a pointed end."""
-        s, p, r = self.s, b.p, np.maximum(b.r, (0.0055, 0.011, 0.02)[level] * np.linspace(1, 0.5, len(b.r)))  # thinner than a pixel it would break into dots
+    def limb(self, m, b, sides, keep, level, parent):
+        """A bough or branch: it starts inside its parent as that is drawn (`parent`: places, radii, sides), an oval collar where it leaves its parent, not quite round, thinner by fits and starts, a pointed end."""
+        Q, Qr, Qn = parent; cut = np.diff(Q, axis=0); f = np.clip(((b.p[0] - Q[:-1]) * cut).sum(1) / np.maximum((cut**2).sum(1), 1e-12), 0, 1); foot = Q[:-1] + cut * f[:, None]
+        k = int(np.argmin(np.linalg.norm(foot - b.p[0], axis=1))); q0, t0 = foot[k], unit(cut[k]); r1 = float(Qr[k] * (1 - f[k]) + Qr[k + 1] * f[k]) * math.cos(math.pi / Qn)
+        go = np.linspace(1, 0, len(b.p))[:, None]; b_p = b.p + (q0 - b.p[0]) * go  # moved onto it, less and less towards the tip
+        s, p, r = self.s, b_p, np.maximum(b.r, (0.0075, 0.018, 0.034)[level] * np.linspace(1, 0.65, len(b.r)))  # thinner than a pixel it would break into dots
         ls = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]); at = np.linspace(0, ls[-1], keep + 1); collar = {}
         if b.order == 1 and level < 2:
-            q, t0 = b.parent.point(b.at); lean = max(0.35, math.sqrt(max(0.0, 1 - float(unit(p[1] - p[0]) @ t0) ** 2)))
-            hidden = min(0.4 * ls[-1], float(np.interp(b.at, np.linspace(0, 1, len(b.parent.r)), b.parent.r)) / lean); r0 = float(r[0])
-            rings = [(hidden * 0.72, 2.0), (hidden + 0.5 * r0, 1.42), (hidden + 2.2 * r0, 1.12)] if level == 0 else [(hidden * 0.8, 1.5)]
+            lean = max(0.35, math.sqrt(max(0.0, 1 - float(unit(p[1] - p[0]) @ t0) ** 2)))
+            hidden = min(0.4 * ls[-1], r1 / lean); r0 = float(r[0])
+            rings = [(hidden * 0.6, 2.0), (hidden + 0.5 * r0, 1.42), (hidden + 2.2 * r0, 1.12)] if level == 0 else [(hidden * 0.6, 1.5)]
             at = np.concatenate([[q[0] for q in rings], np.linspace(rings[-1][0], ls[-1], keep + 1)[1:]]); collar = {i: q[1] for i, q in enumerate(rings)}; axis = t0
         P = np.stack([np.interp(at, ls, p[:, k]) for k in range(3)], 1); r = np.interp(at, ls, r); n = len(P)
         rr = np.random.default_rng([int(b.phase * 1e6)]); u0, v = rr.random(), rr.random(); ph = rr.uniform(0, 6.283, 2)
@@ -409,9 +414,12 @@ class Tree:
                 if sides > 4: q *= 1 + 0.08 * math.sin(2 * a + ph[0]) + 0.06 * math.sin(3 * a + ph[1] + at[i] * 1.7)
                 x = e * q
                 if i in collar and i < 2: x = x + axis * float(x @ axis) * (0.55, 0.25)[i] * (1.3 if x @ axis < 0 else 0.8)
+                if i == 0:  # the open end stays under the parent's bark all round
+                    o = P[0] + x - q0; o = o - t0 * float(o @ t0); far = float(np.linalg.norm(o)); x = x - o * (1 - min(1.0, 0.78 * r1 / max(far, 1e-9)))
                 f = k / sides; ring.append(m.vert(P[i] + x, e, u0 + wide * (1 - abs(2 * f - 1)), v + at[i] / fine, col, (sway[i], 0, b.phase)))
             if old: self.band(m, old, ring)
             old = ring
+        P[-1] = P[-1] + unit(T[-1]) * r[-1]; r[-1] = 0; return P, r, sides  # it ends in a point
 
     # -- cards ----------------------------------------------------------------------------------------------------------
     def cards(self):
@@ -428,13 +436,18 @@ class Tree:
         if len(seats) > want: seats = [seats[i] for i in sorted(R.permutation(len(seats))[:want])]
         out = []
         for b, t in seats:
-            p, d = b.point(min(t, 1)); end = t > 0.95
+            p, d = self.on(0, b, min(t, 1)); end = t > 0.95
             e = unit(d + R.normal(0, 0.2, 3)) if end else self.side(d, math.radians(s['a2'] * R.uniform(0.6, 1.2)), R.uniform(0, 6.283))
             e = unit(e + UP * (0.12 if s['hang'] <= 0 else -s['hang'] * R.uniform(1.0, 6.0) if s['hang'] > 0.1 else 0.03) + 0.22 * self.outward(p))
             if s['hang'] < 0: e = unit(e + UP * 0.25 * R.random())
             w = np.cross(e, R.normal(0, 1, 3)); w = unit(w)
             out.append((p, e, w, size0 * R.uniform(0.72, 1.2) * (1 if b.order > 1 else 0.9), int(R.integers(5)), b.phase, R.random()))
         self.near = out
+
+    def on(self, level, b, t):
+        """Place and direction at the share t of a branch as this level draws it."""
+        P = self.lines[level][b][0]; ls = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]); x = t * ls[-1]; i = min(int(np.searchsorted(ls, x, 'right')) - 1, len(P) - 2)
+        return P[i] + (P[i + 1] - P[i]) * (x - ls[i]) / max(ls[i + 1] - ls[i], 1e-9), unit(P[i + 1] - P[i])
 
     def foliage(self, level):
         m = Mesh(); R = np.random.default_rng([7, level, self.size])
@@ -446,7 +459,7 @@ class Tree:
             while len(pick) < min(want, len(mids)): i = int(np.argmax(d)); pick.append(i); d = np.minimum(d, np.linalg.norm(mids - mids[i], axis=1))
             both = [cover(self.name, x) for x in ('bare', 'leaf')]; thinner = math.sqrt(both[0][0] / both[0][1] * both[1][0] / both[1][1]); s0 = sum(c[3] ** 2 for c in self.near) * thinner
             k = math.sqrt(s0 / (sum(self.near[i][3] ** 2 for i in pick))) * (0.94, 0.9)[level - 1]
-            cards = []; wood = np.array([b.point(t)[0] for b in self.drawn[level] for t in np.linspace(0.15, 1, 9 if b.order == 1 else 4)])
+            cards = []; wood = np.array([self.on(level, b, t)[0] for b in self.drawn[level] for t in np.linspace(0.15, 1, 9 if b.order == 1 else 4)])
             for i in pick:
                 p, e, w, z, _, ph, hue = self.near[i]; big = z * k
                 p = p - e * (big - z) * 0.72; to = wood[np.argmin(np.linalg.norm(wood - p, axis=1))] - p; far = float(np.linalg.norm(to))
