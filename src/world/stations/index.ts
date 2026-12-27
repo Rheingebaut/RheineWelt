@@ -143,7 +143,11 @@ export class Stations {
       return it;
     };
     mesh(built.body, kit, 'both');
-    mesh(built.ground, ground, 'receive');
+    if (built.ground) mesh(built.ground, ground, 'receive');
+    for (const it of built.floor ? this.world.streets?.platform(o.id, built.floor) ?? [] : []) {
+      it.userData.shadow = 'receive';
+      root.add(it);
+    }
     const minute = minuteOfDay();
     const clock = mesh(hands(o.p, minute), kit, 'none');
     const models = fit && modelsNow();

@@ -71,7 +71,7 @@ describe('stations', () => {
   it('is built from few triangles', () => {
     for (const { s, p } of all) {
       const b = buildPlatform(p, s.name);
-      const n = (b.body.getAttribute('position').count + b.ground.getAttribute('position').count) / 3;
+      const n = (b.body.getAttribute('position').count + b.ground!.getAttribute('position').count) / 3;
       expect(n, s.name).toBeLessThan(9000);
       expect(b.halos.every(Number.isFinite)).toBe(true);
     }

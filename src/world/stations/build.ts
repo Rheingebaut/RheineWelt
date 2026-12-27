@@ -2,6 +2,7 @@
 // height of its first end. Every piece of furniture faces −z at heading 0, its foot at y = 0.
 import * as THREE from 'three';
 import { rgb, Shape, type Rgb } from '../market/shape';
+import { coversOf, floorOf, type FloorPiece } from './benrath/floor';
 import { fitOf, hanging, MAST, ownKind } from './benrath/plan';
 import { PICTURE, SLABS } from './look';
 import { guarded, lengthOf, ramps, surface, topAt, walls, type P3, type Platform } from './plan';
@@ -13,6 +14,8 @@ const STEEL = rgb(0x5d6468);
 const DARK = rgb(0x2b2f33);
 const WOOD = rgb(0x8a5a33);
 const GREY = rgb(0xb9bcbd);
+const FILL = rgb(0x85827a);
+const RUST = rgb(0x4a3427);
 const PLAIN: Rgb = [1, 1, 1];
 const LIGHT: Rgb = [1, 0.95, 0.84];
 const LAMP = 4.3;
@@ -22,7 +25,9 @@ const CLOCK = { y: 3.05, r: 0.36 };
 
 export interface Built {
   body: THREE.BufferGeometry;
-  ground: THREE.BufferGeometry;
+  /** The paving; `floor` in its place where a platform has one of its own. */
+  ground: THREE.BufferGeometry | null;
+  floor: FloorPiece[] | null;
   /** Lamps that get a halo at night: x, y, z in turn. */
   halos: number[];
   /** Light on the paving: x, y, z, radius. */
@@ -39,7 +44,11 @@ export function buildPlatform(p: Platform, name: string): Built {
   s.place(0, 0, 0);
   for (const [a, b, c] of [...walls(p, !fit), ...ramps(p).side]) s.tri(to(a), to(b), to(c), CONCRETE);
   if (!fit) for (const h of p.holes) coping(s, p, h, to);
-  for (const e of p.edges) edge(s, p, e, to);
+  if (!fit) for (const e of p.edges) edge(s, p, e, to);
+  for (const [t, u] of fit ? coversOf(p, fit) : []) {
+    s.place(u, topAt(p, t) - base, -t);
+    cover(s);
+  }
   const halos: number[] = [];
   const pools: Built['pools'] = [];
   for (const [kind, t, u, turn] of p.items) {
@@ -70,7 +79,7 @@ export function buildPlatform(p: Platform, name: string): Built {
     halos.push(u, y + MAST - 0.12, -t);
     pools.push([u, y + 0.03, -t, 4]);
   }
-  return { body: s.geometry(), ground: paved(p, to), halos, pools };
+  return { body: s.geometry(), ground: fit ? null : paved(p, to), floor: fit && floorOf(p, fit), halos, pools };
 }
 
 /** The surface in slabs, laid along the axis. */
@@ -173,6 +182,14 @@ function bench(s: Shape): void {
   for (const k of [-1, 1]) for (const z of [0.1, 0.22]) s.box(0, 0.45, z * k, 1.8, 0.04, 0.1, WOOD);
   s.box(0, 0.75, 0, 1.8, 0.22, 0.05, WOOD);
   for (const x of [-0.7, 0.7]) s.box(x, 0.62, 0, 0.05, 0.4, 0.05, STEEL);
+}
+
+/** Cover of a cable shaft: a rusty frame filled with concrete, a small grating in the middle. */
+function cover(s: Shape): void {
+  s.box(0, 0, 0, 0.98, 0.016, 0.8, RUST);
+  s.box(0, 0.002, 0, 0.88, 0.02, 0.7, FILL);
+  s.box(0, 0.004, 0, 0.19, 0.022, 0.15, RUST);
+  for (let k = -3; k <= 3; k++) s.box(k * 0.025, 0.0055, 0, 0.011, 0.022, 0.12, DARK);
 }
 
 function lamp(s: Shape, h: number): void {

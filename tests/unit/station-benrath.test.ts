@@ -1,6 +1,7 @@
 // Benrath station (switch `stationBenrath`): nothing of the canopies stands in the edge of a platform, in a stair or in a lift.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { setSwitch } from '../../src/core/switches';
+import { coversOf, floorOf } from '../../src/world/stations/benrath/floor';
 import { columns, fitOf, goneRoofs, solidFit, wing } from '../../src/world/stations/benrath/plan';
 import { solids, STATIONS, topAt, type Platform } from '../../src/world/stations/plan';
 
@@ -44,6 +45,27 @@ describe('Benrath station', () => {
         expect(u, `${p.tracks} at ${t}`).toBeLessThan(Math.max(...at) + 0.35);
       }
       expect(wing(f, f.frames[0]![0]!).half).toBeGreaterThan(3);
+    }
+  });
+
+  it('the floor looks up everywhere, lies on the platform and costs little', () => {
+    for (const p of platforms) {
+      const pieces = floorOf(p, fitOf(p)!);
+      expect(pieces.map((q) => q.kind)).toEqual(expect.arrayContaining(['platform_slabs', 'platform_asphalt', 'platform_kerb', 'platform_patch', 'mark_line']));
+      expect(pieces.some((q) => q.kind === 'mark_area')).toBe(p.tracks === '1;2');
+      let n = 0;
+      for (const { kind, geometry } of pieces) {
+        const [P, I] = [geometry.getAttribute('position'), geometry.index!];
+        n += I.count / 3;
+        for (let k = 0; k < I.count; k += 3) {
+          const [a, b, c] = [I.getX(k), I.getX(k + 1), I.getX(k + 2)];
+          const up = (P.getZ(b) - P.getZ(a)) * (P.getX(c) - P.getX(a)) - (P.getX(b) - P.getX(a)) * (P.getZ(c) - P.getZ(a));
+          expect(up, `${p.tracks} ${kind}`).toBeGreaterThan(-1e-6);
+        }
+        for (let i = 0; i < P.count; i++) expect(Math.abs(P.getY(i) + p.y[0]! - topAt(p, -P.getZ(i)))).toBeLessThan(kind === 'platform_asphalt' ? 2 : 0.03);
+      }
+      expect(n).toBeLessThan(3500);
+      for (const [t, u] of coversOf(p, fitOf(p)!)) expect(inHole(p, t, u, 0.5), `${p.tracks} at ${t}`).toBe(false);
     }
   });
 });

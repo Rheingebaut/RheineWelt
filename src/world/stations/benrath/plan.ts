@@ -17,6 +17,10 @@ export interface Fit {
   screens: [number, number][];
   /** Hanging clocks: t, u, height of the middle over the platform. */
   clocks: [number, number, number][];
+  /** Slanting white bars between the line and the edge. */
+  hatched: boolean;
+  /** Covers of cable shafts: t, u. */
+  covers: [number, number][];
   lift: { kind: string; t: number; u: number; half: [number, number]; high: number };
 }
 const FITS = data.platforms as unknown as Record<string, Fit>;

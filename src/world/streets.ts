@@ -18,10 +18,11 @@ import { LAYER_DETAIL } from './look';
 import { pushTo } from './lines';
 import { geometryOf, still } from './meshes';
 import { cutGeometry, type Outline } from './openings';
+import { FLOOR_GLSL, floorKinds } from './stations/benrath/floor-look';
 import { breathe } from './tiles/pace';
 import { DELIGHT_FN, SURFACE_LOOK, detailTexture, loadStack, type GroundKit, type SurfaceClass } from './surfaces';
 
-interface Look {
+export interface Look {
   /** Layer of the ground kit that gives the structure; null = plain colour. */
   tex: string | null;
   /** Real size of one texture tile. */
@@ -92,6 +93,7 @@ const LOOKS: Record<string, Look> = {
   sleeper: { tex: null, metres: 1, colour: [0.266, 0.254, 0.227], lo: 1, hi: 1, hue: 0, bump: 0, shine: 0.3, order: 2, blur: 5 },
   // u = metres from the left edge of the lanes, a lane counted as 3.75 m; second mask value = number of lanes (tools/bake/motorway/)
   road_motorway: hard('asphalt', 2.4, [0.112, 0.112, 0.113], { hue: 0.05, lo: 0.94, hi: 1.08 }),
+  ...floorKinds(hard),
 };
 const KINDS = Object.keys(LOOKS);
 const BALLAST = KINDS.indexOf('ballast');
@@ -231,6 +233,7 @@ function makeMaterial(part: StreetPart, photo: THREE.Texture, rect: THREE.Vector
         float seam = abs( lx - floor( lx + 0.5 ) ) * 3.75;
         c *= 1.0 - 0.22 * ( 1.0 - smoothstep( 0.01, 0.035, seam ) ) * clamp( 0.03 / max( fwidth( vUvM.x ), 0.001 ), 0.0, 1.0 );
       }
+      ${FLOOR_GLSL(KINDS)}
       diffuseColor.rgb = mix( c, sPhoto, far );
       float sRough = mix( S_LAYER[ vKind ] < -0.5 ? ( more.z > 0.0 ? 0.52 : 0.95 ) : clamp( 0.72 + 0.28 * sBump.z, 0.6, 1.0 ), 0.9, far );
       float sMetal = more.z * ( 1.0 - far );
@@ -493,7 +496,7 @@ export class Streets {
    * Street surfaces that belong to a structure (deck of a bridge, floor of an underpass): the same
    * materials as the streets, but never hidden with distance and not tied to the ground's chunks.
    */
-  structure(t: Pick<StreetTileInput, 'id' | 'x0' | 'z0' | 'size' | 'photo'>, items: readonly { geometry: THREE.BufferGeometry; kind: string }[]): THREE.Mesh[] {
+  structure(t: Pick<StreetTileInput, 'id' | 'x0' | 'z0' | 'size' | 'photo'>, items: readonly { geometry: THREE.BufferGeometry; kind: string }[], shared?: Partial<Record<StreetPart, THREE.Material>>): THREE.Mesh[] {
     const parts: Record<StreetPart, Piece[]> = { solid: [], edge: [], mark: [] };
     for (const { geometry, kind: name } of items) {
       const { part, kind } = kindOf(name);
@@ -508,8 +511,26 @@ export class Streets {
     }
     const rect = new THREE.Vector3(t.x0, t.z0, 1 / t.size);
     return ORDER.flatMap(([part, order]) =>
-      parts[part].length ? [partMesh(part, order, parts[part], makeMaterial(part, t.photo, rect, this.kit, this.marks, ALWAYS), `structure ${part} ${t.id}`)] : []);
+      parts[part].length ? [partMesh(part, order, parts[part], shared?.[part] ?? makeMaterial(part, t.photo, rect, this.kit, this.marks, ALWAYS), `structure ${part} ${t.id}`)] : []);
   }
+
+  /** The floor of a railway platform: as `structure`, in a frame of its own and without the photo, which shows roofs and trains there.
+   *  One set of materials for all of them, for they come and go with the player. */
+  platform(id: string, items: readonly { geometry: THREE.BufferGeometry; kind: string }[]): THREE.Mesh[] {
+    if (!this.floors) {
+      const grey = new THREE.DataTexture(new Uint8Array([118, 116, 112, 255]), 1, 1);
+      grey.colorSpace = THREE.SRGBColorSpace;
+      grey.needsUpdate = true;
+      const make = (part: StreetPart): THREE.Material => {
+        const m = makeMaterial(part, grey, new THREE.Vector3(0, 0, 1), this.kit, this.marks, ALWAYS);
+        delete m.userData.perTile;
+        return m;
+      };
+      this.floors = { grey, solid: make('solid'), mark: make('mark') };
+    }
+    return this.structure({ id, x0: 0, z0: 0, size: 1, photo: this.floors.grey }, items, this.floors);
+  }
+  private floors: { grey: THREE.Texture; solid: THREE.Material; mark: THREE.Material } | null = null;
 
   /** `edit`: what bridges change in this tile's streets (dropped triangles, corners lowered with the ground). */
   async loadTile(t: StreetTileInput, extra: { geometry: THREE.BufferGeometry; kind: string }[] = [], edit: BridgeEdit | null = null): Promise<void> {
