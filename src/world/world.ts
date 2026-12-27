@@ -462,7 +462,7 @@ export class World implements WorldApi {
       houses.night = this.night;
       await houses.loadKit();
       for (const id of detailed.tiles) {
-        await houses.loadTile(id);
+        await houses.loadTile(id, { own: fetched.find((f) => f.t.id === id)?.data?.buildings ?? [], near: fetched.flatMap((f) => (f.t.id === id ? [] : (f.data?.buildings ?? []))), roads: fetched.flatMap((f) => f.data?.roads ?? []) });
         progress(detailed.bytes / detailed.tiles.length, 'Häuser');
       }
       if (dressing) {

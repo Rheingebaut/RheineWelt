@@ -4,8 +4,10 @@
 // Formats: docs/contracts/world.md.
 // Light and shadows come from look.ts by themselves; `userData.shadow` says who casts.
 import { LAMP_NOW, dark } from './night/dark';
+import { isOn } from '../core/switches';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { calmHouses, type Around } from './house-families';
 import { LAYER_DETAIL } from './look';
 import { farCaster, meshesOf, wallMaterial, type WallLook } from './meshes';
 import type { Passages } from './passages';
@@ -259,7 +261,8 @@ export class Houses {
     }
   }
 
-  async loadTile(id: string): Promise<void> {
+  /** `around`: buildings and streets here and beside, for the colours of the rows; without them the houses keep the baked ones. */
+  async loadTile(id: string, around?: Around): Promise<void> {
     const dir = `${this.base}/${id}`;
     const [index, near, far, bin] = await Promise.all([
       fetch(`${dir}/index.json`).then((r) => r.json() as Promise<Index>),
@@ -306,6 +309,7 @@ export class Houses {
         }
       }
     }
+    if (around && isOn('houseFamilies')) await calmHouses([...map.values()], around);
   }
 
   /** Lets go of a tile's books; whoever set `into` frees its meshes. */

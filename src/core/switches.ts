@@ -234,6 +234,8 @@ const DEFAULTS = {
   loadingPictures: PLAYER,
   /** The key "again" also before a missed drift and to the start of a race. Off: nobody has seen it in the game yet. Needs `stuntJumps`. */
   againKey: false,
+  /** Walls and roofs of a row in calm colours: one roof family, at most two of plaster besides brick (src/world/house-families/). */
+  houseFamilies: PLAYER,
   /** Shows and measures what each picture costs, by system (docs/dev/perf.md). */
   perf: false,
 };

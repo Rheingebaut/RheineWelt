@@ -1004,7 +1004,8 @@ export class TileStream {
     }
     if (houses && m.houses?.tiles.includes(t.id)) {
       houses.into = root;
-      await houses.loadTile(t.id);
+      const round = neighbourhood(this.tiles, t, this.size);
+      await houses.loadTile(t.id, { own: t.data?.buildings ?? [], near: round.flatMap((o) => (o === t ? [] : (o.data?.buildings ?? []))), roads: round.flatMap((o) => o.data?.roads ?? []) });
       houses.into = null;
       const rings = this.goneIn(t);
       if (rings.length) {

@@ -2,6 +2,8 @@
 // (`makePhotoMaterial` in surfaces.ts); everything here also closes in haze towards the end of
 // the far view, so that no edge of the data shows.
 import * as THREE from 'three';
+import { isOn } from '../../core/switches';
+import { CALM_BLOCKS } from '../house-families';
 import { LAND, skyEdge } from '../look';
 import { LAMP_NOW, dark } from '../night/dark';
 import { LEAF_YEAR, leaf, winter } from '../season';
@@ -100,7 +102,7 @@ export function farBlocks(): THREE.MeshStandardMaterial {
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying vec2 vWallAt; flat varying vec4 vWall; uniform float uDark; uniform float uClock;\nfloat windowDice( vec2 p ) { vec3 q = fract( p.xyx * vec3( 0.1031, 0.103, 0.0973 ) ); q += dot( q, q.yzx + 33.33 ); return fract( ( q.x + q.y ) * q.z ); }\n${LAMP_NOW}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${WINDOWS}`);
-    s.vertexShader = s.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>\nvColor.rgb = pow( vColor.rgb, vec3( 2.2 ) ) * ( normal.y > 0.5 ? 0.74 : 0.9 );');
+    s.vertexShader = s.vertexShader.replace('#include <color_vertex>', `#include <color_vertex>\n${isOn('houseFamilies') ? CALM_BLOCKS : ''}vColor.rgb = pow( vColor.rgb, vec3( 2.2 ) ) * ( normal.y > 0.5 ? 0.74 : 0.9 );`);
   });
 }
 

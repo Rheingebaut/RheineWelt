@@ -10,6 +10,8 @@ import { measureBounds } from '../core/bounds';
 import { LAMPS } from './light-clock';
 import { LAYER_DETAIL } from './look';
 import { farCaster, meshesOf, trianglesOf } from './meshes';
+import { isOn } from '../core/switches';
+import { calmLandmark, calmsLandmark } from './house-families';
 import type { Passages } from './passages';
 import { winter } from './season';
 import { breathe } from './tiles/pace';
@@ -173,6 +175,7 @@ export class Landmark {
         } else {
           o.material = this.mats[info.materials[name]?.textures ?? 'trim'] ?? this.mats.trim!;
           if (name === 'stone') liftSteps(o.geometry);
+          if (isOn('houseFamilies') && calmsLandmark(this.entry.name)) calmLandmark(o.geometry, name);
           // the file's own tree starts at the landmark's origin
           this.passages?.fit(o, o.geometry.boundingBox!.clone().applyMatrix4(o.matrixWorld).translate(this.group.position));
         }
