@@ -116,8 +116,8 @@ export const GARDEN_PARS = /* glsl */ `
           return vec3( mod( t.r, 16.0 ), floor( t.r / 16.0 ), mod( t.g, 16.0 ) ) / 15.0;
         }`;
 
-/** Goes after the ground's own colouring: changes c, groundSlope, groundRough, groundShine. */
-export const GARDEN_COLOUR = /* glsl */ `
+/** Goes after the ground's own colouring: changes c, groundSlope, groundRough, groundShine. `plain`: brick paths have the grey stones of the yards (paving.ts), so that a plot has one paving. */
+export const gardenColour = (plain: boolean): string => /* glsl */ `
           vec2 gq = ( vGroundXZ - uGardenAt.xy ) * uGardenAt.z;
           vec2 gdx = dFdx( vGroundXZ ), gdz = dFdy( vGroundXZ );
           float gardenK = uGardenAt.w * ( 1.0 - smoothstep( 62.0, 84.0, distance( vGroundXZ, cameraPosition.xz ) ) );
@@ -160,14 +160,14 @@ export const GARDEN_COLOUR = /* glsl */ `
                   float s3 = K_SCALE[ 3 ];
                   stone = vec3( 0.34, 0.32, 0.28 ) * textureGrad( uKitC, vec3( vGroundXZ * s3, K_LAYER[ 3 ] ), gdx * s3, gdz * s3 ).rgb / uKitMean[ int( K_LAYER[ 3 ] + 0.5 ) ];
                 } else {
-                  vec2 size = kind < 0.5 ? vec2( 0.5 ) : kind < 1.5 ? vec2( 0.21, 0.105 ) : vec2( 0.4 );
+                  vec2 size = kind < 0.5 ? vec2( 0.5 ) : kind < 1.5 ? ${plain ? 'vec2( 0.2, 0.1 )' : 'vec2( 0.21, 0.105 )'} : vec2( 0.4 );
                   vec2 s = q / size;
                   if ( kind > 0.5 && kind < 1.5 ) s.x += 0.5 * mod( floor( s.y ), 2.0 );
                   vec2 id = floor( s ), e = ( 0.5 - abs( fract( s ) - 0.5 ) ) * size; // metres to the joint
                   float each = fract( sin( dot( id, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 );
                   gap = ( 1.0 - smoothstep( 0.004, 0.009 + px, min( e.x, e.y ) ) ) * ( 1.0 - smoothstep( 0.03, 0.12, px ) );
                   float seen = 1.0 - smoothstep( 0.08, 0.4, px );
-                  stone = ( kind < 0.5 ? vec3( 0.27, 0.265, 0.25 ) : kind < 1.5 ? vec3( 0.23, 0.105, 0.075 ) : vec3( 0.3, 0.275, 0.235 ) ) * ( 1.0 + ( each - 0.5 ) * 0.28 * seen );
+                  stone = ( kind < 0.5 ? vec3( 0.27, 0.265, 0.25 ) : kind < 1.5 ? ${plain ? 'vec3( 0.205, 0.199, 0.187 )' : 'vec3( 0.23, 0.105, 0.075 )'} : vec3( 0.3, 0.275, 0.235 ) ) * ( 1.0 + ( each - 0.5 ) * 0.28 * seen );
                   if ( kind > 2.5 ) stone *= 1.0 + ( texture2D( uDetail, vGroundXZ * 4.1 ).a - 0.5 ) * 1.1 * fineK;
                   stone *= 1.0 + ( d2.a - 0.5 ) * 0.12;
                   stone = mix( stone, vec3( 0.075, 0.08, 0.055 ), gap * 0.8 );

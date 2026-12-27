@@ -2,6 +2,8 @@
 // things out of a pool. Every choice comes from the seed of the house, so a garden is the same on every visit and
 // whichever square is planned first. Pure; the looks are in look.ts and ground.ts.
 import type { BarrierRun } from '../../barriers/plan';
+import type { Slab } from '../../drives/plan';
+import { Squares } from '../../lines';
 import type { Placed } from '../catalogue';
 import { along, face, pointToSegment, rectSamples, rectsTouch, type Rect } from '../geometry';
 import { packWeeds, type Weeds } from '../place-weeds';
@@ -65,6 +67,10 @@ export interface GardenInput {
   own: Area;
   doors?: readonly Door[];
   classAt?: (x: number, z: number) => number;
+  /** A home with a garage has the paving of its drive everywhere. */
+  onePaving?: boolean;
+  /** Drives: part of the ground already, nothing is painted over them. */
+  slabs?: readonly Slab[];
 }
 
 /** Side of a border, seen from its home: which neighbour, and how wide the bed along it is. */
@@ -123,6 +129,21 @@ export function designGardens(input: GardenInput): GardenPart {
   }
   const inDrive = (x: number, z: number, more = 0): boolean => drives.some((q) => Math.abs(x - q.x) + Math.abs(z - q.z) < 24 && inside(q, x, z, more));
 
+  const slabs = new Squares<Slab>(8);
+  for (const s of input.slabs ?? []) {
+    const [bx, bz] = [s.x + s.nx * s.long, s.z + s.nz * s.long];
+    slabs.add(Math.min(s.x, bx) - s.half - 1, Math.max(s.x, bx) + s.half + 1, Math.min(s.z, bz) - s.half - 1, Math.max(s.z, bz) + s.half + 1, s);
+  }
+  /** How much of a cell is a drive. */
+  const onSlab = (x: number, z: number): number => {
+    let most = 0;
+    for (const s of slabs.in(slabs.of(x), slabs.of(z))) {
+      const along = (x - s.x) * s.nx + (z - s.z) * s.nz;
+      most = Math.max(most, cover(Math.min(along, s.long - along, s.half - Math.abs((z - s.z) * s.nx - (x - s.x) * s.nz))));
+    }
+    return most;
+  };
+
   // ---- trees and bushes that were measured from the air
   const grown = new Map<number, number>();
   for (const t of tiles) for (const o of t.trees) {
@@ -169,7 +190,7 @@ export function designGardens(input: GardenInput): GardenPart {
     return { sort: 'brick', h: 0.7 + 0.5 * size };
   };
   const wall = (h: Home, w: number): boolean => w > -h.b - 0.3; // beside or before the house
-  const taken = (x: number, z: number, r: number): boolean => inDrive(x, z, r) || site.kept(x, z, 0.4) || site.atDeck(x, z, 0.3, 2);
+  const taken = (x: number, z: number, r: number): boolean => inDrive(x, z, r) || onSlab(x, z) > 0 || site.kept(x, z, 0.4) || site.atDeck(x, z, 0.3, 2);
   /** Does it run along beside a fence that stands already? */
   const doubled = (line: readonly number[]): boolean => {
     let [near, all] = [0, 0];
@@ -261,7 +282,9 @@ export function designGardens(input: GardenInput): GardenPart {
 
     // ---- paving
     const paving: { zone: Zone; kind: Paving }[] = [];
-    const sort = r(10) < 0.4 ? Paving.slabs : r(10) < 0.72 ? Paving.pebble : Paving.brick;
+    const ways = drives.filter((q) => Math.hypot(q.x - h.x, q.z - h.z) < 14 + Math.hypot(h.a + h.side, h.b + h.back));
+    const garage = input.onePaving && ways.some((q) => ownerAt(p, q.x, q.z) === h.n);
+    const sort = garage ? Paving.brick : r(10) < 0.4 ? Paving.slabs : r(10) < 0.72 ? Paving.pebble : Paving.brick;
     let terrace: Zone | null = null;
     if (roomy && !shared) {
       const wide = parcel ? 2.4 : clamp(2 * h.a * 0.72, 2.6, h.kind === 'villa' ? 6 : 4.4);
@@ -374,7 +397,6 @@ export function designGardens(input: GardenInput): GardenPart {
     }
 
     function paintGround(): void {
-      const ways = drives.filter((q) => Math.hypot(q.x - h.x, q.z - h.z) < 14 + Math.hypot(h.a + h.side, h.b + h.back));
       const R = Math.hypot(h.a + h.side, h.b + Math.max(h.back, h.front)) + 1;
       const [i0, i1] = [Math.max(3, Math.floor(h.x - R - p.x0)), Math.min(p.n - 4, Math.ceil(h.x + R - p.x0))];
       const [j0, j1] = [Math.max(3, Math.floor(h.z - R - p.z0)), Math.min(p.n - 4, Math.ceil(h.z + R - p.z0))];
@@ -403,7 +425,7 @@ export function designGardens(input: GardenInput): GardenPart {
               const [c, v] = [Math.cos(s.r), Math.sin(s.r)];
               const [a, b] = [c * (x - s.x) - v * (z - s.z), v * (x - s.x) + c * (z - s.z)];
               const m = cover(Math.min(s.hx - Math.abs(a), s.hz - Math.abs(b)));
-              if (m > pave) [pave, kind] = [m, r(19) < 0.5 ? Paving.slabs : Paving.brick];
+              if (m > pave) [pave, kind] = [m, input.onePaving || r(19) >= 0.5 ? Paving.brick : Paving.slabs];
             }
             if (shared) {
               // one lawn with a calm edge instead of the photo's patches, and paved round the walls
@@ -438,7 +460,8 @@ export function designGardens(input: GardenInput): GardenPart {
             }
             bed = Math.min(bed, 1 - pave);
             if (t === 3 && bed < 0.3) t = tone;
-            painter.put(gx, gz, 1 - pave - bed, bed, pave, kind, t, turn);
+            const rest = 1 - onSlab(x, z);
+            if (rest) painter.put(gx, gz, (1 - pave - bed) * rest, bed * rest, pave * rest, kind, t, turn);
             if (bed > 0.7 && !isFront && t !== 3 && e.bed > 0.4 && Math.abs(e.d - e.bed / 2) < 0.4 && e.by) alongBorder(x, z, e.d - e.bed / 2, e.by);
           }
         }
@@ -448,7 +471,7 @@ export function designGardens(input: GardenInput): GardenPart {
     /** One plant of a bed, at its exact place in the row. */
     function plant(what: Flora, x: number, z: number): void {
       const key = Math.round(x * 5) * 1048576 + Math.round(z * 5);
-      if (planted.has(key) || ownerAt(p, x, z) !== h.n || site.houses.has(x, z) || site.surface.at(x, z) !== Surface.none || inDrive(x, z, 0.15)) return;
+      if (planted.has(key) || ownerAt(p, x, z) !== h.n || site.houses.has(x, z) || site.surface.at(x, z) !== Surface.none || inDrive(x, z, 0.15) || onSlab(x, z) > 0) return;
       const [u, w] = inAxes(h, x, z);
       if (paving.some(({ zone: q }) => u > q[0] - 0.12 && u < q[1] + 0.12 && w > q[2] - 0.12 && w < q[3] + 0.12)) return;
       const y = site.standAt(x, z);
@@ -502,7 +525,7 @@ export function designGardens(input: GardenInput): GardenPart {
     /** Is there room for it on this plot? Books the ground when there is. */
     function room(q: Rect, height: number, gapTo = 0.25): boolean {
       for (const [x, z] of rectSamples({ ...q, hx: q.hx + gapTo, hz: q.hz + gapTo }, 0.7)) if (ownerAt(p, x, z) !== h.n || p.cell[at(p, x, z)] !== Cell.open) return false;
-      if (booked.some((o) => rectsTouch(o, q, 0.12)) || inDrive(q.x, q.z, Math.max(q.hx, q.hz)) || site.bush(q) || !site.free(q, 0.12, height)) return false;
+      if (booked.some((o) => rectsTouch(o, q, 0.12)) || inDrive(q.x, q.z, Math.max(q.hx, q.hz)) || onSlab(q.x, q.z) > 0 || site.bush(q) || !site.free(q, 0.12, height)) return false;
       // level enough: nothing hangs in the air or sinks in
       const ys = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => site.standAt(q.x + a! * q.hx, q.z + b! * q.hz) ?? 1e9);
       return Math.max(...ys) - Math.min(...ys) < 0.45;

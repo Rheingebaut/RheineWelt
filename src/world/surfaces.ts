@@ -11,7 +11,7 @@ import * as THREE from 'three';
 import { isOn } from '../core/switches';
 import { REACH } from './ground-plan';
 import { LAID_STONES } from './paving';
-import { GARDEN_COLOUR, GARDEN_PARS, gardenGround } from './dressing/gardens/ground';
+import { gardenColour, GARDEN_PARS, gardenGround } from './dressing/gardens/ground';
 import { river } from '../water/river-map';
 import { riverTint } from '../water/level/tint';
 import { LAST_PICTURE, wx } from './weather/uniforms';
@@ -512,7 +512,7 @@ export function makePhotoMaterial(
           groundRough = mix( 0.84, 0.98, veg ) + ( d1.a - 0.5 ) * 0.12 * fineK;
           c *= 1.0 + ( d1.a - 0.5 ) * mix( 0.14, 0.3, veg ) * fineK;
           ${kitCode}
-          ${gardens ? GARDEN_COLOUR : ''}
+          ${gardens ? gardenColour(tidy) : ''}
           c = winterGreen( c, uWinter );
           diffuseColor.rgb = c * ( 1.0 + patchy );
         }`,

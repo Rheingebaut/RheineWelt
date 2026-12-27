@@ -31,7 +31,16 @@ export interface Drive {
   pavement: number | null;
   /** Kerb that is lowered: its place in the list, from, to in metres along it. */
   mouth: { kerb: number; from: number; to: number } | null;
-  red: boolean;
+}
+
+/** An oblong of paving: from the middle of its near side so far along its way, `half` to each side. */
+export interface Slab {
+  x: number;
+  z: number;
+  nx: number;
+  nz: number;
+  long: number;
+  half: number;
 }
 
 export interface DrivesInput {
@@ -170,7 +179,6 @@ export function planDrives(q: DrivesInput): Drive[] {
     out.push({
       garages: row.length, nx, nz, lanes, pavement: way.hit.pavement,
       mouth: way.hit.kerb && ats.length ? { kerb: way.hit.kerb.n, from: Math.min(...ats), to: Math.max(...ats) } : null,
-      red: Math.abs(Math.sin(first.x * 12.9898 + first.z * 78.233) * 43758.5453) % 1 < 0.45,
     });
   }
   return out;
@@ -225,6 +233,42 @@ export function lowered(kerbs: readonly KerbLine[], drives: readonly Drive[]): K
       out.depth.push(mix(k.depth));
     }
     return out;
+  });
+}
+
+/** Into the wall of the garage, and under the pavement or the edge of the road: what lies there covers it, so its edge is the seam. */
+const UNDER = { wall: 0.4, pavement: 1, road: 0.3 };
+/**
+ * The paving of a drive as few oblongs with straight ends: lanes of nearly the same length are one, and what is narrower than
+ * a car's half goes. It is painted into the ground (ground-plan.ts).
+ */
+export function slabsOf(d: Drive): Slab[] {
+  const most = Math.max(...d.lanes.map((l) => l.long));
+  if (most < 0.5) return []; // the door opens onto the pavement
+  const [ax, az, first] = [-d.nz, d.nx, d.lanes[0]!];
+  const lanes = d.lanes.map((l) => ({ u: (l.x - first.x) * ax + (l.z - first.z) * az, t: (l.x - first.x) * d.nx + (l.z - first.z) * d.nz, long: l.long, way: l.long > most - 2.5 }));
+  const end = Math.max(...lanes.map((l) => (l.way ? l.t + l.long : -Infinity))) + (d.pavement === null ? UNDER.road : Math.min(UNDER.pavement, d.pavement * 0.6));
+  const runs: { from: number; to: number; end: number; near: number }[] = [];
+  lanes.forEach((l, k) => {
+    const to = l.way ? end : l.t + l.long;
+    const last = runs[runs.length - 1];
+    if (last && Math.abs(last.end - to) < 1) {
+      last.to = k;
+      last.end = Math.min(last.end, to);
+      last.near = Math.min(last.near, l.t);
+    } else runs.push({ from: k, to: k, end: to, near: l.t });
+  });
+  const wide = (r: (typeof runs)[number]): number => lanes[r.to]!.u - lanes[r.from]!.u;
+  return runs.flatMap((r, k): Slab[] => {
+    const narrow = wide(r) < 1.2;
+    const beside = [runs[k - 1], runs[k + 1]].filter((o) => o && wide(o) >= 1.2).map((o) => o!.end);
+    const to = narrow ? Math.min(r.end, ...(beside.length ? [Math.max(...beside)] : [-Infinity])) : r.end;
+    const long = to - r.near;
+    if (long < 0.5) return [];
+    const u0 = lanes[r.from]!.u - (k ? STRIP / 2 : 0);
+    const u1 = lanes[r.to]!.u + (k < runs.length - 1 ? STRIP / 2 : 0);
+    const [u, t] = [(u0 + u1) / 2, r.near - UNDER.wall];
+    return [{ x: first.x + ax * u + d.nx * t, z: first.z + az * u + d.nz * t, nx: d.nx, nz: d.nz, long: long + UNDER.wall, half: (u1 - u0) / 2 }];
   });
 }
 

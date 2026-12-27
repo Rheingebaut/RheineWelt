@@ -5,11 +5,11 @@ import type { InventedFurniture, Manifest, StreetEdges, TileData } from '../../c
 import { handOver, type BarrierFile } from '../barriers/plan';
 import { parseShrubs, parseTrees } from '../layers';
 import { fetchOk, surfaceFiles } from './plan';
-import { planGround } from '../ground-plan';
+import { groundPlan } from '../ground-picture';
 import { doorsOf } from './gardens/doors';
 import { pointToSegment } from './geometry';
-import { stripsOf } from '../drives/plan';
-import { drivesOfTile } from '../drives/tile';
+import { stripsOf, type Slab } from '../drives/plan';
+import { drivesOfTile, slabsIn } from '../drives/tile';
 import type { SiteTile } from './site';
 import { TilePlanner, neighbourhood, type Books, type Crossings, type TileFiles, type TilePart } from './tile-plan';
 
@@ -57,19 +57,21 @@ async function layer(base: string, m: Manifest, t: Manifest['tiles'][number], fe
 }
 
 /** The ground classes of a tile, a number per metre. */
-async function classes(url: string, tidy: boolean): Promise<Uint8Array | undefined> {
+async function classes(url: string, tidy: boolean, drives: Promise<readonly Slab[]>): Promise<Uint8Array | undefined> {
   if (typeof OffscreenCanvas === 'undefined') return undefined;
   const bitmap = await createImageBitmap(await (await fetchOk(url)).blob(), { colorSpaceConversion: 'none' });
   const N = 500;
-  const M = tidy ? bitmap.width : N;
+  const slabs = await drives;
+  const whole = tidy || slabs.length > 0;
+  const M = whole ? bitmap.width : N;
   const g = new OffscreenCanvas(M, M).getContext('2d', { willReadFrequently: true })!;
   g.imageSmoothingEnabled = false; // the grey value is the class
   g.drawImage(bitmap, 0, 0, M, M);
   bitmap.close();
   const { data } = g.getImageData(0, 0, M, M);
   const all = Uint8Array.from({ length: M * M }, (_, i) => data[i * 4]!);
-  if (!tidy) return all;
-  const { classes: made } = planGround(all, M, N / M);
+  if (!whole) return all;
+  const { classes: made } = groundPlan(all, M, N / M, slabs, tidy);
   const at = (i: number): number => Math.floor(((i + 0.5) * M) / N);
   return Uint8Array.from({ length: N * N }, (_, i) => made[at(Math.floor(i / N)) * M + at(i % N)]!);
 }
@@ -81,24 +83,26 @@ async function read(base: string, m: Manifest, t: Manifest['tiles'][number], fen
   try {
     const bytes = (url: string): Promise<ArrayBuffer> => fetchOk(url).then((r) => r.arrayBuffer());
     const dir = m.roads?.tiles.includes(t.id) ? `${base}/${m.roads.path}/${t.id}` : null;
+    const [mapped, edged] = [layer(base, m, t, fences), dir ? fetchOk(`${dir}/edges.json`).then((r) => r.json() as Promise<StreetEdges>) : null];
+    const garages = drives ? Promise.all([mapped, edged]).then(([map, edges]) => drivesOfTile(base, m, t, map, edges?.kerbs)).catch(() => []) : Promise.resolve([]);
     // a tile whose houses or classes are missing has gardens without them
     const yards = gardens
       ? Promise.all([
           m.houses?.tiles.includes(t.id) ? Promise.all([bytes(`${base}/${m.houses.path}/${t.id}/instances.bin`), (parts ??= fetchOk(`${base}/${m.houses.path}/kit/kit.json`).then((r) => r.json()))]).then(([b, k]) => doorsOf(b, k.parts)).catch(() => []) : [],
-          'surface.png' in t.files ? classes(`${base}/tiles/${t.id}/surface.png`, tidy).catch(() => undefined) : undefined,
+          'surface.png' in t.files ? classes(`${base}/tiles/${t.id}/surface.png`, tidy, garages.then((d) => slabsIn(d, t.x0, t.z0))).catch(() => undefined) : undefined,
         ])
       : null;
     const [map, heights, solid, edges, ...streets] = await Promise.all([
-      layer(base, m, t, fences),
+      mapped,
       bytes(`${base}/tiles/${t.id}/height.bin`),
       dir ? bytes(`${dir}/collision.bin`) : null,
-      dir ? fetchOk(`${dir}/edges.json`).then((r) => r.json() as Promise<StreetEdges>) : null,
+      edged,
       ...surfaceFiles(base, m, t.id).map(bytes),
     ]);
     const [doors, ground] = (await yards) ?? [];
     if (doors) map.doors = doors;
     if (ground) map.classes = ground;
-    const ways = drives ? await drivesOfTile(base, m, t, map, edges?.kerbs).catch(() => []) : [];
+    const ways = await garages;
     if (ways.length) {
       const strips = ways.flatMap(stripsOf);
       const free = (p: { x: number; z: number }): boolean => !strips.some((s) => pointToSegment(p.x, p.z, s.ax, s.az, s.bx, s.bz) < s.r + 0.1);

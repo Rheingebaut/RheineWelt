@@ -22,8 +22,8 @@ import { kerbstones } from './kerbstones';
 import { cutGeometry, type Outline } from './openings';
 import { Drives, PAVING, PAVING_PARS, Quiet, SLABS, STONES, WORKED } from './paving';
 import { seams } from './seams';
-import { driveMeshes } from './drives/mesh';
 import { lowered, type Drive } from './drives/plan';
+import type { LaidAt } from './ground-picture';
 import type { Levels } from './levels';
 import { breathe } from './tiles/pace';
 import { DELIGHT_FN, SURFACE_LOOK, detailTexture, loadStack, type GroundKit, type SurfaceClass } from './surfaces';
@@ -102,8 +102,8 @@ const LOOKS: Record<string, Look> = {
   // only with the switch `realPavements`
   worn_earth: like('soil', { colour: [0.128, 0.084, 0.047], lo: 0.85, hi: 1.15, hue: 0.05 }),
   pave_drive: hard('asphalt_new', 2.1, [0.15, 0.143, 0.13]),
-  drive_paving_grey: hard('asphalt_new', 2.1, [0.165, 0.163, 0.158], { order: 2, bump: 0.4 }),
-  drive_paving_red: hard('asphalt_new', 2.1, [0.19, 0.115, 0.085], { order: 2, bump: 0.4 }),
+  // the paving of yards (LAID_STONES in paving.ts) where it goes up to a pavement
+  yard_paving: hard('asphalt_new', 2.1, [0.205, 0.199, 0.187], { order: 2, bump: 0.4 }),
 };
 const KINDS = Object.keys(LOOKS);
 const BALLAST = KINDS.indexOf('ballast');
@@ -422,8 +422,10 @@ export interface StreetTileInput {
   rails?: readonly RailLine[];
   /** How the ground was laid even: the streets go up and down with it. */
   levels?: Levels;
-  /** Drives of garages, drawn with the streets. */
+  /** Drives of garages: the kerb is lowered there. */
   drives?: readonly Drive[];
+  /** Where the ground beside the streets is paved. */
+  laid?: LaidAt;
 }
 
 /** Chunk of a triangle; whole 2 m terrain cells, so that street and terrain below it always go together. */
@@ -573,7 +575,6 @@ export class Streets {
       if (edit?.lower) lowerStreets(g, edit.lower);
     };
     const onGround = /^(path_|drive_|ballast|rail$|sleeper)/;
-    const drawn = t.drives?.length && heightAt ? driveMeshes(t.drives, heightAt) : [];
     for (const gltf of [roads, marks]) {
       for (const o of gltf.scene.children as THREE.Mesh[]) {
         await breathe();
@@ -598,10 +599,10 @@ export class Streets {
       }
     }
     if (heightAt && isOn('cleanGround')) {
-      const surfaces = (roads.scene.children as THREE.Mesh[]).map((o) => ({ geometry: o.geometry, kind: String(o.userData.kind) })).concat(drawn);
-      extra = [...extra, ...(await seams(surfaces, heightAt, t))];
+      const surfaces = (roads.scene.children as THREE.Mesh[]).map((o) => ({ geometry: o.geometry, kind: String(o.userData.kind) }));
+      extra = [...extra, ...(await seams(surfaces, heightAt, t, t.laid))];
     }
-    for (const e of [...drawn, ...extra]) sort(e.geometry, e.kind);
+    for (const e of extra) sort(e.geometry, e.kind);
     await breathe();
 
     const rect = new THREE.Vector3(t.x0, t.z0, 1 / t.size);

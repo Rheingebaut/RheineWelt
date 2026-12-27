@@ -1,7 +1,9 @@
 // Pictures of a detailed tile, unpacked away from the main thread.
 import { read, serve } from '../files';
-import { painted } from '../ground-picture';
-import { planGround } from '../ground-plan';
+import type { Manifest, TileData } from '../../core/types';
+import type { Drive } from '../drives/plan';
+import { drivesOfTile, slabsIn, type DrivesWorld } from '../drives/tile';
+import { groundPlan, painted } from '../ground-picture';
 import { CLASS_N, readClasses, readColours, type ReadPicture } from '../vegetation/ground-info';
 
 export interface PictureRequest {
@@ -15,9 +17,14 @@ export interface PictureRequest {
   half?: boolean;
   /** Outlines of laid ground put straight (src/world/ground-plan.ts); `surface` then carries their distance and the direction of the stones too. */
   tidy?: boolean;
+  /** Drives of garages are laid into the ground (switch `garageDrives`). */
+  drives?: { base: string; world: DrivesWorld; tile: Pick<Manifest['tiles'][number], 'id' | 'x0' | 'z0'> };
 }
 
 export interface PictureAnswer {
+  drives?: Drive[];
+  /** With the pictures: where the ground is paved and which way the stones lie (`laidIn`). */
+  laid?: { classes: Uint8Array; angle: Uint8Array };
   ticket: number;
   error?: string;
   classes?: Uint8Array;
@@ -41,14 +48,43 @@ const pixels: ReadPicture = (source, n) => {
 const TILE = 500;
 const blob = async (url: string): Promise<Blob> => (await read(url)).blob();
 
+interface Plan {
+  ground: ReturnType<typeof groundPlan>;
+  drives: Drive[];
+}
+/** A tile is asked for twice, first its classes and then its pictures: the plan of the last few is kept. */
+const plans = new Map<string, Promise<Plan>>();
+const KEPT = 6;
+
+function planOf(q: PictureRequest): Promise<Plan> {
+  const there = plans.get(q.url);
+  if (there) return there;
+  const made = (async (): Promise<Plan> => {
+    const [file, drives] = await Promise.all([
+      blob(`${q.url}/surface.png`),
+      q.drives ? read(`${q.url}/data.json`).then((r) => r.json() as Promise<TileData>).then((d) => drivesOfTile(q.drives!.base, q.drives!.world, q.drives!.tile, d)).catch((e: unknown) => (console.warn(`world: no garage drives in ${q.url}`, e), [])) : [],
+    ]);
+    const upright = await createImageBitmap(file, plain);
+    const classes = readClasses(pixels, upright);
+    upright.close();
+    const slabs = q.drives ? slabsIn(drives, q.drives.tile.x0, q.drives.tile.z0) : [];
+    return { ground: groundPlan(classes, CLASS_N, TILE / CLASS_N, slabs, !!q.tidy), drives };
+  })();
+  plans.set(q.url, made);
+  made.catch(() => plans.delete(q.url)); // may be tried again
+  if (plans.size > KEPT) plans.delete(plans.keys().next().value!);
+  return made;
+}
+
 async function work(q: PictureRequest): Promise<PictureAnswer> {
-  const [surfaceFile, photoFile] = await Promise.all([q.surface ? blob(`${q.url}/surface.png`) : null, q.classesOnly ? null : blob(`${q.url}/ground.webp`)]);
+  const planned = q.surface && (q.tidy || q.drives) ? planOf(q) : null;
+  const [surfaceFile, photoFile] = await Promise.all([q.surface && !planned ? blob(`${q.url}/surface.png`) : null, q.classesOnly ? null : blob(`${q.url}/ground.webp`)]);
   const upright = surfaceFile && (await createImageBitmap(surfaceFile, plain));
-  let classes = readClasses(pixels, upright);
+  const { ground: plan, drives } = (await planned) ?? { ground: null, drives: [] };
+  const classes = plan?.classes ?? readClasses(pixels, upright);
   upright?.close();
-  const plan = q.tidy && surfaceFile ? planGround(classes, CLASS_N, TILE / CLASS_N) : null;
-  if (plan) classes = plan.classes;
-  if (!photoFile) return { ticket: q.ticket, classes };
+  // what is handed over is gone here: the plan keeps its own
+  if (!photoFile) return { ticket: q.ticket, classes: plan ? classes.slice() : classes, drives };
   const flat = await createImageBitmap(photoFile, plain);
   const colours = readColours(pixels, flat, classes);
   const { width, height } = flat;
@@ -60,7 +96,8 @@ async function work(q: PictureRequest): Promise<PictureAnswer> {
   for (let y = 0; y < whole.height; y += rows) photo.push(await createImageBitmap(whole, 0, y, whole.width, Math.min(rows, whole.height - y), plain));
   whole.close();
   const surface = plan ? await createImageBitmap(painted(plan, CLASS_N), { ...plain, imageOrientation: 'flipY' }) : surfaceFile ? await createImageBitmap(surfaceFile, { ...plain, imageOrientation: 'flipY' }) : undefined;
-  return { ticket: q.ticket, colours, photo, ...(surface && { surface }) };
+  const laid = plan?.angle && { classes: classes.slice(), angle: plan.angle.slice() };
+  return { ticket: q.ticket, colours, photo, drives, ...(surface && { surface }), ...(laid && { laid }) };
 }
 
-serve(work, (a) => [...(a.photo ?? []), a.surface, a.classes, a.colours]);
+serve(work, (a) => [...(a.photo ?? []), a.surface, a.classes, a.colours, a.laid?.classes, a.laid?.angle]);

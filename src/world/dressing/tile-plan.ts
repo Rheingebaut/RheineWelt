@@ -13,7 +13,7 @@ import { facesOf, type Faces, type Graffito } from './place-graffiti';
 import type { Weeds } from './place-weeds';
 import type { GardenPart } from './gardens/design';
 import type { SignBook } from './sign-facts';
-import { lowered, stripsOf, type Drive } from '../drives/plan';
+import { lowered, slabsOf, stripsOf, type Drive, type Slab } from '../drives/plan';
 import { Levels } from '../levels';
 import type { KeepFree, SiteTile, readDecks } from './site';
 import { SurfaceMap } from './surface-map';
@@ -38,6 +38,8 @@ export interface TileGround {
   kerbs: KerbLine[];
   /** Drives: nothing is put on them. */
   driven: KeepFree[];
+  /** … and gardens leave their paving as it is. */
+  slabs: Slab[];
   parking: ParkingRow[];
   layer: SiteTile;
   /** Walls of bridges and underpasses. */
@@ -116,7 +118,7 @@ export class TilePlanner {
       }
       if (solid) (raised = new RaisedGround()).add(solid);
       const drives = f.drives ?? [];
-      return { heights, raised, surface, driven: drives.flatMap(stripsOf), kerbs: lowered(f.edges?.kerbs ?? [], drives), parking: f.edges?.parking ?? [], layer: f.layer, faces: f.streets.map(facesOf) };
+      return { heights, raised, surface, driven: drives.flatMap(stripsOf), slabs: drives.flatMap(slabsOf), kerbs: lowered(f.edges?.kerbs ?? [], drives), parking: f.edges?.parking ?? [], layer: f.layer, faces: f.streets.map(facesOf) };
     });
     made.catch(() => this.grounds.delete(t.id)); // may be tried again
     this.grounds.set(t.id, made);
@@ -159,6 +161,7 @@ export class TilePlanner {
       edges: { kerbs: grounds.flatMap((g) => g.kerbs), parking: grounds.flatMap((g) => g.parking) },
       surface: SurfaceMap.join(grounds.map((g) => g.surface)),
       keepFree: [...books.keepFree.filter((k) => near(k.ax, k.az)), ...grounds.flatMap((g) => g.driven)],
+      slabs: grounds.flatMap((g) => g.slabs),
       kit: books.kit, cars: books.cars, signs: books.signs,
       area: { x0: own.x0 - STRIP, z0: own.z0 - STRIP, x1: own.x0 + size + STRIP, z1: own.z0 + size + STRIP },
       faces: grounds.flatMap((g) => g.faces),

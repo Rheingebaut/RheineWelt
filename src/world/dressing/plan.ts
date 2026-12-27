@@ -1,6 +1,7 @@
 // What stands where in the streets, as plain data: the whole world at once. Pure (no three.js), so the
 // same code runs in the game, in its worker (worker.ts) and in the unit tests.
 import type { GroundAt, KerbLine, ObjectCollision, ParkingRow } from '../../core/types';
+import type { Slab } from '../drives/plan';
 import { RoadIndex, insideRing } from '../lines';
 import { carShape, kitShape, type CarCatalogue, type Decal, type Placed, type StreetCatalogue } from './catalogue';
 import { placeCars, type CarStats } from './place-cars';
@@ -54,6 +55,8 @@ export interface PlanInput {
   surface: SurfaceMap;
   standAt: GroundAt;
   keepFree?: KeepFree[];
+  /** Paving of drives. */
+  slabs?: readonly Slab[];
   decks?: Deck[];
   /** Place only what reaches into this square (tile-plan.ts). */
   area?: Area;
@@ -77,7 +80,7 @@ export function planDressing(input: PlanInput, on: DressingParts = dressingParts
   const bicycles = on.parked ? placeBicycles(site, plan, input.kit) : [];
   const objects = [...plan.placed, ...bicycles];
   const quarter = quarterOf(site, input.tiles);
-  const gardens = on.gardens && input.own ? designGardens({ site, tiles: input.tiles, own: input.own, doors: input.tiles.flatMap((t) => t.doors ?? []), classAt: classesOf(input.tiles, input.own) }) : null;
+  const gardens = on.gardens && input.own ? designGardens({ site, tiles: input.tiles, own: input.own, doors: input.tiles.flatMap((t) => t.doors ?? []), classAt: classesOf(input.tiles, input.own), onePaving: on.onePaving, slabs: input.slabs }) : null;
   const own = input.own ?? input.area ?? null;
   const weeds = on.weeds ? placeWeeds(site, input.tiles, objects, input.kit, quarter, own, input.own ? undefined : Infinity, on.fineWeeds) : null;
   const graffiti = on.graffiti ? placeGraffiti(site, input.tiles, objects, input.kit, quarter, own, input.faces ?? [], input.quiet ?? []) : [];

@@ -28,8 +28,8 @@ import { Bridges, leaveOut } from '../bridges';
 import { clearSlope, editTile, housesGone, plantsAt, streetEdit } from '../riverside/tile';
 import { Dressing, DressingPlanner, cutOutlines } from '../dressing';
 import { neighbourhood } from '../dressing/tile-plan';
-import { drivesOfTile } from '../drives/tile';
 import { isDriven, keepDriven } from '../drives/driven';
+import { laidIn } from '../ground-picture';
 import { Levels } from '../levels';
 import type { KeepFree } from '../dressing/site';
 import { buildGroundGeometry, chunkGround } from '../ground';
@@ -353,7 +353,12 @@ export class TileStream {
       fences: isOn('barriers'),
       kerbs: !planner || isOn('levelStreets'),
       ways: this.far.ways.size ? this.far.ways : null,
-      classes: async (t) => ('surface.png' in t.files ? ((await this.ask({ url: `${base}/tiles/${t.id}`, surface: true, classesOnly: true, tidy: this.tidy })).classes ?? null) : null),
+      classes: async (t) => {
+        if (!('surface.png' in t.files)) return null;
+        const a = await this.ask({ url: `${base}/tiles/${t.id}`, surface: true, classesOnly: true, tidy: this.tidy, drives: this.drivesOf(t) });
+        keepDriven(t.id, a.drives ?? []);
+        return a.classes ?? null;
+      },
       come: (id, files) => this.come(this.byId.get(id)!, files),
       gone: (id) => this.gone(this.byId.get(id)!),
     });
@@ -911,8 +916,16 @@ export class TileStream {
   /** Laid ground gets straight outlines and one pattern (src/world/ground-plan.ts). */
   private readonly tidy = isOn('realPavements') && isOn('cleanGround');
 
+  private drivesOf({ id, x0, z0 }: Entry): PictureRequest['drives'] {
+    const { houses, roads, tileSize } = this.manifest;
+    if (!isOn('garageDrives') || !houses || !roads) return undefined;
+    // only what is asked of the lists of tiles: they are long, and every message copies them
+    const only = <T extends { tiles: string[] }>(l: T): T => ({ ...l, tiles: l.tiles.filter((t) => t === id) });
+    return { base: new URL(this.base, location.href).href, world: { houses: only(houses), roads: only(roads), tileSize }, tile: { id, x0, z0 } };
+  }
+
   private pictures(t: Tile): Promise<PictureAnswer> {
-    const p = this.ask({ url: `${this.base}/tiles/${t.id}`, surface: 'surface.png' in t.t.files, classesOnly: false, half: this.half, tidy: this.tidy });
+    const p = this.ask({ url: `${this.base}/tiles/${t.id}`, surface: 'surface.png' in t.t.files, classesOnly: false, half: this.half, tidy: this.tidy, drives: this.drivesOf(t.t) });
     p.catch(() => undefined); // reported by whoever waits for it
     return p;
   }
@@ -949,8 +962,6 @@ export class TileStream {
     this.roadside?.fetch(t.id)?.catch(() => undefined); // reported by `bring`
     const extras = Promise.all([this.weeds, this.graffiti].map((l) => l?.bring(t.id).catch((e: unknown) => console.warn(`world: no weeds or paint in ${t.id}`, e))));
     const slides = this.slides(t.id);
-    const drives = isOn('garageDrives') && t.data ? await drivesOfTile(this.base, this.manifest, t.t, t.data).catch((e: unknown) => (console.warn(`world: no garage drives in ${t.id}`, e), [])) : [];
-    keepDriven(t.id, drives);
     slides.catch(() => undefined); // reported where it is waited for
     const things = await this.stock(t);
     await this.makeSolid(t);
@@ -1001,7 +1012,7 @@ export class TileStream {
     if (streets && files.road) {
       const shore = shoreGeometry(t.data?.water ?? [], level.now ? (x, z) => level.now!.groundAt(x, z) ?? host.field.groundAt(x, z) : host.field.groundAt, { x0: t.x0, z0: t.z0, size: m.tileSize });
       streets.into = root;
-      await streets.loadTile({ id: t.id, x0: t.x0, z0: t.z0, size: m.tileSize, photo, ground, hide: files.road.hide, openings, rails: t.data?.rails ?? [], levels: files.levels, drives }, shore ? [{ geometry: shore, kind: 'path_gravel_edge' }] : [], leaveOut(bridges?.edit(t.id) ?? null, streetEdit(t.id)), host.field.groundAt);
+      await streets.loadTile({ id: t.id, x0: t.x0, z0: t.z0, size: m.tileSize, photo, ground, hide: files.road.hide, openings, rails: t.data?.rails ?? [], levels: files.levels, drives: p.drives, laid: p.laid && laidIn(p.laid, t.x0, t.z0, m.tileSize) }, shore ? [{ geometry: shore, kind: 'path_gravel_edge' }] : [], leaveOut(bridges?.edit(t.id) ?? null, streetEdit(t.id)), host.field.groundAt);
       streets.into = null;
       await breathe();
     }

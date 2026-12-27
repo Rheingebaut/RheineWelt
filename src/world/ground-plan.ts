@@ -1,7 +1,8 @@
 // The class picture of a tile (`surface.png`, half a metre a pixel, from the air) put in order: where laid ground meets grown
 // ground its ragged outline becomes straight lines, small bays, tongues, rings and islands go, and every connected paved area gets
 // one direction for its stones. Runs in the workers that read the picture; whoever asks for a class gets the same answer. Pure.
-// Classes by number: src/world/surfaces.ts.
+// Drives of garages are laid into it first, so that a plot has one paving. Classes by number: src/world/surfaces.ts.
+import type { Slab } from './drives/plan';
 
 /** Metres shown by the full range of the distance channel, to both sides of a border. */
 export const REACH = 2;
@@ -25,27 +26,41 @@ export interface GroundPlan {
   distance: Uint8Array;
 }
 
-/** Bell of about `r` pixels: three passes of a box. */
-function blur(a: Float32Array, n: number, r: number, passes = 3): Float32Array {
-  let from = a;
+/** The picture turned over its diagonal, in small squares so that memory is read nearly in order. */
+function turned(a: Float32Array, n: number): Float32Array {
+  const to = new Float32Array(n * n);
+  const B = 32;
+  for (let y = 0; y < n; y += B) {
+    for (let x = 0; x < n; x += B) {
+      const [y1, x1] = [Math.min(n, y + B), Math.min(n, x + B)];
+      for (let j = y; j < y1; j++) for (let i = x; i < x1; i++) to[i * n + j] = a[j * n + i]!;
+    }
+  }
+  return to;
+}
+
+/** Bell of about `r` pixels: three passes of a box along the rows, and the same along the columns. */
+function blur(a: Float32Array, n: number, r: number): Float32Array {
   const row = new Float32Array(n + 2 * r + 1);
   const part = 1 / (2 * r + 1);
-  for (let pass = 0; pass < passes * 2; pass++) {
-    // every pass turns the picture over its diagonal, so that memory is read in order
-    const to = new Float32Array(n * n);
+  const along = (f: Float32Array): Float32Array => {
     for (let j = 0; j < n; j++) {
       const o = j * n;
-      for (let i = -r; i <= n + r; i++) row[i + r] = from[o + (i < 0 ? 0 : i >= n ? n - 1 : i)]!;
-      let sum = 0;
-      for (let i = 0; i <= 2 * r; i++) sum += row[i]!;
-      for (let i = 0; i < n; i++) {
-        to[i * n + j] = sum * part;
-        sum += row[i + 2 * r + 1]! - row[i]!;
+      for (let pass = 0; pass < 3; pass++) {
+        for (let i = 0; i < n; i++) row[i + r] = f[o + i]!;
+        for (let i = 0; i < r; i++) row[i] = f[o]!;
+        for (let i = n + r; i <= n + 2 * r; i++) row[i] = f[o + n - 1]!;
+        let sum = 0;
+        for (let i = 0; i <= 2 * r; i++) sum += row[i]!;
+        for (let i = 0; i < n; i++) {
+          f[o + i] = sum * part;
+          sum += row[i + 2 * r + 1]! - row[i]!;
+        }
       }
     }
-    from = to;
-  }
-  return from;
+    return f;
+  };
+  return turned(along(turned(along(a.slice()), n)), n);
 }
 
 /** Gives every connected patch of one value a number; calls back with its pixels. */
@@ -210,9 +225,44 @@ function square(line: number[], way: (x: number, y: number) => number | null, me
   return out;
 }
 
-/** `metres` = size of a pixel. */
-export function planGround(picture: Uint8Array, n: number, metres: number): GroundPlan {
+/** Calls back for every pixel within `more` metres of an oblong: metres to its rim, positive inside. */
+function over(s: Slab, n: number, metres: number, more: number, visit: (k: number, inside: number) => void): void {
+  const [ex, ez] = [s.x + s.nx * s.long, s.z + s.nz * s.long];
+  const reach = s.half + more;
+  const from = (a: number, b: number): number => Math.max(0, Math.floor((Math.min(a, b) - reach) / metres - 0.5));
+  const to = (a: number, b: number): number => Math.min(n - 1, Math.ceil((Math.max(a, b) + reach) / metres - 0.5));
+  const [i0, i1, j0, j1] = [from(s.x, ex), to(s.x, ex), from(s.z, ez), to(s.z, ez)];
+  for (let j = j0; j <= j1; j++) {
+    for (let i = i0; i <= i1; i++) {
+      const [x, z] = [(i + 0.5) * metres - s.x, (j + 0.5) * metres - s.z];
+      const along = x * s.nx + z * s.nz;
+      const inside = Math.min(along, s.long - along, s.half - Math.abs(z * s.nx - x * s.nz));
+      if (inside > -more) visit(j * n + i, inside);
+    }
+  }
+}
+
+/** Lays the drives into the picture: grown ground becomes what most of the drive has already, or paving. Oblongs in metres from the tile's corner. */
+export function layDrives(picture: Uint8Array, n: number, metres: number, slabs: readonly Slab[]): Uint8Array {
+  const out = picture.slice();
+  for (const s of slabs) {
+    const count = [0, 0];
+    over(s, n, metres, 0, (k) => {
+      const c = picture[k]!;
+      if (c === 1 || c === PAVED) count[c - 1]!++;
+    });
+    const kind = count[0]! > count[1]! ? 1 : PAVED;
+    over(s, n, metres, 0, (k) => {
+      if (GROWN[picture[k]!]) out[k] = kind;
+    });
+  }
+  return out;
+}
+
+/** `metres` = size of a pixel. `slabs`: drives, see `layDrives`. */
+export function planGround(air: Uint8Array, n: number, metres: number, slabs: readonly Slab[] = []): GroundPlan {
   const N2 = n * n;
+  const picture = layDrives(air, n, metres, slabs);
   const classes = picture.slice();
   const few = PATCH / (metres * metres);
   // ---- laid or grown, without what is narrower than about a metre and a half
@@ -258,15 +308,22 @@ export function planGround(picture: Uint8Array, n: number, metres: number): Grou
   }
   for (let y = 0; y < n; y++) {
     const cut = crossings[y]!.sort((a, b) => a - b);
-    // the first pixel tells the side; a line that ends at the rim of the tile leaves it to the picture
-    let inside = f[y * n]! > 0.5;
+    // which side a row begins on is what suits most of it: near the rim of the tile a line may have moved over its first pixel
+    let same = 0;
     for (let x = 0, c = 0; x < n; x++) {
-      while (c < cut.length && cut[c]! <= x) {
-        inside = !inside;
-        c++;
-      }
-      side[y * n + x] = inside ? 1 : 0;
+      while (c < cut.length && cut[c]! <= x) c++;
+      side[y * n + x] = c & 1;
+      if (c & 1 ? f[y * n + x]! > 0.5 : f[y * n + x]! <= 0.5) same++;
     }
+    if (same < n / 2) for (let x = 0; x < n; x++) side[y * n + x] = 1 - side[y * n + x]!;
+  }
+  // drives keep their own true edges
+  for (const s of slabs) {
+    over(s, n, metres, REACH, (k, inside) => {
+      if (inside <= (side[k] ? near[k]! : -near[k]!)) return;
+      side[k] = inside > 0 ? 1 : 0;
+      near[k] = Math.min(REACH, Math.abs(inside));
+    });
   }
   const distance = new Uint8Array(N2);
   for (let k = 0; k < N2; k++) distance[k] = Math.round(128 + ((side[k] ? 1 : -1) * near[k]! * 127) / REACH);
@@ -306,14 +363,23 @@ export function planGround(picture: Uint8Array, n: number, metres: number): Grou
   for (const k of open) classes[k] = 255;
   fill(open);
 
-  const angle = houses.laid(classes);
+  const angle = houses.laid();
+  // a drive lies as its garage stands, also where it passes the house next door
+  for (const s of slabs) {
+    const way = houses.at(s.x / metres - 0.5, s.z / metres - 0.5);
+    if (way !== null) over(s, n, metres, 0, (k) => (angle[k] = angleByte(way)));
+  }
   return { classes, angle, distance };
 }
 
+const angleByte = (way: number): number => Math.round((way / (Math.PI / 2) + 1) * 256) & 255;
+
 /** Which way the houses stand. */
-function directions(picture: Uint8Array, n: number): { at: (x: number, y: number) => number | null; laid: (classes: Uint8Array) => Uint8Array } {
+function directions(picture: Uint8Array, n: number): { at: (x: number, y: number) => number | null; laid: () => Uint8Array } {
   const N2 = n * n;
-  const soft = blur(Float32Array.from(picture, (c) => (c === HOUSE ? 1 : 0)), n, 1);
+  const walls = new Float32Array(N2);
+  for (let k = 0; k < N2; k++) if (picture[k] === HOUSE) walls[k] = 1;
+  const soft = blur(walls, n, 1);
   const own = new Int32Array(N2).fill(-1);
   // four times the angle, so that all four sides of a house say the same
   const sum: { x: number; y: number; size: number }[] = [];
@@ -336,6 +402,7 @@ function directions(picture: Uint8Array, n: number): { at: (x: number, y: number
   let front = new Int32Array(N2);
   let more = new Int32Array(N2);
   let count = 0;
+  let last = -1; // the same two houses meet along a whole line
   for (let k = 0; k < N2; k++) if (own[k]! >= 0) front[count++] = k;
   const [cos, sin] = [new Float64Array(sum.length), new Float64Array(sum.length)];
   // a shed goes by the big house beside it: neighbours that stand nearly alike become one, the larger first
@@ -353,7 +420,10 @@ function directions(picture: Uint8Array, n: number): { at: (x: number, y: number
         if (own[q]! < 0) {
           own[q] = own[k]!;
           more[c2++] = q;
-        } else if (own[q] !== own[k]) beside.add(Math.min(own[q]!, own[k]!) * 100000 + Math.max(own[q]!, own[k]!));
+        } else if (own[q] !== own[k]) {
+          const pair = Math.min(own[q]!, own[k]!) * 100000 + Math.max(own[q]!, own[k]!);
+          if (pair !== last) beside.add((last = pair));
+        }
       }
     }
     [front, more, count] = [more, front, c2];
@@ -383,9 +453,11 @@ function directions(picture: Uint8Array, n: number): { at: (x: number, y: number
       const i = own[Math.min(n - 1, Math.max(0, Math.round(y))) * n + Math.min(n - 1, Math.max(0, Math.round(x)))]!;
       return i < 0 ? null : turnOf(i);
     },
-    laid: (classes) => {
-      const bytes = Uint8Array.from(sum, (_, i) => Math.round((turnOf(i) / (Math.PI / 2) + 1) * 256) & 255);
-      return Uint8Array.from(classes, (_, k) => (own[k]! < 0 ? 0 : bytes[own[k]!]!));
+    laid: () => {
+      const bytes = Uint8Array.from(sum, (_, i) => angleByte(turnOf(i)));
+      const out = new Uint8Array(N2);
+      for (let k = 0; k < N2; k++) if (own[k]! >= 0) out[k] = bytes[own[k]!]!;
+      return out;
     },
   };
 }

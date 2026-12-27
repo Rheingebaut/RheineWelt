@@ -1,7 +1,10 @@
-// The drives of a tile, read and planned, for the picture (tiles/stream.ts) and for the street kit's worker.
+// The drives of a tile, read and planned, for the picture of the ground (tiles/worker.ts) and for the street kit's worker.
 import type { KerbLine, Manifest, RailLine, RoadLine, StreetEdges, WaterShape } from '../../core/types';
 import { doorsOf } from '../dressing/gardens/doors';
-import { planDrives, type Drive } from './plan';
+import { planDrives, slabsOf, type Drive, type Slab } from './plan';
+
+/** What is needed of the manifest. */
+export type DrivesWorld = Pick<Manifest, 'houses' | 'roads' | 'tileSize'>;
 
 interface MapPart {
   roads: readonly RoadLine[];
@@ -18,7 +21,7 @@ const read = async (url: string): Promise<Response> => {
 };
 
 /** None where houses or streets are missing. */
-export async function drivesOfTile(base: string, m: Manifest, t: Manifest['tiles'][number], map: MapPart, kerbs?: readonly KerbLine[]): Promise<Drive[]> {
+export async function drivesOfTile(base: string, m: DrivesWorld, t: Pick<Manifest['tiles'][number], 'id' | 'x0' | 'z0'>, map: MapPart, kerbs?: readonly KerbLine[]): Promise<Drive[]> {
   if (!m.houses?.tiles.includes(t.id) || !m.roads?.tiles.includes(t.id)) return [];
   const [file, kit, edges] = await Promise.all([
     read(`${base}/${m.houses.path}/${t.id}/instances.bin`).then((r) => r.arrayBuffer()),
@@ -31,3 +34,6 @@ export async function drivesOfTile(base: string, m: Manifest, t: Manifest['tiles
     kerbs: edges.kerbs, x0: t.x0, z0: t.z0, size: m.tileSize,
   });
 }
+
+/** The paving of a tile's drives, metres from its corner. */
+export const slabsIn = (drives: readonly Drive[], x0: number, z0: number): Slab[] => drives.flatMap(slabsOf).map((s) => ({ ...s, x: s.x - x0, z: s.z - z0 }));

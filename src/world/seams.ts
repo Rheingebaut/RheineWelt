@@ -1,9 +1,11 @@
 // Tidy seams where the paving of the streets ends (switch `cleanGround`): an edging stone flush with the paving and a worn
 // strip of earth beside it that thins out into the green, and a frayed fringe where the slopes behind the pavements run out
-// into the open ground. Worked out from the outlines of what `roads.glb` holds and drawn with the kinds and materials the
+// into the open ground. Where the ground beside a pavement is paved too (yards, drives), a row of border stones is the seam and
+// the yard's paving goes up to it. Worked out from the outlines of what `roads.glb` holds and drawn with the kinds and materials the
 // streets have already (streets.ts): nothing new for the graphics card but some triangles. Only for the eye, not for physics.
 import * as THREE from 'three';
 import { isOn } from '../core/switches';
+import type { LaidAt } from './ground-picture';
 import { geometryOf } from './meshes';
 import { breathe } from './tiles/pace';
 
@@ -23,6 +25,10 @@ const CELL = 0.25;
 const STONE = 0.09;
 const WORN = 0.3;
 const FRINGE = 0.6;
+/** Border stones between a pavement and a yard: wider, and proud of the slabs, which rise towards the kerb. */
+const BORDER = { wide: 0.16, up: 0.016 };
+/** How far the paving of a yard reaches up to the pavement: over the baked slope. */
+const UP = 0.5;
 /** Width of the baked slopes behind pavements (tools/bake/roads_geom.py). */
 const SLOPE = 0.45;
 
@@ -168,7 +174,7 @@ class Band {
 }
 
 /** The seams of one tile: further surfaces for `Streets.loadTile`. */
-export async function seams(surfaces: readonly Surface[], heightAt: HeightAt, tile: { x0: number; z0: number; size: number }): Promise<Surface[]> {
+export async function seams(surfaces: readonly Surface[], heightAt: HeightAt, tile: { x0: number; z0: number; size: number }, laid?: LaidAt): Promise<Surface[]> {
   const cover = new Cover(tile.x0, tile.z0, tile.size);
   const [hard, slopes]: THREE.BufferGeometry[][] = [[], []];
   for (const { geometry, kind } of surfaces) {
@@ -179,6 +185,7 @@ export async function seams(surfaces: readonly Surface[], heightAt: HeightAt, ti
     await breathe();
   }
   const [stone, worn, fringe] = [new Band('kerb'), new Band(isOn('realPavements') ? 'worn_earth_edge' : 'path_earth_edge'), new Band('verge_grass_edge')];
+  const yard = new Band('yard_paving');
   for (const [list, isHard] of [[hard!, true], [slopes!, false]] as const) {
     for (const line of outlines(list)) {
       await breathe();
@@ -187,6 +194,7 @@ export async function seams(surfaces: readonly Surface[], heightAt: HeightAt, ti
       if (n < 2) continue;
       let along = 0;
       let joined = false;
+      let yardWay: number | null = null;
       for (let i = 0; i < n + (line.closed ? 1 : 0); i++) {
         const p = points[i % n]!;
         const before = points[line.closed ? (i + n - 1) % n : Math.max(0, i - 1)]!;
@@ -204,6 +212,7 @@ export async function seams(surfaces: readonly Surface[], heightAt: HeightAt, ti
         const wanted = beside !== Lies.own && beyond !== Lies.own && beside !== Lies.hard && (isHard || beside === Lies.nothing);
         if (!wanted) {
           joined = false;
+          yardWay = null;
           continue;
         }
         const ground = (d: number): number => heightAt(p[0] + ox * d, p[2] + oz * d) ?? p[1];
@@ -216,10 +225,25 @@ export async function seams(surfaces: readonly Surface[], heightAt: HeightAt, ti
         const at = (d: number, up: number): Point => [p[0] + ox * d, y(Math.max(0, d)) + up, p[2] + oz * d];
         const plain = (list2: readonly Point[]): [number, number][] => list2.map((q) => [q[0], q[2]]);
         if (isHard) {
-          stone.row([at(-STONE - 0.02, 0.006), at(-STONE, 0.006), at(-0.01, 0.006), at(0.004, 0.004), at(0.012, -0.05)],
-            [[0, along], [0.02, along], [STONE, along], [STONE + 0.02, along], [STONE + 0.07, along]], [[1, 1], [0.1, 1], [0.1, 1], [1, 1], [1, 1]], joined);
+          const way = laid?.(p[0] + ox * 0.8, p[2] + oz * 0.8) ?? null;
+          const [wide, up] = way === null ? [STONE, 0.006] : [BORDER.wide, BORDER.up];
+          stone.row([at(-wide - 0.02, up), at(-wide, up), at(-0.01, up), at(0.004, up - 0.002), at(0.012, -0.05)],
+            [[0, along], [0.02, along], [wide, along], [wide + 0.02, along], [wide + 0.07, along]], [[1, 1], [0.1, 1], [0.1, 1], [1, 1], [1, 1]], joined);
           const w = [at(0, 0.012), at(0.1, 0.014), at(WORN, 0.014)];
-          worn.row(w, plain(w), [[0.45, 1], [0.2, 0.7], [0, 0]], joined);
+          // on paved ground there is no bare earth
+          const bare = way === null ? 1 : 0;
+          worn.row(w, plain(w), [[0.45, bare], [0.2, 0.7 * bare], [0, 0]], joined);
+          if (way !== null) {
+            const slope = [0, 0.17, 0.34, UP].map((d): Point => {
+              const [x, z] = [p[0] + ox * d, p[2] + oz * d];
+              return [x, Math.max((heightAt(x, z) ?? p[1]) + 0.012, p[1] + 0.003 - (p[1] - ground(UP)) * (d / UP)), z];
+            });
+            const turn = (way * Math.PI) / 512;
+            // the same stones as the ground's shader draws beside it: across and along by the same turned axes
+            const uv = slope.map(([x, , z]): [number, number] => [Math.cos(turn) * z - Math.sin(turn) * x, Math.cos(turn) * x + Math.sin(turn) * z]);
+            yard.row(slope, uv, slope.map(() => [0, 1] as const), yardWay === way);
+          }
+          yardWay = way;
         } else {
           // over the crest of a bank the ground bends: close steps, or it pokes through
           const w = [-0.16, 0, 0.12, 0.24, 0.36, 0.48, FRINGE].map((d): Point => {
@@ -234,5 +258,5 @@ export async function seams(surfaces: readonly Surface[], heightAt: HeightAt, ti
       }
     }
   }
-  return [...stone.done(), ...worn.done(), ...fringe.done()];
+  return [...stone.done(), ...worn.done(), ...fringe.done(), ...yard.done()];
 }

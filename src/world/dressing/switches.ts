@@ -17,6 +17,8 @@ export interface DressingParts {
   weeds?: boolean;
   /** Fewer and smaller weeds beside paving, drawn leaf by leaf (switch `realPavements`). */
   fineWeeds?: boolean;
+  /** Garden paths are paved like the yard and the drive (switches `realPavements`, `cleanGround`). */
+  onePaving?: boolean;
   /** Paint on walls (switch `graffiti`). */
   graffiti?: boolean;
   /** Posters on pillars, shelters, lamp posts and walls (switch `posters`). */
@@ -33,4 +35,4 @@ export const DRESSING = {
 };
 
 /** What is asked for at the start of the game. */
-export const dressingParts = (): DressingParts => ({ plots: DRESSING.plots, borders: !isOn('barriers'), wear: DRESSING.wear, parked: isOn('parkedCars'), graves: isOn('graves'), weeds: isOn('unkraut'), fineWeeds: isOn('realPavements'), graffiti: isOn('graffiti'), posters: isOn('posters'), gardens: isOn('gaerten') });
+export const dressingParts = (): DressingParts => ({ plots: DRESSING.plots, borders: !isOn('barriers'), wear: DRESSING.wear, parked: isOn('parkedCars'), graves: isOn('graves'), weeds: isOn('unkraut'), fineWeeds: isOn('realPavements'), onePaving: isOn('realPavements') && isOn('cleanGround'), graffiti: isOn('graffiti'), posters: isOn('posters'), gardens: isOn('gaerten') });

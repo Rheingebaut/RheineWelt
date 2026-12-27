@@ -35,8 +35,7 @@ export const STONES: Record<string, readonly [number, number, number, number]> =
   path_sett: [0.1, 0.1, 0.011, 2],
   bank_paved: [0.3, 0.3, 0.005, 0.5],
   drive_paving: [0.2, 0.1, 0.004, 0.5],
-  drive_paving_grey: [0.2, 0.1, 0.004, 0.5],
-  drive_paving_red: [0.2, 0.1, 0.004, 0.5],
+  yard_paving: [0.2, 0.1, 0.005, 0.5],
   path_paving: [0.2, 0.1, 0.004, 0.5],
 };
 
