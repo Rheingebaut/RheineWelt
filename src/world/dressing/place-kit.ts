@@ -107,7 +107,7 @@ const DIRECT: Record<string, string> = {
   street_cabinet: 'cabinet-power', fountain: 'fountain', cycle_barrier: 'cycle-barrier', small_pitch: 'play-table-tennis',
 };
 
-export function placeKit(site: Site, kit: StreetCatalogue, shelters: Map<string, number[]>, options: { plots: boolean; wear: boolean; borders?: boolean; signs?: SignBook | null } = { plots: true, wear: true }): KitPlan {
+export function placeKit(site: Site, kit: StreetCatalogue, shelters: Map<string, number[]>, options: { plots: boolean; wear: boolean; borders?: boolean; signs?: SignBook | null; sharePosts?: boolean } = { plots: true, wear: true }): KitPlan {
   const placed: Placed[] = [];
   const decals: Decal[] = [];
   const hedges: KitPlan['hedges'] = [];
@@ -613,11 +613,26 @@ export function placeKit(site: Site, kit: StreetCatalogue, shelters: Map<string,
 
   if (options.signs) {
     const signs = placeSigns(site, options.signs, site.surface.bounds, travel);
+    if (options.sharePosts) sharePosts(signs.placed);
     placed.push(...signs.placed);
     stats.signs = signs.stats;
     for (const o of signs.placed) stats[o.invented ? 'invented' : 'mapped']++;
     if (signs.placed.length) stats.placed['traffic signs'] = signs.placed.length;
   }
+  /** Where a traffic sign came to stand within a blade's length of a street-name post, the names go on top of the sign's post instead. */
+  function sharePosts(signs: readonly Placed[]): void {
+    for (const s of signs) {
+      if (s.model !== 'sign-mast' || !s.signs || s.signs.faces.some((f) => f.cell.startsWith('stop:'))) continue;
+      const n = placed.findIndex((o) => o.blades && Math.hypot(o.x - s.x, o.z - s.z) < 1.2);
+      if (n < 0) continue;
+      const [{ blades }] = placed.splice(n, 1) as [Placed & { blades: NonNullable<Placed['blades']> }];
+      const over = s.signs.height + 0.1;
+      s.blades = blades.map((b, i) => ({ ...b, y: over + 0.3 * (blades.length - 1 - i) }));
+      s.signs.height = over + 0.3 * (blades.length - 1) + 0.14;
+      stats.placed['sign-street-post'] = (stats.placed['sign-street-post'] ?? 1) - 1;
+    }
+  }
+
   if (options.plots) plots();
   if (options.wear) wear();
 

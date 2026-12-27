@@ -24,7 +24,8 @@ import { REACH } from '../../vehicles/shade';
 import { collisionOf, fetchOk, planTown, surfaceFiles, type DressingPlan, type DressingStats, type PlanInput } from './plan';
 import { withSignModels } from './place-signs';
 import { loadSigns, SIGNS, type SignBook } from './sign-facts';
-import { plateItems, plateMaterial, postItems, signIds, signLook } from './sign-layer';
+import { bladeFittings, kitModels, loadSignKit, signKit } from './sign-kit';
+import { footOfSign, nameIds, plateItems, plateMaterial, postItems, signIds, signLook } from './sign-layer';
 import type { KeepFree, SiteTile, readDecks } from './site';
 import { SurfaceMap } from './surface-map';
 import { dressingParts } from './switches';
@@ -620,6 +621,9 @@ export class Dressing {
     });
   }
 
+  /** Metres that the blade with a name is long. */
+  private widths = new Map<string, number>();
+
   /** Street-name boards: the real names of these objects, all on one picture. */
   private names(objects: readonly Placed[]): (Maker & { free(): void }) | null {
     const names = [...new Set(objects.flatMap((o) => o.blades?.map((b) => b.name) ?? []))];
@@ -656,6 +660,7 @@ export class Dressing {
       g.stroke();
       g.textAlign = 'center';
       g.fillText(name, x + w / 2, y + 70, w - 40);
+      this.widths.set(name, (w / H) * 0.175);
       at.set(name, { rect: [x / CW, y / CH, (x + w) / CW, (y + H) / CH], width: (w / H) * 0.175 });
     }
     const map = new THREE.CanvasTexture(canvas);
@@ -679,7 +684,7 @@ export class Dressing {
       for (const o of p.objects) {
         for (const [i, b] of (o.blades ?? []).entries()) {
           const { rect, width } = at.get(b.name)!;
-          const matrix = matrixOf(o).multiply(new THREE.Matrix4().makeRotationY(b.rotation - o.rotation).setPosition(0, b.y, 0)).multiply(new THREE.Matrix4().makeTranslation(0.035, 0, 0)).multiply(new THREE.Matrix4().makeScale(width, 1, 1));
+          const matrix = bladeMatrix(o, b, width);
           yield { id: `${o.id}#name${i}`, model: 'name', matrix, data: rect };
         }
       }
@@ -702,8 +707,15 @@ export class Dressing {
       t.anisotropy = anisotropy;
       return t;
     };
-    const [faces, words] = await Promise.all([picture(`${SIGNS}/signs.webp`), book.words ? picture(book.words) : null]);
+    const [faces, words] = await Promise.all([picture(`${SIGNS}/signs.webp`), book.words ? picture(book.words) : null, loadSignKit()]);
     const look = signLook(faces, words, this.night);
+    const shapes = signKit();
+    const { widths } = this;
+    if (shapes) {
+      this.layer(new InstanceLayer('street name frames', kitModels(shapes)), function* (p) {
+        for (const o of p.objects) if (o.blades?.length) yield* bladeFittings(`${o.id}#hold`, footOfSign(o, matrixOf), o.signs?.radius ?? null, o.blades.map((b) => ({ matrix: bladeMatrix(o, b, widths.get(b.name) ?? 0.8), y: b.y, turn: b.rotation - o.rotation })));
+      });
+    }
     const flags = isOn('mouldedStops') && isOn('parkedCars') ? await stopFlags(book) : null;
     if (flags) {
       const print = printModels(plateMaterial(await picture(flags.picture), this.night));
@@ -712,7 +724,7 @@ export class Dressing {
     this.flags = flags;
     const plain = (p: { objects: readonly Placed[] }): readonly Placed[] => (flags ? p.objects.filter((o) => stopName(o, flags) === null) : p.objects);
     for (const l of look.plates) this.layer(new InstanceLayer(l.name, l.models, { name: 'iRect', size: 4 }), (p) => plateItems(plain(p), book, l.words, matrixOf));
-    this.layer(new InstanceLayer('sign posts', look.posts), (p) => postItems(plain(p), matrixOf));
+    this.layer(new InstanceLayer('sign posts', look.posts), (p) => postItems(plain(p), matrixOf, book));
   }
 
   /** Indicators of parked cars whose alarm goes: car id and until when, in milliseconds. */
@@ -897,9 +909,12 @@ export class Dressing {
   /** Copies in other lists that belong to an object: name boards, traffic signs and their posts, graffiti, posters. */
   private hangingOn(id: string): string[] {
     const o = this.signed.get(id);
-    return [`${id}#tag`, `${id}#poster0`, `${id}#poster1`, ...(o ? signIds(o) : [`${id}#name0`, `${id}#name1`])];
+    return [`${id}#tag`, `${id}#poster0`, `${id}#poster1`, ...(o ? signIds(o) : nameIds(id))];
   }
 }
+
+/** A street-name blade on its post, stretched to `width` metres. */
+const bladeMatrix = (o: Placed, b: { rotation: number; y: number }, width: number): THREE.Matrix4 => footOfSign(o, matrixOf).multiply(new THREE.Matrix4().makeRotationY(b.rotation - o.rotation).setPosition(0, b.y, 0)).multiply(new THREE.Matrix4().makeTranslation(0.035, 0, 0)).multiply(new THREE.Matrix4().makeScale(width, 1, 1));
 
 function matrixOf(o: Placed, lift = 0): THREE.Matrix4 {
   const s = o.scale ?? 1;

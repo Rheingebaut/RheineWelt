@@ -73,7 +73,7 @@ def turned_on(profile, sides, at, axis='x', start=0.0):
         for k in range(sides):
             a = start + math.tau * k / sides
             u, v = r * math.cos(a), r * math.sin(a)
-            row.append((at[0] + s, at[1] + u, at[2] + v) if axis == 'x' else (at[0] + u, at[1] + s, at[2] + v))
+            row.append({'x': (at[0] + s, at[1] + u, at[2] + v), 'y': (at[0] + u, at[1] + s, at[2] + v), 'z': (at[0] + u, at[1] + v, at[2] + s)}[axis])
         rows.append(row)
     return loft(rows, low=profile[0][0] > 1e-4, high=profile[-1][0] > 1e-4)
 

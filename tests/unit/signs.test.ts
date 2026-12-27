@@ -164,7 +164,7 @@ describe.runIf(real)('signs in the streets', () => {
     const at = (q: typeof o): THREE.Matrix4 => new THREE.Matrix4().compose(new THREE.Vector3(q.x, q.y, q.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(q.pitch ?? 0, q.rotation, -(q.roll ?? 0), 'YXZ')), new THREE.Vector3(1, 1, 1));
     inside.addKit(new Map(), {});
     for (const l of look.plates) inside.layer(new InstanceLayer(l.name, l.models, { name: 'iRect', size: 4 }), (p) => plateItems(p.objects, book, l.words, at) as Iterable<never>);
-    inside.layer(new InstanceLayer('sign posts', look.posts), (p) => postItems(p.objects, at) as Iterable<never>);
+    inside.layer(new InstanceLayer('sign posts', look.posts), (p) => postItems(p.objects, at, book) as Iterable<never>);
     for (const { layer, items } of inside.make) {
       layer.add('', [...items(small)]);
       layer.reveal('');

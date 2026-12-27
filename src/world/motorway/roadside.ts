@@ -5,7 +5,8 @@
 import * as THREE from 'three';
 import type { ObjectCollision } from '../../core/types';
 import { InstanceLayer, type LayerItem, type LayerModel } from '../dressing/layer';
-import { boardModels, postModels } from '../dressing/sign-layer';
+import { fittings, loadSignKit, signKit, type Outline } from '../dressing/sign-kit';
+import { boardModels, plateModel, postModels } from '../dressing/sign-layer';
 import { MotorwayDisplays, type DisplayGantry } from './displays';
 import { guardMesh, type GuardLine } from './guard';
 import { delineator, railPost } from './posts';
@@ -59,6 +60,22 @@ export function lightThings(id: string, t: RoadsideTile): ObjectCollision[] {
   return out;
 }
 
+let tiny: CanvasRenderingContext2D | null = null;
+/** Outline of a face, told from the corners of its picture that are clear. */
+function outlineIn(image: CanvasImageSource & { width: number; height: number }, [u0, v0, u1, v1]: number[]): Outline {
+  if (!tiny) {
+    const c = document.createElement('canvas');
+    c.width = c.height = 8;
+    tiny = c.getContext('2d', { willReadFrequently: true })!;
+  }
+  const { width: W, height: H } = image;
+  tiny.clearRect(0, 0, 8, 8);
+  tiny.drawImage(image, u0! * W, v0! * H, (u1! - u0!) * W, (v1! - v0!) * H, 0, 0, 8, 8);
+  const { data } = tiny.getImageData(0, 0, 8, 8);
+  const [above, below] = [data[3]! < 90, data[(7 * 8) * 4 + 3]! < 90];
+  return above && below ? 'round' : above ? 'up' : below ? 'down' : 'rect';
+}
+
 interface Picture {
   layer: InstanceLayer;
   map: THREE.Texture;
@@ -71,7 +88,9 @@ export class Roadside {
   readonly group = new THREE.Group();
   readonly displays = new MotorwayDisplays();
   private posts: InstanceLayer;
-  private masts = new InstanceLayer('motorway masts', postModels());
+  /** Filled when the first square comes: the shapes are loaded by then. */
+  private mastModels = new Map<string, LayerModel>();
+  private masts = new InstanceLayer('motorway masts', this.mastModels);
   private pictures = new Map<string, Promise<Picture>>();
   private ready = new Map<string, Picture>();
   private tiles: ReadonlySet<string>;
@@ -115,6 +134,8 @@ export class Roadside {
   async bring(id: string): Promise<ObjectCollision[]> {
     const t = await this.fetch(id);
     if (!t) return [];
+    await loadSignKit();
+    if (!this.mastModels.size) for (const [k, m] of postModels()) this.mastModels.set(k, m);
     const items: LayerItem[] = [];
     for (let i = 0; i < t.rail.length; i += 4) items.push({ id: `mw ${id} r${i / 4}`, model: 'rail', matrix: pose(t.rail[i]!, t.rail[i + 1]!, t.rail[i + 2]!, t.rail[i + 3]!) });
     for (let i = 0; i < t.delin.length; i += 6) items.push({ id: `mw ${id} d${i / 6}`, model: t.delin[i + 4] ? 'right' : 'left', matrix: pose(t.delin[i]!, t.delin[i + 1]!, t.delin[i + 2]!, t.delin[i + 3]!) });
@@ -123,6 +144,7 @@ export class Roadside {
     this.posts.add(id, items);
     const masts: LayerItem[] = [];
     const plates = new Map<string, LayerItem[]>();
+    const pages = await Promise.all(t.faces.map((file) => this.picture(file, id)));
     for (const [i, s] of t.signs.entries()) {
       const [page, middle, w, h, ...rect] = s.face as [number, number, number, number, ...number[]];
       const foot = pose(s.x, s.y, s.z, s.r);
@@ -131,8 +153,10 @@ export class Roadside {
       const radius = s.posts[0]?.[2] ?? 0;
       const list = plates.get(file) ?? [];
       plates.set(file, list);
-      list.push({ id: name, model: w > LARGE ? 'large' : 'small', matrix: foot.clone().multiply(place(0, middle, -0.036 - radius, w, h, 1)), data: rect });
+      const outline = signKit() ? outlineIn(pages[page]!.map.image as CanvasImageSource & { width: number; height: number }, rect) : 'rect';
+      list.push({ id: name, model: plateModel(w > LARGE ? 'large' : 'small', outline), matrix: foot.clone().multiply(place(0, middle, -0.036 - radius, w, h, 1)), data: rect });
       for (const [k, [x, height, r]] of s.posts.entries()) masts.push({ id: `${name} p${k}`, model: s.light ? 'post' : 'mast', matrix: foot.clone().multiply(place(x, -0.3, 0, r, height + 0.3, r)) });
+      if (signKit()) masts.push(...fittings(`${name} pf`, foot, s.posts, [{ turn: 0, aside: 0, y: middle, w, h, outline }], { bolted: !s.light && w > LARGE }));
     }
     this.masts.add(id, masts);
     for (const [file, list] of plates) {
