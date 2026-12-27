@@ -8,6 +8,7 @@ import { isOn } from '../core/switches';
 import { DRIVE_KINDS, drivePattern, driveRows } from './drives/mesh';
 import type { Drive } from './drives/plan';
 import type { LaidAt } from './ground-picture';
+import { LyingOn } from './lying-on';
 import { geometryOf } from './meshes';
 import { breathe } from './tiles/pace';
 
@@ -179,10 +180,14 @@ class Band {
 export async function seams(surfaces: readonly Surface[], heightAt: HeightAt, tile: { x0: number; z0: number; size: number }, laid?: LaidAt, drive?: (x: number, z: number) => Drive | null): Promise<Surface[]> {
   const cover = new Cover(tile.x0, tile.z0, tile.size);
   const [hard, slopes]: THREE.BufferGeometry[][] = [[], []];
+  const paving = new LyingOn();
   for (const { geometry, kind } of surfaces) {
     if (kind.endsWith('_edge')) continue;
     cover.paint(geometry, lies(kind));
-    if (HARD.test(kind)) hard!.push(geometry);
+    if (HARD.test(kind)) {
+      hard!.push(geometry);
+      paving.add(geometry);
+    }
     else if (kind === 'bank_grass') slopes!.push(geometry);
     await breathe();
   }
@@ -231,7 +236,13 @@ export async function seams(surfaces: readonly Surface[], heightAt: HeightAt, ti
         if (isHard) {
           const way = laid?.(p[0] + ox * 0.8, p[2] + oz * 0.8) ?? null;
           const [wide, up] = way === null ? [STONE, 0.006] : [BORDER.wide, BORDER.up];
-          stone.row([at(-wide - 0.02, up), at(-wide, up), at(-0.01, up), at(0.004, up - 0.002), at(0.012, -0.05)],
+          // it rises with the slabs it lies on, over any crease between here and the next row
+          const on = (d: number): Point => {
+            const [x, z] = [p[0] - ox * d, p[2] - oz * d];
+            const h = Math.max(...[-0.2, 0, 0.2].map((s) => paving.at(x + (tx / l) * s, z + (tz / l) * s)));
+            return [x, (h > p[1] - 0.05 && h < p[1] + 0.05 ? h : p[1]) + up, z];
+          };
+          stone.row([on(wide + 0.02), on(wide), at(-0.01, up), at(0.004, up - 0.002), at(0.012, -0.05)],
             [[0, along], [0.02, along], [wide, along], [wide + 0.02, along], [wide + 0.07, along]], [[1, 1], [0.1, 1], [0.1, 1], [1, 1], [1, 1]], joined);
           const w = [at(0, 0.012), at(reach === WORN ? 0.1 : reach / 3, 0.014), at(reach, 0.014)];
           // on paved ground there is no bare earth

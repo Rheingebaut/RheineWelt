@@ -191,8 +191,9 @@ export const PAVING = (kerb: number, slabs: number, rows: readonly number[], lan
         float grain = 1.0 - smoothstep( 0.002, 0.012, max( pw, fw ) ), s1 = sh( floor( g ) ), s2 = sh( floor( g * 0.43 + 7.0 ) );
         c *= 1.0 + grain * ( ( s1 - 0.5 ) * 0.34 - step( 0.86, s2 ) * 0.3 + step( 0.93, s1 ) * 0.25 );
         float show = 1.0 - smoothstep( 0.3, 1.2, fw );
-        c *= 1.0 + show * ( sh( vec2( id, 3.0 ) ) - 0.5 ) * 0.34;
-        c *= mix( vec3( 1.0 ), mix( vec3( 0.95, 0.99, 1.05 ), vec3( 1.07, 0.99, 0.88 ), sh( vec2( id, 9.0 ) ) ), show );
+        // a quiet difference from stone to stone: a strong one looks like a line that jumps
+        c *= 1.0 + show * ( sh( vec2( id, 3.0 ) ) - 0.5 ) * 0.12;
+        c *= mix( vec3( 1.0 ), mix( vec3( 0.98, 1.0, 1.02 ), vec3( 1.025, 1.0, 0.96 ), sh( vec2( id, 9.0 ) ) ), show );
         float joint = 1.0 - smoothstep( 0.006, 0.006 + max( fw, 0.004 ), e );
         c = mix( c, vec3( 0.05, 0.045, 0.036 ), 0.8 * joint * clamp( 0.03 / max( fw, 0.001 ), 0.0, 1.0 ) );
         // the joint to the paving behind, and black from tyres on the face

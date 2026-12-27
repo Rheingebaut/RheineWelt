@@ -110,8 +110,11 @@ class Mesh {
   }
 }
 
-/** Stones and gutter of all kerbs of a tile. u = metres across, v = stones (kerb) or metres (gutter) along. */
-export function kerbstones(kerbs: readonly KerbLine[], heightAt: HeightAt): { kind: string; geometry: THREE.BufferGeometry }[] {
+/** The back of a stone goes up with the paving behind it so far, metres. */
+const LEANS = 0.015;
+
+/** Stones and gutter of all kerbs of a tile. `behind`: how high the paving lies, so that every stone is seen in its full width. u = metres across, v = stones (kerb) or metres (gutter) along. */
+export function kerbstones(kerbs: readonly KerbLine[], heightAt: HeightAt, behind: (x: number, z: number) => number = () => -Infinity): { kind: string; geometry: THREE.BufferGeometry }[] {
   const [stones, gutter] = [new Mesh(), new Mesh()];
   for (const k of kerbs) {
     const c = courseOf(k);
@@ -134,6 +137,11 @@ export function kerbstones(kerbs: readonly KerbLine[], heightAt: HeightAt): { ki
           const [x, z] = [px + nx * (d + out), pz + nz * (d + out)];
           return [x, (heightAt(x, z) ?? 0) + (ground ? h : LIFT + h + up), z];
         };
+        const back = at(STONE.back, top + 0.002);
+        for (const s of [-0.3, 0, 0.3]) {
+          const h = behind(back[0] + nz * s, back[2] - nx * s);
+          if (h < back[1] + LEANS) back[1] = Math.max(back[1], h + 0.001);
+        }
         const v = count + (end ? 0.9999 : 0.0001);
         const front = [-nx, 0, -nz] as const;
         const row = [
@@ -141,7 +149,7 @@ export function kerbstones(kerbs: readonly KerbLine[], heightAt: HeightAt): { ki
           stones.point(at(0.005, top - round), front, top + 0.05 - round, v, 0.35),
           stones.point(at(0.005 + round * 0.35, top - round * 0.3), [-nx * 0.7, 0.71, -nz * 0.7], top + 0.05 - round * 0.4, v, 0.1),
           stones.point(at(0.005 + round, top), [0, 1, 0], 0.2, v, 0.05),
-          stones.point(at(STONE.back, top + 0.002), [0, 1, 0], 0.2 + STONE.back - 0.005 - round, v, 0.1),
+          stones.point(back, [0, 1, 0], 0.2 + STONE.back - 0.005 - round, v, 0.1),
         ];
         // end 0 also closes the joint to the stone before
         if (before) for (let q = 0; q < row.length - 1; q++) stones.quad(before[q]!, before[q + 1]!, row[q]!, row[q + 1]!);

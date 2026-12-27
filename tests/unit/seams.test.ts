@@ -28,3 +28,11 @@ it('a pavement between road and lawn gets its stone and worn strip on the lawn s
     expect(new THREE.Triangle(at(0), at(1), at(2)).getNormal(new THREE.Vector3()).y).toBeGreaterThan(0.5); // seen from above
   }
 });
+
+it('the edging stone lies on slabs that rise towards the kerb, in its full width', async () => {
+  // from the lawn at z = 12 the pavement rises by 10 cm per metre
+  const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0.3, 10, 50, 0.3, 10, 50, 0.1, 12, 0, 0.1, 12], 3)).setIndex([0, 2, 1, 0, 3, 2]);
+  const out = await seams([{ geometry: g, kind: 'pave_slabs' }, { geometry: slab(0, 5, 50, 10), kind: 'road_asphalt' }, { geometry: slab(0, 12, 50, 15), kind: 'verge_grass' }], () => 0, tile);
+  const P = out.find((s) => s.kind === 'kerb')!.geometry.getAttribute('position');
+  for (let k = 0; k < P.count; k++) if (P.getZ(k) < 11.98) expect(P.getY(k)).toBeGreaterThan(0.1 + (12 - P.getZ(k)) * 0.1);
+});

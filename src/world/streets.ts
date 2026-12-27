@@ -17,6 +17,7 @@ import { dataUrl } from '../core/base';
 import type { RailLine, StreetEdges, WaterShape } from '../core/types';
 import { LAYER_DETAIL } from './look';
 import { pushTo } from './lines';
+import { LyingOn } from './lying-on';
 import { geometryOf, still } from './meshes';
 import { kerbstones } from './kerbstones';
 import { ALONG_KERBS, Courses, coursesOf } from './laying';
@@ -645,7 +646,9 @@ export class Streets {
       await breathe();
       quiet = new Quiet(baked.filter((s) => SLABS.test(s.kind)).map((s) => s.geometry), kerbs);
       await breathe();
-      const laid = kerbs.length ? kerbstones(kerbs, t.levels?.gutter ?? heightAt!) : [];
+      const behind = new LyingOn();
+      for (const s of pieces) if (/^(pave|verge)_/.test(s.kind) && !s.kind.endsWith('_edge')) behind.add(s.geometry);
+      const laid = kerbs.length ? kerbstones(kerbs, t.levels?.gutter ?? heightAt!, behind.at) : [];
       if (t.levels) for (const s of laid) settle(s.geometry);
       for (const s of laid) if (t.openings?.length) cutGeometry(s.geometry, t.openings);
       // the stones take the place of the baked kerb and gutter
