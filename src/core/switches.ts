@@ -215,6 +215,8 @@ const DEFAULTS = {
   bankPlants: PLAYER,
   /** A concrete wall with dark openings where a small water goes into a pipe or comes out of one (src/water/channel-ends.ts, src/world/channel-ends/); needs `waterLevel`. */
   channelEnds: PLAYER,
+  /** Ponds stand at the height the survey saw of their surface and have a bed under it (src/water/flat-water.ts); needs `waterLevel`. */
+  pondBeds: PLAYER,
   /** Ferns and ivy as bright as the lawn beside them, in damp groups away from paths; in winter most ferns are brown and flat or gone (src/world/vegetation/undergrowth.ts). */
   undergrowth: PLAYER,
   /** Puddles grow over minutes of rain, from the low spots and gutters outwards, and shrink slowly afterwards (src/world/weather/sim.ts). Off: in rain the wet gutters look as if snow lay in them. */

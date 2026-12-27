@@ -166,7 +166,25 @@ export function levelCourse(cuts: Cut[]): void {
 const kept = new Map<string, number>();
 export const forgetLevels = (): void => kept.clear();
 
-function levelOfPond(id: string, pieces: readonly WaterShape[], groundAt: GroundAt, tile: number): number | null {
+/**
+ * The height that much of a pond has in common, null if there is none. A survey from the air sees the water's surface, not the bed: where
+ * it saw it, the heights agree to a few centimetres. Where it did not, the terrain model runs a ramp from bank to bank across the pond.
+ */
+export function seenSurface(heights: readonly number[]): number | null {
+  const v = [...heights].sort((a, b) => a - b);
+  let [most, from, i] = [0, 0, 0];
+  for (let j = 0; j < v.length; j++) {
+    while (v[j]! - v[i]! > SEEN.band) i++;
+    if (j - i + 1 > most) [most, from] = [j - i + 1, i];
+  }
+  return v.length > 8 && most >= SEEN.share * v.length ? v[from + (most >> 1)]! : null;
+}
+/** Heights within this band (metres) are one surface, if this share of the pond has it. */
+const SEEN = { band: 0.05, share: 0.2 };
+/** How deep the bed of a pond is drawn: at its edge, per metre from it, at most. */
+const BED = { edge: 0.1, slope: 0.3, most: 0.7 };
+
+function levelOfPond(id: string, pieces: readonly WaterShape[], groundAt: GroundAt, tile: number, bySurface: boolean): number | null {
   const known = kept.get(id);
   if (known !== undefined) return known;
   const area = pieces.reduce((a, s) => a + areaOf(s.rings![0]!), 0);
@@ -204,6 +222,11 @@ function levelOfPond(id: string, pieces: readonly WaterShape[], groundAt: Ground
   }
   const from = middle.length > 8 ? middle : water;
   if (!from.length) return null;
+  const seen = bySurface ? seenSurface(from) : null;
+  if (seen !== null) {
+    kept.set(id, seen + 0.02);
+    return seen + 0.02;
+  }
   const least = quantile([...from], 0.5) + 0.02;
   const most = Math.min(quantile([...from], 0.75) + 0.05, bank.length ? quantile(bank, 0.1) - FREE : Infinity);
   const level = Math.max(least, most);
@@ -258,9 +281,9 @@ export function streamCuts(shapes: readonly WaterShape[], groundAt: GroundAt): C
 
 /**
  * `shapes`: the waters of the tile and its neighbours, so that both sides of a tile's border come to the same level; `walls`: lines of
- * the walls there. null = no water here.
+ * the walls there; `beds`: ponds take the surface the survey saw and get a bed under it (switch `pondBeds`). null = no water here.
  */
-export function waterLevels(shapes: readonly WaterShape[], tile: Grid, groundAt: GroundAt, walls: readonly (readonly number[])[] = []): WaterLevels | null {
+export function waterLevels(shapes: readonly WaterShape[], tile: Grid, groundAt: GroundAt, walls: readonly (readonly number[])[] = [], beds = false): WaterLevels | null {
   const n = tile.samples;
   const step = tile.size / (n - 1);
   const margin = REACH + 2;
@@ -308,7 +331,7 @@ export function waterLevels(shapes: readonly WaterShape[], tile: Grid, groundAt:
   for (const s of usable) if (s.rings && !FLOWS.has(s.water ?? '')) ponds.set(s.id, [...(ponds.get(s.id) ?? []), s]);
   for (const [id, pieces] of ponds) {
     if (!pieces.some((s) => near(s.rings![0]!))) continue;
-    const height = levelOfPond(id, pieces, groundAt, tile.size);
+    const height = levelOfPond(id, pieces, groundAt, tile.size, beds);
     if (height !== null) for (const s of pieces) if (near(s.rings![0]!)) area(s.rings!, standing, (k) => (level[k] = height));
   }
 
@@ -357,6 +380,7 @@ export function waterLevels(shapes: readonly WaterShape[], tile: Grid, groundAt:
       continue;
     }
     over[k] = g - level[k]! || 1e-4;
+    if (beds && standing[k]! < 0 && !(stream && streams[k]! <= standing[k]!)) over[k] = Math.min(over[k]!, -Math.min(BED.most, BED.edge - BED.slope * standing[k]!));
     any = true;
   }
   // walls that stand at the edge of the water
