@@ -21,6 +21,7 @@ import math
 from pathlib import Path
 
 import numpy as np
+from scipy.spatial import cKDTree
 import shapely
 import shapely.ops
 from shapely.geometry import LineString, Point
@@ -34,6 +35,7 @@ CLOSE = 4.0  # gaps between pieces by rule that are closed
 LEAST = 6.0  # shorter runs beside a drop or water guard nothing
 WATER = 11.0  # half of a run lies nearer to water than this: a railing at the water
 LEAST_STAIR, LEAST_PLAY = 2.0, 20.0  # the same beside stairs, and round a playground
+BUILT = {"w1085311385", "w1191353515", "w1301531609"}  # stairs whose model (public/models/) brings its own hand rails: none beside them
 WALLS = ("brick", "render_wall", "concrete_light", "concrete", "steel_rail", "galvanised", "rail_white")
 
 
@@ -69,14 +71,18 @@ def parapets(site):
             f = site.world.dir / "bridges" / f"{ix + i}_{iz + j}" / "bridges.glb"
             if not f.exists():
                 continue
-            for kind, t in upright(f, site.window.bounds).items():
-                if kind in WALLS:
-                    out += [LineString(p) for p in t]
+            faces = [q for kind, t in upright(f, site.window.bounds).items() if kind in WALLS for q in t]
+            if not faces:
+                continue
+            # the walls under a deck end as high as the road and stop nobody: only what is as high as the parapet beside it
+            mid, tops = np.array([(a + b) / 2 for a, b, _ in faces]), np.array([y for _, _, y in faces])
+            near = cKDTree(mid).query_ball_point(mid, 2.5)
+            out += [LineString([a, b]) for (a, b, y), n in zip(faces, near) if y > tops[n].max() - 0.45]
     return out
 
 
 def upright(path, frame):
-    """{kind: [two ends of each upright face, from above]} that reach above the ground beside them."""
+    """{kind: [two ends of each upright face, from above, and its top]} that reach above the ground beside them."""
     import struct
     b = path.read_bytes()
     n = struct.unpack_from("<I", b, 12)[0]
@@ -101,7 +107,7 @@ def upright(path, frame):
                 u, v = q[(k + 1) % 3] - q[k], q[(k + 2) % 3] - q[k]
                 if d[k] < 0.02 or abs(u[0] * v[1] - u[1] * v[0]) > 2e-3 or np.ptp(t[:, 1]) < 0.15 or not (frame[0] < q[0, 0] < frame[2] and frame[1] < q[0, 1] < frame[3]):
                     continue
-                out.setdefault(node.get("extras", {}).get("kind", ""), []).append((q[k], q[(k + 1) % 3]))
+                out.setdefault(node.get("extras", {}).get("kind", ""), []).append((q[k], q[(k + 1) % 3], t[:, 1].max()))
     return out
 
 
@@ -240,7 +246,10 @@ def lay(site, baked, notes):
     for r in was:
         if r["from"] != "map":
             groups.setdefault((r["why"], r.get("id"), r["t"]), []).append(r)
-    for (why, _, _), runs in groups.items():
+    for (why, oid, _), runs in groups.items():
+        if oid in BUILT:
+            notes["stairs with hand rails of their own"] += 1
+            continue
         lines = [LineString(np.reshape(r["line"], (-1, 2))) for r in runs]
         if why.startswith("drop"):
             n = len(lines)
