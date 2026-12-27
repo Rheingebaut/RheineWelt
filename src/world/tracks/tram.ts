@@ -324,6 +324,14 @@ export function* tram(items: readonly Surface[], out: Surface[], near: Near[], l
   }
   for (const chain of lists) {
     for (const side of [0, 1] as const) {
+      // at the end of the tile the other track is already in the next one: it goes on as before
+      for (const list of [chain.slice(0, 16).reverse(), chain.slice(-16)]) {
+        list.forEach((s, i) => {
+          const before = list[i - 1];
+          if (!before?.own || !s.own || soft(s) || before.next[side] !== 'track' || s.next[side] === 'track' || s.next[side] === 'street') return;
+          [s.next[side], s.wide[side], s.edge[side]] = ['track', before.wide[side], before.edge[side] + level.get(s)! - level.get(before)!];
+        });
+      }
       // no jumps in the edge: it widens gradually
       const pull = (s: Station, o: Station): void => {
         if (!s.own || !o.own || soft(s) || soft(o) || s.next[side] === 'track') return;
@@ -507,10 +515,16 @@ export function* tram(items: readonly Surface[], out: Surface[], near: Near[], l
     const s = grid.nearest((r.e.a[0] + r.e.b[0]) / 2 + r.e.nx * (HALF_RAIL + RAIL_AT * r.side), (r.e.a[1] + r.e.b[1]) / 2 + r.e.nz * (HALF_RAIL + RAIL_AT * r.side), 1.5, (o) => o.line === r.line) ?? null;
     return { ...r, half: HALF_RAIL, bed: s?.bed ?? bedOf(r.e) };
   });
+  /** The next tile smooths its bed on its own and may come out a finger's breadth higher: the ends of the rails stay on top of it. */
+  const atEdge = (x: number, z: number): number => {
+    if (!area) return 0;
+    const inside = Math.min(x - area.x0, area.x0 + area.size - x, z - area.z0, area.z0 + area.size - z);
+    return 0.014 * (1 - smooth(0.2, 1.7, inside));
+  };
   const lay = (x: number, z: number): Lay => {
     const s = nearest(x, z);
     const y = s?.y ?? groundAt(x, z) ?? 0;
-    if (s?.own) return { y: (even(x, z, (o) => o.bed !== 'ballast') ?? y) + (s.bed === 'grass' ? 0.004 : 0), soil: s.bed === 'grass' };
+    if (s?.own) return { y: (even(x, z, (o) => o.bed !== 'ballast') ?? y) + (s.bed === 'grass' ? 0.004 : 0) + atEdge(x, z), soil: s.bed === 'grass' };
     const t = top(x, z)?.y ?? y;
     return { y: Math.abs(t - y) < 0.14 ? t : y, soil: false };
   };
