@@ -1017,7 +1017,7 @@ export class TileStream {
       host.stats.buildingTriangles += b.triangles;
     }
     await breathe();
-    await planned;
+    if ((await planned) && houses) await houses.cutCanopies(this.dressing!.carportRings(t.id), insideRing, t.id);
     const yards = planBarriers({ runs: this.dressing?.gardensIn(t.id)?.runs ?? [], pieces: [] }, host.standAt, this.open);
     if (things.fences || yards.panels.length) {
       const layer = await drawBarriers([...(things.fences ? [things.fences] : []), yards], dataUrl('/textures/buildings'), this.anisotropy);

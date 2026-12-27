@@ -33,6 +33,8 @@ export interface KitMaterials {
   glass: THREE.Material;
   cutout: THREE.Material;
   decal: THREE.Material;
+  /** The material `opaque` with the pictures of another folder (color.jpg, orm.jpg, normal.jpg): the same shader. */
+  repaint(base: string): Promise<THREE.Material>;
 }
 
 /** `night` 0..1 lights the lamps. */
@@ -41,28 +43,38 @@ export async function kitMaterials(base: string, night: { value: number }, aniso
     texture(`${base}/kit_color.jpg`, true, anisotropy), texture(`${base}/kit_orm.jpg`, false, anisotropy), texture(`${base}/kit_normal.jpg`, false, anisotropy),
     texture(`${base}/signs.jpg`, true, anisotropy), texture(`${base}/prints.jpg`, true, anisotropy), texture(`${base}/cutout.png`, true, anisotropy), texture(`${base}/decals.png`, true, anisotropy),
   ]);
-  const opaque = new THREE.MeshStandardMaterial({ map: color, roughnessMap: orm, metalnessMap: orm, normalMap: normal, normalScale: new THREE.Vector2(0.8, 0.8), metalness: 1, roughness: 1, vertexColors: true });
-  opaque.name = 'street kit';
-  opaque.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uSigns: { value: signs }, uPrints: { value: prints }, uNight: night });
-    // a lamp that was knocked over is dark
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vStands; varying float vSeed;\n' + LAMP_NOW).replace('#include <begin_vertex>', `#include <begin_vertex>
-      vStands = 1.; vSeed = .5;
-      #ifdef USE_INSTANCING
-      vStands = step(.7, normalize(instanceMatrix[1].xyz).y);
-      vSeed = seedAt(instanceMatrix[3].xz);
-      #endif`);
-    s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D uSigns; uniform sampler2D uPrints; uniform float uNight; varying float vStands; varying float vSeed;\n' + LAMP_NOW)
-      .replace('#include <map_fragment>', `float part = ${PART};
-        { vec4 a = texture2D(map, vMapUv), b = texture2D(uSigns, vMapUv), c = texture2D(uPrints, vMapUv);
-          diffuseColor.rgb *= part < .5 ? a.rgb : part < 1.5 ? b.rgb : part < 2.5 ? c.rgb : vec3(.75); }`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nif (part > .5) roughnessFactor = part < 1.5 ? .42 : .55;')
-      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nif (part > .5) metalnessFactor = 0.;')
-      .replace('#include <normal_fragment_maps>', 'vec3 plainNormal = normal;\n#include <normal_fragment_maps>\nif (part > .5) normal = plainNormal;')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif (part > 2.5) totalEmissiveRadiance += vColor.rgb * (.12 + 5. * lampNow(uNight, vSeed) * vStands);');
+  const solid = (color: THREE.Texture, orm: THREE.Texture, normal: THREE.Texture): THREE.Material => {
+    const opaque = new THREE.MeshStandardMaterial({ map: color, roughnessMap: orm, metalnessMap: orm, normalMap: normal, normalScale: new THREE.Vector2(0.8, 0.8), metalness: 1, roughness: 1, vertexColors: true });
+    opaque.name = 'street kit';
+    opaque.onBeforeCompile = (s) => {
+      Object.assign(s.uniforms, { uSigns: { value: signs }, uPrints: { value: prints }, uNight: night });
+      // a lamp that was knocked over is dark
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vStands; varying float vSeed;\n' + LAMP_NOW).replace('#include <begin_vertex>', `#include <begin_vertex>
+        vStands = 1.; vSeed = .5;
+        #ifdef USE_INSTANCING
+        vStands = step(.7, normalize(instanceMatrix[1].xyz).y);
+        vSeed = seedAt(instanceMatrix[3].xz);
+        #endif`);
+      s.fragmentShader = s.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform sampler2D uSigns; uniform sampler2D uPrints; uniform float uNight; varying float vStands; varying float vSeed;\n' + LAMP_NOW)
+        .replace('#include <map_fragment>', `float part = ${PART};
+          { vec4 a = texture2D(map, vMapUv), b = texture2D(uSigns, vMapUv), c = texture2D(uPrints, vMapUv);
+            diffuseColor.rgb *= part < .5 ? a.rgb : part < 1.5 ? b.rgb : part < 2.5 ? c.rgb : vec3(.75); }`)
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nif (part > .5) roughnessFactor = part < 1.5 ? .42 : .55;')
+        .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nif (part > .5) metalnessFactor = 0.;')
+        .replace('#include <normal_fragment_maps>', 'vec3 plainNormal = normal;\n#include <normal_fragment_maps>\nif (part > .5) normal = plainNormal;')
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif (part > 2.5) totalEmissiveRadiance += vColor.rgb * (.12 + 5. * lampNow(uNight, vSeed) * vStands);');
+    };
+    opaque.customProgramCacheKey = () => 'street-kit';
+    return opaque;
   };
-  opaque.customProgramCacheKey = () => 'street-kit';
+  const opaque = solid(color, orm, normal);
+  const repaint = async (base: string): Promise<THREE.Material> => {
+    const own = await Promise.all([texture(`${base}/color.jpg`, true, anisotropy), texture(`${base}/orm.jpg`, false, anisotropy), texture(`${base}/normal.jpg`, false, anisotropy)]);
+    const m = solid(...own);
+    m.name = base.split('/').pop()!;
+    return m;
+  };
 
   const glass = new THREE.MeshStandardMaterial({ color: 0xcfe0db, transparent: true, opacity: 0.2, roughness: 0.06, side: THREE.DoubleSide, depthWrite: false });
   glass.name = 'street glass';
@@ -80,7 +92,7 @@ export async function kitMaterials(base: string, night: { value: number }, aniso
   const decal = new THREE.MeshStandardMaterial({ map: decals, color: 0xb4b2ae, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, roughness: 0.85 });
   decal.name = 'street decal';
   rectFromInstance(decal, 'street-decal', true);
-  return { opaque, glass, cutout, decal };
+  return { opaque, glass, cutout, decal, repaint };
 }
 
 /** Each copy shows its own rectangle `iRect` (u0, v0, u1, v1) of the texture. With `fades`, twice the

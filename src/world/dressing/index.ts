@@ -31,6 +31,9 @@ import { layPaint, liftPaint, updateGround } from './gardens/ground';
 import { gardenItems, gardenModels } from './gardens/look';
 import { type TilePart } from './tile-plan';
 import { isOn } from '../../core/switches';
+import { CarportLayer, loadCarports, type CarportLook } from '../carports';
+import type { Carport } from '../carports/choose';
+import { carportBodies } from '../carports/place';
 import type { PlanAnswer, PlanRequest } from './worker';
 
 const STREET = dataUrl('/models/street');
@@ -174,7 +177,7 @@ export class DressingPlanner {
 
 /** Nothing: what is there when the tiles come one by one. */
 const NONE: DressingPlan = {
-  objects: [], cars: [], decals: [], hedges: [], graves: [], weeds: null, graffiti: [], posters: [], gardens: null, shelters: [],
+  objects: [], cars: [], decals: [], hedges: [], graves: [], weeds: null, graffiti: [], posters: [], gardens: null, carports: [], shelters: [],
   stats: { kit: { placed: {}, mapped: 0, invented: 0, moved: {}, dropped: {}, notDrawn: {} }, cars: null, bicycles: 0, decals: 0, placeMs: 0 },
 };
 
@@ -215,6 +218,9 @@ export class Dressing {
   /** Street names of single tiles. */
   private boards = new Map<string, Maker & { free(): void }>();
   private font: Promise<unknown> | null = null;
+  /** Carports of single tiles (`''` = all at once), and what they are made of; null = switched off. */
+  readonly carports = new Map<string, CarportLayer>();
+  private carportLook: CarportLook | null = null;
   /** Objects with traffic signs on them. */
   private signed = new Map<string, Placed>();
 
@@ -255,7 +261,7 @@ export class Dressing {
     for (const file of await Promise.all(surfaceFiles(base, manifest).map((f) => fetchOk(f).then((r) => r.arrayBuffer())))) surface.add(file);
     const crossings = manifest.bridges ? ((await fetchOk(`${base}/${manifest.bridges.path}/crossings.json`).then((r) => r.json())) as Parameters<typeof readDecks>[0]) : null;
     const plan = planTown({ tiles, edges, surface, standAt, keepFree, kit, cars, signs }, crossings, dressingParts());
-    return new Dressing(plan, collisionOf(plan, kit, cars), kit, cars, standAt, undefined, signs);
+    return new Dressing(plan, [...collisionOf(plan, kit, cars), ...carportBodies(plan.carports, standAt)], kit, cars, standAt, undefined, signs);
   }
 
   get stats(): DressingStats {
@@ -274,6 +280,8 @@ export class Dressing {
       layer.add('', [...items(this.plan, lift, '')]);
       layer.reveal('');
     }
+    await this.bringCarports('', this.plan.carports);
+    this.carports.get('')?.layer.reveal('');
     if (this.plan.weeds) this.weeds?.add('', this.plan.weeds);
     this.weeds?.reveal('');
   }
@@ -365,7 +373,7 @@ export class Dressing {
   collisionIn(id: string): ObjectCollision[] {
     const p = this.parts?.get(id);
     const away = new Set(this.away ? p?.cars.filter(this.away).map((c) => c.id) : []);
-    return p ? collisionOf(p, this.kit, this.cars).filter((o) => !this.gone.has(o.id) && !away.has(o.id)) : [];
+    return p ? [...collisionOf(p, this.kit, this.cars), ...(this.carportLook ? carportBodies(p.carports, this.standAt) : [])].filter((o) => !this.gone.has(o.id) && !away.has(o.id)) : [];
   }
 
   /** Garden hedges invented in a tile: the vegetation draws them. */
@@ -401,6 +409,7 @@ export class Dressing {
       layer.add(id, portion);
       await breathe();
     }
+    await this.bringCarports(id, p.carports);
     if (p.weeds) this.weeds?.add(id, p.weeds);
     if (p.gardens) {
       this.beds?.add(id, p.gardens.beds);
@@ -410,6 +419,20 @@ export class Dressing {
     for (const o of this.gone) this.show(o, false);
     if (this.away) for (const c of p.cars) if (this.away(c)) this.show(c.id, false);
     if (this.night.value > 0) await this.lightTile(id, p.objects);
+  }
+
+  private async bringCarports(id: string, list: readonly Carport[]): Promise<void> {
+    if (!this.carportLook || !list.length || this.carports.has(id)) return;
+    const made = new CarportLayer(this.carportLook);
+    this.carports.set(id, made);
+    this.addLayer(made.layer);
+    await made.add(id, list, this.standAt);
+  }
+
+  /** Outlines whose plain roof on posts gives way to a carport; `''` = in all tiles. */
+  carportRings(id: string): number[][] {
+    if (!this.carportLook) return [];
+    return (this.parts ? (this.parts.get(id)?.carports ?? []) : this.plan.carports).map((c) => c.ring);
   }
 
   reveal(id: string): void {
@@ -435,6 +458,12 @@ export class Dressing {
       this.layers.splice(this.layers.indexOf(boards.layer), 1);
       boards.free();
       this.boards.delete(id);
+    }
+    const carports = this.carports.get(id);
+    if (carports) {
+      this.layers.splice(this.layers.indexOf(carports.layer), 1);
+      carports.free();
+      this.carports.delete(id);
     }
     for (const m of this.light.get(id) ?? []) {
       m.removeFromParent();
@@ -475,6 +504,11 @@ export class Dressing {
       this.signs ? this.addSigns(this.signs, anisotropy) : null,
     ]);
     this.addKit(kitMeshes, kitLook);
+    if (on.carports)
+      this.carportLook = await loadCarports(kitLook).catch((e) => {
+        console.warn('world: carports not loaded, the plain roofs stay', e);
+        return null;
+      });
     if (on.graffiti) this.layer(new InstanceLayer('graffiti', graffitiModels(graffitiSheet(anisotropy)), { name: 'iPaint', size: 4 }), (p) => graffitiItems(p.graffiti));
     if (on.posters) this.layer(new InstanceLayer('posters', posterModels(posterSheet(anisotropy)), { name: 'iRect', size: 4 }), (p) => posterItems(p.posters));
     if (on.graves) this.layer(new InstanceLayer('graves', graveModels(this.night), { name: 'iTint', size: 4 }), (p) => graveItems(p.graves, matrixOf));

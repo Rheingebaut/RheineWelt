@@ -5,6 +5,8 @@ import { RoadIndex, insideRing } from '../lines';
 import { carShape, kitShape, type CarCatalogue, type Decal, type Placed, type StreetCatalogue } from './catalogue';
 import { placeCars, type CarStats } from './place-cars';
 import { placeBicycles, placeKit, shelterOutlines, type KitStats } from './place-kit';
+import { chooseCarports, type Carport } from '../carports/choose';
+import { carsUnder } from '../carports/place';
 import { gardenBodies } from './gardens/kit';
 import { graveBodies, placeGraves } from './place-graves';
 import { placeWeeds, type Weeds } from './place-weeds';
@@ -43,6 +45,8 @@ export interface DressingPlan {
   posters: Poster[];
   /** Gardens of the houses of `own`; null = switched off, or the world is planned as a whole. */
   gardens: GardenPart | null;
+  /** Carports (../carports/); empty = switched off. */
+  carports: Carport[];
   /** Outlines of buildings that are drawn as bus shelters instead. */
   shelters: number[][];
   stats: DressingStats;
@@ -78,6 +82,7 @@ export function planDressing(input: PlanInput, on: DressingParts = dressingParts
   const objects = [...plan.placed, ...bicycles];
   const quarter = quarterOf(site, input.tiles);
   const gardens = on.gardens && input.own ? designGardens({ site, tiles: input.tiles, own: input.own, doors: input.tiles.flatMap((t) => t.doors ?? []), classAt: classesOf(input.tiles, input.own) }) : null;
+  const carports = on.carports ? chooseCarports(input.tiles, new Set(shelters.values())) : [];
   const own = input.own ?? input.area ?? null;
   const weeds = on.weeds ? placeWeeds(site, input.tiles, objects, input.kit, quarter, own, input.own ? undefined : Infinity) : null;
   const graffiti = on.graffiti ? placeGraffiti(site, input.tiles, objects, input.kit, quarter, own, input.faces ?? [], input.quiet ?? []) : [];
@@ -85,7 +90,7 @@ export function planDressing(input: PlanInput, on: DressingParts = dressingParts
   const graves = on.graves === false ? [] : placeGraves(site);
   return {
     objects,
-    cars: cars?.placed ?? [],
+    cars: cars ? [...cars.placed, ...carsUnder(carports, input.cars, input.standAt)] : [],
     decals: plan.decals,
     hedges: plan.hedges,
     graves,
@@ -93,6 +98,7 @@ export function planDressing(input: PlanInput, on: DressingParts = dressingParts
     graffiti,
     posters,
     gardens,
+    carports,
     shelters: [...shelters.values()],
     stats: { kit: plan.stats, cars: cars?.stats ?? null, bicycles: bicycles.length, decals: plan.decals.length, placeMs: performance.now() - t0 },
   };

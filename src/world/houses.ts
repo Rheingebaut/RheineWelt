@@ -385,6 +385,78 @@ export class Houses {
     }
   }
 
+  /**
+   * Takes the plain roofs on posts on these outlines out, and nothing else: a house may stand against them. The generator
+   * (tools/bake/facade_gen.py, build_canopy) makes such a roof from its top, the same points 20 cm lower, and posts.
+   */
+  async cutCanopies(rings: readonly number[][], inside: (x: number, z: number, ring: readonly number[]) => boolean, tile?: string): Promise<void> {
+    const within = (x: number, z: number, ring: readonly number[]): boolean => {
+      if (inside(x, z, ring)) return true;
+      for (let i = 0, n = ring.length; i < n; i += 2) {
+        const [ax, az, dx, dz] = [ring[i]!, ring[i + 1]!, ring[(i + 2) % n]! - ring[i]!, ring[(i + 3) % n]! - ring[i + 1]!];
+        const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+        if (Math.hypot(x - ax - dx * t, z - az - dz * t) < 0.12) return true;
+      }
+      return false;
+    };
+    const v = new THREE.Vector3();
+    const m = new THREE.Matrix4();
+    const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+    for (const c of this.chunks) {
+      if (tile !== undefined && !c.id.startsWith(`${tile}/`)) continue;
+      const here = rings.filter((r) => r[0]! > c.box.min.x - 15 && r[0]! < c.box.max.x + 15 && r[1]! > c.box.min.z - 15 && r[1]! < c.box.max.z + 15);
+      if (!here.length) continue;
+      const read = async (o: THREE.Mesh): Promise<Float32Array> => {
+        const P = o.geometry.getAttribute('position');
+        const world = new Float32Array(P.count * 3);
+        for (let i = 0; i < P.count; i++) {
+          v.fromBufferAttribute(P, i).applyMatrix4(o.matrix).toArray(world, i * 3);
+          if (i % 4096 === 4095) await breathe();
+        }
+        return world;
+      };
+      const meshes = ([...c.near.children, ...c.far.children] as THREE.Mesh[]).filter((o) => !(o as THREE.InstancedMesh).isInstancedMesh);
+      /** Heights of the roofs' corners by place, 5 cm wide. */
+      const tops = new Map<string, number[]>();
+      const key = (x: number, z: number): string => `${Math.round(x * 20)}_${Math.round(z * 20)}`;
+      const worlds = new Map<THREE.Mesh, Float32Array>();
+      for (const o of meshes) if (/_(bitumen|trim|far)$/.test(o.name)) worlds.set(o, await read(o));
+      const wholly = (p: Float32Array, t: readonly number[]): boolean => here.some((r) => t.every((i) => within(p[i * 3]!, p[i * 3 + 2]!, r)));
+      for (const [o, p] of worlds) {
+        if (!o.name.endsWith('_bitumen')) continue;
+        const all = o.geometry.index!.array;
+        for (let i = 0; i < all.length; i += 3) {
+          const t = [all[i]!, all[i + 1]!, all[i + 2]!];
+          if (wholly(p, t)) for (const k of t) tops.set(key(p[k * 3]!, p[k * 3 + 2]!), [...(tops.get(key(p[k * 3]!, p[k * 3 + 2]!)) ?? []), p[k * 3 + 1]!]);
+        }
+        await breathe();
+      }
+      const ofRoof = (x: number, y: number, z: number): boolean => {
+        for (const i of [0, -1, 1]) for (const j of [0, -1, 1]) for (const top of tops.get(`${Math.round(x * 20) + i}_${Math.round(z * 20) + j}`) ?? []) if (Math.abs(y - top) < 0.04 || Math.abs(y - top + 0.2) < 0.04) return true;
+        return false;
+      };
+      for (const [o, p] of worlds) {
+        const all = o.geometry.index!.array;
+        const left: number[] = [];
+        for (let i = 0; i < all.length; i += 3) {
+          const t = [all[i]!, all[i + 1]!, all[i + 2]!];
+          if (!(t.every((k) => ofRoof(p[k * 3]!, p[k * 3 + 1]!, p[k * 3 + 2]!)) && wholly(p, t))) left.push(...t);
+          if (i % 6000 === 5997) await breathe();
+        }
+        // in place: the shadow copies share this geometry
+        if (left.length < all.length) o.geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(left), 1));
+      }
+      for (const o of c.near.children as THREE.InstancedMesh[]) {
+        if (!o.isInstancedMesh || o.name !== 'post') continue;
+        for (let i = 0; i < o.count; i++) {
+          o.getMatrixAt(i, m);
+          if (here.some((r) => within(m.elements[12]!, m.elements[14]!, r))) o.setMatrixAt(i, zero);
+        }
+        o.instanceMatrix.needsUpdate = true;
+      }
+    }
+  }
+
   /** Near level inside `near` metres, far level outside. */
   update(eye: THREE.Vector3, near = 220): void {
     for (const c of this.chunks) {
