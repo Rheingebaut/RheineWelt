@@ -79,10 +79,14 @@ export function withSheets(file: ArrayBuffer, only: RegExp, sheets: readonly She
   };
   const material = new Map<string, number | undefined>();
   for (const n of json.nodes) if (n.mesh !== undefined && only.test(n.extras?.kind ?? '')) material.set(n.extras!.kind!, json.meshes[n.mesh]!.primitives[0]!.material);
-  // the new meshes take the nodes of the old ones; nodes that are left over leave the scene
+  // the new meshes take the nodes of the old ones; nodes that are left over leave the scene, and more are added when they do not reach
   const free = json.nodes.filter((n) => n.mesh !== undefined && only.test(n.extras?.kind ?? ''));
   const full = sheets.filter((s) => s.index.length);
-  if (full.length > free.length) throw new Error('roads.glb: more meshes than places for them');
+  while (free.length < full.length) {
+    const n: Json['nodes'][number] = {};
+    json.scenes[0]!.nodes.push(json.nodes.push(n) - 1);
+    free.push(n);
+  }
   free.forEach((n, i) => {
     const s = full[i];
     if (!s) {

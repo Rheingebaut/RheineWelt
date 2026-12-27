@@ -3,6 +3,7 @@
 // keeps its width unless something real changes it. So every spring is judged: a corner, a mapped parking bay, a crossing or a
 // house that stands at the kerb keeps it; anything else becomes a straight line (a bulge), a clean bend or a long easy taper (two widths). Carriageway, gutter, kerb and
 // paving move together; the back edge of the pavement stays where it is, so that no gap opens in front of gardens and houses.
+// A kerb is baked in pieces, a new one wherever what lies behind it changes (pavement, bank): pieces that touch are judged as one line.
 // Works on one tile: near its border the line stays, because the neighbour must meet it there. Pure.
 import type { KerbLine, ParkingRow } from '../core/types';
 import { RingIndex, pushTo } from './lines';
@@ -72,6 +73,9 @@ interface Move {
   deep: number;
   nx: number;
   nz: number;
+  /** The way to the pavement's side across the new line. */
+  ax: number;
+  az: number;
 }
 
 const lengths = (line: readonly number[]): number[] => {
@@ -123,24 +127,41 @@ export class EvenKerbs {
         }
       }
     }
-    this.kerbs = kerbs.map((k) => this.even(k, bays));
+    const made = new Map<KerbLine, KerbLine>();
+    for (const c of this.chains(kerbs)) this.whole(c, bays).forEach((k, i) => made.set(c[i]!, k));
+    this.kerbs = kerbs.map((k) => made.get(k)!);
   }
 
   /** How much a point of the street moves. */
   readonly shift = (x: number, z: number): [number, number] => {
     let [sum, dx, dz, best, reach] = [0, 0, 0, Infinity, FADE];
-    for (const m of this.cells.get(Math.floor(x / CELL) * 100003 + Math.floor(z / CELL)) ?? []) {
+    const moves = this.cells.get(Math.floor(x / CELL) * 100003 + Math.floor(z / CELL));
+    if (!moves) return [0, 0];
+    let behind = false;
+    for (const m of moves) {
       const [ex, ez] = [x - m.x, z - m.z];
       const d2 = ex * ex + ez * ez;
       if (d2 > FADE * FADE) continue;
       const w = 1 / (d2 + 0.01) ** 2;
       [sum, dx, dz] = [sum + w, dx + w * m.dx, dz + w * m.dz];
-      if (d2 < best) [best, reach] = [d2, ex * m.nx + ez * m.nz > 0.05 ? Math.min(FADE, m.deep) : FADE];
+      if (d2 < best) {
+        const side = ex * m.nx + ez * m.nz;
+        [best, reach, behind] = [d2, side > 0.05 ? Math.min(FADE, m.deep) : FADE, side > -0.02];
+      }
     }
     if (!sum) return [0, 0];
     const t = Math.min(1, Math.sqrt(best) / reach);
     const f = (1 - t) / sum;
-    return [dx * f, dz * f];
+    [dx, dz] = [dx * f, dz * f];
+    if (!behind) return [dx, dz];
+    // what lay behind the kerb never comes to lie in front of it
+    let [near, off, ax, az] = [Infinity, 0, 0, 0];
+    for (const m of moves) {
+      const [ex, ez] = [x + dx - m.x - m.dx, z + dz - m.z - m.dz];
+      const d2 = ex * ex + ez * ez;
+      if (d2 < near) [near, off, ax, az] = [d2, ex * m.ax + ez * m.az, m.ax, m.az];
+    }
+    return off < 0 ? [dx - ax * off, dz - az * off] : [dx, dz];
   };
 
   /** Whether anything moves near a stretch. */
@@ -160,7 +181,72 @@ export class EvenKerbs {
     return out;
   }
 
-  private even(k: KerbLine, bays: readonly ParkingRow[]): KerbLine {
+  /** Kerbs that go on in each other, in order; the others alone. */
+  private chains(kerbs: readonly KerbLine[]): KerbLine[][] {
+    const key = (x: number, z: number): string => `${Math.round(x * 20)},${Math.round(z * 20)}`;
+    const from = new Map<string, KerbLine[]>();
+    for (const k of kerbs) pushTo(from, key(k.line[0]!, k.line[1]!), k);
+    const next = (k: KerbLine): KerbLine | undefined => {
+      const there = from.get(key(k.line[k.line.length - 2]!, k.line[k.line.length - 1]!));
+      return there?.length === 1 && there[0] !== k ? there[0] : undefined;
+    };
+    const follows = new Map<KerbLine, KerbLine>();
+    const taken = new Set<KerbLine>();
+    for (const k of kerbs) {
+      const n = next(k);
+      if (!n || taken.has(n)) continue;
+      follows.set(k, n);
+      taken.add(n);
+    }
+    const seen = new Set<KerbLine>();
+    const run = (k: KerbLine): KerbLine[] => {
+      const out: KerbLine[] = [];
+      for (let q: KerbLine | undefined = k; q && !seen.has(q); q = follows.get(q)) {
+        seen.add(q);
+        out.push(q);
+      }
+      return out;
+    };
+    // first those with a beginning, then what goes round in a ring
+    return [...kerbs.filter((k) => !taken.has(k)).map(run), ...kerbs.map(run)].filter((c) => c.length);
+  }
+
+  /** A chain evened as one line, and cut again where its pieces met. */
+  private whole(chain: readonly KerbLine[], bays: readonly ParkingRow[]): KerbLine[] {
+    if (chain.length === 1) return [this.even(chain[0]!, bays)];
+    const all: KerbLine = { ...chain[0]!, line: [], top: [], depth: [], drops: [] };
+    const [joints, banks]: [number[], [number, number][]] = [[0], []];
+    for (const k of chain) {
+      const start = joints[joints.length - 1]!;
+      const skip = all.line.length ? 1 : 0;
+      all.line.push(...k.line.slice(skip * 2));
+      all.top.push(...k.top.slice(skip));
+      all.depth.push(...k.depth.slice(skip));
+      all.drops.push(...k.drops.map(([a, b, why]): KerbLine['drops'][number] => [a + start, b + start, why]));
+      const end = lengths(all.line).pop()!;
+      if (k.behind !== 'pavement') banks.push([start, end]);
+      joints.push(end);
+    }
+    const marks = joints.slice(1, -1);
+    const why = all.drops.length;
+    // the places of the joints go along as lowered stretches without a length
+    const made = this.even({ ...all, behind: 'pavement', drops: [...all.drops, ...marks.map((s): KerbLine['drops'][number] => [s, s, 'corner'])] }, bays, banks);
+    const at = lengths(made.line);
+    const cuts = [0, ...made.drops.slice(why).map((d) => d[0]), at[at.length - 1]!];
+    const drops = made.drops.slice(0, why);
+    let done = 0;
+    return chain.map((k, i) => {
+      const [a, b] = [cuts[i]!, cuts[i + 1]!];
+      const s = [a, ...at.filter((v) => v > a + 0.02 && v < b - 0.02), b];
+      const pick = (n: number): number[] => s.map((v) => between(at, made.line.filter((_, q) => q % 2 === n), v));
+      const [X, Z] = [pick(0), pick(1)];
+      const own = drops.slice(done, (done += k.drops.length));
+      return { ...k, line: s.flatMap((_, q) => [X[q]!, Z[q]!]), top: s.map((v) => between(at, made.top, v)), depth: s.map((v) => between(at, made.depth, v)), drops: own.map(([p, q, w]): KerbLine['drops'][number] => [p - a, q - a, w]) };
+    });
+  }
+
+  /** `banks`: stretches with no pavement behind them. */
+  private even(k: KerbLine, bays: readonly ParkingRow[], banks: readonly (readonly [number, number])[] = []): KerbLine {
     const at = lengths(k.line);
     const length = at[at.length - 1]!;
     const n = Math.round(length / STEP) + 1;
@@ -233,7 +319,7 @@ export class EvenKerbs {
         const deep = between(at, k.depth, s[i]!);
         const into = (px - x[i]!) * -(z[i + 1]! - z[i - 1]!) + (pz - z[i]!) * (x[i + 1]! - x[i - 1]!);
         const by = into / l;
-        if (k.behind === 'pavement' && by > 0.15 && deep - by < Math.min(NARROW, deep * 0.6)) narrow = true;
+        if (k.behind === 'pavement' && !banks.some(([p, q]) => s[i]! > p - 1 && s[i]! < q + 1) && by > 0.15 && deep - by < Math.min(NARROW, deep * 0.6)) narrow = true;
       }
       // the new course has to be calmer than the old one
       const sharpest = (at2: (i: number) => [number, number]): number => {
@@ -364,12 +450,30 @@ export class EvenKerbs {
     }
     const now = lengths(out.line);
     out.drops = k.drops.map(([a, b, why]) => [between(sorted, now, a), between(sorted, now, b), why]);
+    // What lies beside goes the shortest way to the new line. A bulge is longer than the line that takes its place: going along
+    // with it point by point, the ground would slide along the kerb and fold.
+    const reach = 24;
+    const shortest = (i: number): [number, number] => {
+      let [best, fx, fz] = [Infinity, 0, 0];
+      for (let q = Math.max(0, i - reach); q < Math.min(n - 1, i + reach); q++) {
+        const [ax, az, ux, uz] = [nx[q]!, nz[q]!, nx[q + 1]! - nx[q]!, nz[q + 1]! - nz[q]!];
+        const t = Math.min(1, Math.max(0, ((x[i]! - ax) * ux + (z[i]! - az) * uz) / (ux * ux + uz * uz || 1)));
+        const [px, pz] = [ax + ux * t - x[i]!, az + uz * t - z[i]!];
+        if (px * px + pz * pz < best) [best, fx, fz] = [px * px + pz * pz, px, pz];
+      }
+      return [fx, fz];
+    };
     // every half metre is enough to say how far it moves in between
     for (let i = 0; i < n; i += 2) {
       if (!off(i) && !(i && off(i - 1)) && !(i < n - 1 && off(i + 1)) && !(i > 9 && off(i - 10)) && !(i < n - 10 && off(i + 10))) continue;
       const [a, b] = [Math.max(0, i - 1), Math.min(n - 1, i + 1)];
       const l = Math.hypot(x[b]! - x[a]!, z[b]! - z[a]!) || 1;
-      const m: Move = { x: x[i]!, z: z[i]!, dx: dx[i]!, dz: dz[i]!, deep: Math.max(0.4, between(at, k.depth, s[i]!) - 0.1), nx: -(z[b]! - z[a]!) / l, nz: (x[b]! - x[a]!) / l };
+      const [mx, mz] = shortest(i);
+      const wide = Math.hypot(nx[b]! - nx[a]!, nz[b]! - nz[a]!) || 1;
+      const [ox, oz] = [-(z[b]! - z[a]!) / l, (x[b]! - x[a]!) / l];
+      // the ground behind makes room for a kerb that comes its way: it never lands in front of it, on the carriageway
+      const room = Math.max(0.4, between(at, k.depth, s[i]!) - 0.1, (mx * ox + mz * oz) * 1.3);
+      const m: Move = { x: x[i]!, z: z[i]!, dx: mx, dz: mz, deep: room, nx: ox, nz: oz, ax: -(nz[b]! - nz[a]!) / wide, az: (nx[b]! - nx[a]!) / wide };
       for (let p = Math.floor((m.x - FADE) / CELL); p <= Math.floor((m.x + FADE) / CELL); p++) {
         for (let q = Math.floor((m.z - FADE) / CELL); q <= Math.floor((m.z + FADE) / CELL); q++) {
           const key = p * 100003 + q;

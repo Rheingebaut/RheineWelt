@@ -37,6 +37,8 @@ const FOOT = [5.5, 3] as const;
 const DEEPEST = 7;
 /** From the edge of the tile, metres: nothing changes, all changes. */
 const RIM = [0, 6] as const;
+/** Open ground that is drawn beside a street goes so far under carriageway and paving, metres: more than the two ever differ. */
+const UNDER = 0.06;
 const ON_WHEELS = /^(primary|secondary|tertiary|unclassified|residential|living_street|service)/;
 
 export interface LevelsInput {
@@ -73,6 +75,8 @@ export class Levels {
   /** How far a corner may move (0 … 1): not beside bridges and tunnels. */
   private free: Float32Array;
   private n: number;
+  private road: Uint8Array;
+  private street: Uint8Array;
   private sides = new Map<number, Side[]>();
 
   constructor(private q: LevelsInput) {
@@ -97,8 +101,9 @@ export class Levels {
         }
       }
     }
-    const [road, street, free] = this.street();
+    const [road, street, free] = this.streets();
     this.free = free;
+    [this.road, this.street] = [road, street];
     this.fit(road, street);
     let sum = 0;
     for (let j = 0; j < n; j++) {
@@ -116,7 +121,7 @@ export class Levels {
   }
 
   /** Corners of the grid on carriageways; those on streets as a whole and a cell round them; and how far each may move (0 … 1). */
-  private street(): [road: Uint8Array, street: Uint8Array, free: Float32Array] {
+  private streets(): [road: Uint8Array, street: Uint8Array, free: Float32Array] {
     const { q, n } = this;
     const [road, street, free] = [new Uint8Array(n * n), new Uint8Array(n * n), new Float32Array(n * n).fill(1)];
     const near = (ax: number, az: number, bx: number, bz: number, r: number, then: (o: number, d: number) => void): void => {
@@ -340,6 +345,37 @@ export class Levels {
     const over = y - this.at(this.q.heights, x, z) - HIGHEST;
     return y + this.paving(x, z) - (over > 0 ? over * this.at(this.free, x, z) : 0);
   };
+
+  /**
+   * How far the corners of the open ground go down in the picture, metres. A triangle of 2 m that the street covers only in part is drawn
+   * whole: from a corner on the carriageway to one that rises behind the kerb it came up through the asphalt as a sharp shard of
+   * lawn. `hide` as in terrain_hide.bin. Only for the eye: one drives on `heights`.
+   */
+  sunk(hide: Uint8Array): Float32Array {
+    const { n, road, q: { x0, z0 } } = this;
+    const out = new Float32Array(n * n);
+    /** What a corner that lies on the street goes down, on the carriageway itself or beside it; below 0: not asked yet. */
+    const known = new Float32Array(n * n).fill(-1);
+    const paved = (o: number): number => {
+      if (known[o]! >= 0) return known[o]!;
+      const k = this.street[o] ? this.behind(x0 + (o % n) * STEP, z0 + Math.floor(o / n) * STEP) : null;
+      return (known[o] = k && k.d >= 0 && k.deep > 0.5 && k.d < Math.min(k.deep, DEEPEST) ? UNDER : 0);
+    };
+    for (let j = 0; j < n - 1; j++) {
+      for (let i = 0; i < n - 1; i++) {
+        const [o, k] = [j * n + i, (j * (n - 1) + i) * 2];
+        for (const far of [0, 1]) {
+          if ((hide[(k + far) >> 3]! >> ((k + far) & 7)) & 1) continue;
+          const t = far ? [o + 1, o + n, o + n + 1] : [o, o + 1, o + n];
+          const lane = t.some((c) => road[c]);
+          if (!t.some((c) => this.street[c])) continue;
+          // the border of the tile stays: the next one meets it there
+          for (const c of t) if (c % n && c % n < n - 1 && c >= n && c < n * (n - 1)) out[c] = Math.max(out[c]!, road[c] ? UNDER : paved(c) || (this.street[c] ? UNDER / 2 : 0), lane && !road[c] ? this.rise(x0 + (c % n) * STEP, z0 + Math.floor(c / n) * STEP) : 0);
+        }
+      }
+    }
+    return out;
+  }
 
   /** Moves the solid pavements ([x, y, z, …]) with the ground. */
   lift(vertices: Float32Array): Float32Array {

@@ -44,3 +44,15 @@ it('streets baked on ground that has gone since come down to it', () => {
   expect(l.laid(100, ground + 0.6, 100)).toBeCloseTo(l.gutter(100, 100) + 0.14, 5);
   expect(l.laid(100, ground + 0.03, 100)).toBeCloseTo(l.gutter(100, 100) + 0.03, 5);
 });
+
+it('ground that is drawn beside the street never comes up through it, while one drives on the ground as it is', () => {
+  const l = town(() => 0);
+  const open = l.sunk(new Uint8Array(5000));
+  const at = (x: number, z: number): number => open[(z / 2) * N + x / 2]!;
+  // on the carriageway, on the pavement, on the lawn behind it
+  expect([at(100, 100), at(100, 104)].every((d) => d >= 0.0599)).toBe(true);
+  expect(at(100, 112)).toBe(0);
+  // what is left out is left alone, and so is the border of the tile
+  expect(l.sunk(new Uint8Array(5000).fill(255)).every((d) => d === 0)).toBe(true);
+  expect(at(0, 100)).toBe(0);
+});

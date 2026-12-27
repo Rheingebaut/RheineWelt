@@ -55,3 +55,23 @@ it('corners stay, and lowered stretches keep their place on the ground', () => {
   const old = 20 + Math.hypot(1, 0.6) * 2 + 2;
   expect(e.drops[0]![0]).toBeCloseTo(40 - (old - 24), 1);
 });
+
+it('kerbs that touch are one line: a bulge over their joints goes, and they still touch', () => {
+  // as baked where a lane leaves: pavement, a stretch of bank round the nose, pavement
+  const parts = [kerb([100, 100, 120, 100, 120.3, 100.6, 121.2, 100.7]), kerb([121.2, 100.7, 121.8, 100, 122, 99.2, 124, 99.2, 124.4, 100], { behind: 'bank', drops: [[0, 1.5, 'driveway']] }), kerb([124.4, 100, 126, 100, 150, 100])];
+  const e = new EvenKerbs(parts, [], [], tile);
+  expect(e.kerbs.map((k) => k.behind)).toEqual(['pavement', 'bank', 'pavement']);
+  for (const k of e.kerbs) {
+    expect(furthest(k, 100)).toBeLessThan(0.12);
+    expect([k.top.length, k.depth.length]).toEqual([k.line.length / 2, k.line.length / 2]);
+  }
+  for (const i of [0, 1]) expect(e.kerbs[i]!.line.slice(-2)).toEqual(e.kerbs[i + 1]!.line.slice(0, 2));
+  const [from, to, why] = e.kerbs[1]!.drops[0]!;
+  expect([Math.abs(from) < 0.05, to > 1 && to < 2, why]).toEqual([true, true, 'driveway']);
+  // what lay behind the kerb is still behind it, what lay on the street in front of it
+  for (let x = 118; x < 128; x += 0.25) {
+    const old = parts.map((k) => k.line).flatMap((l) => Array.from({ length: l.length / 2 - 1 }, (_, i) => l.slice(i * 2, i * 2 + 4))).find((q) => q[0]! <= x && q[2]! > x)!;
+    const at = old[1]! + ((old[3]! - old[1]!) * (x - old[0]!)) / (old[2]! - old[0]!);
+    for (const d of [0.1, 0.5, 1, 2]) expect(at + d + e.shift(x, at + d)[1], `${x} ${d}`).toBeGreaterThan(99.88);
+  }
+});

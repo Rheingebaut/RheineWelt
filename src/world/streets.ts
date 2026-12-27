@@ -137,6 +137,10 @@ const PAINT = 'vec3( 0.50, 0.495, 0.46 )';
 
 const CHUNK = 125;
 const PER = 4;
+/** Road marks move with a kerb by so much at most, metres. */
+const PAINT_MOVES = 0.2;
+/** The baked gutter below the stones of the new one, metres. */
+const GUTTER_BED = 0.006;
 /** Deeper than the terrain ever pokes through the streets (10 cm, by the brook). */
 const BED_DEPTH = 0.15;
 /** The street starts to turn into the photo at this share of the range. */
@@ -641,7 +645,9 @@ export class Streets {
           for (let k = 0; k < P.count; k++) {
             const [x, z] = [P.getX(k), P.getZ(k)];
             const [dx, dz] = t.even.shift(x, z);
-            if (dx || dz) P.setXYZ(k, x + dx, P.getY(k), z + dz);
+            // paint is no rubber: it goes along with small corrections only
+            const f = gltf === marks ? Math.min(1, PAINT_MOVES / (Math.hypot(dx, dz) || 1)) : 1;
+            if (dx || dz) P.setXYZ(k, x + dx * f, P.getY(k), z + dz * f);
           }
           P.needsUpdate = true;
         }
@@ -681,6 +687,8 @@ export class Streets {
       if (t.levels) for (const s of laid) settle(s.geometry);
       for (const s of laid) if (t.openings?.length) cutGeometry(s.geometry, t.openings);
       // the stones take the place of the baked kerb and gutter
+      // … but the baked gutter was wider where the kerb has moved: it stays below them as carriageway
+      if (laid.length) for (const b of baked) if (b.kind.startsWith('gutter_')) laid.push({ geometry: b.geometry.translate(0, -GUTTER_BED, 0), kind: 'road_asphalt' });
       for (const s of [...baked.filter((b) => !laid.length || !/^(kerb|gutter_)/.test(b.kind)), ...laid]) {
         await breathe();
         sort(s.geometry, s.kind);
@@ -771,6 +779,14 @@ export class Streets {
       }
     }
     t.ground.geometry.setIndex(new THREE.BufferAttribute(keep.slice(0, n), 1));
+    if (t.levels) {
+      const [down, wide] = [t.levels.sunk(t.hide), t.size / 2 + 1];
+      for (let v = 0; v < P.count; v++) {
+        const [i, j] = [(P.getX(v) - t.x0) / 2, (P.getZ(v) - t.z0) / 2];
+        if (Number.isInteger(i) && Number.isInteger(j) && down[j * wide + i]) P.setY(v, P.getY(v) - down[j * wide + i]!);
+      }
+      P.needsUpdate = true;
+    }
     return under.map((u) => Uint32Array.from(u));
   }
 
