@@ -215,6 +215,8 @@ const DEFAULTS = {
   /** Fences, railings and garden gates with posts, caps and real rods, drawn only where a run closes something off
    *  (src/world/barriers/fences.ts, runs.ts); needs `barriers`. */
   realFences: PLAYER,
+  /** Railings beside water, streets and paths and on stairs in one design and in whole runs (src/world/barriers/railings.ts); needs `barriers`. */
+  oneRailing: PLAYER,
   riverLevel: false, // the Rhine rises and falls by the calendar: floods, dry gravel (src/water/level/), docs/dev/river-level.md
   /** The dark under every vehicle worked out from its body and tyres instead of a painted patch (src/vehicles/shade.ts). */
   carShade: PLAYER,

@@ -9,7 +9,8 @@ import { OWN, PAINT, type PanelShape, panelShape, pieceShape, wirePicture } from
 import { geometryOf, wallMaterial, type WallLook } from '../meshes';
 import type { RGB } from '../shapes';
 import { type FenceShape, fenceShape, gateShape, heightStep, seed } from './fences';
-import { bridges, postsOf, railingShapes, railOf } from '../finer/railing';
+import { bridges, oneShapes, postsOf, railingShapes, railOf } from '../finer/railing';
+import { paintOf, TALL } from './railings';
 import type { Shapes } from '../finer/load';
 
 /** Metres to the nearest edge of a cell up to which it shows full panels, and simple bands. */
@@ -90,12 +91,12 @@ export class BarrierLayer {
 
   static async create(plans: readonly BarrierPlan[], textures: string, anisotropy: number): Promise<BarrierLayer> {
     const layer = new BarrierLayer();
-    const [mats, railing] = await Promise.all([(shared ??= materials(textures, anisotropy)), railingShapes()]);
-    layer.build(plans, mats, railing);
+    const [mats, railing, one] = await Promise.all([(shared ??= materials(textures, anisotropy)), railingShapes(), oneShapes()]);
+    layer.build(plans, mats, railing, one);
     return layer;
   }
 
-  private build(plans: readonly BarrierPlan[], mats: Materials, railing: Shapes | null): void {
+  private build(plans: readonly BarrierPlan[], mats: Materials, railing: Shapes | null, one: Shapes | null = null): void {
     const cells = new Map<string, Cell>();
     const cellAt = (x: number, y: number, z: number): Cell => {
       const key = cellKey(x, z);
@@ -115,9 +116,15 @@ export class BarrierLayer {
     };
     const shapes = new Map<string, PanelShape>();
     const real = isOn('realFences');
+    if (one) for (const name of one.keys()) if (name.endsWith('.near')) simple.set(one.get(name)!, [one.get(name.replace('.near', '.far'))!, one.get(name.replace('.near', '.far'))!]);
     for (const plan of plans) {
-      if (railing) this.railings(plan.panels, railing, mats, cellAt, put);
+      const rest = one ? plan.panels.filter((p) => !p.one) : plan.panels;
+      if (railing) this.railings(rest, railing, mats, cellAt, put);
       for (const p of plan.panels) {
+        if (one && p.one) {
+          this.oneRailing(p, one, mats, cellAt, put);
+          continue;
+        }
         if (railing && railOf(p)) continue;
         const high = heightStep(p.h);
         const fence = real ? fenceShape(p.sort, high) : null;
@@ -317,6 +324,39 @@ export class BarrierLayer {
     }
   }
 
+  /** One panel of a railing laid in whole runs: from post to post, with the posts it brings and the closed ends of a hand rail. */
+  private oneRailing(p: Panel, shapes: Shapes, mats: Materials, cellAt: (x: number, y: number, z: number) => Cell, put: Put): void {
+    const { shape, posts, ends } = p.one!;
+    const [dx, dy, dz] = [p.b[0] - p.a[0], p.b[1] - p.a[1], p.b[2] - p.a[2]];
+    const flat = Math.hypot(dx, dz) || 1;
+    const tall = p.h / TALL[shape];
+    const paint = paintOf(p.age ?? 0.5);
+    const cell = cellAt((p.a[0] + p.b[0]) / 2, p.a[1], (p.a[2] + p.b[2]) / 2);
+    const add = (name: string, m: THREE.Matrix4): BarrierLayer['laid'][number] => {
+      const key = `one ${name}`;
+      const l: BarrierLayer['laid'][number] = { panel: p, cell, near: [{ key, index: cell.batches.get(key)?.matrices.length ?? 0 }], far: [cell.bands.position.length / 3, 0] };
+      put(cell, key, shapes.get(`${name}.near`)!, mats.metal, false, m, paint);
+      model(cell.bands, shapes.get(`${name}.far`)!, m, paint);
+      l.far[1] = cell.bands.position.length / 3;
+      return l;
+    };
+    /** Upright whatever the slope; `way` = 1 along the run, −1 against it. */
+    const stand = (at: readonly [number, number, number], way: number, lean = 0): THREE.Matrix4 =>
+      new THREE.Matrix4().set((dx / flat) * way, 0, (-dz / flat) * way, at[0], lean * way, tall, 0, at[1], (dz / flat) * way, 0, (dx / flat) * way, at[2], 0, 0, 0, 1);
+    // every other one is turned round, so that the same rust does not show in every field
+    const [from, way] = seed(p.a[0], p.a[2], 3) < 0.5 ? [p.a, 1] as const : [p.b, -1] as const;
+    this.laid.push(add(shape, new THREE.Matrix4().set((dx / 2) * way, 0, (-dz / flat) * way, from[0], (dy / 2) * way, tall, 0, from[1], (dz / 2) * way, 0, (dx / flat) * way, from[2], 0, 0, 0, 1)));
+    this.stats.panels++;
+    const more: BarrierLayer['laid'] = [];
+    if (posts[0]) more.push(add(`${shape}.post`, stand(p.a, 1)));
+    if (posts[1]) more.push(add(`${shape}.post`, stand(p.b, 1)));
+    if (shape === 'tube') {
+      if (ends[0]) more.push(add('tube.end', stand(p.a, -1, dy / flat)));
+      if (ends[1]) more.push(add('tube.end', stand(p.b, 1, dy / flat)));
+    }
+    this.posts.set(p, more);
+  }
+
   /** The panels between a and b lie down, to the side the vehicle went (dx, dz). */
   lay(ax: number, az: number, bx: number, bz: number, dx: number, dz: number): void {
     const [mx, mz, half] = [(ax + bx) / 2, (az + bz) / 2, Math.hypot(bx - ax, bz - az) / 2];
@@ -421,7 +461,7 @@ function paintAt(x: number, z: number): RGB {
 }
 
 /** A simple model, stood where `m` says, among the bands. */
-function model(out: Cell['bands'], g: THREE.BufferGeometry, m: THREE.Matrix4): void {
+function model(out: Cell['bands'], g: THREE.BufferGeometry, m: THREE.Matrix4, paint: RGB = [1, 1, 1]): void {
   const [at, normal, colour] = [g.getAttribute('position'), g.getAttribute('normal'), g.getAttribute('color')];
   const [p, n, turn] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Matrix3().getNormalMatrix(m)];
   const index = g.index!;
@@ -431,7 +471,7 @@ function model(out: Cell['bands'], g: THREE.BufferGeometry, m: THREE.Matrix4): v
     n.fromBufferAttribute(normal, i).applyMatrix3(turn).normalize();
     out.position.push(p.x, p.y, p.z);
     out.normal.push(n.x, n.y, n.z);
-    out.colour.push(colour.getX(i), colour.getY(i), colour.getZ(i));
+    out.colour.push(colour.getX(i) * paint[0], colour.getY(i) * paint[1], colour.getZ(i) * paint[2]);
   }
 }
 

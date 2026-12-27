@@ -50,6 +50,16 @@ export function bridges(panels: readonly Panel[]): Panel[] {
   });
 }
 
+let one: Promise<Shapes | null> | null = null;
+/** The models of the one design (switch `oneRailing`, ../barriers/railings.ts); null as below. */
+export const oneShapes = (): Promise<Shapes | null> =>
+  (one ??= isOn('oneRailing')
+    ? shapes('railings.glb', ['position', 'normal', 'color'], 3).catch((e) => {
+        console.warn('world: railings not loaded, the simple ones are drawn', e);
+        return null;
+      })
+    : Promise.resolve(null));
+
 let made: Promise<Shapes | null> | null = null;
 /** Null when the switch is off or the file is missing: the old shapes stand then. */
 export const railingShapes = (): Promise<Shapes | null> =>

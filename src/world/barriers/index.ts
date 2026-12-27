@@ -21,7 +21,7 @@ export class Barriers {
       here.map(async (id) => {
         const r = await fetch(`${base}/${entry.path}/${id}.json`);
         if (!r.ok) throw new Error(`barriers of ${id}: ${r.status}`);
-        return [id, inUse((await r.json()) as BarrierFile)] as const;
+        return [id, inUse(id, (await r.json()) as BarrierFile)] as const;
       }),
     );
     return new Barriers(new Map(files));

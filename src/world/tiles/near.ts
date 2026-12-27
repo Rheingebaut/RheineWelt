@@ -116,7 +116,7 @@ export class NearStore {
       trees: trees ? parseTrees(trees, t.x0, t.z0) : [],
       shrubs: shrubs ? parseShrubs(shrubs, t.x0, t.z0) : [],
       invented: json<InventedFurniture>(furniture!)?.points ?? [],
-      fences: fenced && inUse(fenced),
+      fences: fenced && inUse(t.id, fenced),
       kerbs: json<StreetEdges>(edges!)?.kerbs ?? [],
       classes, whole,
     };

@@ -2,6 +2,7 @@
 // turns the lines into panels that follow the ground and into solid boxes. Pure, no three.js.
 import type { BarrierLine, BoxCollision, GroundAt, MapPoint, PostCollision } from '../../core/types';
 import { isOn } from '../../core/switches';
+import { type OneShape, planRailings, wholeRailings } from './railings';
 import { completeRuns } from './runs';
 
 interface Barrier {
@@ -19,6 +20,8 @@ export interface BarrierRun extends Barrier {
   retain?: 1;
   /** A low wall with a railing on it (runs.ts). */
   crest?: 1;
+  /** Laid in one piece (railings.ts): evenly spaced posts. 1 = goes on in the next tile, at its start and at its end. */
+  whole?: number[];
   /** [x, z, x, z, …] */
   line: number[];
 }
@@ -74,6 +77,8 @@ export interface Panel {
   age?: number;
   /** What stands on a wall falls with it: the foot of the wall. */
   base?: [number, number, number];
+  /** Railing of the one design (railings.ts), and whether a post stands at a and at b, whether the run ends there. */
+  one?: { shape: OneShape; posts: readonly [boolean, boolean]; ends: readonly [boolean, boolean] };
   /** Broken down by a vehicle: lies on the side its normal points to (1) or the other (−1). */
   down?: 1 | -1;
 }
@@ -86,18 +91,22 @@ export interface BarrierPlan {
 }
 
 /** Colliders are at least this thick (half), so that a fast car does not pass between two steps. */
-const THICK = 0.1;
+export const THICK = 0.1;
 /** Height of a railing on a low wall. */
 const CREST = 0.45;
 /** Longest solid box, and how much the ground may rise under one. */
-const BOX = 10;
-const RISE = 0.5;
+export const BOX = 10;
+export const RISE = 0.5;
 
 export function planBarriers(file: Pick<BarrierFile, 'runs' | 'pieces'>, groundAt: GroundAt, open?: (x: number, z: number) => boolean): BarrierPlan {
   const out: BarrierPlan = { panels: [], pieces: [], boxes: [], posts: [] };
   for (const run of file.runs) {
     const sort = SORTS[run.t];
     if (!sort) continue;
+    if (run.whole) {
+      planRailings(run, groundAt, open, out);
+      continue;
+    }
     const age = Math.abs(Math.sin(run.line[0]! * 12.9898 + run.line[1]! * 78.233) * 43758.5453) % 1;
     for (let i = 0; i + 3 < run.line.length; i += 2) {
       const [ax, az, bx, bz] = [run.line[i]!, run.line[i + 1]!, run.line[i + 2]!, run.line[i + 3]!];
@@ -165,8 +174,11 @@ export function planBarriers(file: Pick<BarrierFile, 'runs' | 'pieces'>, groundA
   return out;
 }
 
-/** What is drawn of a file as baked: with real fences only runs that close something off. */
-export const inUse = (file: BarrierFile, whole = isOn('realFences')): BarrierFile => (whole ? completeRuns(file) : file);
+/** What is drawn of a tile's file as baked: railings in whole runs, and with real fences only runs that close something off. */
+export function inUse(id: string, file: BarrierFile, whole = isOn('realFences'), one = isOn('oneRailing')): BarrierFile {
+  const f = one ? wholeRailings(id, file) : file;
+  return whole ? completeRuns(f) : f;
+}
 
 /** What the older drawing (furniture.ts, vegetation) must leave to this module, and the hedges it draws for it. */
 export function handOver<T extends { barriers: BarrierLine[]; points: MapPoint[] }>(layer: T, file: BarrierFile): T {
