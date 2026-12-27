@@ -2,6 +2,7 @@
 // world in, the same list out. Mapped things keep their place unless it lies on a carriageway or in a
 // house; then they move to the post line half a metre behind the kerb. Inside mapped parks, gardens and
 // nature reserves nothing is invented.
+import { BIN } from './shelter-fit';
 import type { PointObject, RoadLine } from '../../core/types';
 import type { Decal, KitModel, Placed, StreetCatalogue } from './catalogue';
 import { along, face, hash, rectPoint, rectSamples, type KerbPoint, type Rect } from './geometry';
@@ -107,7 +108,7 @@ const DIRECT: Record<string, string> = {
   street_cabinet: 'cabinet-power', fountain: 'fountain', cycle_barrier: 'cycle-barrier', small_pitch: 'play-table-tennis',
 };
 
-export function placeKit(site: Site, kit: StreetCatalogue, shelters: Map<string, number[]>, options: { plots: boolean; wear: boolean; borders?: boolean; signs?: SignBook | null; sharePosts?: boolean } = { plots: true, wear: true }): KitPlan {
+export function placeKit(site: Site, kit: StreetCatalogue, shelters: Map<string, number[]>, options: { plots: boolean; wear: boolean; borders?: boolean; signs?: SignBook | null; sharePosts?: boolean; shelters?: boolean } = { plots: true, wear: true }): KitPlan {
   const placed: Placed[] = [];
   const decals: Decal[] = [];
   const hedges: KitPlan['hedges'] = [];
@@ -164,6 +165,17 @@ export function placeKit(site: Site, kit: StreetCatalogue, shelters: Map<string,
   };
   const ids = new Set<string>();
   const key = (x: number, z: number): string => `${Math.round(x * 10)}_${Math.round(z * 10)}`;
+
+  /** A litter bin at the open end of a shelter, where none is on record near it and there is room. */
+  const litter = (p: PointObject, x: number, z: number, r: number, scaleX = 1): void => {
+    if (!options.shelters || all.some((o) => o.kind === 'bin' && Math.hypot(o.x - x, o.z - z) < 10)) return;
+    for (const u of [-1, 1]) {
+      const [bx, bz] = rectPoint({ x, z, hx: 0, hz: 0, r }, u * (2 * scaleX + 0.55), 0.15);
+      if (!site.free(footprint(BIN, bx, bz, r), 0.1)) continue;
+      put(`${p.id}#litter`, BIN, bx, bz, r, true);
+      return;
+    }
+  };
 
   /** Direction from a point to the road (or path) it belongs to. */
   const toRoad = (x: number, z: number, paths = false): number => {
@@ -305,7 +317,8 @@ export function placeKit(site: Site, kit: StreetCatalogue, shelters: Map<string,
         const ring = shelters.get(p.id);
         if (!ring) {
           if (p.type !== 'public_transport') return count(stats.notDrawn, 'shelter (not at a stop)');
-          single('shelter', toRoad);
+          const s = single('shelter', toRoad);
+          if (s) litter(p, s.x, s.z, s.rotation);
           return;
         }
         const o = outline(ring);
@@ -330,7 +343,7 @@ export function placeKit(site: Site, kit: StreetCatalogue, shelters: Map<string,
             }
           }
         }
-        put(p.id, 'shelter', x, z, face(nx, nz), false, { scaleX });
+        if (put(p.id, 'shelter', x, z, face(nx, nz), false, { scaleX })) litter(p, x, z, face(nx, nz), scaleX);
         return;
       }
       case 'traffic_signal':

@@ -80,8 +80,8 @@ export function planDressing(input: PlanInput, on: DressingParts = dressingParts
   const gardens = on.gardens && input.own ? designGardens({ site, tiles: input.tiles, own: input.own, doors: input.tiles.flatMap((t) => t.doors ?? []), classAt: classesOf(input.tiles, input.own) }) : null;
   const own = input.own ?? input.area ?? null;
   const weeds = on.weeds ? placeWeeds(site, input.tiles, objects, input.kit, quarter, own, input.own ? undefined : Infinity) : null;
-  const graffiti = on.graffiti ? placeGraffiti(site, input.tiles, objects, input.kit, quarter, own, input.faces ?? [], input.quiet ?? []) : [];
-  const posters = on.posters ? placePosters(site, input.tiles, objects, input.kit, quarter, own) : [];
+  const graffiti = on.graffiti ? placeGraffiti(site, input.tiles, objects, input.kit, quarter, own, input.faces ?? [], input.quiet ?? [], on.shelters) : [];
+  const posters = on.posters ? placePosters(site, input.tiles, objects, input.kit, quarter, own, on.shelters) : [];
   const graves = on.graves === false ? [] : placeGraves(site);
   return {
     objects,

@@ -69,7 +69,7 @@ const LOOSE = /^51009_17/;
 const WORKS = /^31001_(2000|21|1310|2140)/;
 const CHURCH = /^31001_304/;
 
-export function placeGraffiti(site: Site, tiles: readonly SiteTile[], objects: readonly Placed[], kit: StreetCatalogue, quarter: Quarter, own: Area | null, faces: readonly Faces[], quiet: readonly { x: number; z: number }[]): Graffito[] {
+export function placeGraffiti(site: Site, tiles: readonly SiteTile[], objects: readonly Placed[], kit: StreetCatalogue, quarter: Quarter, own: Area | null, faces: readonly Faces[], quiet: readonly { x: number; z: number }[], moulded = false): Graffito[] {
   const out: Graffito[] = [];
   const here = (x: number, z: number): boolean => !own || (x >= own.x0 && x < own.x1 && z >= own.z0 && z < own.z1);
   const holy = [...quiet.map((q) => ({ ...q, r: 110 })), ...tiles.flatMap((t) => t.buildings.filter((b) => CHURCH.test(b.fn ?? '')).map((b) => ({ x: b.ring[0]!, z: b.ring[1]!, r: 60 })))];
@@ -259,7 +259,7 @@ export function placeGraffiti(site: Site, tiles: readonly SiteTile[], objects: r
       const back = hash(o.z, o.x) < 0.5;
       on(back ? 0 : Math.PI, 0, m.size[2] / 2 + 0.012, m.size[1] * (0.45 + 0.15 * lot), w, w / 2, word, ink, 0);
     } else if (m && o.model === 'shelter') {
-      if (lot < 0.45 * quarter.at(o.x, o.z) && !spared(o.x, o.z)) on(0, (lot * 97 % 1 - 0.5) * 2, m.size[2] / 2 + 0.012, 1.25, 0.9, 0.45, word, ink, 0);
+      if (lot < 0.45 * quarter.at(o.x, o.z) && !spared(o.x, o.z)) on(0, (lot * 97 % 1 - 0.5) * 2, moulded ? 0.67 : m.size[2] / 2 + 0.012, 1.25, 0.9, 0.45, word, ink, 0);
     } else if (o.signs?.faces[0] && lot < 0.14 && !spared(o.x, o.z)) {
       const f = o.signs.faces[0];
       on(f.turn, f.aside + 0.12, -0.01 - o.signs.radius, f.y - 0.06, 0.13, 0.13, STICKERS + Math.floor(lot * 997 % 4), FILLS[Math.floor(lot * 57 % 8)]![0], 0x15161a);

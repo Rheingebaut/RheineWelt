@@ -23,6 +23,8 @@ export interface DressingParts {
   gardens?: boolean;
   /** Street names on the post of a traffic sign beside them (switch `mouldedSigns`). */
   sharePosts?: boolean;
+  /** Shelters with one poster case and a litter bin beside them (switch `mouldedShelters`). */
+  shelters?: boolean;
 }
 
 export const DRESSING = {
@@ -33,4 +35,4 @@ export const DRESSING = {
 };
 
 /** What is asked for at the start of the game. */
-export const dressingParts = (): DressingParts => ({ plots: DRESSING.plots, borders: !isOn('barriers'), wear: DRESSING.wear, parked: isOn('parkedCars'), graves: isOn('graves'), weeds: isOn('unkraut'), graffiti: isOn('graffiti'), posters: isOn('posters'), gardens: isOn('gaerten'), sharePosts: isOn('mouldedSigns') });
+export const dressingParts = (): DressingParts => ({ plots: DRESSING.plots, borders: !isOn('barriers'), wear: DRESSING.wear, parked: isOn('parkedCars'), graves: isOn('graves'), weeds: isOn('unkraut'), graffiti: isOn('graffiti'), posters: isOn('posters'), gardens: isOn('gaerten'), sharePosts: isOn('mouldedSigns'), shelters: isOn('mouldedShelters') });

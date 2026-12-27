@@ -110,7 +110,7 @@ export async function carMaterials(base: string, plateCell: [number, number], an
   await halve(pictures); // at three metres one sees no difference, and it is the largest picture of all
   const opaque = new THREE.MeshStandardMaterial({ map: pictures, vertexColors: true, roughness: 1, metalness: 1 });
   opaque.name = 'parked car';
-  const dirty = isOn('mouldedBins') || isOn('mouldedSignals') || isOn('mouldedStops');
+  const dirty = isOn('mouldedBins') || isOn('mouldedSignals') || isOn('mouldedStops') || isOn('mouldedShelters');
   opaque.onBeforeCompile = (s) => {
     reflectStreet(s, 1);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 _surf; attribute vec4 iPaint; varying vec2 vSurf; flat varying vec4 vPaint;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurf = _surf; vPaint = iPaint;');

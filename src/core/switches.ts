@@ -50,6 +50,8 @@ const DEFAULTS = {
   mouldedSignals: PLAYER,
   /** Posts of bus and tram stops as in Düsseldorf: framed board with name and lines, timetable (src/world/dressing/stop-look.ts); needs signs and parkedCars. */
   mouldedStops: PLAYER,
+  /** Shelters of bus and tram stops and green litter bins modelled with Blender: glass with a line of dirt, four seat shells, one poster case, a tube light (src/world/dressing/shelter-look.ts); needs parkedCars, whose material draws them. */
+  mouldedShelters: PLAYER,
   /** Backs, rails, clamps, posts and feet of traffic signs, street names and motorway signs modelled with Blender (src/world/dressing/sign-kit.ts); needs signs. */
   mouldedSigns: PLAYER,
   /** Graves in the cemeteries, drawn and solid (src/world/dressing/place-graves.ts); needs streetKit. */
@@ -255,7 +257,7 @@ function fromAddress(key: 'on' | 'off' | 'only'): string[] {
 }
 
 /** A part that cannot work without another: turning the other off turns it off too, unless the address asks for it by name. */
-const NEEDS: Partial<Record<SwitchName, SwitchName>> = { signs: 'streetKit', signals: 'streetKit', parkedCars: 'streetKit', mouldedBins: 'parkedCars', mouldedSignals: 'signals', mouldedStops: 'signs', mouldedSigns: 'signs', graves: 'streetKit', unkraut: 'streetKit', graffiti: 'streetKit', posters: 'streetKit', gaerten: 'streetKit', paintShop: 'blaulicht', arrest: 'blaulicht', tyreShots: 'blaulicht', skyline: 'overview', dentPlace: 'clearDents', crashGlass: 'dentPlace', looseBumper: 'dentPlace', stuntJumps: 'street', trail: 'street', againKey: 'stuntJumps', winch: 'fliegen', airCockpits: 'airModels', railRide: 'rails', calendar: 'clock', japanDay: 'calendar' };
+const NEEDS: Partial<Record<SwitchName, SwitchName>> = { signs: 'streetKit', signals: 'streetKit', parkedCars: 'streetKit', mouldedBins: 'parkedCars', mouldedSignals: 'signals', mouldedStops: 'signs', mouldedSigns: 'signs', mouldedShelters: 'parkedCars', graves: 'streetKit', unkraut: 'streetKit', graffiti: 'streetKit', posters: 'streetKit', gaerten: 'streetKit', paintShop: 'blaulicht', arrest: 'blaulicht', tyreShots: 'blaulicht', skyline: 'overview', dentPlace: 'clearDents', crashGlass: 'dentPlace', looseBumper: 'dentPlace', stuntJumps: 'street', trail: 'street', againKey: 'stuntJumps', winch: 'fliegen', airCockpits: 'airModels', railRide: 'rails', calendar: 'clock', japanDay: 'calendar' };
 
 const state: Record<string, boolean> = { ...DEFAULTS };
 if (search?.has('only')) for (const name of Object.keys(state)) state[name] = fromAddress('only').includes(name);

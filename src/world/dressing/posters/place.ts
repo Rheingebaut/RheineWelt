@@ -1,5 +1,6 @@
 // Where posters hang (issue 53): round the advertising pillars, in the cases of the shelters, back to back on lamp posts, on
 // boards at house walls and pasted on walls and garages. Pure; the same on every visit. The pictures: look.ts.
+import { CASE_OUT, shelterFit } from '../shelter-fit';
 import { hash } from '../geometry';
 import type { Placed, StreetCatalogue } from '../catalogue';
 import type { Quarter } from '../quarter';
@@ -32,7 +33,7 @@ const PILLAR = { r: 0.655, foot: 0.4, top: 2.92, rows: [1.02, 2.12] };
 const SIXTH = Math.PI / 3;
 const SHEDS = /^31001_(246|25)/;
 
-export function placePosters(site: Site, tiles: readonly SiteTile[], objects: readonly Placed[], kit: StreetCatalogue, quarter: Quarter, own: Area | null): Poster[] {
+export function placePosters(site: Site, tiles: readonly SiteTile[], objects: readonly Placed[], kit: StreetCatalogue, quarter: Quarter, own: Area | null, moulded = false): Poster[] {
   const out: Poster[] = [];
   const here = (x: number, z: number): boolean => !own || (x >= own.x0 && x < own.x1 && z >= own.z0 && z < own.z1);
   /** On an object: `u` to its right, `off` out from its axis, when it is turned by `turn`. */
@@ -50,6 +51,11 @@ export function placePosters(site: Site, tiles: readonly SiteTile[], objects: re
         on(o, i, i * SIXTH, 0, 0, (PILLAR.foot + PILLAR.top) / 2, 0, PILLAR.top - PILLAR.foot, BARE, true);
         for (const [k, y] of PILLAR.rows.entries()) on(o, 6 + i * 2 + k, i * SIXTH + 0.02 * ((lot >> i) % 3), 0, 0.004, y + 0.05 * (hash(o.x + i, o.z + k) - 0.5), 0, 0.96, lot + i * 5 + k * 7, true);
       }
+    } else if (o.model === 'shelter' && moulded) {
+      // both sides of the one case
+      const { end } = shelterFit(o.scaleX);
+      on(o, 0, Math.PI / 2, 0, end + CASE_OUT, 1.3, 1.24, 1.24 * TALL, lot);
+      on(o, 1, -Math.PI / 2, 0, CASE_OUT - end, 1.3, 1.24, 1.24 * TALL, lot + 4);
     } else if (o.model === 'shelter') {
       const side = 1.92 * (o.scaleX ?? 1);
       for (const [k, turn] of [Math.PI / 2, -Math.PI / 2].entries()) on(o, k, turn, 0, (k ? -side : side) + 0.09, 1.3, 1.24, 1.24 * TALL, lot + k * 4);

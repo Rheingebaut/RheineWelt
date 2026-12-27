@@ -24,6 +24,8 @@ import { REACH } from '../../vehicles/shade';
 import { collisionOf, fetchOk, planTown, surfaceFiles, type DressingPlan, type DressingStats, type PlanInput } from './plan';
 import { withSignModels } from './place-signs';
 import { loadSigns, SIGNS, type SignBook } from './sign-facts';
+import { BIN, SHELTER_LIGHT, isShelter, shelterFit } from './shelter-fit';
+import { shelterModels } from './shelter-look';
 import { bladeFittings, kitModels, loadSignKit, signKit } from './sign-kit';
 import { footOfSign, nameIds, plateItems, plateMaterial, postItems, signIds, signLook } from './sign-layer';
 import type { KeepFree, SiteTile, readDecks } from './site';
@@ -207,6 +209,8 @@ export class Dressing {
   private felled = new Set<string>();
   private patches = new Map<string, { tile: string; key: string; from: number; count: number }>();
   private lightMaterial = lampLightMaterial(this.night);
+  /** The modelled shelters have a light under the roof. */
+  private litShelters = false;
   /** What stands in each tile planned so far, when the tiles come and go; null = everything is there. */
   private parts: Map<string, TilePart> | null = null;
   private shown = new Set<string>();
@@ -488,7 +492,18 @@ export class Dressing {
     const lights = carLook && isOn('mouldedSignals') ? await mouldedModels('signals.glb', carLook.opaque, SIGNAL_LEVELS, 3.8) : null;
     this.modelledSignals = lights !== null;
     const stops = carLook && this.flags ? await mouldedModels('stops.glb', carLook.opaque, STOP_LEVELS, 3.4) : null;
-    this.addKit(kitMeshes, kitLook, (model) => (bins !== null && isBin(model)) || (lights !== null && isSignal(model)));
+    const shelters = carLook && isOn('mouldedShelters') ? await shelterModels(carLook.opaque, carLook.glass, kitLook.glass, kitLook.opaque) : null;
+    this.litShelters = shelters !== null;
+    this.addKit(kitMeshes, kitLook, (model) => (bins !== null && isBin(model)) || (lights !== null && isSignal(model)) || (shelters !== null && isShelter(model)));
+    if (shelters) {
+      this.layer(new InstanceLayer('shelters', shelters, { name: 'iPaint', size: 4 }), function* (p) {
+        for (const o of p.objects) {
+          if (!isShelter(o.model)) continue;
+          const { model, scale } = o.model === BIN ? { model: 'bin', scale: 1 } : shelterFit(o.scaleX);
+          yield { id: o.id, model, matrix: matrixOf({ ...o, scaleX: scale }), data: [1, 1, 1, 0] };
+        }
+      });
+    }
     if (lights) {
       this.layer(new InstanceLayer('traffic lights', lights, { name: 'iPaint', size: 4 }), function* (p) {
         for (const o of p.objects) if (isSignal(o.model)) yield { id: o.id, model: 'light', matrix: matrixOf(o), data: buttonPaint(o) };
@@ -815,19 +830,22 @@ export class Dressing {
     const cells = new Map<string, { p: number[]; fall: number[]; seed: number[]; index: number[]; heads: number[]; seeds: number[]; ids: string[] }>();
     const [RINGS, STEPS] = [8, 24]; // fine enough to follow kerbs and verges
     for (const o of objects) {
-      const light = this.kit.models[o.model]!.light;
+      const tube = this.litShelters && o.model === 'shelter';
+      const light = tube ? SHELTER_LIGHT : this.kit.models[o.model]!.light;
       if (!light) continue;
       const [c, s] = [Math.cos(o.rotation), Math.sin(o.rotation)];
       const [cx, cz] = [o.x + c * light[0] + s * light[2], o.z - s * light[0] + c * light[2]];
-      const reach = 7 + light[1] * 1.25;
+      const reach = tube ? 4.2 : 7 + light[1] * 1.25;
       const key = `${Math.floor(cx / 125)}_${Math.floor(cz / 125)}`;
       let cell = cells.get(key);
       if (!cell) cells.set(key, (cell = { p: [], fall: [], seed: [], index: [], heads: [], seeds: [], ids: [] }));
       const base = cell.fall.length;
-      cell.heads.push(cx, o.y + light[1] - 0.05, cz);
-      cell.ids.push(o.id);
       const seed = seedAt(o.x, o.z); // the lamp's glass works out the same (materials.ts)
-      cell.seeds.push(seed);
+      if (!tube) { // a tube has no bright point to shine from afar
+        cell.heads.push(cx, o.y + light[1] - 0.05, cz);
+        cell.ids.push(o.id);
+        cell.seeds.push(seed);
+      }
       this.patches.set(o.id, { tile: id, key, from: base, count: (RINGS + 1) * STEPS });
       for (let r = 0; r <= RINGS; r++) {
         for (let q = 0; q < STEPS; q++) {
