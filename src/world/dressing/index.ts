@@ -14,6 +14,7 @@ import { graveItems, graveModels } from './grave-look';
 import { posterItems, posterModels, posterSheet } from './posters/look';
 import { graffitiItems, graffitiModels, graffitiSheet } from './graffiti-look';
 import { InstanceLayer, type LayerItem, type LayerLevel, type LayerModel } from './layer';
+import { binModels, binPaint, isBin } from './bin-look';
 import { GLOWS, METALLIC, carMaterials, kitMaterials, lampLightMaterial, rectFromInstance, type CarMaterials, type KitMaterials } from './materials';
 import { isPlain } from '../../vehicles/palette';
 import { REACH } from '../../vehicles/shade';
@@ -474,7 +475,17 @@ export class Dressing {
       parked ? carMaterials(CARS, this.cars.plateCell, anisotropy) : null,
       this.signs ? this.addSigns(this.signs, anisotropy) : null,
     ]);
-    this.addKit(kitMeshes, kitLook);
+    const bins = carLook && isOn('mouldedBins') ? await binModels(carLook.opaque) : null;
+    this.addKit(kitMeshes, kitLook, bins !== null);
+    if (bins) {
+      this.layer(new InstanceLayer('house bins', bins, { name: 'iPaint', size: 4 }), function* (p) {
+        for (const o of p.objects) {
+          if (!isBin(o.model)) continue;
+          const [model, data] = binPaint(o);
+          yield { id: o.id, model, matrix: matrixOf(o), data };
+        }
+      });
+    }
     if (on.graffiti) this.layer(new InstanceLayer('graffiti', graffitiModels(graffitiSheet(anisotropy)), { name: 'iPaint', size: 4 }), (p) => graffitiItems(p.graffiti));
     if (on.posters) this.layer(new InstanceLayer('posters', posterModels(posterSheet(anisotropy)), { name: 'iRect', size: 4 }), (p) => posterItems(p.posters));
     if (on.graves) this.layer(new InstanceLayer('graves', graveModels(this.night), { name: 'iTint', size: 4 }), (p) => graveItems(p.graves, matrixOf));
@@ -493,7 +504,7 @@ export class Dressing {
     this.make.push({ layer, items });
   }
 
-  private addKit(meshes: Map<string, THREE.BufferGeometry>, look: KitMaterials): void {
+  private addKit(meshes: Map<string, THREE.BufferGeometry>, look: KitMaterials, binsApart: boolean): void {
     const models = new Map<string, LayerModel>();
     for (const [id, m] of Object.entries(this.kit.models)) {
       const parts = (level: string): LayerLevel['parts'] => (['opaque', 'cutout', 'glass'] as const).flatMap((k) => {
@@ -512,7 +523,7 @@ export class Dressing {
       });
     }
     this.layer(new InstanceLayer('street kit', models), function* (p) {
-      for (const o of p.objects) yield { id: o.id, model: o.model, matrix: matrixOf(o) };
+      for (const o of p.objects) if (!binsApart || !isBin(o.model)) yield { id: o.id, model: o.model, matrix: matrixOf(o) };
     });
   }
 

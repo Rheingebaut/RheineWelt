@@ -118,7 +118,10 @@ export async function carMaterials(base: string, plateCell: [number, number], an
         { vec2 at = vMapUv;
           if (part > 1.5 && part < 2.5) { float cell = mod(floor(vPaint.a + .5), ${METALLIC}.); at += vec2(mod(cell, 2.), floor(cell / 2.)) * vec2(${plateCell.join()}); }
           diffuseColor.rgb *= textureGrad(map, at, dFdx(vMapUv), dFdy(vMapUv)).rgb * (part > .5 && part < 1.5 ? vPaint.rgb : vec3(1.)); }`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = part > .5 && part < 1.5 ? min(vSurf.x, .2) : vSurf.x;')
+      .replace('#include <roughnessmap_fragment>', isOn('mouldedBins')
+        // lacquer has .38 in the file; what is rougher is the plastic of a bin's lid (bin-look.ts)
+        ? 'float roughnessFactor = part > .5 && part < 1.5 && vSurf.x < .4 ? min(vSurf.x, .2) : vSurf.x;'
+        : 'float roughnessFactor = part > .5 && part < 1.5 ? min(vSurf.x, .2) : vSurf.x;')
       .replace('#include <metalnessmap_fragment>', `float metalnessFactor = part > .5 && part < 1.5 ? .45 * step(${METALLIC - 0.5}, vPaint.a) : vSurf.y;`);
   };
   opaque.customProgramCacheKey = () => 'parked-car';
