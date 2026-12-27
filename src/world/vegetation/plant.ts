@@ -8,7 +8,7 @@ import { RingIndex, RoadIndex } from '../lines';
 import { onPlatform } from '../stations/plan';
 import type { TreePlacement } from './forest';
 import { alongLine, chainCells, fillArea, hedgeWidth, type HedgePiece } from './hedges';
-import { Neighbours, pickTree, pruneForStreet, type Setting, type VegetationManifest } from './pick-tree';
+import { Neighbours, pickTree, pruneForStreet, shapesFor, type Setting, type VegetationManifest } from './pick-tree';
 
 /** Up to this height and trunk (radius, metres, as drawn) a tree counts as young and thin. */
 const YOUNG = { height: 9, trunk: 0.18 };
@@ -65,6 +65,7 @@ export function plantWorld(tiles: readonly PlantTile[], manifest: VegetationMani
   const buildings = new RingIndex(tiles.flatMap((t) => t.buildings.map((b) => b.ring)));
   const parks = new RingIndex(areas.filter((a) => a.kind === 'park' || a.kind === 'garden').map((a) => a.rings[0]!));
   const woods = new RingIndex(areas.filter((a) => a.kind === 'forest').map((a) => a.rings[0]!));
+  const byHouse = besideHouse(buildings);
   const rowTrees = tiles.flatMap((t) => t.trees.filter((r) => r.flags & 1));
 
   const out = (only === undefined ? tiles : tiles.filter((t) => t.id === only)).map((tile): PlantedTile => {
@@ -90,7 +91,7 @@ export function plantWorld(tiles: readonly PlantTile[], manifest: VegetationMani
               ? 'street'
               : 'garden';
       const species = t.species ? tile.species[t.species - 1]?.name : undefined;
-      const p = pickTree(manifest, { id: `${t.x.toFixed(2)},${t.z.toFixed(2)},${t.seed}`, x: t.x, y: t.y, z: t.z, h: t.h, r: t.r, kind: t.kind === TREE_CONIFER ? 'conifer' : 'broadleaf', species }, setting, near);
+      const p = pickTree(manifest, { id: `${t.x.toFixed(2)},${t.z.toFixed(2)},${t.seed}`, x: t.x, y: t.y, z: t.z, h: t.h, r: t.r, kind: t.kind === TREE_CONIFER ? 'conifer' : 'broadleaf', species }, setting, near, shapesFor(t, setting, byHouse(t.x, t.z), t.room < BESIDE));
       if (setting === 'clipped') p.rotation = rowDirection(t, rowTrees) ?? p.rotation;
       const variant = manifest.species[p.species]!.variants[p.variant]!;
       pruneForStreet(p, variant, t.h, t.room);
@@ -169,7 +170,7 @@ export function plantHedges(lines: readonly { line: readonly number[]; height: n
 }
 
 /** Trees and shrubs that a garden's plan asks for (src/world/dressing/gardens/design.ts). */
-export function plantGardens(plants: readonly GardenPlant[], manifest: VegetationManifest, groundAt: GroundAt): Pick<Hedges, 'placements' | 'keepOut'> & { posts: PostCollision[] } {
+export function plantGardens(plants: readonly GardenPlant[], manifest: VegetationManifest, groundAt: GroundAt, near = new Neighbours()): Pick<Hedges, 'placements' | 'keepOut'> & { posts: PostCollision[] } {
   const out: ReturnType<typeof plantGardens> = { placements: [], keepOut: [], posts: [] };
   for (const g of plants) {
     const y = groundAt(g.x, g.z);
@@ -184,7 +185,7 @@ export function plantGardens(plants: readonly GardenPlant[], manifest: Vegetatio
       out.keepOut.push(crown(p, v.camera));
       continue;
     }
-    const p = pickTree(manifest, { id, x: g.x, y, z: g.z, h: g.h, r: g.r, kind: g.species === 'spruce' ? 'conifer' : 'broadleaf' }, 'garden');
+    const p = pickTree(manifest, { id, x: g.x, y, z: g.z, h: g.h, r: g.r, kind: g.species === 'spruce' ? 'conifer' : 'broadleaf' }, 'garden', near, shapesFor(g, 'garden', true, false));
     const { camera } = manifest.species[p.species]!.variants[p.variant]!;
     const radius = Math.min(0.4, Math.max(0.1, ((camera.trunkRadius ?? 0) - 0.25) * p.scale * (p.spread ?? 1)));
     out.placements.push(p);
@@ -193,6 +194,11 @@ export function plantGardens(plants: readonly GardenPlant[], manifest: Vegetatio
   }
   return out;
 }
+
+/** A crown this near to a house front or a carriageway has no room there, metres. */
+const BESIDE = 8;
+const AROUND = [0, 1, 2, 3, 4, 5, 6, 7].flatMap((k) => [BESIDE / 2, BESIDE].map((d) => [Math.cos((k * Math.PI) / 4) * d, Math.sin((k * Math.PI) / 4) * d] as const));
+const besideHouse = (buildings: RingIndex) => (x: number, z: number): boolean => AROUND.some(([a, b]) => buildings.has(x + a, z + b));
 
 const crossing = (ways: RoadIndex) => (x: number, z: number): boolean => {
   const w = ways.nearest(x, z, 6);
