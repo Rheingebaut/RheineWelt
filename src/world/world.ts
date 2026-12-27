@@ -339,6 +339,7 @@ export class World implements WorldApi {
     const levels = new Map<string, Levels>();
     const drives = new Map<string, Drive[]>();
     const laid = new Map<string, LaidAt | undefined>();
+    const asked = new Map<string, HTMLCanvasElement>();
     const even = new Map<string, EvenKerbs>();
     for (const f of fetched) {
       if (isOn('realPavements') && f.road) {
@@ -355,8 +356,11 @@ export class World implements WorldApi {
       }
       const slabs = slabsIn(drives.get(f.t.id) ?? [], f.t.x0, f.t.z0);
       if (f.surface && (tidy || slabs.length)) {
-        const { picture, plan } = tidyPicture(f.surface.image as CanvasImageSource, manifest.tileSize, slabs, tidy);
+        const roads = tidy && manifest.roads?.tiles.includes(f.t.id) ? await fetch(`${base}/${manifest.roads.path}/${f.t.id}/roads.glb`).then((r) => (r.ok ? r.arrayBuffer() : null)) : null;
+        const reasons = tidy ? { x0: f.t.x0, z0: f.t.z0, streets: roads, areas: f.data?.areas ?? [], buildings: f.data?.buildings ?? [], roads: f.data?.roads ?? [] } : null;
+        const { picture, asked: classes, plan } = tidyPicture(f.surface.image as CanvasImageSource, manifest.tileSize, slabs, tidy, reasons);
         (f.surface as THREE.Texture).image = picture;
+        asked.set(f.t.id, classes);
         laid.set(f.t.id, laidIn(plan, f.t.x0, f.t.z0, manifest.tileSize));
       }
       if (isOn('levelStreets') && f.road && f.data) {
@@ -383,7 +387,7 @@ export class World implements WorldApi {
 
     // 3. plants and street furniture: they look across tile borders, so all tiles at once
     if (fetched.some((f) => f.surface)) {
-      this.ground = new GroundInfo(fetched.map((f) => ({ x0: f.t.x0, z0: f.t.z0, photo: f.photo.image as CanvasImageSource, surface: (f.surface?.image as CanvasImageSource | undefined) ?? null })), this.field.bounds, manifest.tileSize);
+      this.ground = new GroundInfo(fetched.map((f) => ({ x0: f.t.x0, z0: f.t.z0, photo: f.photo.image as CanvasImageSource, surface: asked.get(f.t.id) ?? (f.surface?.image as CanvasImageSource | undefined) ?? null })), this.field.bounds, manifest.tileSize);
     }
     const barriers = isOn('barriers')
       ? await Barriers.load(base, manifest).catch((e) => {

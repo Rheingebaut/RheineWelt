@@ -86,7 +86,7 @@ const clamp = (v: number, a: number, b: number): number => Math.max(a, Math.min(
 const cover = (d: number): number => clamp(0.5 + d / PAINT_CELL, 0, 1);
 
 /** Class of driven ground (src/world/surfaces.ts). */
-const ASPHALT = 1;
+const [ASPHALT, PAVED] = [1, 2];
 
 export function designGardens(input: GardenInput): GardenPart {
   const t0 = performance.now();
@@ -301,7 +301,7 @@ export function designGardens(input: GardenInput): GardenPart {
     }
     // from the gate to the door
     const doorU = h.door ?? (r(12) - 0.5) * h.a * 0.9;
-    if (!shared && (h.door !== null || parcel || h.kind !== 'row')) {
+    if (shared ? input.onePaving && h.door !== null : h.door !== null || parcel || h.kind !== 'row') {
       const gate = gateNear(h, doorU);
       if (gate !== null) {
         const w = 0.55 + 0.1 * r(13);
@@ -412,7 +412,7 @@ export function designGardens(input: GardenInput): GardenPart {
             const [gx, gz] = [(p.x0 + i) * 2 + (q & 1), (p.z0 + j) * 2 + (q >> 1)];
             const [x, z] = [(gx + 0.5) * PAINT_CELL, (gz + 0.5) * PAINT_CELL];
             const cls = classAt?.(x, z) ?? 0;
-            if (shared && cls === ASPHALT) continue; // yards that are driven on stay as they are
+            if (shared && (cls === ASPHALT || (input.onePaving && cls === PAVED))) continue; // yards stay as they are
             const [u, w] = inAxes(h, x, z);
             const e = edge(x, z, u, w, k);
             if (e.out) continue;
@@ -427,7 +427,11 @@ export function designGardens(input: GardenInput): GardenPart {
               const m = cover(Math.min(s.hx - Math.abs(a), s.hz - Math.abs(b)));
               if (m > pave) [pave, kind] = [m, input.onePaving || r(19) >= 0.5 ? Paving.brick : Paving.slabs];
             }
-            if (shared) {
+            if (shared && input.onePaving) {
+              // the ground has given its reason for every yard (ground-reason.ts): what is left is lawn, with pebbles under the eaves
+              const c = cover(0.45 - Math.max(Math.abs(u) - h.a, Math.abs(w) - h.b));
+              if (c > pave) [pave, kind] = [c, Paving.gravel];
+            } else if (shared) {
               // one lawn with a calm edge instead of the photo's patches, and paved round the walls
               const lawn = Math.min(cover((greenRound(x, z) - 0.42) * 7), cover(-1.6 + Math.max(Math.abs(u) - h.a, Math.abs(w) - h.b)));
               if (1 - lawn > pave) pave = 1 - lawn;

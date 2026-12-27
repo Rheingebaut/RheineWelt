@@ -3,6 +3,7 @@
 // one direction for its stones. Runs in the workers that read the picture; whoever asks for a class gets the same answer. Pure.
 // Drives of garages are laid into it first, so that no lawn or earth is left on them. Classes by number: src/world/surfaces.ts.
 import type { Slab } from './drives/plan';
+import { reasonGround, type Reasons } from './ground-reason';
 
 /** Metres shown by the full range of the distance channel, to both sides of a border. */
 export const REACH = 2;
@@ -19,7 +20,10 @@ const STRAIGHT = 1.1;
 const HOUSE = 11;
 
 export interface GroundPlan {
+  /** What the ground is; the streets of the street file are laid ground. */
   classes: Uint8Array;
+  /** What is to be drawn, where that differs: below the streets goes on what lies beside them. */
+  drawn?: Uint8Array;
   /** Direction of the stones, 0..255 for a quarter turn. */
   angle: Uint8Array;
   /** 128 = on the border, above = metres into laid ground, 255 = REACH. */
@@ -259,10 +263,11 @@ export function layDrives(picture: Uint8Array, n: number, metres: number, slabs:
   return out;
 }
 
-/** `metres` = size of a pixel. `slabs`: drives, see `layDrives`. */
-export function planGround(air: Uint8Array, n: number, metres: number, slabs: readonly Slab[] = []): GroundPlan {
+/** `metres` = size of a pixel. `slabs`: drives, see `layDrives`; `reasons`: what ground-reason.ts goes by, without it all laid ground stays. */
+export function planGround(raw: Uint8Array, n: number, metres: number, slabs: readonly Slab[] = [], reasons: Reasons | null = null): GroundPlan {
   const N2 = n * n;
-  const picture = layDrives(air, n, metres, slabs);
+  const reasoned = reasons && reasonGround(raw, n, metres, slabs, reasons);
+  const picture = layDrives(reasoned?.picture ?? raw, n, metres, slabs);
   const classes = picture.slice();
   const few = PATCH / (metres * metres);
   // ---- laid or grown, without what is narrower than about a metre and a half
@@ -369,7 +374,8 @@ export function planGround(air: Uint8Array, n: number, metres: number, slabs: re
     const way = houses.at(s.x / metres - 0.5, s.z / metres - 0.5);
     if (way !== null) over(s, n, metres, 0, (k) => (angle[k] = angleByte(way)));
   }
-  return { classes, angle, distance };
+  if (!reasoned) return { classes, angle, distance };
+  return { classes: classes.map((c, k) => (c === HOUSE || c === 8 ? c : reasoned.street[k] || c)), drawn: classes, angle, distance };
 }
 
 const angleByte = (way: number): number => Math.round((way / (Math.PI / 2) + 1) * 256) & 255;

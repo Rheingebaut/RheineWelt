@@ -7,6 +7,7 @@ import { handOver, type BarrierFile } from '../barriers/plan';
 import { parseShrubs, parseTrees } from '../layers';
 import { fetchOk, surfaceFiles } from './plan';
 import { groundPlan } from '../ground-picture';
+import type { Reasons } from '../ground-reason';
 import { doorsOf } from './gardens/doors';
 import { pointToSegment } from './geometry';
 import { stripsOf, type Slab } from '../drives/plan';
@@ -58,11 +59,11 @@ async function layer(base: string, m: Manifest, t: Manifest['tiles'][number], fe
 }
 
 /** The ground classes of a tile, a number per metre. */
-async function classes(url: string, tidy: boolean, drives: Promise<readonly Slab[]>): Promise<Uint8Array | undefined> {
+async function classes(url: string, tidy: boolean, drives: Promise<readonly Slab[]>, why: Promise<Reasons> | null): Promise<Uint8Array | undefined> {
   if (typeof OffscreenCanvas === 'undefined') return undefined;
   const bitmap = await createImageBitmap(await (await fetchOk(url)).blob(), { colorSpaceConversion: 'none' });
   const N = 500;
-  const slabs = await drives;
+  const [slabs, reasons] = await Promise.all([drives, why]);
   const whole = tidy || slabs.length > 0;
   const M = whole ? bitmap.width : N;
   const g = new OffscreenCanvas(M, M).getContext('2d', { willReadFrequently: true })!;
@@ -72,7 +73,7 @@ async function classes(url: string, tidy: boolean, drives: Promise<readonly Slab
   const { data } = g.getImageData(0, 0, M, M);
   const all = Uint8Array.from({ length: M * M }, (_, i) => data[i * 4]!);
   if (!whole) return all;
-  const { classes: made } = groundPlan(all, M, N / M, slabs, tidy);
+  const { classes: made } = groundPlan(all, M, N / M, slabs, tidy, reasons);
   const at = (i: number): number => Math.floor(((i + 0.5) * M) / N);
   return Uint8Array.from({ length: N * N }, (_, i) => made[at(Math.floor(i / N)) * M + at(i % N)]!);
 }
@@ -87,11 +88,13 @@ async function read(base: string, m: Manifest, t: Manifest['tiles'][number], fen
     const [mapped, edged] = [layer(base, m, t, fences), dir ? fetchOk(`${dir}/edges.json`).then((r) => r.json() as Promise<StreetEdges>) : null];
     const line = straight && edged ? Promise.all([edged, mapped]).then(([e, map]) => new EvenKerbs(e.kerbs, e.parking, map.buildings, { x0: t.x0, z0: t.z0, size: m.tileSize })) : null;
     const garages = drives ? Promise.all([mapped, line ?? edged]).then(([map, edges]) => drivesOfTile(base, m, t, map, edges?.kerbs)).catch(() => []) : Promise.resolve([]);
+    // the same reasons for laid ground as in the picture (tiles/worker.ts)
+    const why = tidy && gardens ? Promise.all([mapped, dir ? bytes(`${dir}/roads.glb`) : null]).then(([map, file]): Reasons => ({ x0: t.x0, z0: t.z0, streets: file, areas: map.areas ?? [], buildings: map.buildings, roads: map.roads })) : null;
     // a tile whose houses or classes are missing has gardens without them
     const yards = gardens
       ? Promise.all([
           m.houses?.tiles.includes(t.id) ? Promise.all([bytes(`${base}/${m.houses.path}/${t.id}/instances.bin`), (parts ??= fetchOk(`${base}/${m.houses.path}/kit/kit.json`).then((r) => r.json()))]).then(([b, k]) => doorsOf(b, k.parts)).catch(() => []) : [],
-          'surface.png' in t.files ? classes(`${base}/tiles/${t.id}/surface.png`, tidy, garages.then((d) => slabsIn(d, t.x0, t.z0))).catch(() => undefined) : undefined,
+          'surface.png' in t.files ? classes(`${base}/tiles/${t.id}/surface.png`, tidy, garages.then((d) => slabsIn(d, t.x0, t.z0)), why).catch(() => undefined) : undefined,
         ])
       : null;
     const [map, heights, solid, edges, even, ...streets] = await Promise.all([

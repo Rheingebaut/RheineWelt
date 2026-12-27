@@ -356,7 +356,7 @@ export class TileStream {
       ways: this.far.ways.size ? this.far.ways : null,
       classes: async (t) => {
         if (!('surface.png' in t.files)) return null;
-        const a = await this.ask({ url: `${base}/tiles/${t.id}`, surface: true, classesOnly: true, tidy: this.tidy, drives: this.drivesOf(t) });
+        const a = await this.ask({ url: `${base}/tiles/${t.id}`, surface: true, classesOnly: true, tidy: this.tidy, ...this.reasonsOf(t), drives: this.drivesOf(t) });
         keepDriven(t.id, a.drives ?? []);
         return a.classes ?? null;
       },
@@ -922,6 +922,12 @@ export class TileStream {
   /** Laid ground gets straight outlines and one pattern (src/world/ground-plan.ts). */
   private readonly tidy = isOn('realPavements') && isOn('cleanGround');
 
+  private reasonsOf({ id, x0, z0 }: Entry): Pick<PictureRequest, 'reasons'> {
+    const { roads } = this.manifest;
+    const streets = roads?.tiles.includes(id) ? new URL(`${this.base}/${roads.path}/${id}/roads.glb`, location.href).href : null;
+    return this.tidy ? { reasons: { x0, z0, streets } } : {};
+  }
+
   private drivesOf({ id, x0, z0 }: Entry): PictureRequest['drives'] {
     const { houses, roads, tileSize } = this.manifest;
     if (!isOn('garageDrives') || !houses || !roads) return undefined;
@@ -931,7 +937,7 @@ export class TileStream {
   }
 
   private pictures(t: Tile): Promise<PictureAnswer> {
-    const p = this.ask({ url: `${this.base}/tiles/${t.id}`, surface: 'surface.png' in t.t.files, classesOnly: false, half: this.half, tidy: this.tidy, drives: this.drivesOf(t.t) });
+    const p = this.ask({ url: `${this.base}/tiles/${t.id}`, surface: 'surface.png' in t.t.files, classesOnly: false, half: this.half, tidy: this.tidy, ...this.reasonsOf(t.t), drives: this.drivesOf(t.t) });
     p.catch(() => undefined); // reported by whoever waits for it
     return p;
   }

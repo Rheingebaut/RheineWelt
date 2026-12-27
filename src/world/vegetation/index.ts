@@ -2,6 +2,7 @@
 // date with the camera.
 import * as THREE from 'three';
 import { dataUrl } from '../../core/base';
+import { isOn } from '../../core/switches';
 import type { GroundAt } from '../../core/types';
 import { paintedAt } from '../dressing/gardens/ground';
 import { isDriven } from '../drives/driven';
@@ -80,11 +81,14 @@ export class Vegetation extends THREE.Group {
     vegetationUniforms.uSunDir.value.copy(sun.direction);
     vegetationUniforms.uSunColor.value.copy(sun.color);
     const kinds: Partial<Record<number, Ground>> = { [SURFACE.lawn]: 'lawn', [SURFACE.meadow]: 'meadow', [SURFACE.forest]: 'forest' };
+    const tidy = isOn('realPavements') && isOn('cleanGround');
     const world: GrassWorld = {
       heightAt: (x, z) => groundAt(x, z) ?? 0,
       groundAt: (x, z) => {
         if (isTrodden(x, z) || isDriven(x, z)) return 'none';
         const garden = paintedAt(x, z); // 0 = no garden here
+        // a garden is painted a step on under the pavement; there the street counts
+        if (garden === 1 && tidy && ground.surfaceAt(x, z) === 1) return 'none';
         return garden === 1 ? 'lawn' : garden ? 'none' : (kinds[ground.surfaceAt(x, z)] ?? 'none');
       },
       ...(ground.known && { known: ground.known }),
