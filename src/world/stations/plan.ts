@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import type { BoxCollision, PostCollision } from '../../core/types';
 import data from '@region/content/traffic/rails/stations.json';
-import { fitOf, solidFit } from './benrath/plan';
+import { fitOf, ownKind, solidFit } from './benrath/plan';
 import { arrives, cutsFree, inCut, lifted, wallFoot } from './ways';
 
 export type Kind = 'board' | 'clock' | 'case' | 'shelter' | 'bench' | 'bin' | 'lamp' | 'low';
@@ -117,8 +117,8 @@ export function guarded(p: Platform, hole: readonly number[], inner: boolean): R
   });
 }
 
-/** The walls under the edge, and those round the stairs. */
-export function walls(p: Platform): Tri[] {
+/** The walls under the edge, and those round the stairs (or not, where a railing stands there). */
+export function walls(p: Platform, parapet = true): Tri[] {
   const out: Tri[] = [];
   const wall = (list: ReturnType<typeof sides>, up: number, down: number): void => {
     for (const [t, u, t2, u2] of list) {
@@ -146,7 +146,7 @@ export function walls(p: Platform): Tri[] {
     }
   }
   // seen from the platform and from the stairs
-  for (const h of p.holes) for (const inner of [true, false]) wall(guarded(p, h, inner), PARAPET, 0);
+  if (parapet) for (const h of p.holes) for (const inner of [true, false]) wall(guarded(p, h, inner), PARAPET, 0);
   return out;
 }
 
@@ -192,7 +192,8 @@ export function solids(p: Platform): { ground: Solid; walls: Solid; posts: PostC
     boxes.push(...more.boxes);
   }
   for (const [kind, t, u, turn] of p.items) {
-    if (fit && kind === 'low') continue;
+    // a mast stands where the lamp of the plan stands
+    if (fit && ownKind(kind) && kind !== 'lamp') continue;
     const y = topAt(p, t);
     const rotation = headingOf(p) - (turn * Math.PI) / 180;
     const post = (side: number, radius: number, height: number): void => {

@@ -4,7 +4,7 @@
 import data from '@region/content/traffic/rails/benrath.json';
 import type { BoxCollision, PostCollision } from '../../../core/types';
 import { isOn } from '../../../core/switches';
-import { headingOf, topAt, worldOf, type P3, type Platform } from '../plan';
+import { headingOf, topAt, worldOf, type Kind, type P3, type Platform } from '../plan';
 
 export interface Fit {
   /** Which of the models: `near34`, `far34` … */
@@ -29,6 +29,11 @@ export const goneRoofs = (): number[][] => (isOn('stationBenrath') ? data.gone :
 const LOW = 3.45;
 const HIGH = 4.02;
 const SCREEN = 2.25;
+/** Height of the lamp masts on the open ends: as in openings.py. */
+export const MAST = 5;
+/** Furniture of the plan that is part of the models here. */
+const OWN: ReadonlySet<Kind> = new Set(['low', 'lamp', 'clock']);
+export const ownKind = (kind: Kind): boolean => OWN.has(kind);
 
 /** Middle of the canopy at t, and half its width. */
 export function wing(f: Fit, t: number): { mid: number; half: number } {

@@ -2,7 +2,7 @@
 // height of its first end. Every piece of furniture faces −z at heading 0, its foot at y = 0.
 import * as THREE from 'three';
 import { rgb, Shape, type Rgb } from '../market/shape';
-import { fitOf, hanging } from './benrath/plan';
+import { fitOf, hanging, MAST, ownKind } from './benrath/plan';
 import { PICTURE, SLABS } from './look';
 import { guarded, lengthOf, ramps, surface, topAt, walls, type P3, type Platform } from './plan';
 
@@ -33,17 +33,17 @@ const local = (base: number) => ([t, y, u]: P3): P3 => [u, y - base, -t];
 
 export function buildPlatform(p: Platform, name: string): Built {
   const base = p.y[0]!;
+  const fit = fitOf(p);
   const to = local(base);
   const s = new Shape(PICTURE.white);
   s.place(0, 0, 0);
-  for (const [a, b, c] of [...walls(p), ...ramps(p).side]) s.tri(to(a), to(b), to(c), CONCRETE);
-  for (const h of p.holes) coping(s, p, h, to);
+  for (const [a, b, c] of [...walls(p, !fit), ...ramps(p).side]) s.tri(to(a), to(b), to(c), CONCRETE);
+  if (!fit) for (const h of p.holes) coping(s, p, h, to);
   for (const e of p.edges) edge(s, p, e, to);
   const halos: number[] = [];
   const pools: Built['pools'] = [];
-  const fit = fitOf(p);
   for (const [kind, t, u, turn] of p.items) {
-    if (fit && kind === 'low') continue;
+    if (fit && ownKind(kind)) continue;
     const y = topAt(p, t) - base;
     s.place(u, y, -t, (-turn * Math.PI) / 180);
     if (kind === 'board') board(s, name);
@@ -63,6 +63,12 @@ export function buildPlatform(p: Platform, name: string): Built {
     const y = topAt(p, t) - base;
     halos.push(u, y + h, -t);
     pools.push([u, y + 0.03, -t, 3]);
+  }
+  for (const [kind, t, u] of fit ? p.items : []) {
+    if (kind !== 'lamp') continue;
+    const y = topAt(p, t) - base;
+    halos.push(u, y + MAST - 0.12, -t);
+    pools.push([u, y + 0.03, -t, 4]);
   }
   return { body: s.geometry(), ground: paved(p, to), halos, pools };
 }
@@ -127,13 +133,14 @@ function clock(s: Shape): void {
 /** The hands of every clock of a platform at this minute of the day. */
 export function hands(p: Platform, minute: number): THREE.BufferGeometry {
   const s = new Shape(PICTURE.white);
-  for (const [kind, t, u, turn] of p.items) {
-    if (kind !== 'clock') continue;
+  const clocks = fitOf(p)?.clocks.map(([t, u, y]) => ({ t, u, turn: 0, y, k: 0.82, off: 0.086 }))
+    ?? p.items.filter(([kind]) => kind === 'clock').map(([, t, u, turn]) => ({ t, u, turn, y: CLOCK.y, k: 1, off: 0.112 }));
+  for (const { t, u, turn, y, k, off } of clocks) {
     for (const back of [0, Math.PI]) {
       s.place(u, topAt(p, t) - p.y[0]!, -t, (-turn * Math.PI) / 180 + back);
       for (const [angle, long, wide] of [[(minute / 720) * 2 * Math.PI, 0.2, 0.05], [((minute % 60) / 60) * 2 * Math.PI, 0.31, 0.035]] as const) {
         // seen from −z the right side is at −x: clockwise there
-        const at = (along: number, side: number): P3 => [-(Math.sin(angle) * along + Math.cos(angle) * side), CLOCK.y + Math.cos(angle) * along - Math.sin(angle) * side, -0.112];
+        const at = (along: number, side: number): P3 => [-k * (Math.sin(angle) * along + Math.cos(angle) * side), y + k * (Math.cos(angle) * along - Math.sin(angle) * side), -off];
         s.quad(at(-0.05, -wide / 2), at(-0.05, wide / 2), at(long, wide / 2), at(long, -wide / 2), DARK);
       }
     }
