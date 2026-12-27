@@ -48,16 +48,47 @@ const hash = (s: string): number => {
   return ((h ^ (h >>> 13)) >>> 0) / 4294967296;
 };
 
-/** Any of them; of trees in several sizes any that needs the least stretching. */
-function pickVariant(variants: readonly VariantInfo[], h: number, dice: number): number {
+/** Any of them; of trees in several sizes any that needs the least stretching, and none that `taken` says stands next to it, as far as there are others. */
+function pickVariant(variants: readonly VariantInfo[], h: number, dice: number, taken: (variant: number) => number = () => 0): number {
   if (variants[0]!.size === undefined) return Math.floor(dice * variants.length);
   const off = (v: VariantInfo): number => Math.abs(Math.log(h / v.height));
   const size = variants.reduce((a, b) => (off(b) < off(a) ? b : a)).size;
   const fit = variants.flatMap((v, i) => (v.size === size ? [i] : []));
-  return fit[Math.floor(dice * fit.length)]!;
+  const from = Math.floor(dice * fit.length);
+  const turned = fit.map((_, i) => fit[(from + i) % fit.length]!);
+  return turned.reduce((a, b) => (taken(b) < taken(a) ? b : a));
 }
 
-export function pickTree(manifest: VegetationManifest, t: RealTree, setting: Setting): TreePlacement {
+/** Metres within which two trees of one kind should not have the same shape: two places along a row. */
+const APART = 26;
+
+/** Remembers which shapes stand where. Shapes of one kind repeat every `shapes` variants (young, middle, old). */
+export class Neighbours {
+  private cells = new Map<string, { x: number; z: number; shape: number }[]>();
+  constructor(private shapes = 4) {}
+
+  private key = (species: string, i: number, j: number): string => `${species}|${i}|${j}`;
+
+  /** How much a shape is already seen round a place, nearer ones counting more. */
+  seen(species: string, x: number, z: number, variant: number): number {
+    const [i, j] = [Math.floor(x / APART), Math.floor(z / APART)];
+    let sum = 0;
+    for (let a = i - 1; a <= i + 1; a++)
+      for (let b = j - 1; b <= j + 1; b++)
+        for (const t of this.cells.get(this.key(species, a, b)) ?? []) if (t.shape === variant % this.shapes) sum += Math.max(0, 1 - Math.hypot(t.x - x, t.z - z) / APART) ** 2;
+    return sum;
+  }
+
+  add(species: string, x: number, z: number, variant: number): void {
+    const k = this.key(species, Math.floor(x / APART), Math.floor(z / APART));
+    const list = this.cells.get(k);
+    const t = { x, z, shape: variant % this.shapes };
+    if (list) list.push(t);
+    else this.cells.set(k, [t]);
+  }
+}
+
+export function pickTree(manifest: VegetationManifest, t: RealTree, setting: Setting, near?: Neighbours): TreePlacement {
   const { latin, rules } = manifest.treeRules;
   const slim = t.r / t.h;
   let id = t.species ? latin[t.species.split(' ')[0]!] : undefined;
@@ -68,7 +99,8 @@ export function pickTree(manifest: VegetationManifest, t: RealTree, setting: Set
     id = models.find((m) => (d -= m[1]) <= 0)?.[0] ?? models[0]![0];
   }
   const variants = manifest.species[id]!.variants;
-  const variant = pickVariant(variants, t.h, hash(`${t.id}v`));
+  const variant = pickVariant(variants, t.h, hash(`${t.id}v`), near && ((v) => near.seen(id, t.x, t.z, v)));
+  near?.add(id, t.x, t.z, variant);
   const v = variants[variant]!;
   const scale = t.h / v.height;
   const spread = Math.min(1.2, Math.max(0.8, t.r / (v.crownRadius * scale)));

@@ -8,7 +8,7 @@ import { RingIndex, RoadIndex } from '../lines';
 import { onPlatform } from '../stations/plan';
 import type { TreePlacement } from './forest';
 import { alongLine, chainCells, fillArea, hedgeWidth, type HedgePiece } from './hedges';
-import { pickTree, pruneForStreet, type Setting, type VegetationManifest } from './pick-tree';
+import { Neighbours, pickTree, pruneForStreet, type Setting, type VegetationManifest } from './pick-tree';
 
 /** Up to this height and trunk (radius, metres, as drawn) a tree counts as young and thin. */
 const YOUNG = { height: 9, trunk: 0.18 };
@@ -68,6 +68,7 @@ export function plantWorld(tiles: readonly PlantTile[], manifest: VegetationMani
   const rowTrees = tiles.flatMap((t) => t.trees.filter((r) => r.flags & 1));
 
   const out = (only === undefined ? tiles : tiles.filter((t) => t.id === only)).map((tile): PlantedTile => {
+    const near = new Neighbours(); // tile by tile: the same trees whichever tiles are there
     const made: PlantedTile = { id: tile.id, posts: [], boxes: [], keepOut: [] };
 
     for (const t of tile.trees) {
@@ -89,7 +90,7 @@ export function plantWorld(tiles: readonly PlantTile[], manifest: VegetationMani
               ? 'street'
               : 'garden';
       const species = t.species ? tile.species[t.species - 1]?.name : undefined;
-      const p = pickTree(manifest, { id: `${t.x.toFixed(2)},${t.z.toFixed(2)},${t.seed}`, x: t.x, y: t.y, z: t.z, h: t.h, r: t.r, kind: t.kind === TREE_CONIFER ? 'conifer' : 'broadleaf', species }, setting);
+      const p = pickTree(manifest, { id: `${t.x.toFixed(2)},${t.z.toFixed(2)},${t.seed}`, x: t.x, y: t.y, z: t.z, h: t.h, r: t.r, kind: t.kind === TREE_CONIFER ? 'conifer' : 'broadleaf', species }, setting, near);
       if (setting === 'clipped') p.rotation = rowDirection(t, rowTrees) ?? p.rotation;
       const variant = manifest.species[p.species]!.variants[p.variant]!;
       pruneForStreet(p, variant, t.h, t.room);

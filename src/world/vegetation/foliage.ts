@@ -6,6 +6,7 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
+import { isOn } from '../../core/switches'
 import { DECIDUOUS, LEAF_YEAR, leaf, winter } from '../season'
 import type { VariantInfo, VegetationManifest } from './pick-tree'
 import { barkTone, VARY_BARK, VARY_FRAG_HEAD, VARY_HEAD, VARY_LEAF, VARY_VERTEX, varied } from './variety'
@@ -70,6 +71,20 @@ export async function loadSpecies(base: string, id: string, manifest: Vegetation
   return { id, variants: m.variants.map((v) => ({ ...v, lods: v.nodes.map((name) => parts.get(name)!) })) }
 }
 
+/**
+ * No two trees alike (switch `modelTrees`): the crown turns a little about the trunk on its way up and the trunk bends its own way,
+ * by the tree's place. A function of the place on the tree, so wood, twigs and shadow stay together; nothing moves below 2 m.
+ */
+const OWN_SHAPE = (): string => (isOn('modelTrees') ? /* glsl */ `
+#ifdef USE_INSTANCING
+{
+  float own = fract(sin(dot(floor(origin.xz * 10.0), vec2(12.9898, 78.233)) * 0.001) * 43758.5453), high = smoothstep(2.0, 11.0, transformed.y);
+  float turn = (own - 0.5) * 1.1 * high, c = cos(turn), s = sin(turn), way = own * 81.7;
+  transformed.xz = mat2(c, s, -s, c) * transformed.xz * (1.0 + 0.1 * (fract(own * 7.13) - 0.5) * high);
+  transformed.xz += vec2(cos(way), sin(way)) * (0.24 * high * sin(transformed.y * 0.42 + way));
+}
+#endif
+` : '')
 const VERT_HEAD = /* glsl */ `
 attribute vec3 _wind;        // x sway of the limb, y flutter of the leaf, z phase
 uniform float uTime; uniform vec3 uWind;
@@ -102,6 +117,8 @@ const WIND = /* glsl */ `
   transformed += vec3(sin(f), cos(f * 1.23) * 0.7, sin(f * 0.83 + 2.0)) * (_wind.y * force * gust * 0.045);
 }
 `
+/** Its own shape first, then the wind. */
+const withShape = (): string => WIND.replace('{\n  float s2', () => `${OWN_SHAPE()}{\n  float s2`)
 const FADE = /* glsl */ `
 #ifdef USE_INSTANCING
   // a branch right in front of the lens dissolves
@@ -168,15 +185,18 @@ const matte = (src: THREE.MeshStandardMaterial) => {
   return m
 }
 
+/** How much moss and green film a bark of the model trees takes; those not named take all of it (1). */
+const MOSS: Record<string, number> = { wood_birch: 0.35, wood_plane: 0.3, wood_beech: 0.8 }
+
 function patch(m: THREE.MeshLambertMaterial, foliage: boolean) {
   const leafyFace = m.name === 'hedge_face' // the closed picture of leaves behind the loose ones
   const uThin = { value: m.userData.translucency ?? (leafyFace ? 0.45 : 1) } // 1 = leaves of a crown, near 0 = litter on the ground
   const vary = varied(), soft = !!m.userData.soft
-  const uTone = { value: new THREE.Vector3(...barkTone(m.name)) }, uHedge = { value: m.name.startsWith('hedge') ? 1 : 0 }
+  const uTone = { value: new THREE.Vector3(...barkTone(m.name)) }, uHedge = { value: m.name.startsWith('hedge') ? 1 : 0 }, uMoss = { value: MOSS[m.name] ?? (m.name.startsWith('wood_') ? 1 : 0) }
   m.onBeforeCompile = (s) => {
     const uTurns = { value: m.userData.turns ? 1 : 0 } // its leaves follow the year (season.ts)
-    Object.assign(s.uniforms, vegetationUniforms, { uThin, uTurns }, vary && { uTone, uHedge })
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${VERT_HEAD}${vary ? VARY_HEAD : ''}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${WIND}${vary ? VARY_VERTEX : ''}`)
+    Object.assign(s.uniforms, vegetationUniforms, { uThin, uTurns }, vary && { uTone, uHedge, uMoss })
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${VERT_HEAD}${vary ? VARY_HEAD : ''}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${withShape()}${vary ? VARY_VERTEX : ''}`)
     let f = s.fragmentShader.replace('#include <common>', `#include <common>\n${FRAG_HEAD}uniform vec3 uSunDir; uniform vec3 uSunColor; uniform vec3 uLeafFill; uniform float uThin;`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n#ifdef USE_INSTANCING\n diffuseColor.rgb *= ${soft ? 'vec3(dot(vTree.rgb, vec3(0.3)))' : 'vTree.rgb'};\n if (vTree.w > 1.5) diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))), diffuseColor.rgb, 0.45);\n#endif`)
     if (vary) {
@@ -270,7 +290,7 @@ export function depthMaterial(map: THREE.Texture | null, cut = LEAF_CUT) {
   const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map, alphaTest: map ? cut : 0, side: THREE.DoubleSide })
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, vegetationUniforms)
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${VERT_HEAD}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${WIND}`)
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${VERT_HEAD}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${withShape()}`)
   }
   m.customProgramCacheKey = () => `vegetation-depth-${!!map}`
   return m

@@ -63,7 +63,7 @@ export const VARY_VERTEX = /* glsl */ `
 #else
 vVary = vec4( 0.5, 0.5, position.y, 0.5 ); vVaryN = normal;
 #endif`;
-export const VARY_FRAG_HEAD = /* glsl */ `varying vec4 vVary; varying vec3 vVaryN; uniform vec3 uTone; uniform float uHedge; ${NOISE}`;
+export const VARY_FRAG_HEAD = /* glsl */ `varying vec4 vVary; varying vec3 vVaryN; uniform vec3 uTone; uniform float uHedge; uniform float uMoss; ${NOISE}`;
 /** Leaves that stay on in winter are deeper and duller then; hedges and shrubs drift between yellowish, deep and dark. */
 export const VARY_LEAF = /* glsl */ `
 {
@@ -84,4 +84,13 @@ export const VARY_BARK = /* glsl */ `
   float algae = clamp( smoothstep( 2.6, 0.0, vVary.z ) * 0.55 + north * north * smoothstep( 7.0, 1.0, vVary.z ) * 0.6, 0.0, 1.0 ) * smoothstep( 0.25, 0.75, patchy * 0.6 + slow * 0.4 );
   float l = dot( diffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) );
   diffuseColor.rgb = mix( diffuseColor.rgb, l * vec3( 0.92, 1.06, 0.62 ), algae * 0.55 );
+  if ( uMoss > 0.0 ) {
+    // a green film up the side the rain comes from (north-west), and cushions of moss between the roots
+    vec3 out_ = normalize( vVaryN + vec3( 0.0, 1e-4, 0.0 ) );
+    float wet = smoothstep( -0.1, 0.9, dot( out_, vec3( -0.64, 0.25, -0.72 ) ) ), fine = plantNoise( vec2( round * 9.0 + vVary.w * 31.0, vVary.z * 6.0 ) );
+    float film = wet * smoothstep( 9.0, 0.5, vVary.z ) * smoothstep( 0.2, 0.7, slow * 0.5 + patchy * 0.3 + fine * 0.2 );
+    float cushion = smoothstep( 1.1, 0.0, vVary.z - wet * 0.9 ) * smoothstep( 0.48, 0.66, patchy * 0.55 + fine * 0.45 + wet * 0.12 );
+    diffuseColor.rgb = mix( diffuseColor.rgb, ( l * 0.85 + 0.008 ) * vec3( 0.94, 1.08, 0.62 ), film * 0.5 * uMoss );
+    diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.058, 0.07, 0.026 ) * ( 0.4 + 0.5 * fine + min( l * 5.0, 0.8 ) ), cushion * 0.6 * uMoss );
+  }
 }`;
