@@ -140,6 +140,8 @@ export interface WaterShape {
 export interface AreaShape {
   id: string;
   kind: string;
+  /** Of platforms: what stops there. */
+  lines?: { mode: string; ref: string }[];
   name?: string;
   /** Of car parks: `surface lane street_side underground multi-storey`. */
   type?: string;

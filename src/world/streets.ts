@@ -14,7 +14,7 @@ import { isOn } from '../core/switches';
 import { lowerStreets, settleStreets, type BridgeEdit } from './bridges';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { dataUrl } from '../core/base';
-import type { RailLine, StreetEdges, WaterShape } from '../core/types';
+import type { AreaShape, PointObject, RailLine, StreetEdges, WaterShape } from '../core/types';
 import { LAYER_DETAIL } from './look';
 import { pushTo } from './lines';
 import { LyingOn } from './lying-on';
@@ -31,6 +31,7 @@ import type { LaidAt } from './ground-picture';
 import type { EvenKerbs } from './kerb-line';
 import { GARDEN_PATH, gardenGround } from './dressing/gardens/ground';
 import { refine } from './street-refine';
+import { guideStones, keepStands, paveStands, standsOf } from './stops';
 import type { Levels } from './levels';
 import { breathe } from './tiles/pace';
 import { DELIGHT_FN, SURFACE_LOOK, detailTexture, loadStack, type GroundKit, type SurfaceClass } from './surfaces';
@@ -111,6 +112,8 @@ const LOOKS: Record<string, Look> = {
   pave_drive: hard('asphalt_new', 2.1, [0.15, 0.143, 0.13]),
   // the paving of yards (LAID_STONES in paving.ts) where it goes up to a pavement
   yard_paving: hard('asphalt_new', 2.1, [0.205, 0.199, 0.187], { order: 2, bump: 0.4 }),
+  // white slabs with ribs for blind people, at stops (stops.ts)
+  guide_slabs: hard('asphalt_new', 2.1, [0.42, 0.41, 0.385], { bump: 0.4 }),
   // drives with stones of their own (drives/mesh.ts)
   drive_clinker: hard('asphalt_new', 2.1, [0.185, 0.103, 0.075], { order: 2, bump: 0.4 }),
   drive_dark: hard('asphalt_new', 2.1, [0.098, 0.098, 0.1], { order: 2, bump: 0.4 }),
@@ -220,7 +223,7 @@ function makeMaterial(part: StreetPart, photo: THREE.Texture, rect: THREE.Vector
         vec3 nn = texture( uKitN, uvw ).rgb;
         sBump = vec3( ( nn.xy * 2.0 - 1.0 ) * vec2( 1.0, -1.0 ) * tint.w, nn.z );
       }
-      ${real ? PAVING(KINDS.indexOf('kerb'), KINDS.indexOf('pave_slabs'), ['pave_slabs', 'pave_blocks', 'bank_paved'].map((k) => KINDS.indexOf(k)), KINDS.flatMap((k, i) => (/^road_/.test(k) && k !== 'road_motorway' && !STONES[k] ? [i] : []))) : ''}
+      ${real ? PAVING(KINDS.indexOf('kerb'), KINDS.indexOf('guide_slabs'), KINDS.indexOf('pave_slabs'), ['pave_slabs', 'pave_blocks', 'bank_paved'].map((k) => KINDS.indexOf(k)), KINDS.flatMap((k, i) => (/^road_/.test(k) && k !== 'road_motorway' && !STONES[k] ? [i] : []))) : ''}
       ${real ? `if ( vKind == ${KINDS.indexOf('bank_grass')} ) { // the path of a garden goes on up to the pavement
         vec4 path = gardenPath( vXZ, max( fwidth( vXZ.x ), fwidth( vXZ.y ) ) );
         c = mix( c, path.rgb, path.a ); sBump *= 1.0 - path.a;
@@ -463,6 +466,8 @@ export interface StreetTileInput {
   drives?: readonly Drive[];
   /** Where the ground beside the streets is paved. */
   laid?: LaidAt;
+  /** What the map knows of stops, and the trees near them. */
+  stops?: { areas: readonly AreaShape[]; points: readonly PointObject[]; trees: readonly { x: number; z: number }[] };
 }
 
 /** Chunk of a triangle; whole 2 m terrain cells, so that street and terrain below it always go together. */
@@ -640,6 +645,14 @@ export class Streets {
       }
     }
     const pieces = (roads.scene.children as THREE.Mesh[]).flatMap((o) => banks({ geometry: o.geometry, kind: String(o.userData.kind) }, t.laid?.grown));
+    if (real && t.stops) {
+      const stands = standsOf(kerbs, t.stops.areas, t.stops.points);
+      keepStands(t.id, stands);
+      const paved = paveStands(pieces, stands, t.stops.trees);
+      for (const s of paved) if (ALONG_KERBS.test(s.kind)) courses?.lay(s.geometry);
+      pieces.push(...paved);
+      pieces.push(...guideStones(pieces, stands));
+    }
     if (real && t.drives?.length) pieces.push(...crossVerges(pieces, t.drives));
     if (real) {
       const baked = [...pieces, ...(marks.scene.children as THREE.Mesh[]).map((o) => ({ geometry: o.geometry, kind: String(o.userData.kind) }))];
@@ -717,6 +730,7 @@ export class Streets {
   forget(id: string): void {
     this.tiles = this.tiles.filter((t) => t.id !== id);
     this.covered = this.covered.filter((t) => t.id !== id);
+    keepStands(id, []);
   }
 
   /** Takes the marked triangles out of the ground's index and returns them per chunk. */

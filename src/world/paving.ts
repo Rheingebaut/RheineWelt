@@ -76,7 +76,7 @@ ${LINES}`;
  * tilt, cracks and moss come from the place of a stone and fade the same way. `kerb`, `slabs`: numbers of these kinds; `rows`: those laid along the kerb (laying.ts),
  * which carry what works on a street leave behind: trenches, slabs put in later, mended corners; `lanes`: asphalt of town streets.
  */
-export const PAVING = (kerb: number, slabs: number, rows: readonly number[], lanes: readonly number[]): string => /* glsl */ `
+export const PAVING = (kerb: number, guide: number, slabs: number, rows: readonly number[], lanes: readonly number[]): string => /* glsl */ `
       vec4 stone = S_STONE[ vKind ];
       if ( stone.x > 0.0 ) {
         vec2 size = stone.xy, q = vUvM.yx / size, w = max( fwidth( q ), vec2( 0.0005 ) );
@@ -183,6 +183,16 @@ export const PAVING = (kerb: number, slabs: number, rows: readonly number[], lan
       if ( ${lanes.map((k) => `vKind == ${k}`).join(' || ')} ) { // the same grime and sand, thicker towards the gutter
         vec3 wear = wearAt( vXZ + 300.0, 0.0 );
         c = mix( c * mix( 1.0, wear.x, 0.65 + 0.35 * vMask.x ), vec3( 0.15, 0.135, 0.11 ), wear.y * ( 0.25 + 0.75 * vMask.x ) );
+      }
+      if ( vKind == ${guide} ) { // white slabs of 30 cm with ribs a hand's width apart
+        float fw = max( fwidth( vUvM.x ), fwidth( vUvM.y ) );
+        float rib = smoothstep( 0.2, 0.45, abs( fract( vUvM.x / 0.05 ) - 0.5 ) * 2.0 );
+        c *= mix( 0.9, 0.72 + 0.32 * rib, 1.0 - smoothstep( 0.008, 0.03, fw ) );
+        vec2 e = 0.3 * ( 0.5 - abs( fract( vUvM / 0.3 ) - 0.5 ) );
+        c *= mix( 1.0, 0.5, ( 1.0 - smoothstep( 0.003, 0.003 + max( fw, 0.003 ), min( e.x, e.y ) ) ) * clamp( 0.015 / max( fw, 0.001 ), 0.0, 1.0 ) );
+        c *= 0.92 + 0.12 * sh( floor( vUvM / 0.3 ) );
+        vec3 wear = wearAt( vXZ, 0.0 );
+        c = mix( c * mix( 1.0, wear.x, 0.8 ), vec3( 0.12, 0.11, 0.09 ), wear.y * 0.5 );
       }
       if ( vKind == ${kerb} ) { // granite: grey stones with a grain of black and white
         float fw = fwidth( vUvM.y ), id = floor( vUvM.y ), e = min( fract( vUvM.y ), 1.0 - fract( vUvM.y ) );

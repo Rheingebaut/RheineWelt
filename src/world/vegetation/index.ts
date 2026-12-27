@@ -6,6 +6,7 @@ import { isOn } from '../../core/switches';
 import type { GroundAt } from '../../core/types';
 import { paintedAt } from '../dressing/gardens/ground';
 import { isDriven } from '../drives/driven';
+import { isStand } from '../stops';
 import { DECIDUOUS, winter } from '../season';
 import { bareSpecies } from './bare';
 import { loadManifest, loadSpecies, vegetationUniforms, type Species } from './foliage';
@@ -85,7 +86,7 @@ export class Vegetation extends THREE.Group {
     const world: GrassWorld = {
       heightAt: (x, z) => groundAt(x, z) ?? 0,
       groundAt: (x, z) => {
-        if (isTrodden(x, z) || isDriven(x, z)) return 'none';
+        if (isTrodden(x, z) || isDriven(x, z) || isStand(x, z)) return 'none';
         const garden = paintedAt(x, z); // 0 = no garden here
         // a garden is painted a step on under the pavement; there the street counts
         if (garden === 1 && tidy && ground.surfaceAt(x, z) === 1) return 'none';

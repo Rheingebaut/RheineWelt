@@ -20,7 +20,7 @@ const enum Lies {
   /** Lanes, gutters, kerbs, tracks: they have an edge of their own. */
   own = 3,
 }
-const HARD = /^(pave_|drive_(asphalt|concrete|paving|sett)|path_(paving|asphalt|concrete|sett))/;
+const HARD = /^(pave_|guide_|drive_(asphalt|concrete|paving|sett)|path_(paving|asphalt|concrete|sett))/;
 const lies = (kind: string): Lies => (HARD.test(kind) ? Lies.hard : /^(verge|bank)_/.test(kind) ? Lies.green : Lies.own);
 
 const CELL = 0.25;
