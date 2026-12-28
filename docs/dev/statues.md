@@ -44,3 +44,15 @@ inside Blender; plinth, letters, gilding and railing from `tools/bake/landmarks/
 
 In a test that lists meshes, the far file's triangles turn up a second time: every landmark has a stand-in that throws its shadow. Before taking a picture wait until the detailed mesh is there; the far one shows first and
 looks finished from a distance. Look at the left rear, the far version close up, and a night picture too. Tests: `tests/unit/landmark-finish.test.ts`.
+
+## Smaller works that stand several times: the lions of Schloss Benrath
+
+Switch `statues`, script `tools/assets/props/lion.py` (Blender, `blender -b -noaudio --python tools/assets/props/lion.py`), places in `content/landmarks/statues.json`, drawn as one
+instanced layer by `src/world/statues.ts`. The simple ones go by a box in `finish.json` as above.
+
+- **Measure through the photo's own camera.** Set a camera so that a part of known size (here the slab) falls on its place in the photo, then read the other places through it. Guessed by eye, the
+  head was too small and the rump 20 cm too short. Render from the same camera and lay the result beside the photo before going into the game.
+- **Weathering in the corner colours** can be no finer than the mesh: about 4 cm on the body, 6 cm on the slab. Flat parts need corners of their own (the slab is a grid), otherwise patches become streaks.
+- **Painted stone:** the paint is worn off where rain falls and stands (crown, brow, back, rims) and whole on steep and sheltered faces. That contrast shows stone; an even pale tone looks like plaster.
+- **The far form** comes from a coarser clay, not from thinning the fine one: curls with holes between them cannot be thinned far enough.
+- A new work needs a script, an entry in `statues.json`, a box in `finish.json` if the landmark holds a simple one, and a line in `CREDITS.md`. Only works that a free photograph shows.
