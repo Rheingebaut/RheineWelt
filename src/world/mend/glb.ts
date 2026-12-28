@@ -115,6 +115,11 @@ export function withSheets(file: ArrayBuffer, only: RegExp, sheets: readonly She
     n.extras = { ...n.extras, kind: s.kind };
     n.mesh = json.meshes.push({ name: n.name, primitives: [{ attributes, indices, ...(m === undefined ? {} : { material: m }) }] }) - 1;
   });
+  return contained(json, parts, at);
+}
+
+/** Header and data as a `.glb`. `at`: bytes of the parts together. */
+function contained(json: Json, parts: readonly Uint8Array[], at: number): ArrayBuffer {
   const whole = at + ((4 - (at % 4)) % 4);
   json.buffers[0]!.byteLength = whole;
   let text = JSON.stringify(json);
@@ -133,4 +138,44 @@ export function withSheets(file: ArrayBuffer, only: RegExp, sheets: readonly She
     to += p.length;
   }
   return out;
+}
+
+/** The file without the data nothing in it points at any more: `withSheets` leaves the replaced meshes behind. */
+export function compacted(file: ArrayBuffer): ArrayBuffer {
+  const { json, bin } = open(file);
+  const parts: Uint8Array[] = [];
+  const views: Json['bufferViews'] = [];
+  const accessors: Json['accessors'] = [];
+  const meshes: Json['meshes'] = [];
+  const moved = new Map<number, number>();
+  const viewed = new Map<number, number>();
+  let at = 0;
+  const view = (old: number): number => {
+    let to = viewed.get(old);
+    if (to !== undefined) return to;
+    const v = json.bufferViews[old]!;
+    const pad = (4 - (at % 4)) % 4;
+    if (pad) parts.push(new Uint8Array(pad));
+    at += pad;
+    parts.push(new Uint8Array(file, bin + (v.byteOffset ?? 0), v.byteLength));
+    viewed.set(old, (to = views.push({ ...v, byteOffset: at }) - 1));
+    at += v.byteLength;
+    return to;
+  };
+  const accessor = (old: number): number => {
+    let to = moved.get(old);
+    if (to === undefined) {
+      const a = json.accessors[old]!;
+      moved.set(old, (to = accessors.push({ ...a, bufferView: view(a.bufferView) }) - 1));
+    }
+    return to;
+  };
+  for (const n of json.nodes) {
+    if (n.mesh === undefined) continue;
+    const m = json.meshes[n.mesh]!;
+    const primitives = m.primitives.map((p) => ({ ...p, attributes: Object.fromEntries(Object.entries(p.attributes).map(([k, a]) => [k, accessor(a)])), indices: accessor(p.indices) }));
+    n.mesh = meshes.push({ ...m, primitives }) - 1;
+  }
+  Object.assign(json, { meshes, accessors, bufferViews: views });
+  return contained(json, parts, at);
 }

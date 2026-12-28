@@ -1,0 +1,64 @@
+// A ground plan (plan.ts) as one file, written at join time by tools/plan.mjs and read by the picture worker
+// (docs/contracts/world.md, "Baked ground plans"). The same packing as a bundle: gzip of a header and the parts.
+import type { Drive } from '../drives/plan';
+import { openBundle } from '../bundles';
+import { compacted } from '../mend/glb';
+import type { Plan } from './plan';
+
+/** Goes up whenever the same map would give another plan: a file of another version is left aside. */
+export const BAKED_VERSION = 1;
+
+/** What the plan is made with; a game that asks for something else works it out itself. */
+export const BAKED_SWITCHES = { tidy: true, drives: true } as const;
+
+/** The entry `baked` of the manifest. */
+export interface BakedSpec {
+  path: string;
+  version: number;
+  /** Tile id → file. */
+  tiles: Record<string, string>;
+}
+
+const LAYERS = ['classes', 'drawn', 'angle', 'distance'] as const;
+
+/** The parts of a plan by name, not yet packed. */
+export function planParts({ ground, drives, streets }: Plan): [string, Uint8Array][] {
+  const parts: [string, Uint8Array][] = [['plan.json', new TextEncoder().encode(JSON.stringify({ version: BAKED_VERSION, drives }))]];
+  for (const k of LAYERS) {
+    const a = ground[k];
+    if (a) parts.push([k, a]);
+  }
+  if (streets) parts.push(['roads.glb', new Uint8Array(compacted(streets.file))], ['hide', streets.hide]);
+  return parts;
+}
+
+/** Header length, header and parts; still to be gzipped. */
+export function joinParts(parts: readonly [string, Uint8Array][]): Uint8Array {
+  const files: Record<string, [number, number]> = {};
+  let at = 0;
+  for (const [name, data] of parts) {
+    files[name] = [at, data.length];
+    at += data.length;
+  }
+  const head = new TextEncoder().encode(JSON.stringify({ files }));
+  const out = new Uint8Array(4 + head.length + at);
+  new DataView(out.buffer).setUint32(0, head.length, true);
+  out.set(head, 4);
+  let to = 4 + head.length;
+  for (const [, data] of parts) {
+    out.set(data, to);
+    to += data.length;
+  }
+  return out;
+}
+
+/** Throws where the file is not a plan of this version. */
+export async function openPlan(packed: Response): Promise<Plan> {
+  const files = await openBundle(packed);
+  const head = files.get('plan.json');
+  const { version, drives } = (head ? JSON.parse(new TextDecoder().decode(head)) : {}) as { version?: number; drives?: Drive[] };
+  if (version !== BAKED_VERSION) throw new Error(`plan of version ${version}, not ${BAKED_VERSION}`);
+  const ground = Object.fromEntries(LAYERS.flatMap((k) => (files.has(k) ? [[k, files.get(k)!]] : []))) as Plan['ground'];
+  const glb = files.get('roads.glb');
+  return { ground, drives: drives ?? [], streets: glb ? { file: glb.slice().buffer, hide: files.get('hide')!.slice() } : null };
+}

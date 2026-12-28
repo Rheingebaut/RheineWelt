@@ -723,6 +723,27 @@ served **without** `Content-Encoding: gzip` (the game unpacks it itself). `manif
 files of a world keep `no-cache` with an `ETag`, unless each new world is served under a new folder name, which
 then can be `immutable` as a whole.
 
+## Baked ground plans (optional)
+
+The ground plan of a tile (its class picture put in order, the drives of its garages, its streets with mended
+pavements) depends only on the map. `tools/plan.mjs` works it out at join time with the game's own code
+(`src/world/tiles/plan.ts`) and `tools/stable.sh` runs it before the bundles are written. Manifest entry:
+
+```json
+"baked": { "path": "plan", "version": 1, "tiles": { "-14_-17": "-14_-17.<sum>" } }
+```
+
+- A file is packed like a bundle (below): gzip of header length, header and parts. Parts:
+  `plan.json` `{ "version", "drives": [Drive] }`; `classes`, `drawn`, `angle`, `distance` (1024 × 1024 bytes each, row 0
+  north; `drawn` only where it differs from what the ground is); `roads.glb` (the mended streets, used instead of the
+  tile's own file) and `hide` (in place of `terrain_hide.bin`).
+- The game uses it when `version` is `BAKED_VERSION` (`src/world/tiles/baked.ts`, goes up whenever the same map would
+  give another plan) and its switches are a player's (`realPavements`, `cleanGround`, `garageDrives` on). Otherwise,
+  or when a file is missing or unreadable, the picture worker plans the tile itself as before.
+- A plan is as old as the files and code it was made from: run the tool again after either changes. With `--keep
+  <folder>` only tiles whose inputs or code changed are worked out again.
+- Names carry a sum, like bundles; the same hosting rules hold.
+
 ## Motorway layers (optional)
 
 A world with motorways has further entries in the manifest: `roadside`, `structures`, `weeds` and `graffiti`

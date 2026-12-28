@@ -32,7 +32,6 @@ import { bridgesGone, clearSlope, editTile, housesGone, plantsAt, streetEdit } f
 import { Dressing, DressingPlanner, cutOutlines } from '../dressing';
 import { neighbourhood } from '../dressing/tile-plan';
 import { isDriven, keepDriven } from '../drives/driven';
-import { placesRound } from '../drives/tile';
 import { laidIn } from '../ground-picture';
 import { EvenKerbs, fixedBy } from '../kerb-line';
 import { Levels } from '../levels';
@@ -82,6 +81,8 @@ import { makeThings, type Things } from './things';
 import { Towers, towersOf } from './towers';
 import type { PictureAnswer, PictureRequest } from './worker';
 import { useBundles } from '../bundles';
+import { BAKED_SWITCHES, BAKED_VERSION } from './baked';
+import { planRequest, type PlanRequest } from './plan';
 
 /** What the Player offers beyond `CollisionSink` for tiles that come and go. */
 export interface TileSink extends CollisionSink {
@@ -421,7 +422,7 @@ export class TileStream {
       ways: this.far.ways.size ? this.far.ways : null,
       classes: async (t) => {
         if (!('surface.png' in t.files)) return null;
-        const a = await this.ask({ url: `${base}/tiles/${t.id}`, surface: true, classesOnly: true, tidy: this.tidy, ...this.reasonsOf(t), drives: this.drivesOf(t) });
+        const a = await this.ask({ url: `${base}/tiles/${t.id}`, surface: true, classesOnly: true, ...this.planOf(t), ...this.bakedOf(t.id) });
         keepDriven(t.id, a.drives ?? []);
         return a.classes ?? null;
       },
@@ -1061,24 +1062,24 @@ export class TileStream {
   /** Laid ground gets straight outlines and one pattern (src/world/ground-plan.ts). */
   private readonly tidy = isOn('realPavements') && isOn('cleanGround');
 
-  private reasonsOf({ id, x0, z0 }: Entry): Pick<PictureRequest, 'reasons'> {
-    const { roads } = this.manifest;
-    const streets = roads?.tiles.includes(id) ? new URL(`${this.base}/${roads.path}/${id}/roads.glb`, location.href).href : null;
-    return this.tidy ? { reasons: { x0, z0, streets } } : {};
+  /** What the picture worker is asked about the ground of a tile. */
+  private planOf(t: Entry): Omit<PlanRequest, 'url'> {
+    const on = { tidy: this.tidy, drives: isOn('garageDrives'), even: isOn('realPavements') };
+    const { url: _, ...q } = planRequest(new URL(this.base, location.href).href, this.manifest, t, on);
+    return q;
   }
 
-  private drivesOf({ id, x0, z0 }: Entry): PictureRequest['drives'] {
-    const { houses, roads, tileSize, tiles } = this.manifest;
-    if (!isOn('garageDrives') || !houses || !roads) return undefined;
-    // only what is asked of the lists of tiles: they are long, and every message copies them
-    const round = placesRound(tiles, { x0, z0 }, tileSize).map((t) => ({ id: t.id, x0: t.x0, z0: t.z0 }));
-    const only = <T extends { tiles: string[] }>(l: T): T => ({ ...l, tiles: l.tiles.filter((t) => round.some((o) => o.id === t)) });
-    return { base: new URL(this.base, location.href).href, world: { houses: only(houses), roads: only(roads), tileSize, tiles: round, even: isOn('realPavements') }, tile: { id, x0, z0 } };
+  /** The join tool's ground plan of a tile, if it was made with what this game asks for. */
+  private bakedOf(id: string): Pick<PictureRequest, 'baked'> {
+    const { baked } = this.manifest;
+    const file = baked?.tiles[id];
+    const fits = file && baked.version === BAKED_VERSION && this.tidy === BAKED_SWITCHES.tidy && isOn('garageDrives') === BAKED_SWITCHES.drives;
+    return fits ? { baked: new URL(`${this.base}/${baked.path}/${file}`, location.href).href } : {};
   }
 
   private pictures(t: Tile): Promise<PictureAnswer> {
     const fields = this.fields?.inTile(t.x0, t.z0, this.size) ?? [];
-    const p = this.ask({ url: `${this.base}/tiles/${t.id}`, surface: 'surface.png' in t.t.files, classesOnly: false, half: this.half, tidy: this.tidy, ...this.reasonsOf(t.t), drives: this.drivesOf(t.t), ...(fields.length && { farm: { fields, x0: t.x0, z0: t.z0, size: this.size, paint: fieldsShown() } }) });
+    const p = this.ask({ url: `${this.base}/tiles/${t.id}`, surface: 'surface.png' in t.t.files, classesOnly: false, half: this.half, ...this.planOf(t.t), ...this.bakedOf(t.id), ...(fields.length && { farm: { fields, x0: t.x0, z0: t.z0, size: this.size, paint: fieldsShown() } }) });
     p.catch(() => undefined); // reported by whoever waits for it
     return p;
   }
