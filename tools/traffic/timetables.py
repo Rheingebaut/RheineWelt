@@ -6,7 +6,8 @@
 """Departures for the timetable board of every bus and tram stop (src/world/stops/board.ts).
 
 Reads the open timetable data of the transport association (GTFS, monthly, CC BY; see CREDITS.md) and the poles and lines
-of stop-signs.json, and writes content/traffic/timetables.json. Only what the sign names gets a timetable:
+of stop-signs.json, and writes content/traffic/timetables.json. Only what the sign names gets a timetable;
+a pole whose sign names no line gets today's plain-numbered lines of its own platform:
 
   1. The line still calls at this stop today and goes the same way on: today's departures ("now").
   2. It does not, but it is a line of 2005 whose times were researched (transit_2005.py): that timetable, moved by the driving
@@ -34,6 +35,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bake"))
 
 STOP_AREA = 250.0  # metres round a pole within which a platform of the same name belongs to its stop
 OWN = 60.0  # and within which it can be the pole's own
+NEXT = 30.0  # metres to the platform where the sign names no line and the map no id
+MOST = 8  # lines on one sheet, as in stop_signs.py
 AHEAD = 6  # stops ahead that are compared
 METRES_PER_MINUTE = 330.0  # a bus with its halts, 20 km/h; only for the lines of 2005
 DAYS = "20270113,20270115,20270116,20270117"  # Wednesday, Friday, Saturday, Sunday of a school week
@@ -186,6 +189,8 @@ def of_2005(ref, to, way):
             off = next((m for n, m in way if n == d["at"]), None)
             if d["to"] != to or off is None:
                 continue
+            if off < 0 and d.get("note", "").startswith("starts at"):
+                continue  # these trips begin further on and never pass here
             for i, day in enumerate(("weekday", "weekday", "saturday", "sunday")):
                 for row in d["departures"].get(day, []):
                     a, b, step = (minutes(row[0]), minutes(row[-2]), row[-1]) if len(row) == 3 else (minutes(row[0]),) * 2 + (1,)
@@ -245,7 +250,12 @@ def main():
             continue
         x, z, ifopt = poles[i]
         name, called, rows = sign[0], name_in_feed(sign[0], x, z, ifopt), []
-        for ref, to in zip(sign[3::2], sign[4::2]):
+        named = list(zip(sign[3::2], sign[4::2]))
+        if not named:  # the map says nothing about lines here: today's at the pole's own platform, only plain numbers, as on the signs
+            near = min(((math.hypot(px - x, pz - z), s) for s, px, pz in platforms[called]), default=(1e9, ""))
+            own = ifopt if ifopt in feed.stops else near[1] if near[0] < NEXT else ""
+            named = [(r, "") for r in sorted(feed.calls) if re.fullmatch(r"\d{3}", r) and any(c[0] == own for c in feed.calls[r][called])][:MOST]
+        for ref, to in named:
             calls = [c for c in feed.calls[ref][called] if math.hypot(feed.stops[c[0]][1] - x, feed.stops[c[0]][2] - z) < STOP_AREA]
             serving = {c[0] for c in calls}
             d, near = own_platform(called, x, z, serving)

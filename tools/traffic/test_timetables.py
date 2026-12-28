@@ -1,11 +1,15 @@
-#!/usr/bin/env python3
-"""Tests for timetables.py: the text form of the minutes, names, and a small feed. Run: python3 tools/traffic/test_timetables.py"""
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["numpy", "pyproj", "shapely"]
+# ///
+"""Tests for timetables.py: the text form of the minutes, names, and a small feed. Run: uv run --script tools/traffic/test_timetables.py"""
 import tempfile
 import unittest
 import zipfile
 from pathlib import Path
 
-from timetables import Feed, flat, pack, shown, unpack
+from timetables import Feed, flat, of_2005, pack, shown, unpack
 
 FEED = {
     "feed_info": "feed_publisher_name,feed_version\nX,1\n",
@@ -32,6 +36,10 @@ class Timetables(unittest.TestCase):
         self.assertNotEqual(flat("Hauptbahnhof"), flat("Bahnhof"))
         self.assertEqual(shown("D-Orangerie Bstg 1"), "Orangerie")
         self.assertEqual(shown("Monheim, Monheim Mitte"), "Monheim Mitte")
+
+    def test_trips_that_begin_further_on_are_left_out(self):
+        early = [of_2005("784", "Wuppertal-Vohwinkel", [("Benrath S", off)])[0] for off in (-660, 0)]
+        self.assertEqual([min(t) // 60 for t in early], [19, 4])  # before Benrath S only the evening trips from Südallee
 
     def test_feed(self):
         with tempfile.TemporaryDirectory() as d:

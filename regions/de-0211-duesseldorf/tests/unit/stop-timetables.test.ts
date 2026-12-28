@@ -29,7 +29,7 @@ describe('timetables of the stops', () => {
     for (const id of ids) {
       const refs = new Set(stopSign(id).lines.map((l) => l.ref));
       for (const d of departures(file, id)) {
-        if (!refs.has(d.ref) || !d.to) faults.push(`${id} ${d.ref}`);
+        if ((refs.size ? !refs.has(d.ref) : !/^\d{3}$/.test(d.ref)) || !d.to) faults.push(`${id} ${d.ref}`);
         if (d.days.every((q) => !q.rows.length)) faults.push(`${id} ${d.ref}: nothing leaves`);
         for (const { rows } of d.days) {
           rows.forEach(([a, b, m], i) => (a > b || (i && a <= rows[i - 1]![1]) || b > 30 || m.some((q) => !/^[0-5]\d[a-z]?$/.test(q) || (q[2] && q.charCodeAt(2) - 97 >= d.others.length))) && faults.push(`${id} ${d.ref}: ${a}-${b} ${m}`));
