@@ -3,6 +3,7 @@
 // Guiding stones for blind people run along the kerb and across to the front door. The posts stay where they are: the ground comes to
 // them. Pure; `realPavements`.
 import * as THREE from 'three';
+import { pushTo } from './lines';
 import type { AreaShape, KerbLine, PointObject } from '../core/types';
 import { partInside } from './clip';
 import { cutGeometry, inside, type Outline } from './openings';
@@ -254,8 +255,35 @@ export function guideStones(surfaces: readonly Surface[], stands: readonly Stand
 
 /** Where stands and driveways are paved, per tile: nothing grows there. */
 const paved = new Map<string, Outline[]>();
-export const keepStands = (tile: string, stands: readonly Stand[], bands: readonly Outline[] = []): void => void (stands.length || bands.length ? paved.set(tile, [...stands.flatMap(groundOf), ...bands]) : paved.delete(tile));
+/**
+ * The same outlines by the square of their first corner: the grass asks for every point it looks at, and going through
+ * all outlines of all tiles for each took a third of the time of a fast drive.
+ */
+const squares = new Map<string, Outline[]>();
+/** Metres from its first corner within which an outline is looked at, and the side of a square. */
+const REACHED = 12;
+const squareOf = (x: number, z: number): string => `${Math.floor(x / REACHED)},${Math.floor(z / REACHED)}`;
+
+export function keepStands(tile: string, stands: readonly Stand[], bands: readonly Outline[] = []): void {
+  for (const o of paved.get(tile) ?? []) {
+    const key = squareOf(o[0]![0], o[0]![1]);
+    const rest = squares.get(key)!.filter((q) => q !== o);
+    if (rest.length) squares.set(key, rest);
+    else squares.delete(key);
+  }
+  paved.delete(tile);
+  if (!stands.length && !bands.length) return;
+  const list = [...stands.flatMap(groundOf), ...bands];
+  paved.set(tile, list);
+  for (const o of list) pushTo(squares, squareOf(o[0]![0], o[0]![1]), o);
+}
+
 export function isStand(x: number, z: number): boolean {
-  for (const list of paved.values()) for (const o of list) if (Math.abs(o[0]![0] - x) < 12 && Math.abs(o[0]![1] - z) < 12 && inside(o, x, z)) return true;
+  const [i, j] = [Math.floor(x / REACHED), Math.floor(z / REACHED)];
+  for (let a = i - 1; a <= i + 1; a++) {
+    for (let b = j - 1; b <= j + 1; b++) {
+      for (const o of squares.get(`${a},${b}`) ?? []) if (Math.abs(o[0]![0] - x) < REACHED && Math.abs(o[0]![1] - z) < REACHED && inside(o, x, z)) return true;
+    }
+  }
   return false;
 }

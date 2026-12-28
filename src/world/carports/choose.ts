@@ -134,16 +134,18 @@ export function chooseCarports(tiles: readonly (GroundTile & { id: string })[], 
     return { ...set(toWall(s, round), round), id: `carport:${mx}_${mz}`, tile: s.tile, ring: s.b.ring, seed: hash(mx, mz), wear: hash(mz + 0.5, mx) ** 1.4, taste: tasteAt(s, homes) };
   });
   // the one with the higher number chooses first; the others look at those round them that chose before
+  // the building data has a few roofs twice: the id is the place, so one carport stands there
+  const one = [...new Map(rough.map((c) => [c.id, c])).values()];
   const kinds = new Map<string, CarportKind>();
-  for (const c of [...rough].sort((a, b) => b.seed - a.seed || (a.id < b.id ? -1 : 1))) {
-    const taken = new Set(rough.filter((o) => o !== c && kinds.has(o.id) && Math.hypot(o.x - c.x, o.z - c.z) < NEIGHBOURS).map((o) => kinds.get(o.id)!));
+  for (const c of [...one].sort((a, b) => b.seed - a.seed || (a.id < b.id ? -1 : 1))) {
+    const taken = new Set(one.filter((o) => o !== c && kinds.has(o.id) && Math.hypot(o.x - c.x, o.z - c.z) < NEIGHBOURS).map((o) => kinds.get(o.id)!));
     // weighted draw: the smallest of −ln(r) / weight wins, so taking one away does not mix up the rest
     const order = KINDS.filter((k) => fits(k, c) && (!c.terrace || k === 'timber' || k === 'steel'))
       .map((k) => ({ k, at: -Math.log(1e-6 + hash(c.seed * 97 + KINDS.indexOf(k) * 13.7, 3)) / LIKELY[c.taste][k] }))
       .sort((a, b) => a.at - b.at);
     kinds.set(c.id, (order.find((o) => !taken.has(o.k)) ?? order[0]!).k);
   }
-  return rough.map(({ taste: _, ...c }) => ({ ...c, kind: kinds.get(c.id)! }));
+  return one.map(({ taste: _, ...c }) => ({ ...c, kind: kinds.get(c.id)! }));
 }
 
 /** Outlines of the roofs on posts that are not among `rings`: they stay as the houses drew them. */
