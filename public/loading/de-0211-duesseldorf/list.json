@@ -1,4 +1,20 @@
 [
   { "file": "schloss-benrath.webp", "caption": "Schloss Benrath", "order": 1 },
-  { "file": "schlossturm.webp", "caption": "Schlossturm und St. Lambertus bei Nacht", "order": 2 }
+  { "file": "rheinkniebruecke.webp", "caption": "Rheinturm und Rheinkniebrücke am Abend", "order": 2 },
+  { "file": "medienhafen.webp", "caption": "Gehry-Bauten im Medienhafen", "order": 3 },
+  { "file": "schlossturm.webp", "caption": "Schlossturm und St. Lambertus bei Nacht", "order": 4 },
+  { "file": "rathaus.webp", "caption": "Rathaus und Jan-Wellem-Denkmal", "order": 5 },
+  { "file": "hofgarten.webp", "caption": "Hofgarten im Herbst", "order": 6 },
+  { "file": "oberkasseler-bruecke.webp", "caption": "Oberkasseler Brücke in der Abendsonne", "order": 7 },
+  { "file": "burgplatz.webp", "caption": "Burgplatz und Rheinuferpromenade", "order": 8 },
+  { "file": "koenigsallee-regen.webp", "caption": "Königsallee im Regen bei Nacht", "order": 9 },
+  { "file": "tonhalle.webp", "caption": "Tonhalle", "order": 10 },
+  { "file": "rhein-frachtschiff.webp", "caption": "Frachtschiff auf dem Rhein", "order": 11 },
+  { "file": "stadttor.webp", "caption": "Stadttor", "order": 12 },
+  { "file": "strassenbahn.webp", "caption": "Straßenbahn am Hauptbahnhof", "order": 13 },
+  { "file": "landtag.webp", "caption": "Landtag am Rheinufer", "order": 14 },
+  { "file": "schloss-benrath-park.webp", "caption": "Schloss Benrath am Spiegelweiher", "order": 15 },
+  { "file": "koenigsallee.webp", "caption": "Königsallee mit Stadtgraben", "order": 16 },
+  { "file": "rheinwiesen-loerick.webp", "caption": "Jet auf den Rheinwiesen in Lörick", "order": 17 },
+  { "file": "hauptbahnhof.webp", "caption": "Hauptbahnhof", "order": 18 }
 ]

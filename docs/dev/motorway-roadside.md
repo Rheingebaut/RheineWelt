@@ -43,6 +43,12 @@ World metres, y = height above sea level.
 - `tunnels`: middle of the road and its widest half widths from portal to portal. Weeds, grass and dirt stay out.
 - `feet`: posts of signs and boards, legs of gantries.
 
+## Words on the direction boards
+
+`words.py` takes them from the map. What leaves: `destination` of the slip road. What goes on: the lane that stays on the road in `destination:lanes` before the split, else the next far town of this road (`TOWNS`) named along the carriageway, else the last one before; the general course only where the map names none. A distance board in Düsseldorf itself does not name Düsseldorf.
+
+The words are painted into the world's pictures, and every square file of a bake with these rules says `"words": 1`. A square without it is from an earlier bake and is corrected at load time: `regions/<id>/content/motorway/signs.json` names a board by place and width and gives it a face from the pictures beside it (`src/world/motorway/words.ts`). The file was made once, for the boards of the worlds baked up to 28 December.
+
 ## Rules
 
 - The rail's front stands on the edge of the paving, not on the alignment's 0.5 m line: there a car that leans on it has its wheels on the verge and hits the ends of
