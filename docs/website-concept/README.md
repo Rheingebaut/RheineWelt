@@ -15,8 +15,18 @@ A rough concept for a new landing page: one static file, `index.html`, with its 
 
 Pictures of places are taken in the game on a local preview branch (state of 28 December 2026) and will be replaced one by one as places get cleaner. The `event-*.jpg` pictures are the ones of the current rheinewelt.de page.
 
+## Pictures added on 28 December (second batch)
+
+| New file | Replaces / is for |
+|---|---|
+| `img/gleise-sommer.jpg` | `gleise.jpg` (tile "Jede Straße"): the tracks in summer |
+| `img/silberpfeil.jpg` | tile "Der Silberpfeil": the tram itself |
+| `img/schloss-augenhoehe.jpg` | `schloss-treppe.jpg` (tile "Schloss Benrath"): the palace at eye level |
+| `img/karte-benrath.jpg`, `img/karte-benrath-weit.jpg` | the map section: the real game map (key M), near and wide |
+| `clips/clip-schloss.mp4`, `clips/clip-strasse.mp4` | 7 s each, 1280x720, no sound: palace across the pond, a street with traffic; meant as moving background behind the headline or a tile |
+
 ## Open
 
 - "Bekannt aus" has empty logo places on purpose: no names or logos until there are real ones. The line that the press pictures are free to use with the credit "RheineWelt" needs the owners' yes.
 - "Sponsoren" shows ideas as tiles without pictures or brands: how a real company could appear in the city. The line about the number of players and the line on how the money is used are drafts for the owners to confirm.
-- The map is still a drawing; the real game map is to replace it. The trailer button has no film behind it yet. Several pictures are still to be replaced (tram, palace at eye level, tracks in summer).
+- The map is a picture of the game map for now; an interactive one is an idea. The trailer button has no film behind it yet.
