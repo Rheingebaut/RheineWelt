@@ -177,6 +177,22 @@ Each builder ends with a short list of rules that hold beyond its own place. The
 - Move the camera as the game moves (small steps per picture), or the game takes it for a jump and lays everything at once.
 - One game browser at a time on a 16 GB machine.
 
+**Ground from above**
+- Derive the ground from a top view before you build it: the state's open aerial photos beside the game seen from above, then list where widths, surfaces, verges, islands and markings differ. Oblique photos mislead about what lies on the ground.
+- A red-brown band on a pavement is the cycle path. Lay it from the map data, on the pavement or on the carriageway as the data say, never as decoration.
+- A railing stands on the edge it guards. When a pavement moves, move its railing with it, and let the ground run whole under the railing.
+
+**Before you call something done**
+- Check that it is on for players. A fix behind a switch that is off shows in your test address and nowhere else; keep a list of such switches and take each pair with a plain player address.
+- A pair proves only what is in both halves. Say which other changes were joined into the "after" side.
+- Take the newest world pack and read main before work on a landmark, and name the place on the coordination issue first. We built a market square that had landed in main the same morning.
+- Compare the lists of shader programs, not their count.
+
+**Houses**
+- Neighbours in a row differ from house to house; a whole row in one tone looks generated.
+- The kind of a house (age and type) can be read from open data for most houses; one field per house serves fronts, depth and roofs better than three separate guesses.
+- A wall keeps the material the survey names: plaster stays plaster, clinker stays clinker.
+
 ## For a new region: the order we would take again
 
 1. Get the region running ([new-region.md](new-region.md)).
