@@ -29,7 +29,7 @@ OUT = Path(__file__).parents[2] / "public/textures/fronts"
 
 # name, picture, crop (shares: x0, y0, x1, y1), metres (width, height) of the crop
 WALLS = [("brick", "wall_brick_old_red", (0, 0, 1, 1), 2.05), ("clinker_dark", "wall_clinker_dark", (0, 0, 1, 1), 2.35), ("clinker_buff", "wall_clinker_buff", (0, 0, 1, 1), 1.72),
-         ("clinker_violet", "w_clinker_violet", (0, 0, 1, 1), 2.0), ("ashlar", "wall_sandstone_ashlar", (.03, 0, .97, 1), 3.4), ("small_tiles", "wall_tiles_beige_60s", (0, 0, 1, 1), 2.6),
+         ("clinker_red", "w_clinker_violet", (0, 0, 1, 1), 2.0), ("ashlar", "wall_sandstone_ashlar", (.03, 0, .97, 1), 3.4), ("small_tiles", "wall_tiles_beige_60s", (0, 0, 1, 1), 2.6),
          ("roughcast", "wall_roughcast_grey", (0, 0, 1, 1), 1.6), ("plaster", "wall_plaster_offwhite", (.02, .02, .98, .98), 3.1), ("plaster_worn", "wall_plaster_greygreen", (.02, .02, .98, .98), 3.7),
          ("washed_concrete", "w_washed_concrete_70s", (.02, .02, .98, .98), 2.4)]
 BANDS = [("socle_basalt", "socle_basalt", (0, .53, 1, 1), 2.0), ("socle_clinker", "socle_clinker_dark", (0, .41, 1, .605), 2.2), ("socle_plaster", "socle_plaster_grey", (0, .50, 1, .92), 2.6),
@@ -108,13 +108,16 @@ def add(name, kind, rgb, alpha=None, **more):
     layers.append({"name": name, "kind": kind, **more})
 
 
+# the pictures of these two are darker and more violet than clinker on the lower Rhine, which is red-brown to dark red: the tone (sRGB) is set here
+TONE = {"clinker_red": (.46, .31, .26), "clinker_dark": (.40, .30, .27)}
 for name, pic, c, m in WALLS:
     a = even(lin(crop(picture(pic), c)), 45 if "plaster" in name or name == "roughcast" else 70)
     mean = a.mean((0, 1))
     if name.startswith("plaster"):
         a = (a / mean - 1) * 1.5 + 1  # so fine that the size of the layer swallows it
         a *= mean
-    add(name, "wall", srgb(a / mean * MEAN), metres=m, mean=[round(float(v), 4) for v in np.clip(mean, .03, .8)])
+    shown = lin(np.array(TONE[name])) if name in TONE else np.clip(mean, .03, .8)
+    add(name, "wall", srgb(a / mean * MEAN), metres=m, mean=[round(float(v), 4) for v in shown])
 for name, pic, c, m in BANDS:
     a = lin(crop(picture(pic), c))
     row = a.mean(1, keepdims=True)  # only along the wall: from top to bottom the band has its own light and dark

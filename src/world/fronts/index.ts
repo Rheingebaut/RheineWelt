@@ -7,7 +7,7 @@ import { insideRing } from '../lines';
 import { LAYER_DETAIL } from '../look';
 import { breathe } from '../tiles/pace';
 import { DRESSED, EMPTY, MODE, layers, pictureGeometry } from './look';
-import { dice, isRoomWindow, planFronts, storeysOf, type Front, type House, type Opening } from './plan';
+import { dice, isRoomWindow, planFronts, storeysOf, type Front, type House, type Matter, type Opening, type Rgb } from './plan';
 
 /** What is read of a tile's data.json. */
 export interface FrontData {
@@ -101,6 +101,8 @@ const at = (homes: readonly Home[], x: number, z: number): Home | undefined =>
 
 const linear = (c: readonly number[]): [number, number, number] => c.map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)) as [number, number, number];
 
+const gamma = (v: number): number => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
+
 /** Ids of the houses that get their front here; the fronts with depth (../house-depth) leave them alone. */
 export const onTheList = (data: FrontData): Set<string> => new Set(homesOf(data).map((h) => h.id));
 
@@ -128,6 +130,7 @@ export async function dressFronts(data: FrontData, chunks: readonly ChunkLike[],
   const skins: Skin[] = [];
   const blanks = new Map<string, Blank>();
   const low = new Map<Home, number[]>();
+  const matters = new Map<Home, Map<string, [number, number, number, number]>>(); // area and colour (linear, times area) of a house's walls, by matter
   const v = new THREE.Vector3();
   for (const chunk of chunks) {
     for (const mesh of [...chunk.near.children, ...chunk.far.children] as THREE.Mesh[]) {
@@ -162,6 +165,9 @@ export async function dressFronts(data: FrontData, chunks: readonly ChunkLike[],
         const d = cx * nx + cz * nz;
         const key = `${home.id} ${Math.round(Math.atan2(nx, nz) * 30)} ${Math.round(d * 5)}`;
         const area = Math.abs((t[1]! - t[0]!) * (p[2]![1] - p[0]![1]) - (t[2]! - t[0]!) * (p[1]![1] - p[0]![1])) / 2;
+        const of = matters.get(home) ?? matters.set(home, new Map()).get(home)!;
+        const sum = of.get(mat) ?? of.set(mat, [0, 0, 0, 0]).get(mat)!;
+        [area, C.getX(index[k]!) * area, C.getY(index[k]!) * area, C.getZ(index[k]!) * area].forEach((x, q) => (sum[q]! += x));
         const b = blanks.get(key) ?? { home, nx, nz, d, t0: Infinity, t1: -Infinity, y0: Infinity, y1: -Infinity, area: 0 };
         blanks.set(key, { ...b, t0: Math.min(b.t0, ...t), t1: Math.max(b.t1, ...t), y0: Math.min(b.y0, ...p.map((c) => c[1])), y1: Math.max(b.y1, ...p.map((c) => c[1])), area: b.area + area });
       }
@@ -173,6 +179,8 @@ export async function dressFronts(data: FrontData, chunks: readonly ChunkLike[],
     h.ground = l[l.length >> 1] ?? 0;
     h.openings = seats.get(h)!.map((s) => s.o);
     if (!h.eaves) h.eaves = h.ground + 60;
+    const [matter, sum] = [...(matters.get(h) ?? [])].sort((a, b) => b[1][0] - a[1][0])[0] ?? [];
+    if (sum?.[0]) h.built = { matter: matter as Matter, paint: sum.slice(1).map((x) => gamma(x / sum[0])) as unknown as Rgb };
   }
   const real = homes.filter((h) => low.has(h));
   const plans = planFronts(real);
