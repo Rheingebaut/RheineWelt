@@ -182,7 +182,9 @@ as new verge, and 7 m more in which the ground runs into the old one. Houses, ot
 | `test_graft.py` | the rules of the graft on a small road of numbers |
 
 What leaves: paving, paint and solids at the height of the road; paving drawn up the bank beside it; walls and ceiling of the old tubes; stubs of old portals; parapets inside the
-lanes of a deck. Old concrete that hangs lower than 4.7 m over a lane is raised to that height. Where two renewed roads cross, the lower one shapes the ground.
+lanes of a deck. Old concrete that hangs lower than 4.7 m over a lane is raised to that height; a wall that could only be raised at some of its corners
+leaves. The ground never rises over a railway track, nor into the cutting a road is carried over. In the last metres before a square that stays
+the old solid floor stays under the new one, and the new paving runs to it. Where two renewed roads cross, the lower one shapes the ground.
 
 The renewed markings lie in `bridges/<square>/bridges.glb` in nodes named `mark_…_motorway`, not in `roads/<square>/markings.glb`: a new bake of the town's markings does not touch
 them, but it must leave out the ways of the package (`alignment.json`, `ways`), or the old lines come back beside them.
