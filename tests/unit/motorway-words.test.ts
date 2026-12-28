@@ -22,6 +22,11 @@ describe('words of motorway boards', () => {
     expect(out.signs[2]).toBe(tile.signs[2]);
   });
 
+  it('leaves a square alone whose pictures have the right words already', () => {
+    const baked: RoadsideTile = { ...tile, words: 1 };
+    expect(signWords(words, (name) => `/x/${name}`)(baked)).toBe(baked);
+  });
+
   it('changes nothing where a region brings no words', () => {
     expect(signWords(undefined)(tile)).toEqual(tile);
   });
