@@ -51,6 +51,7 @@ import { warmUp } from './night/dark';
 import { nowhere } from './weather/warm';
 import { dressing, dressTracks, Fittings, growOn, sinkGround, TRACK_KINDS, trackGlsl, type Near } from './tracks';
 import { DELIGHT_FN, SURFACE_LOOK, detailTexture, loadStack, type GroundKit, type SurfaceClass } from './surfaces';
+import { knownBanks } from './mend/known-paving';
 
 export interface Look {
   /** Layer of the ground kit that gives the structure; null = plain colour. */
@@ -101,6 +102,8 @@ const LOOKS: Record<string, Look> = {
   kerb: hard('asphalt_new', 2.1, [0.31, 0.305, 0.29], { order: 3, joint: 1 }),
   pave_blocks: hard('paved', 1.35, [0.225, 0.215, 0.2]),
   pave_slabs: hard('paved', 1.8, [0.265, 0.255, 0.235]),
+  // small grey stones of concrete, where a pavement is known (mend/known-paving.ts)
+  pave_small: hard('asphalt_new', 2.1, [0.198, 0.192, 0.18], { hue: 0.1, bump: 0.4 }),
   // the photo is grey beside a road: less of its tint than on an open lawn
   verge_grass: like('lawn', { hue: 0.3, hi: 1.4 }),
   bank_grass: like('lawn', { hue: 0.3, hi: 1.4 }),
@@ -808,6 +811,7 @@ export class Streets {
       }
     }
     const pieces = (roads.scene.children as THREE.Mesh[]).flatMap((o) => banks({ geometry: o.geometry, kind: String(o.userData.kind) }, t.laid?.grown));
+    if (real && isOn('knownPaving')) pieces.push(...knownBanks(pieces));
     if (real && t.stops) {
       const stands = standsOf(kerbs, t.stops.areas, t.stops.points);
       const bands = driveways(kerbs, t.stops.roads);

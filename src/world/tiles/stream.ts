@@ -978,7 +978,7 @@ export class TileStream {
   private reasonsOf({ id, x0, z0 }: Entry): Pick<PictureRequest, 'reasons'> {
     const { roads } = this.manifest;
     const streets = roads?.tiles.includes(id) ? new URL(`${this.base}/${roads.path}/${id}/roads.glb`, location.href).href : null;
-    return this.tidy ? { reasons: { x0, z0, streets } } : {};
+    return this.tidy ? { reasons: { x0, z0, streets, crossings: isOn('pavedCrossings'), known: isOn('knownPaving') } } : {};
   }
 
   private drivesOf({ id, x0, z0 }: Entry): PictureRequest['drives'] {
