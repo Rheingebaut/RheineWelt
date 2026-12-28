@@ -149,6 +149,8 @@ const DEFAULTS = {
   campers: PLAYER,
   /** The avenue with its moat: shop fronts, the department store with its Christmas windows, the Triton fountain, the house on the square (src/world/boulevard/). */
   boulevard: PLAYER, // not approved yet
+  /** The wide steps at the castle square in long grey blocks, their side walls in broken tiles (src/world/riverside/build.ts). */
+  castleSteps: PLAYER,
   /** The children's cartwheel contest on the quay in June (src/game/events/cartwheel/); needs `riverside`. */
   cartwheel: PLAYER, // not approved yet
   /** The fish market below the concert hall on eight Sundays a year (src/game/events/fishmarket/). */

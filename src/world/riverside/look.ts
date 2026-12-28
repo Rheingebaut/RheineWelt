@@ -12,7 +12,7 @@ import { PLACES } from './bank';
 const BARS = PLACES.flatMap((p) => p.bars);
 
 const N = 512;
-const LAYERS = ['plain', 'basalt', 'ashlar', 'setts', 'asphalt', 'slabs', 'wood', 'sandstone', 'plaster', 'leaf', 'shelves', 'signs', 'faces', 'fans', 'posters', 'ice', 'market', 'camp', 'lawn', 'fronts', 'brick'] as const;
+const LAYERS = ['plain', 'basalt', 'ashlar', 'setts', 'asphalt', 'slabs', 'wood', 'sandstone', 'plaster', 'leaf', 'shelves', 'signs', 'faces', 'fans', 'posters', 'ice', 'market', 'camp', 'lawn', 'fronts', 'brick', 'blocks', 'mosaic'] as const;
 export type LayerName = (typeof LAYERS)[number];
 export const layer = (name: LayerName): number => LAYERS.indexOf(name);
 
@@ -108,6 +108,24 @@ const PAINT: Partial<Record<LayerName, (x: number, y: number) => Pixel>> = {
     const worn = cloud(x, y, 3, 7);
     const g = mix(58, 104 + own * 46 + (own > 0.9 ? 18 : 0) + (grain - 0.5) * 26 + (worn - 0.5) * 34, t);
     return [g, g * 0.985, g * 0.95, t * 0.6 + 0.2 + grain * 0.1];
+  },
+  // a long step: one course high, two blocks to a repeat, worn pale along the upper edge and dark with damp below
+  blocks: (x, y) => {
+    const [u, own] = [fract(x * 2), rnd(mod(Math.floor(x * 2), 2), 0, 11)];
+    const joint = clamp(Math.min(u, 1 - u) / 0.004);
+    const grain = cloud(x, y, 64);
+    const damp = clamp((cloud(x, y, 6, 3) - 0.42) * 3) * (1 - y);
+    const v = mix(52, 104 + own * 12 + (grain - 0.5) * 34 + 26 * clamp((y - 0.8) / 0.2) - 26 * damp, joint);
+    return [v, v * 0.985, v * 0.94, joint * 0.5 + 0.2 + (grain - 0.5) * 0.2];
+  },
+  // broken tiles set without order: mostly ochre and pale yellow, specks of blue, green and red between them. Our own scatter, no copy of the artist's picture
+  mosaic: (x, y) => {
+    const [seam, own] = cells(x, y, 36, 36, 0.9);
+    const t = clamp((seam - 0.06) / 0.1);
+    const tiles = [[190, 160, 96], [202, 178, 116], [178, 144, 84], [210, 196, 150], [186, 168, 112], [196, 170, 104], [206, 204, 188], [116, 148, 166], [120, 138, 90], [164, 98, 70]] as const;
+    const [r, g, b] = tiles[Math.floor(own * 9.999)]!;
+    const v = 0.94 + 0.12 * fract(own * 97);
+    return [mix(150, r * v, t), mix(142, g * v, t), mix(122, b * v, t), t * 0.4 + 0.3];
   },
   asphalt: (x, y) => {
     const grain = rnd(Math.floor(x * N), Math.floor(y * N));

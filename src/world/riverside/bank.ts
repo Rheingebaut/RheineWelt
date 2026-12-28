@@ -87,6 +87,8 @@ export interface Data {
   parapet?: string;
   /** The walls at both ends rise this much over the promenade, as cheeks of the steps. */
   cheeks?: number;
+  /** Its walls are faced with broken tiles instead of basalt (switch `castleSteps`). */
+  mosaic?: boolean;
   /** Up to here the quay goes over into an area of square.ts: no edge of its own. */
   joined?: number;
   /** The stretches that go on at its northern and its southern end in one line: both must turn alike there, or a gap opens. */
