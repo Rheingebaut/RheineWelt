@@ -23,6 +23,7 @@ Pictures of places are taken in the game on a local preview branch (state of 28 
 | `img/silberpfeil.jpg` | tile "Der Silberpfeil": the tram itself |
 | `img/schloss-augenhoehe.jpg` | `schloss-treppe.jpg` (tile "Schloss Benrath"): the palace at eye level |
 | `img/karte-benrath.jpg`, `img/karte-benrath-weit.jpg` | the map section: the real game map (key M), near and wide |
+| `img/a59.jpg` | new: the A59 before junction Düsseldorf-Süd with its advance sign (work in progress, local branch) |
 | `clips/clip-schloss.mp4`, `clips/clip-strasse.mp4` | 7 s each, 1280x720, no sound: palace across the pond, a street with traffic; meant as moving background behind the headline or a tile |
 
 ## Open
