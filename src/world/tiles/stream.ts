@@ -414,19 +414,25 @@ export class TileStream {
     sink.setBounds(host.field.bounds, minY, maxY);
     sink.addObstacles('edge of the world', this.edgeWalls(host.field.bounds, minY, maxY));
 
-    // 3. what all tiles share
-    this.streets = m.roads && this.kit ? await Streets.create(`${base}/${m.roads.path}`, this.kit) : null;
-    if (this.streets) host.group.add(this.streets.group);
+    // 3. what all tiles share, side by side
     const marks = m.landmarks ?? [];
-    const looks = m.houses || marks.length ? await loadHouseMaterials(dataUrl('/textures/buildings'), this.anisotropy) : null;
+    const [streets, looks] = await Promise.all([
+      m.roads && this.kit ? Streets.create(`${base}/${m.roads.path}`, this.kit) : null,
+      m.houses || marks.length ? loadHouseMaterials(dataUrl('/textures/buildings'), this.anisotropy) : null,
+    ]);
+    this.streets = streets;
+    if (this.streets) host.group.add(this.streets.group);
     if (this.bridges && looks) for (const l of Object.values(looks)) this.bridges.passages.add(l);
-    for (const entry of marks) {
-      const mark = new Landmark(base, entry, looks!, host.night, this.bridges?.passages);
+    this.landmarks.push(...marks.map((entry) => new Landmark(base, entry, looks!, host.night, this.bridges?.passages)));
+    if (m.houses) {
+      this.houses = new Houses(`${base}/${m.houses.path}`, looks!, this.bridges?.passages);
+      this.houses.night = host.night;
+    }
+    await Promise.all([this.houses?.loadKit(), ...this.landmarks.map(async (mark) => {
       await mark.loadFar();
       mark.group.visible = false;
-      host.group.add(mark.group);
-      this.landmarks.push(mark);
-    }
+    })]);
+    for (const mark of this.landmarks) host.group.add(mark.group); // in the order of the world, whatever arrived first
     if (m.structures) {
       // nothing waits for them
       void Power.load(`${base}/${m.structures.path}/power.json`).then((drawn) => {
@@ -435,10 +441,7 @@ export class TileStream {
         host.followers.push((camera) => drawn.update(camera));
       }).catch((e: unknown) => console.warn('world: no power lines', e));
     }
-    if (m.houses) {
-      this.houses = new Houses(`${base}/${m.houses.path}`, looks!, this.bridges?.passages);
-      this.houses.night = host.night;
-      await this.houses.loadKit();
+    if (this.houses) {
       this.houses.group.name = 'houses';
       host.group.add(this.houses.group);
       this.shared = new Set([...this.houses.kit.values()].flatMap((g) => [g.index, ...Object.values(g.attributes)]));
@@ -457,6 +460,7 @@ export class TileStream {
     const anchors = sink.anchors();
     const first = atStart(this.tiles, anchors, this.size);
     const pictures = new Map(first.map((t) => [t.id, this.pictures(t)] as const));
+    for (const t of first) this.ahead(t);
     for (const t of first) {
       await this.bring(t, pictures.get(t.id)!);
       progress(first.length ? this.bigBytes(t) : 0, 'Straßen und Häuser');
@@ -825,6 +829,11 @@ export class TileStream {
     for (const id of this.askedAt.keys()) if (!wanted.has(id)) this.askedAt.delete(id);
     for (const id of wanted) if (!this.askedAt.has(id)) this.askedAt.set(id, now);
     if (!this.coming && load[0] && !afoot && !this.footed) void this.load(load[0]); // in the air the solids below go first
+    const next = load.filter((t) => t !== this.coming).slice(0, 1); // the one after it is on its way meanwhile
+    const read = new Set([this.coming, ...next].flatMap((t) => (t ? [t.id] : [])));
+    this.houses?.keepAhead(read);
+    this.bridges?.keepAhead(read);
+    for (const t of next) this.ahead(t);
     const away = quiet && !rolls ? [] : toDrop(this.tiles, anchors, new Set(this.tiles.filter((t) => t.state === 'in' && !this.held.has(t.id)).map((t) => t.id)), this.reach, this.size);
     this.leaving = away.length + (this.going ? 1 : 0);
     if (!this.going && (!quiet || rolls)) {
@@ -1009,6 +1018,12 @@ export class TileStream {
     const p = this.ask({ url: `${this.base}/tiles/${t.id}`, surface: 'surface.png' in t.t.files, classesOnly: false, half: this.half, tidy: this.tidy, ...this.reasonsOf(t.t), drives: this.drivesOf(t.t), ...(fields.length && { farm: { fields, x0: t.x0, z0: t.z0, size: this.size, paint: fieldsShown() } }) });
     p.catch(() => undefined); // reported by whoever waits for it
     return p;
+  }
+
+  /** Asks for the large files of a tile at once, so that building it does not wait for one after another. */
+  private ahead(t: Tile): void {
+    if (this.manifest.houses?.tiles.includes(t.id)) this.houses?.ahead(t.id);
+    this.bridges?.ahead(t.id);
   }
 
   private async load(t: Tile): Promise<void> {
