@@ -2,9 +2,9 @@
 
 Measured with `tools/perf/player.mjs` on world pack 2026.12.28, with everything a player gets (`?as=player`).
 These are **first numbers, not a baseline**: the machine (M2 Pro) ran on battery for the first tables, and on mains power where it says so. Most were taken once or a few times, with 4 to 7 GB of swap in use.
-The page was opened as on a Retina screen, where medium draws 1.3 device pixels per point. Measuring in the running game (`--attach`) lost that setting on the way:
-the table of the parts and the last motorway ride were drawn with **one device pixel per point**, the standing rounds at least from the first picture taken on,
-and for the other rides it was not recorded (probably 1.3). Ordinary laptop screens are near one; a Retina screen has more to draw.
+Under every table stand the power supply and the pixels drawn per point of the screen ("pixels"). Medium draws 1.3 on a Retina screen and 1 on a screen that has no more.
+In some measurements the attached browser had lost its Retina setting; where it was not written down, it says so. The script now sets it (`--pixels=`) and writes it in every row.
+The numbers were taken before main was merged in, on the state of commit 0885b2e.
 Nothing here says how a weak laptop does; that has not been measured.
 
 ## Start (#205, #206, #208)
@@ -14,6 +14,8 @@ Nothing here says how a weak laptop does; that has not been measured.
 | everything on | 105 s | 7 |
 | without `cleanGround` and `garageDrives` | 58 s | 6 |
 | everything on, again | 104 s | 8 |
+
+Power: battery. Pixels: 1.3.
 
 - So these two parts cost about 47 s of the start. The other 58 s are something else.
 - Before play 1,972 files with 291 MB are fetched (measured). About 1,270 of the files are the small `edit.json` of the bridges, 1.7 MB together; 810 of them change nothing (counted from the files).
@@ -28,7 +30,7 @@ Quick relief until then: `cleanGround` off stops mending and tidying, `garageDri
 twice in `src/world/tiles/worker.ts`, which keeps only 6 plans (`KEPT`) while 9 tiles and their ring are asked for first, and once more in `src/world/dressing/worker.ts`.
 Keeping more plans removes the second one. It cannot save more than the 47 s above; half of that is a guess, not a measurement.
 
-**#208, bridge files.** One file instead of about 1,270 saves requests, hardly any bytes. What it saves in time over a real connection has not been measured.
+**#208, bridge files.** (Since then main asks for them a few at a time; not measured with it.) One file instead of about 1,270 saves requests, hardly any bytes. What it saves in time over a real connection has not been measured.
 
 ## Driving (#205, #207)
 
@@ -38,6 +40,8 @@ Medium, real time, one ride each, load 7:
 |---|---|---|---|---|---|
 | town, 55 km/h (the car got stuck once) | 17 | 50 ms | 317 ms | 1,200 ms | 99 % |
 | motorway, 130 km/h | 24 | 33 ms | 100 ms | 317 ms | 76 % |
+
+Power: battery. Pixels: not written down, 1.3 a few minutes later.
 
 **#207, automatic quality.** `Steady` (`src/core/steady.ts`) leaves out every picture while a tile is loading and every picture above 250 ms.
 In the town ride that left 0.9 % of the time to judge, on the motorway 24 %. The game stayed on medium in both, at 17 and 24 pictures a second.
@@ -55,10 +59,12 @@ The baseline for later fixes: `player.mjs path`, medium, the car set along a lin
 | motorway, run 2 | 0 | 27 | 33 ms | 100 ms | 133 ms | 27 ms | 47 % | 53 % |
 | motorway, run 3 (later) | 0 | 18 | 33 ms | 150 ms | 450 ms | 27 ms | 52 % | 48 % |
 
+Power: mains. Pixels: 1 in motorway run 3 (after the first screenshots); not written down in the other runs, probably 1.3.
+
 - In these six runs the car was never on a tile that was not drawn yet; at least 147 m of road were ready ahead. So the tiles keep up, but the pictures pay for it.
 - A picture takes 27 to 32 ms of JavaScript by itself, so 60 pictures a second are out of reach however fast the graphics chip is.
 - One more motorway run lost mains power on its way and is not counted.
-- Starts on mains power: 99, 122 and 202 s until playable (load 5, 6 and 9 at the end). In the slowest one the same work of the main thread took nearly twice as long (106 s of long tasks against 60 s), so the machine was slower. Why is not known. A fix has to be judged main / fix / main.
+- Starts on mains power, pixels 1.3: 99, 122 and 202 s until playable (load 5, 6 and 9 at the end). In the slowest one the same work of the main thread took nearly twice as long (106 s of long tasks against 60 s), so the machine was slower. Why is not known. A fix has to be judged main / fix / main.
 - Stand-in for a slower machine (main thread 4 times slower, 50 Mbit/s, 30 ms): 295 s until playable, but the load was 33 at the end, so this is only a rough hint.
 
 ## Standing (#209)
@@ -70,6 +76,8 @@ Median of 5 rounds in turns, with the wait for the graphics chip, so slower than
 | old town, east | 38 ms | 47 ms | 60 ms | 3.3 / 4.5 million |
 | Benrath, avenue | 49 ms | 53 ms | 81 ms | 2.3 / 2.5 million |
 | Benrath, pond | 26 ms | 33 ms | 42 ms | 1.5 / 1.7 million |
+
+Power: battery. Pixels: 1 at all three qualities in the pictures taken with it; 1.3 at medium when it began.
 
 - Low saves little: it still draws most of the triangles, and about half of the time is script.
 - The far view (`overview`), the ground, the streets and the windows of the houses are among the largest parts by triangles. What each costs in time has not been measured.
@@ -83,7 +91,9 @@ As a player gets it (at most 60 pictures a second), medium in three rounds, low 
 | start place | 19 / 18 / 21 | 20 | 22 | 26 to 33 ms | 10 to 12 |
 | Benrath, avenue | 22 / 20 / 18 | 17 | 20 | 22 to 23 ms | 5 to 6 |
 
-Low, medium and high cannot be told apart here.
+Power: mains. Pixels: 1 at all three qualities in the pictures taken with it.
+
+Low, medium and high cannot be told apart here. What low saves with fewer pixels on a Retina screen is not in it.
 
 ### What each part costs
 
@@ -103,6 +113,8 @@ Benrath avenue, medium, left out and drawn in turns, 5 rounds, load 2 to 5. One 
 | ground | 1.4 ms | 0.5 to 1.9 | 308,000 |
 | bridges | 1.2 ms | 0.3 to 2.2 | 78,000 |
 | far view | 0.6 ms | 0.2 to 0.9 | 418,000 |
+
+Power: mains. Pixels: 1.
 
 Within the noise: house details, windows, streets, weeds, planters, glow. About 18 ms remain with nothing drawn, most of it JavaScript.
 
