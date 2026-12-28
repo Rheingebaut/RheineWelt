@@ -83,6 +83,9 @@ export function footing<T extends TileSpot>(tiles: readonly T[], a: Anchor, size
   return ranked(tiles, (t) => FOOTING.find((s) => gap(t, a.x + a.vx * s, a.z + a.vz * s, size) < BESIDE) ?? Infinity);
 }
 
+/** Milliseconds until a tile that failed `n` times in a row is tried again: 1 s, then twice as long, at most a minute. */
+export const retryAfter = (n: number): number => Math.min(60_000, 1000 * 2 ** (n - 1));
+
 /** Tiles to load, the most urgent first. */
 export function toLoad<T extends TileSpot>(tiles: readonly T[], anchors: readonly Anchor[], loaded: ReadonlySet<string>, reach: Reach, size = 500): T[] {
   return ranked(tiles, (t) => (loaded.has(t.id) ? Infinity : urgency(t, anchors, reach, size)));
