@@ -4,6 +4,8 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { initPhysics } from '../../../src/player/physics';
 import type { Jet } from '../../../src/vehicles/air/jet';
+import { plainCluster } from '../../../src/vehicles/instruments/plain';
+import { kindOf } from '../../../src/vehicles/kinds';
 import { jetView, readJet } from '../../../src/vehicles/models/jet';
 import { Ground, kmh } from '../vehicles/ground';
 
@@ -25,6 +27,11 @@ describe('jet', () => {
     let painted = 0;
     view.body.traverse((o) => void (painted += o instanceof THREE.Mesh && /paint/.test((o.material as THREE.Material).name) ? 1 : 0));
     expect(painted).toBeGreaterThan(5);
+  });
+
+  it('has few figures on its speed dial, far enough apart', () => {
+    const speed = plainCluster(kindOf('jet'), kindOf('jet').profile.scaleKmh).dials.find((d) => d.shows === 'speed')!;
+    expect([speed.most, speed.step]).toEqual([600, 100]);
   });
 
   it('needs a long run, flies fast and level hands off, pulls its gear in', () => {

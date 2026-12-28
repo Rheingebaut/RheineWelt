@@ -26,7 +26,8 @@ export function plainCluster(kind: VehicleKind | null, scaleKmh: number): Cluste
   const look = style?.look ?? STYLES.van.look;
   const colour = air ? '#f4f4ee' : `#${look.needle.toString(16).padStart(6, '0')}`;
   const face = '#111214';
-  const step = speedStep(scaleKmh);
+  // an aircraft that fast has a figure every hundred, as on its own panel (src/player/inside/flight.ts)
+  const step = air && scaleKmh > 400 ? 100 : speedStep(scaleKmh);
   const most = Math.ceil(scaleKmh / step) * step;
   const big = { figures: look.ink, ticks: look.ink, edge: 0.98, needle: needle(colour, { wide: 0.05 }) };
   const second = air || style !== null;
@@ -38,7 +39,7 @@ export function plainCluster(kind: VehicleKind | null, scaleKmh: number): Cluste
     dials: [
       ...(air ? [dial({ shows: 'height', x: x0, y: 0, r, from: 225, to: -45, most: 500, step: 100, fine: 5, ...big, prints: [{ text: 'm', x: 0, y: 0.018, high: 0.0035 }] })] : []),
       ...(style ? [dial({ shows: 'revs', x: x0, y: 0, r, from: 225, to: -45, most: style.revs[0], step: 1, fine: style.revs[0] < 5 ? 4 : 2, ...big, bands: [{ from: style.revs[1], to: style.revs[0], colour: '#d02a1c', in: 0.92, out: 0.98 }], prints: [{ text: '1/min x1000', x: 0, y: 0.018, high: 0.0028 }] })] : []),
-      dial({ shows: 'speed', x: x1, y: 0, r, from: 225, to: -45, most, step, ...big, prints: [{ text: 'km/h', x: 0, y: 0.018, high: 0.0032 }] }),
+      dial({ shows: 'speed', x: x1, y: 0, r, from: 225, to: -45, most, step, ...(step === 100 && { fine: 5 }), ...big, prints: [{ text: 'km/h', x: 0, y: 0.018, high: 0.0032 }] }),
     ],
     lamps: air ? [] : second ? [...row(['left', 'beam', 'right'], x0 - 0.011, -0.022, 0.011), ...row(['battery', 'oil', 'brake'], x0 - 0.011, -0.033, 0.011)] : kind ? [lamp('beam', 0, -0.021)] : [lamp('brake', 0, -0.021)],
     fields: kind ? [{ shows: 'odometer', x: x1, y: -0.031, wide: 0.032, high: 0.0068, kind: 'drums', ground: '#0c0d0e', figures: '#f2f2ee', places: 6 }] : [{ shows: 'gear', x: 0, y: -0.033, wide: 0.022, high: 0.01, kind: 'crystal', ground: '#0c0d0e', figures: '#ffd23e', places: 3 }],
