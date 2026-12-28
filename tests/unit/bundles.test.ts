@@ -27,7 +27,8 @@ it('answers from the start pack and the tile bundles, and asks for the file itse
   };
   const ask = (async (u: RequestInfo | URL) => {
     asked.push(String(u));
-    return new Response(served[String(u)] ?? 'file');
+    const file = served[String(u)];
+    return new Response(typeof file === 'string' ? file : file ? new Uint8Array(file) : 'file');
   }) as typeof fetch;
   const spec = { path: 'bundle', holds: ['tiles/height.bin', 'barriers.json'], tiles: { '1_1': '1_1.b', '2_2': '2_2.c' }, start: 'start.a' };
   const get = bundled('/w', spec, ask, 'http://x/');
