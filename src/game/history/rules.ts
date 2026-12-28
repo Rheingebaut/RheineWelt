@@ -17,6 +17,8 @@ export interface Board {
   review: 'draft' | 'checked';
   /** A place of persecution or remembrance: darker board, no title, no money, no sound. */
   quiet?: boolean;
+  /** Metres round a quiet board in which nothing scores or pays (switch `quietPlaces`); ZONE when not given. */
+  zone?: number;
   /** Why it does not stand yet (its part of the town is not built). It is not placed and not counted. */
   waits?: string;
   /** One historical picture of the place, a file in content/history/pictures/. */
@@ -42,6 +44,7 @@ export interface HistoryRecord {
 /** Metres at which a board can be read, and at which it has been found and goes on the map. */
 export const REACH = 2.6;
 export const FOUND = 35;
+export const ZONE = 40;
 
 /** Whose pages a board may link to. */
 const HOSTS = ['duesseldorf.de', 'erinnerungsort-duesseldorf.de', 'landtag.nrw.de', 'kuladig.de', 'lvr.de'];
@@ -62,6 +65,7 @@ export function faults(b: Board): string[] {
   if (words < 60 || words > 120) out.push(`${words} words`);
   if (b.text.some((t) => !t.trim() || t.includes('\n'))) out.push('paragraph');
   if (!b.sources.length) out.push('no source');
+  if (b.zone !== undefined && (!b.quiet || !(b.zone > 0))) out.push('zone');
   if (b.review !== 'draft' && b.review !== 'checked') out.push('review');
   const { picture: p, more } = b;
   if (p && !/^[a-z0-9-]+\.jpg$/.test(p.file)) out.push('picture file');
@@ -87,6 +91,11 @@ export function nearest(boards: readonly Board[], x: number, z: number, within: 
     if (d <= at) [best, at] = [b, d];
   }
   return best;
+}
+
+/** The quiet board whose zone holds this point, or null. */
+export function zoneAt(boards: readonly Board[], x: number, z: number): Board | null {
+  return boards.find((b) => b.quiet && !b.waits && Math.hypot(b.x - x, b.z - z) <= (b.zone ?? ZONE)) ?? null;
 }
 
 /** Read boards of one sort, and how many there are. */

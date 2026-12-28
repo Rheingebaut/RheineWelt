@@ -1,6 +1,7 @@
 // Stunt jumps (switch `stuntJumps`): sees when the player's car really leaves the ground, slows time for a moment and looks
 // from the side, shows how far it went, keeps the best jump of every place, and brings the car back before the ramp at the
 // speed it had there. The same key goes back before a missed drift, and to the start of a race (src/game/street/).
+import { quietAt } from '../../history/zone';
 import * as THREE from 'three';
 import { prompt } from '../../../core/actions';
 import type { Events, GameEvents } from '../../../core/events';
@@ -226,6 +227,8 @@ export class Stunts {
 
   private tell(e: JumpEvent, s: Step): void {
     const { street, events, save } = this.c;
+    // no jump counts at a remembrance place
+    if (e.kind !== 'off' && quietAt(s.x, s.z)) return this.stop();
     if (e.kind === 'up') {
       const moment = this.trail.back(STUNT.before.jump);
       if (moment && goesBack('jump', isOn('againKey'))) this.offer = { kind: 'jump', moment, car: this.car, left: STUNT.offer };

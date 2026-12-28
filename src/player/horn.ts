@@ -10,7 +10,14 @@ export function useHorn(play: (() => void) | null): void {
   recorded = play;
 }
 
+/** Silent in the quiet zone of a remembrance place. */
+let muted = false;
+export function muteHorn(on: boolean): void {
+  muted = on;
+}
+
 export function beep(): void {
+  if (muted) return;
   if (recorded) return recorded();
   try {
     ctx ??= new AudioContext();

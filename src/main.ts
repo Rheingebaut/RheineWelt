@@ -98,6 +98,7 @@ import { SquareBikes } from './world/square-bikes';
 import { keepFree as riverGround } from './world/riverside/tile';
 import { Pubs } from './game/events/pubs';
 import { createHistory } from './game/history';
+import { quietZones } from './game/history/zone';
 import { peopleFor, tickPeople } from './world/market/people';
 import { Stations } from './world/stations';
 import { dig, keepFree as undergroundStairs, Underground } from './world/underground';
@@ -277,6 +278,7 @@ async function boot(): Promise<void> {
   const pubs = isOn('pubs') ? new Pubs({ scene, camera, events, world, player, models, save, root: uiRoot, quality: () => look.quality, date: () => game.street?.date() ?? null, calendar: () => game.calendar, openList: game.openList, closeList: game.closeList, pay: game.cheat.money, tellMarks: game.tellMarks, people: peopleFor(scene, models.figures, world.night) }) : null;
   if (pubs) game.moreMarks.push(() => pubs.marks()), game.moreActions.push((e) => pubs.action(e));
   const history = createHistory({ scene, events, world, player, save, openList: game.openList, closeList: game.closeList, earn: game.earn, tellMarks: game.tellMarks });
+  const hushPlaces = quietZones(events);
   if (history) game.moreMarks.push(() => history.marks()), game.moreActions.push((e) => history.action(e));
   if (underground) {
     const lifts = (underground.lifts = new Lifts(player, { standAt: world.standAt, openList: game.openList, closeList: game.closeList }));
@@ -559,6 +561,7 @@ async function boot(): Promise<void> {
       game.update(dt);
       pubs?.update(dt);
       history?.update(dt);
+      hushPlaces(player.getPosition().x, player.getPosition().z);
       stunts?.update(dt);
       trail?.update(dt);
       crash?.update(dt);
@@ -857,6 +860,7 @@ async function boot(): Promise<void> {
           pubs?.update(FIXED_DT * 2);
           underground?.lifts?.tick(FIXED_DT * 2);
           history?.update(FIXED_DT * 2);
+          hushPlaces(player.getPosition().x, player.getPosition().z);
           stunts?.update(FIXED_DT * 2);
           trail?.update(FIXED_DT * 2);
           crash?.update(FIXED_DT * 2);

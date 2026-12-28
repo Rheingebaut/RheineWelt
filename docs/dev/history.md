@@ -7,6 +7,7 @@
 | `rules.ts` | found, read, titles, faults in a content file; pure, tested in `tests/unit/history.test.ts` |
 | `boards.ts` | reads the region's files |
 | `stele.ts` | the slab; one picture with all faces, one material |
+| `zone.ts` | quiet zones round the remembrance places (switch `quietPlaces`) |
 | `card.ts` | the reading card: the game's list menu with one row, in its own style |
 | `index.ts` | comes and goes with the player, action key, marks, the list in the phone |
 
@@ -21,6 +22,7 @@
 | `sources` | at least one, shown on the card |
 | `review` | `draft` until a person has checked text and sources; the card says so |
 | `quiet` | place of persecution or remembrance: darker board, counts for no title and no money |
+| `zone` | quiet boards only: radius of the quiet zone in metres, 40 when not given |
 | `waits` | why it does not stand yet; it is neither placed nor counted |
 | `picture` | optional: `file` (JPEG in `content/history/pictures/`, long side at most 1200 px, no metadata), `caption` (German, with the year), `credit` (author or holder, and licence) |
 | `more` | optional: `label` and `url` of the institution's own page on this place (https; the city, the Erinnerungsort Alter Schlachthof, the Landtag, KuLaDig or LVR); shown as a row on the card that opens a new tab |
@@ -40,3 +42,8 @@ A new source gets a line in `CREDITS.md` first. Take facts only, never sentences
 - Titles are paid once each; the ids of those given are in the save section `history`, so boards added later pay nothing twice. A title with `at` above the number of boards cannot be reached yet.
 
 `tests/unit/history.test.ts` also checks that every board stands clear of houses, roads and tracks, where a world with that place is linked. `tests/play/history.spec.ts` walks to a board, reads it and finds it in the phone.
+
+## Quiet zones (switch `quietPlaces`)
+
+Remembrance places are not to be misused. Within `zone` metres of a `quiet` board: no jump counts, nitro only fills by itself (no reward for drifting or close passes), no doorbell prank, no pick-up lies there, and the player's radio and horn are silent until he leaves. Traffic, damage, police and costs stay as they are. The slab is a fixed obstacle and cannot be knocked over. Race courses, jump places and job places must lie outside: `tests/unit/history-zones.test.ts` lists those that do not.
+
