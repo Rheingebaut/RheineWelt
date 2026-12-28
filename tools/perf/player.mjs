@@ -2,14 +2,14 @@
 //   node tools/perf/player.mjs spots                      places at low, medium, high in turns
 //   node tools/perf/player.mjs start [--fresh] [--mbit=50] one start: times, bytes by kind, long tasks, profile
 //   node tools/perf/player.mjs drive [--throttle=4]        real-time rides through town and on the motorway
-//   node tools/perf/player.mjs hold                       keeps a started game open; the others measure in it with --attach, which may lose the Retina setting (one device pixel per point)
+//   node tools/perf/player.mjs hold                       keeps a started game open; the others measure in it with --attach
 //   node tools/perf/player.mjs path [--times=3]            fixed line at fixed speed, the car is set
 //   node tools/perf/player.mjs still                       two places with all tiles loaded, as a player gets it
 //   node tools/perf/player.mjs cost                        profile, memory by kind, every part left out in turns
 //   node tools/perf/player.mjs look [--off=] --tag=        pictures of two places, with and without a part
 //   node tools/perf/player.mjs parts --off=a,b+c           everything against everything without a; without b and c
-// Options: --rounds=, --spots=, --quality=low,medium. Needs the build of tools/perf/build.mjs. Results: test-results/perf/player-*.json
-import { appendFileSync } from 'node:fs';
+// Options: --pixels= (of the screen, per point; 2 as on a Retina screen, 1 as on many laptops), --rounds=, --spots=, --quality=low,medium. Needs the build of tools/perf/build.mjs. Results: test-results/perf/player-*.json
+import { appendFileSync, writeFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 import os from 'node:os';
 import { PORT, launch, newShaders, outFile, prepare, serve } from './lib.mjs';
@@ -19,10 +19,39 @@ const o = Object.fromEntries(process.argv.slice(3).map((a) => /^--([\w-]+)(?:=(.
 const rounds = Number(o.rounds) || 7;
 const file = outFile(`player-${mode}${o.tag ? `-${o.tag}` : ''}.jsonl`);
 const load = () => Math.round(os.loadavg()[0]);
-const say = (row) => {
-  appendFileSync(file, `${JSON.stringify({ at: new Date().toISOString(), load: load(), swap: swap(), power: power(), ...row })}\n`);
-  console.log(JSON.stringify({ load: load(), swap: swap(), power: power(), ...row }));
+const PIXELS = Number(o.pixels) || 2;
+const SIZE = { width: 1512, height: 895 };
+const doors = new Map();
+const door = async (page) => doors.get(page) ?? doors.set(page, await page.context().newCDPSession(page)).get(page);
+
+/** Device pixels per point of the screen (--pixels=). An attached browser forgets them, so they are set again before each measurement. */
+async function screen(page) {
+  const there = () => page.evaluate(() => window.devicePixelRatio);
+  if ((await there()) === PIXELS) return;
+  await (await door(page)).send('Emulation.setDeviceMetricsOverride', { ...SIZE, deviceScaleFactor: PIXELS, mobile: false });
+  await page.waitForTimeout(500);
+  await page.evaluate(() => window.dispatchEvent(new Event('resize')));
+  await page.waitForTimeout(500);
+  if ((await there()) !== PIXELS) throw new Error('the pixels per point of the screen cannot be set to ' + PIXELS);
+}
+
+/** Notes a row, with the state of the machine and what is really drawn: pixels per point of the screen and of the picture. */
+const say = async (page, row) => {
+  const pixels = await page.evaluate(() => {
+    const l = window.__game?.look();
+    return { screen: window.devicePixelRatio, drawn: l?.pixelRatio, width: l?.width };
+  });
+  const all = { load: load(), swap: swap(), power: power(), pixels, ...row };
+  appendFileSync(file, `${JSON.stringify({ at: new Date().toISOString(), ...all })}\n`);
+  console.log(JSON.stringify(all));
 };
+
+/** A picture of the page; Playwright's own puts the screen of an attached browser back. */
+async function shot(page, path) {
+  await screen(page);
+  const { data } = await (await door(page)).send('Page.captureScreenshot', { format: 'jpeg', quality: 80 });
+  writeFileSync(path, Buffer.from(data, 'base64'));
+}
 const sorted = (a) => [...a].sort((p, q) => p - q);
 const at = (a, s) => sorted(a)[Math.min(a.length - 1, Math.floor(a.length * s))] ?? 0;
 const r1 = (v) => Math.round(v * 10) / 10;
@@ -37,7 +66,7 @@ const SPOTS = [
 ].filter((s) => !o.spots || String(o.spots).split(',').includes(s.name));
 
 async function open(browser, { off = '', fresh = false, before = null, url = `http://127.0.0.1:${PORT}/` } = {}) {
-  const context = await browser.newContext({ viewport: { width: 1512, height: 895 }, deviceScaleFactor: 2 });
+  const context = await browser.newContext({ viewport: SIZE, deviceScaleFactor: PIXELS });
   const page = await context.newPage();
   page.setDefaultTimeout(1_800_000);
   page.on('pageerror', (e) => console.log('page error', e.message.slice(0, 200)));
@@ -325,6 +354,7 @@ const browser = o.attach
 const held = async () => {
   const page = browser.contexts()[0].pages()[0];
   page.setDefaultTimeout(1_800_000);
+  await screen(page);
   return { page, readyMs: null };
 };
 const end = async () => {
@@ -337,7 +367,7 @@ console.log('pid', process.pid);
 
 if (mode === 'hold') {
   const { page, readyMs } = await open(browser);
-  say({ held: true, readyMs, memory: await memory(page), warmUp: await page.evaluate(() => window.__game.warmUp()) });
+  await say(page, { held: true, readyMs, memory: await memory(page), warmUp: await page.evaluate(() => window.__game.warmUp()) });
   await page.evaluate(() => window.__still(true));
   await new Promise(() => {});
 }
@@ -345,7 +375,7 @@ if (mode === 'hold') {
 if (mode === 'spots') {
   const { page, readyMs } = o.attach ? await held() : await open(browser);
   const proof = await page.evaluate(() => ({ animals: window.__game.animals() !== null, traffic: !!window.__game.traffic, look: window.__game.look() }));
-  say({ readyMs, proof, title: await memory(page) });
+  await say(page, { readyMs, proof, title: await memory(page) });
   for (const season of o.season === 'both' ? ['winter', 'summer'] : [o.season ?? 'summer']) {
     await begin(page, { summer: season === 'summer' });
     for (const spot of SPOTS) {
@@ -357,10 +387,10 @@ if (mode === 'spots') {
           await page.evaluate((q) => (window.__still(false), window.__game.setQuality(q)), q);
           await page.waitForTimeout(900);
           got[q].push(await bench(page, 14));
-          if (r === 1) await page.screenshot({ path: outFile(`player-${season}-${spot.name}-${q}.jpg`), type: 'jpeg', quality: 70 });
+          if (r === 1) await shot(page, outFile(`player-${season}-${spot.name}-${q}.jpg`));
         }
       }
-      for (const q of quality) say({ season, spot: spot.name, quality: q, ...digest(got[q]), draws: got[q].at(-1).draws, systems: got[q].at(-1).systems });
+      for (const q of quality) await say(page, { season, spot: spot.name, quality: q, ...digest(got[q]), draws: got[q].at(-1).draws, systems: got[q].at(-1).systems });
       if (o.leave) {
         // what the drawing of each part costs: left out and drawn in turns
         await gate(page);
@@ -390,11 +420,11 @@ if (mode === 'spots') {
             }
             await page.evaluate((q) => (window.__skip.clear(), window.__game.setQuality(q)), q);
             const w = weight.find(([k]) => k === part);
-            say({ season, spot: spot.name, quality: q, leftOut: part, saves: r1(at(saves, 0.5)), savesScript: r1(at(script, 0.5)), sameSign: Math.round((100 * saves.filter((x) => x > 0).length) / rounds), of: r1(at(all, 0.5)), rounds: saves.map(r1), calls: w?.[1], triangles: w?.[2] });
+            await say(page, { season, spot: spot.name, quality: q, leftOut: part, saves: r1(at(saves, 0.5)), savesScript: r1(at(script, 0.5)), sameSign: Math.round((100 * saves.filter((x) => x > 0).length) / rounds), of: r1(at(all, 0.5)), rounds: saves.map(r1), calls: w?.[1], triangles: w?.[2] });
           }
         }
       }
-      say({ season, spot: spot.name, memory: await memory(page), where: await page.evaluate(() => window.__game.player.getPosition()) });
+      await say(page, { season, spot: spot.name, memory: await memory(page), where: await page.evaluate(() => window.__game.player.getPosition()) });
     }
   }
   await end();
@@ -470,7 +500,7 @@ if (mode === 'start' || mode === 'live') {
     const largest = [...files].sort((a, b) => b.bytes - a.bytes).slice(0, 40).map((f) => [new URL(f.url).pathname, r1(f.bytes / 1e6)]);
     const heads = {};
     for (const f of files) { const k = `${kind(new URL(f.url).pathname)} ${f.url.split('?')[0].split('.').pop().slice(0, 6)} | ${f.encoding ?? 'plain'} | ${f.cache ?? 'no cache header'} | ${f.protocol}`; heads[k] = (heads[k] ?? 0) + 1; }
-    say({ fresh: !!o.fresh, mbit: o.mbit ?? null, throttle: o.throttle ?? null, off: o.off ?? '', readyMs, ...seen, MB: r1(files.reduce((a, f) => a + f.bytes, 0) / 1e6), files: files.length, fromCache: files.filter((f) => f.cached).length, by, planned, memory: await memory(page), largest, heads, busy });
+    await say(page, { fresh: !!o.fresh, mbit: o.mbit ?? null, throttle: o.throttle ?? null, off: o.off ?? '', readyMs, ...seen, MB: r1(files.reduce((a, f) => a + f.bytes, 0) / 1e6), files: files.length, fromCache: files.filter((f) => f.cached).length, by, planned, memory: await memory(page), largest, heads, busy });
     if (o.again) {
       got.clear();
       readyAt = 0;
@@ -478,7 +508,7 @@ if (mode === 'start' || mode === 'live') {
       await page.reload();
       await page.waitForFunction(() => window.__game?.isReady(), null, { polling: 100 });
       const f = [...got.values()].filter((g) => /^http/.test(g.url));
-      say({ again: true, readyMs: Date.now() - t0, MB: r1(f.reduce((a, x) => a + x.bytes, 0) / 1e6), files: f.length, fromCache: f.filter((x) => x.cached).length, notStored: f.filter((x) => x.bytes > 20000 && !x.cached).slice(0, 20).map((x) => x.url) });
+      await say(page, { again: true, readyMs: Date.now() - t0, MB: r1(f.reduce((a, x) => a + x.bytes, 0) / 1e6), files: f.length, fromCache: f.filter((x) => x.cached).length, notStored: f.filter((x) => x.bytes > 20000 && !x.cached).slice(0, 20).map((x) => x.url) });
     }
     await page.context().close();
   }
@@ -578,7 +608,7 @@ if (mode === 'drive') {
           worstFrames: [...f].sort((a, b) => b.ms - a.ms).slice(0, 8).map((x) => ({ ms: Math.round(x.ms), script: Math.round(x.script), coming: x.coming, x: x.x, z: x.z, systems: Object.fromEntries(Object.entries(x.systems).filter(([, v]) => v > 4).map(([k, v]) => [k, Math.round(v)])) })),
         };
       }, { kmh, way, seconds: Number(o.seconds) || 45 });
-      say({ ride: name, kmh, quality: q, throttle: o.throttle ?? null, missingAtStart: settledAt, ...r, hidden: await page.evaluate(() => document.hidden), readyMs, memory: await memory(page) });
+      await say(page, { ride: name, kmh, quality: q, throttle: o.throttle ?? null, missingAtStart: settledAt, ...r, hidden: await page.evaluate(() => document.hidden), readyMs, memory: await memory(page) });
     }
   }
   await end();
@@ -609,10 +639,10 @@ if (mode === 'parts') {
         const diff = got[0].map((g, r) => at(g.all, 0.5) - at(got[1][r].all, 0.5));
         const scripts = got[0].map((g, r) => at(g.script, 0.5) - at(got[1][r].script, 0.5));
         const [a, b] = got.map(digest);
-        say({ off: off || '(control: nothing off)', spot: spot.name, quality: q, saves: r1(at(diff, 0.5)), savesScript: r1(at(scripts, 0.5)), rounds: diff.map(r1), all: a.ms, without: b.ms, leastAll: a.least, leastWithout: b.least, calls: a.calls - b.calls, triangles: a.triangles - b.triangles, programs: a.programs - b.programs });
+        await say(t.page, { off: off || '(control: nothing off)', spot: spot.name, quality: q, saves: r1(at(diff, 0.5)), savesScript: r1(at(scripts, 0.5)), rounds: diff.map(r1), all: a.ms, without: b.ms, leastAll: a.least, leastWithout: b.least, calls: a.calls - b.calls, triangles: a.triangles - b.triangles, programs: a.programs - b.programs });
       }
     }
-    say({ off: off || '(control)', readyMs: t.readyMs, memory: mem, baseMemory: await memory(base.page) });
+    await say(t.page, { off: off || '(control)', readyMs: t.readyMs, memory: mem, baseMemory: await memory(base.page) });
     await t.page.context().close();
   }
   await end();
@@ -632,10 +662,11 @@ if (mode === 'still') {
     for (const q of ['medium', 'medium', 'medium', 'low', 'high']) {
       await page.evaluate((q) => (window.__still(false), window.__game.setQuality(q)), q);
       await page.waitForTimeout(3000);
+      await screen(page);
       const r = await plain(page, 8);
       const [d] = [await bench(page, 3)];
-      say({ still: name, quality: q, quietAfter: loaded, ...r, calls: d.calls, triangles: d.triangles, systems: d.systems });
-      await page.screenshot({ path: outFile(`still-${name.replace(' ', '-')}-${q}.jpg`), type: 'jpeg', quality: 80 });
+      await say(page, { still: name, quality: q, quietAfter: loaded, ...r, calls: d.calls, triangles: d.triangles, systems: d.systems });
+      await shot(page, outFile(`still-${name.replace(' ', '-')}-${q}.jpg`));
     }
   }
   await end();
@@ -663,7 +694,8 @@ if (mode === 'path') {
         g.advance(0.3);
       }, run.way[0]);
       const loaded = await quiet(page, Number(o.wait) || 100);
-      say({ path: name, run: n + 1, throttle: o.throttle ?? null, quietAfter: loaded, ...(await along(page, run)) });
+      await screen(page);
+      await say(page, { path: name, run: n + 1, throttle: o.throttle ?? null, quietAfter: loaded, ...(await along(page, run)) });
     }
   }
   await end();
@@ -675,7 +707,7 @@ if (mode === 'cost') {
   await page.evaluate(() => (window.__still(false), window.__game.setQuality('medium')));
   await stand(page, structuredClone(AVENUE));
   await page.evaluate(() => window.__still(false));
-  say({ quietAfter: await quiet(page, 180) });
+  await say(page, { quietAfter: await quiet(page, 180) });
   // where the script time goes, playing freely
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Profiler.enable');
@@ -692,10 +724,10 @@ if (mode === 'cost') {
     own[k] = (own[k] ?? 0) + profile.timeDeltas[i] / 1000;
     all += profile.timeDeltas[i] / 1000;
   });
-  say({ profile: Object.fromEntries(Object.entries(own).sort((a, b) => b[1] - a[1]).slice(0, 30).map(([k, v]) => [k, r1((100 * v) / all)])), unit: 'percent of 10 s', ...free });
+  await say(page, { profile: Object.fromEntries(Object.entries(own).sort((a, b) => b[1] - a[1]).slice(0, 30).map(([k, v]) => [k, r1((100 * v) / all)])), unit: 'percent of 10 s', ...free });
   // memory by kind
   const heap = await cdp.send('Runtime.getHeapUsage');
-  say({
+  await say(page, {
     memory: await memory(page), heapMB: Math.round(heap.usedSize / 1e6), besideHeapMB: Math.round((heap.backingStorageSize ?? 0) / 1e6),
     textures: await page.evaluate(() => {
       const by = {};
@@ -730,7 +762,7 @@ if (mode === 'cost') {
   await gate(page);
   const first = await bench(page, 6);
   const weight = Object.entries(first.draws).map(([k, d]) => [k, d.calls + d.shadowCalls, d.triangles + d.shadowTriangles]).sort((a, b) => b[2] - a[2]);
-  say({ quality: 'medium', calls: first.calls, triangles: first.triangles, all: r1(at(first.all, 0.5)), script: r1(at(first.script, 0.5)), systems: first.systems, draws: weight.slice(0, 45) });
+  await say(page, { quality: 'medium', calls: first.calls, triangles: first.triangles, all: r1(at(first.all, 0.5)), script: r1(at(first.script, 0.5)), systems: first.systems, draws: weight.slice(0, 45) });
   const groups = { 'cars, people, animals': /car|person|people|walker|traffic|tram|bird|animal|cyclist|crow|parked/, 'house details': /^(depth_|win|door|sill|shutter|gutter)/, 'plants (all)': /forest|grass|weed|plant|hedge|shrub|leaf|garden/ };
   const specs = { 'ambient shadow pass': { ao: 'off' }, 'glow (bloom)': { bloom: false }, 'smoothing (2 samples)': { samples: 0 }, 'pixels 0.7': { pixelRatio: 0.7 } };
   const parts = weight.filter(([k, c, t]) => k !== 'finishing' && (c > 15 || t > 25000)).slice(0, 14).map(([k]) => k);
@@ -753,7 +785,7 @@ if (mode === 'cost') {
     }
     await page.evaluate(() => (window.__skip.clear(), window.__game.setQuality('medium')));
     const w = weight.filter(([k]) => list?.includes(k));
-    say({ without: name, saves: r1(at(saves, 0.5)), script: r1(at(script, 0.5)), sameSign: Math.round((100 * saves.filter((x) => x > 0).length) / rounds), range: [r1(Math.min(...saves)), r1(Math.max(...saves))], calls: w.reduce((a, k) => a + k[1], 0), triangles: w.reduce((a, k) => a + k[2], 0) });
+    await say(page, { without: name, saves: r1(at(saves, 0.5)), script: r1(at(script, 0.5)), sameSign: Math.round((100 * saves.filter((x) => x > 0).length) / rounds), range: [r1(Math.min(...saves)), r1(Math.max(...saves))], calls: w.reduce((a, k) => a + k[1], 0), triangles: w.reduce((a, k) => a + k[2], 0) });
   }
   await end();
 }
@@ -772,8 +804,8 @@ if (mode === 'look') {
       g.freeCamera([x, g.world.standAt(x, z) + 6, z + 14], [x, g.world.standAt(x, z), z - 14]);
     }, [spot.x, spot.z]);
     await page.waitForTimeout(1500);
-    await page.screenshot({ path: outFile(`look-${name}-${o.tag ?? 'on'}.jpg`), type: 'jpeg', quality: 88 });
-    say({ look: name, off: o.off ?? '', quietAfter: loaded });
+    await shot(page, outFile(`look-${name}-${o.tag ?? 'on'}.jpg`));
+    await say(page, { look: name, off: o.off ?? '', quietAfter: loaded });
   }
   await end();
 }
