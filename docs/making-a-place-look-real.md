@@ -8,10 +8,11 @@ How to get a region running at all is in [new-region.md](new-region.md). How to 
 
 1. **Clean before exact.** Exact data gives an untidy town. Where the data frays, build what a planner would have built there.
 2. **A town is made of types, not single cases.** Kerb, hedge on the plot line, parking bay, traffic island, plinth, down pipe: get the recurring parts right and most streets are right.
-3. **Look at the real place, describe it in words, compare, write a rule.** Six such comparisons gave about sixty rules. Forty-two design papers before them gave none.
-4. **Form in code or Blender, pictures only for fine grain.** Real form takes light and shade by itself.
-5. **Polish the places you show.** A few places that hold up from every angle are worth more than a whole town at half quality.
-6. **One fault, one issue, one builder, one small pull request.** Large collective jobs deliver nothing for hours.
+3. **Let an architect derive the rules before anybody builds.** An agent in the role of an architect looks at the place, writes down why things stand where they stand, and hands the builder a draft with rules. This was one of the two largest steps.
+4. **Build things as models with Blender, by script.** The other largest step: trees, bins, signs, trams, a statue, written as text and made again at any time.
+5. **Look at the real place, describe it in words, compare, write a rule.** Six such comparisons gave about sixty rules. Forty-two design papers before them gave none.
+6. **Polish the places you show.** A few places that hold up from every angle are worth more than a whole town at half quality.
+7. **One fault, one issue, one builder, one small pull request.** Large collective jobs deliver nothing for hours.
 
 ## 1. Clean before exact
 
@@ -32,7 +33,17 @@ What was missing was seldom a building. It was the ordinary parts:
 - trees in a town never stand in asphalt or slabs; they stand in a pit or a strip
 - evergreen hedges and conifers carry the street in winter
 
-**Details go where a reason puts them.** An agent in the role of an architect (or arborist, road engineer, landscape planner) first writes a short draft: what stands where and why (guide strips at the platform edge, a bin where people wait, a sign where a rule begins). Only then a builder builds it. Things placed by a reason look right; things placed by chance look scattered. For small disorder (bins never stand quite straight) use a random value per item within a narrow range, not random places.
+## The architect who derives the rules
+
+A builder that is handed "make the station better" adds things. A builder that is handed an architect's draft builds a place. So before a builder starts on a place or a kind of thing, one agent takes a role and writes a short draft:
+
+- **The role fits the subject:** architect for buildings and squares, road engineer for carriageways and drainage, arborist for trees, landscape planner for banks and parks, lighting planner for lamps, bridge designer for bridges.
+- **It asks why, not what:** why does this stand here? Guide strips run along the platform edge because people who cannot see need the edge. A bin stands where people wait. A sign stands where a rule begins. A drain sits at the low point of the kerb.
+- **It writes rules, each with its reason,** in a form a builder can check with a number or with yes or no, and places every detail where its reason puts it.
+- **Where the data is unclear it makes a design of its own** instead of asking: this is how I would solve this corner.
+- **Judgement calls stay with the agents.** Give the goal and the owner's words; do not hand them a lookup table of what is "likely".
+
+Things placed by a reason look right; things placed by chance look scattered. For small disorder (bins never stand quite straight) use a random value per item within a narrow range, not random places. The rules of all architects together became the rule book below, and an auditor in the same spirit checks finished pictures against it.
 
 ## 3. A rule book for what may meet what
 
@@ -59,9 +70,17 @@ Freely licensed photos are kept outside git with their source and licence. Shop 
 
 A description is good enough when an image generator can make the scene recognisable from it. Such generated pictures (a few cents each) are useful as a target look for a builder. They must never decide the design of a real building: the palace follows photos and map data.
 
-## 5. Form first, pictures for grain
+## 5. Models with Blender by script, pictures for grain
 
-- Models written as scripts and run by Blender without a window were the largest step in quality: trees (seven species, several shapes each, three sizes), bins, signs with backs and clamps, traffic lights, trams, a statue. Nobody models by hand, nothing is downloaded, everything can be made again and lies in the repository as text.
+The hack that changed the look most: an agent writes a Python script, Blender runs it without a window (`blender --background --python …`) and writes the model. Nobody models by hand and nothing is downloaded.
+
+- **Everything is text.** The script lies in the repository, the model can be made again at any time, and a review reads a diff instead of opening a file.
+- **One script, many variants.** Seven tree species, several growth shapes each, three sizes, bare and in leaf; a random value per item gives variety without new work.
+- **Near and far from one source.** A bin has about 1,850 triangles close by and 160 far away; a large tree 11,900, 3,000 and 600. The script writes all of them.
+- **Real form takes light and shade by itself.** That is why a modelled bin, sign back, kerb stone or statue looks right at every hour, and a picture of one does not.
+- **Works for the local things** that make a town recognisable: its stop signs, lamps, bins, trams, railings, monuments. Build them after photos you may use.
+- **Know the price:** models are quick to build and slow to load (54 MB for the trees). State file size and frame time.
+
 - Generated pictures worked as leaves, bark and target look. As house fronts they turned houses violet, and generated faces came with worse hair.
 - The ground uses all 16 texture slots of the graphics card. A new ground kind has to be computed, not painted.
 - Trees in a town are often slim; the broad, leaning and twin-stemmed ones belong in parks and woods. Neighbours in a row should not have the same shape.
@@ -75,14 +94,33 @@ A description is good enough when an image generator can make the scene recognis
 - For show pictures the view distance may be raised; say so in the caption, players do not get it.
 - Beauty has a price, state it in every pull request: frame time at the same spot on and off, draw calls, load time, file size. All improvements together cost 2 to 4 ms a frame at three of four spots; trees alone about 2 ms and 54 MB.
 
-## 7. The working loop that held
+## 7. Which agents we use for what, and the loop
 
-1. Find one fault (in a picture of a fixed place).
-2. Look into the open issues and pull requests; open an issue that says who, which branch, which files.
-3. One builder, one worktree, a pass test written before it builds.
-4. The integrator looks at the diff and the before/after pictures itself. What is not better stays local with a note.
-5. A small pull request from fresh main, behind a switch if it can change the look for players.
-6. One integrator merges everything into a preview that a person plays.
+One main session directs; it builds nothing large itself. Around it:
+
+| Agent | Does | Hands over |
+|---|---|---|
+| **Planner in a role** (architect, road engineer, arborist, landscape planner, lighting planner, bridge designer, facade planner) | looks at the place and the data, derives rules with their reasons, drafts what stands where | a draft a builder can build from; no code |
+| **Photo collector** | finds freely licensed photos of a place, notes source and licence | a folder outside git with a source list |
+| **Builder**, one per piece of work, own worktree, branch and port | builds one thing behind a switch, takes its own before/after pictures, measures cost | commits, picture pairs, a report: seen, measured, read in code, not checked |
+| **Blender builder** | writes model scripts for things (bins, signs, trams, statues, trees) | scripts, models near and far, pictures from several angles |
+| **Picture taker** | takes show pictures and clips at fixed cameras | pictures; nothing else changes |
+| **Comparison critic** | compares a game picture with the target look or the real place, element by element | a list: real, game, rule |
+| **Consistency auditor** | checks finished pictures against the rule book (grounds, colours, ends) | faults with place and rule |
+| **Integrator**, one only | merges every branch into one preview, runs typecheck and the near tests on the merged tree, retakes the fixed frames | a served preview a person plays, and a list of what looks different after the merge |
+
+The loop, for one fault at a time:
+
+1. **Find** one fault in a picture of a fixed place (a person's photo of the screen is the best source).
+2. **Issue:** look into the open issues and pull requests; open one that says who, which branch, which files.
+3. **Plan** where the fault is about what belongs there: a planner in the fitting role writes the draft.
+4. **Build:** one builder, with a pass test written before it builds.
+5. **Before and after:** the same camera, date, hour and weather, the two pictures side by side with labels. For a choice between looks, a sheet of variants next to each other. The pair goes into the pull request.
+6. **Gate:** the main session looks at the diff and the pairs itself. What is not clearly better stays local with a note; what is better but has a side effect is said so.
+7. **Small pull request** from fresh main, behind a switch if it can change the look for players, with its cost.
+8. **Integrate** into the preview; a person plays it and photographs what is wrong. That is the next round's list.
+
+When a builder waits for an answer, start the next one; never let the queue stand because one question is open.
 
 What went wrong, so you can skip it:
 
