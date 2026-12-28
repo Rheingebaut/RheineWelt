@@ -1,0 +1,19 @@
+{
+  "id": "stadthaus-muehlenstrasse",
+  "title": "Das Stadthaus",
+  "when": "1933–1945",
+  "x": -6442,
+  "z": -8472,
+  "to": 339,
+  "text": [
+    "Von 1926 bis 1934 saß in diesem Gebäude an der Mühlenstraße das Polizeipräsidium. In der Zeit des Nationalsozialismus zogen die Gestapo (die Geheime Staatspolizei), eine Einheit der SS und städtische Ämter ein.",
+    "Jede dieser Stellen half auf ihre Weise, Menschen zu verfolgen: politische Gegner, Juden, Sinti und Roma, Homosexuelle, psychisch Kranke und viele andere. Verfolgung wurde auch an Schreibtischen gemacht, mit Akten, Listen und Befehlen.",
+    "Seit 1987 ist hier die Mahn- und Gedenkstätte. Sie erforscht, was in Düsseldorf geschah, und erinnert an die Opfer."
+  ],
+  "sources": [
+    "Bundeszentrale für politische Bildung: Mahn- und Gedenkstätte Düsseldorf",
+    "Landeshauptstadt Düsseldorf: Mahn- und Gedenkstätte, Gedenkstätte"
+  ],
+  "review": "draft",
+  "quiet": true
+}

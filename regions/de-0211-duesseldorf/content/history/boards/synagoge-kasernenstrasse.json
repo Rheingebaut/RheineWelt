@@ -1,0 +1,19 @@
+{
+  "id": "synagoge-kasernenstrasse",
+  "title": "Die Große Synagoge",
+  "when": "1904–1938",
+  "x": -6352,
+  "z": -7661.5,
+  "to": 93,
+  "text": [
+    "Hier stand die Große Synagoge, das Gotteshaus der jüdischen Gemeinde. Sie wurde 1904 eingeweiht.",
+    "In der Nacht vom 9. auf den 10. November 1938 griffen Nationalsozialisten im ganzen Land jüdische Menschen, ihre Wohnungen, Läden und Gotteshäuser an. In Düsseldorf zündeten sie auch diese Synagoge an. Sie brannte völlig aus, die Reste wurden abgerissen. In jener Nacht wurden in der Stadt Menschen ermordet, nur weil sie Juden waren.",
+    "Seit 1946 erinnert hier ein Gedenkstein. 1983 kam ein Relief dazu, das die Synagoge zeigt."
+  ],
+  "sources": [
+    "Landeshauptstadt Düsseldorf: Gedenkstein am ehemaligen Standort der Großen Synagoge (Pressedienst, 2024)",
+    "Stadtarchiv Düsseldorf, Zeitleiste: 1938"
+  ],
+  "review": "draft",
+  "quiet": true
+}
