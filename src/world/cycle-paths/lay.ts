@@ -82,6 +82,11 @@ export function layCyclePaths(surfaces: readonly Surface[], tile: { x0: number; 
 /** Is there anything to lay in this tile? */
 export const hasCyclePaths = (tile: { x0: number; z0: number; size: number }): boolean => cellsIn(tile, stretches, cellsOf).length + cellsIn(tile, lanes, strokesOf).length > 0;
 
+/** The edging of the paving is laid from the whole paving: no stone, joint or fringe of it lies across a path. */
+export function clearCyclePaths(strips: readonly Surface[], tile: { x0: number; z0: number; size: number }): void {
+  layCells(strips, /./, cellsIn(tile, stretches, cellsOf));
+}
+
 function layCells(surfaces: readonly Surface[], ground: RegExp, cells: readonly Cell[]): Surface[] {
   if (!cells.length) return [];
   const grid = new Map<number, Cell[]>();

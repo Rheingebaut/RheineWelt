@@ -1,7 +1,7 @@
 // Cycle paths beside pavements: the rules of a stretch, and the cut into the paving under it.
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { lanes, layCyclePaths, placeIn, stretches } from '../../src/world/cycle-paths/lay';
+import { clearCyclePaths, lanes, layCyclePaths, placeIn, stretches } from '../../src/world/cycle-paths/lay';
 import { BORDER, cellsOf, greyPieces, laidIn, lengthOf, strokesOf, treeAt, type Stretch } from '../../src/world/cycle-paths/plan';
 
 const stretch = (more: Partial<Stretch> = {}): Stretch => ({ way: 'w1', surface: 'paving', width: 1.6, alone: false, age: 0.6, line: [0, 0, 40, 0, 80, 6], trees: [], ...more });
@@ -97,5 +97,19 @@ describe('laid into the paving', () => {
       for (let k = 0; k < P.count; k++) expect(P.getY(k)).toBeCloseTo(40 + 0.02 * (P.getX(k) - x), 3);
       expect(geometry.userData.tree).toHaveLength(P.count);
     }
+  });
+});
+
+describe('the edging of the paving', () => {
+  it('is cut away where a path runs, and stays beside it', () => {
+    const s = stretches.find((q) => q.surface === 'asphalt' && lengthOf(q.line) > 30)!;
+    const cell = cellsOf(s)[4]!;
+    const [x, z] = [0, 1].map((q) => cell.outline.reduce((sum, p) => sum + p[q]!, 0) / 4) as [number, number];
+    const strip = (at: number): { geometry: THREE.BufferGeometry; kind: string } => ({ geometry: new THREE.PlaneGeometry(0.1, 0.1).rotateX(-Math.PI / 2).translate(x + at, 40, z), kind: 'kerb' });
+    const [on, off] = [strip(0), strip(400)];
+    const tile = { x0: Math.floor(x / 500) * 500, z0: Math.floor(z / 500) * 500, size: 500 };
+    clearCyclePaths([on, off], tile);
+    expect(area(on.geometry)).toBeCloseTo(0, 6);
+    expect(area(off.geometry)).toBeCloseTo(0.01, 4);
   });
 });

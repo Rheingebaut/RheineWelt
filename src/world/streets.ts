@@ -51,7 +51,7 @@ import { warmUp } from './night/dark';
 import { nowhere } from './weather/warm';
 import { dressing, dressTracks, Fittings, growOn, sinkGround, TRACK_KINDS, trackGlsl, type Near } from './tracks';
 import { DELIGHT_FN, SURFACE_LOOK, detailTexture, loadStack, type GroundKit, type SurfaceClass } from './surfaces';
-import { hasCyclePaths, layCyclePaths } from './cycle-paths/lay';
+import { clearCyclePaths, hasCyclePaths, layCyclePaths } from './cycle-paths/lay';
 import { CYCLE_LOOK } from './cycle-paths/look';
 
 export interface Look {
@@ -884,6 +884,7 @@ export class Streets {
     if (heightAt && isOn('cleanGround')) {
       const strips = await seams(pieces, heightAt, t, t.laid, pavedDrives(t.drives ?? []));
       if (t.openings?.length) for (const e of strips) cutGeometry(e.geometry, t.openings); // no strip across a stair
+      if (real && isOn('cyclePaths') && hasCyclePaths(t)) clearCyclePaths(strips, t);
       extra = [...extra, ...strips];
     }
     // on ground that is paved already: only there its edges are clean
