@@ -11,7 +11,7 @@ import type { LandmarkEntry } from '../core/types';
 import { dataUrl } from '../core/base';
 import { measureBounds } from '../core/bounds';
 import { isOn } from '../core/switches';
-import { finishOf, recolour, type Finish } from './landmark-finish';
+import { finishOf, keepDry, recolour, type Finish } from './landmark-finish';
 import { LAMPS } from './light-clock';
 import { LAYER_DETAIL } from './look';
 import { farCaster, meshesOf, trianglesOf } from './meshes';
@@ -193,6 +193,7 @@ export class Landmark {
         } else {
           o.material = this.mats[info.materials[name]?.textures ?? 'trim'] ?? this.mats.trim!;
           if (this.finish) recolour(o.geometry, o.name.endsWith(name) ? o.name.slice(0, -name.length) : o.name, name, this.finish.colours);
+          if (this.finish?.dry?.includes(name)) keepDry(o.geometry);
           if (name === 'stone' && !this.finish?.keepSteps) liftSteps(o.geometry);
           if (isOn('houseFamilies') && calmsLandmark(this.entry.name)) calmLandmark(o.geometry, name);
           // the file's own tree starts at the landmark's origin
@@ -241,6 +242,7 @@ export class Landmark {
     const more = (typeof summer === 'object' ? (summer.files ?? []) : []).filter((f) => !this.entry.near.includes(f));
     try {
       await this.level([...this.entry.near, ...more], this.near, true);
+      await this.level((this.finish?.near ?? []).filter((n) => isOn(n.switch)).map((n) => n.file), this.near, true, dataUrl('/models/landmarks'));
       await ready?.(this.near);
     } catch (e) {
       this.unloadNear();
