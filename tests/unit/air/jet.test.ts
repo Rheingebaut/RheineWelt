@@ -4,7 +4,9 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { initPhysics } from '../../../src/player/physics';
 import type { Jet } from '../../../src/vehicles/air/jet';
-import { jetView, readJet } from '../../../src/vehicles/models/jet';
+import { plainCluster } from '../../../src/vehicles/instruments/plain';
+import { kindOf } from '../../../src/vehicles/kinds';
+import { jetView, readJet, setFlame } from '../../../src/vehicles/models/jet';
 import { Ground, kmh } from '../vehicles/ground';
 
 beforeAll(initPhysics);
@@ -25,6 +27,38 @@ describe('jet', () => {
     let painted = 0;
     view.body.traverse((o) => void (painted += o instanceof THREE.Mesh && /paint/.test((o.material as THREE.Material).name) ? 1 : 0));
     expect(painted).toBeGreaterThan(5);
+    // the three grey plates on the windscreen bow and their surrounds are gone
+    let plates = 0;
+    view.body.traverse((o) => {
+      if (!(o instanceof THREE.Mesh) || !o.geometry.index) return;
+      const p = o.geometry.getAttribute('position');
+      const i = o.geometry.index;
+      const v = new THREE.Vector3();
+      for (let t = 0; t < i.count; t += 3) {
+        plates += [0, 1, 2].every((k) => {
+          v.fromBufferAttribute(p, i.getX(t + k)).add(o.position);
+          return v.z > -3.593 && v.z < -3.575 && Math.abs(Math.abs(v.x) - 0.202) < 0.06 && Math.abs(v.y - 2.861) < 0.025;
+        }) ? 1 : 0;
+      }
+    });
+    expect(plates).toBe(0);
+  });
+
+  it('has a flame that is off without gas and grows with it', () => {
+    const flame = jetView().body.getObjectByName('afterburner') as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+    setFlame(flame, 0, 0);
+    expect(flame.visible).toBe(false);
+    setFlame(flame, 0.3, 0);
+    const short = flame.scale.z;
+    setFlame(flame, 1, 0);
+    expect(flame.visible).toBe(true);
+    expect(flame.scale.z).toBeGreaterThan(short * 1.5);
+    expect(new THREE.Box3().setFromObject(flame).getSize(new THREE.Vector3()).z).toBeCloseTo(4.2, 1);
+  });
+
+  it('has few figures on its speed dial, far enough apart', () => {
+    const speed = plainCluster(kindOf('jet'), kindOf('jet').profile.scaleKmh).dials.find((d) => d.shows === 'speed')!;
+    expect([speed.most, speed.step]).toEqual([600, 100]);
   });
 
   it('needs a long run, flies fast and level hands off, pulls its gear in', () => {
