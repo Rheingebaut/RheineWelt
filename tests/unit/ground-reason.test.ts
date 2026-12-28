@@ -75,3 +75,14 @@ it('the ragged hem of gravel beside a drawn path goes, a square of gravel stays'
   const { picture } = reasonGround(p, N, M, [], { ...none, streets: street('path_gravel') });
   expect([at(picture, 39, 50), at(picture, 50, 39), at(picture, 70, 50)]).toEqual([LAWN, LAWN, 3]);
 });
+
+describe('a carriageway that only the structures file draws', () => {
+  it('keeps the ground under it laid, far from every house', () => {
+    const p = new Uint8Array(N * N).fill(LAWN);
+    put(p, 40, 40, 60, 60, ASPHALT);
+    expect(at(reasonGround(p, N, M, [], none).picture, 50, 50)).toBe(LAWN);
+    const driven = reasonGround(p, N, M, [], { ...none, decks: street('road_motorway') });
+    expect([at(driven.picture, 50, 50), at(driven.street, 50, 50)]).toEqual([ASPHALT, ASPHALT]);
+    expect(at(reasonGround(p, N, M, [], { ...none, decks: street('concrete') }).picture, 50, 50)).toBe(LAWN);
+  });
+});

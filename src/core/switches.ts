@@ -37,6 +37,10 @@ const DEFAULTS = {
   railRide: PLAYER,
   /** Builds the shaders of everything at the end of loading, so that none is built while playing (src/core/warm.ts, docs/dev/warm-up.md). */
   warmUp: PLAYER,
+  /** The game shows when the tiles under the player's feet stand; the rest of the surroundings comes in after (src/world/tiles/stream.ts). */
+  quickStart: PLAYER,
+  /** A tile that comes while playing shows its ground with the photo of the streets and is solid before streets and houses are built. */
+  groundFirst: PLAYER,
   /** The far view of the whole area (display only). */
   overview: PLAYER,
   /** Tall buildings beyond the far view, faint in the haze (src/world/overview/skyline.ts); needs `overview`. Off until the owner has looked at it. */
@@ -151,6 +155,8 @@ const DEFAULTS = {
   boulevard: PLAYER, // not approved yet
   /** The wide steps at the castle square in long grey blocks, their side walls in broken tiles (src/world/riverside/build.ts). */
   castleSteps: PLAYER,
+  /** House fronts designed one by one for a street: storeys, windows, ground floors, lettering (src/world/street-fronts/). */
+  streetFronts: PLAYER,
   /** The children's cartwheel contest on the quay in June (src/game/events/cartwheel/); needs `riverside`. */
   cartwheel: PLAYER, // not approved yet
   /** The fish market below the concert hall on eight Sundays a year (src/game/events/fishmarket/). */
@@ -412,6 +418,8 @@ const DEFAULTS = {
   houseFamilies: PLAYER,
   /** Shows and measures what each picture costs, by system (docs/dev/perf.md). */
   perf: false,
+  /** Galvanised ladders on the quay walls that the player climbs out of the river and back down (src/ladders/, docs/dev/ladders.md); needs `riverside`. */
+  ladders: PLAYER,
   /** Draws the view as a still picture with all the detail there is: `__game.photo()` (src/photo/, docs/dev/photo-mode.md). A tool for now. */
   photo: PLAYER,
 };
@@ -423,7 +431,7 @@ function fromAddress(key: 'on' | 'off' | 'only'): string[] {
 }
 
 /** A part that cannot work without another: turning the other off turns it off too, unless the address asks for it by name. */
-const NEEDS: Partial<Record<SwitchName, SwitchName>> = { ruhrsideCars: 'carShade', mirrors: 'insideViews', clearPanes: 'insideViews', brightCabins: 'cabinLook', parachute: 'fliegen', fullClouds: 'weather', rainDrops: 'weather', flatPuddles: 'weather', farLand: 'overview', amphibian: 'swimming', signs: 'streetKit', signals: 'streetKit', parkedCars: 'streetKit', parkedBikes: 'parkedCars', mouldedBins: 'parkedCars', mouldedSignals: 'signals', mouldedStops: 'signs', mouldedSigns: 'signs', cycleSigns: 'signs', mouldedShelters: 'parkedCars', graves: 'streetKit', unkraut: 'streetKit', graffiti: 'streetKit', posters: 'streetKit', gaerten: 'streetKit', treePits: 'streetKit', paintShop: 'blaulicht', arrest: 'blaulicht', tyreShots: 'blaulicht', skyline: 'overview', dentPlace: 'clearDents', crashGlass: 'dentPlace', looseBumper: 'dentPlace', stuntJumps: 'street', trail: 'street', againKey: 'stuntJumps', winch: 'fliegen', jet: 'fliegen', airCockpits: 'airModels', railRide: 'rails', railNetwork: 'rails', calendar: 'clock', japanDay: 'calendar', skiRace: 'calendar', stationBenrath: 'stations', carports: 'streetKit' };
+const NEEDS: Partial<Record<SwitchName, SwitchName>> = { ladders: 'riverside', ruhrsideCars: 'carShade', mirrors: 'insideViews', clearPanes: 'insideViews', brightCabins: 'cabinLook', parachute: 'fliegen', fullClouds: 'weather', rainDrops: 'weather', flatPuddles: 'weather', farLand: 'overview', amphibian: 'swimming', signs: 'streetKit', signals: 'streetKit', parkedCars: 'streetKit', parkedBikes: 'parkedCars', mouldedBins: 'parkedCars', mouldedSignals: 'signals', mouldedStops: 'signs', mouldedSigns: 'signs', cycleSigns: 'signs', mouldedShelters: 'parkedCars', graves: 'streetKit', unkraut: 'streetKit', graffiti: 'streetKit', posters: 'streetKit', gaerten: 'streetKit', treePits: 'streetKit', paintShop: 'blaulicht', arrest: 'blaulicht', tyreShots: 'blaulicht', skyline: 'overview', dentPlace: 'clearDents', crashGlass: 'dentPlace', looseBumper: 'dentPlace', stuntJumps: 'street', trail: 'street', againKey: 'stuntJumps', winch: 'fliegen', jet: 'fliegen', airCockpits: 'airModels', railRide: 'rails', railNetwork: 'rails', calendar: 'clock', japanDay: 'calendar', skiRace: 'calendar', stationBenrath: 'stations', carports: 'streetKit' };
 
 const state: Record<string, boolean> = { ...DEFAULTS };
 if (search?.has('only')) for (const name of Object.keys(state)) state[name] = fromAddress('only').includes(name);

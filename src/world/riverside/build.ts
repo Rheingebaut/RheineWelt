@@ -252,7 +252,8 @@ function piles(m: Shape, b: Bank): void {
 function railing(m: Shape, b: Bank): void {
   const steel = plain('#767d80');
   // ladders down to the water at its lowest
-  if (b.data.kit && b.data.quayWall) for (let s = 18; s < b.length - 4; s += 40) {
+  // with the switch `ladders` these are real ones (src/ladders/)
+  if (b.data.kit && b.data.quayWall && !isOn('ladders')) for (let s = 18; s < b.length - 4; s += 40) {
     const [d, y1, y0] = [b.wide(s) + 0.1, b.floor(s, b.wide(s)), b.data.water - 1.9];
     for (const e of [-0.22, 0.22]) m.rod([s + e, y0, d], [s + e, y1, d], 0.025, steel, 4);
     for (let y = y0 + 0.2; y < y1; y += 0.3) m.rod([s - 0.22, y, d], [s + 0.22, y, d], 0.016, steel, 4);

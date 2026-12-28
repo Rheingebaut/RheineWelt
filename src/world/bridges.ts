@@ -233,13 +233,31 @@ export class Bridges {
     return this.edits.get(id) ?? null;
   }
 
+  private models = new Map<string, ReturnType<GLTFLoader['loadAsync']>>();
+
+  /** Asks for the model of a tile ahead of `loadTile`, which then finds it on its way. */
+  ahead(id: string): void {
+    if (this.models.has(id) || !this.entry.tiles.find((e) => e.id === id)?.model) return;
+    const p = this.loader.loadAsync(`${this.base}/${id}/bridges.glb`);
+    p.catch(() => this.models.delete(id)); // told to `loadTile`, which asks again
+    this.models.set(id, p);
+  }
+
+  /** Lets go of what was asked for ahead and is not wanted any more. */
+  keepAhead(wanted: ReadonlySet<string>): void {
+    for (const id of this.models.keys()) if (!wanted.has(id)) this.models.delete(id);
+  }
+
   /**
    * Draws a tile's structures. Kinds the streets know (asphalt, kerbs, paving, lines) are drawn with
    * the streets' own materials; without streets they are left out. `keep` picks the triangles of these surfaces that stay.
    */
   async loadTile(t: { id: string; x0: number; z0: number; size: number; photo: THREE.Texture }, streets: Streets | null, clear: readonly Outline[] = [], keep: ((v: ArrayLike<number>, index: ArrayLike<number>) => Uint32Array) | null = null): Promise<void> {
     if (!this.entry.tiles.find((e) => e.id === t.id)?.model) return;
-    const gltf = await this.loader.loadAsync(`${this.base}/${t.id}/bridges.glb`);
+    this.ahead(t.id);
+    const file = this.models.get(t.id)!;
+    this.models.delete(t.id); // the geometry goes into the scene: it is read once
+    const gltf = await file;
     measureBounds(gltf.scene);
     const tile = new THREE.Group();
     tile.name = `bridges ${t.id}`;
