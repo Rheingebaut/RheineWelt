@@ -11,8 +11,8 @@
     "intro": "Düsseldorf, 2005. Das Rheinufer am Schlossturm, ein alter Kombi, ein bisschen Geld und die Straße vor dir."
   },
   "world": {
-    "version": "2026.12.26",
-    "manifest": "https://github.com/YoungFaithful/RheineWelt-worlds/releases/download/de-0211-duesseldorf%2Fv2026.12.26/pack.json",
-    "sha256": "2237ac0bbdf09c89c383a7c59de08a2d20632c14e165a069af956b619249fd00"
+    "version": "2026.12.28",
+    "manifest": "https://github.com/YoungFaithful/RheineWelt-worlds/releases/download/de-0211-duesseldorf%2Fv2026.12.28/pack.json",
+    "sha256": "d46fa412ebf61f3e0b4fa8ebe360a31a8cc1ab2be18cad7fe6a4b68131c271bf"
   }
 }
