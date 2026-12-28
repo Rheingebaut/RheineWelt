@@ -71,7 +71,22 @@ export function trench(ax: number, az: number, bx: number, bz: number, scale: nu
   });
 }
 
-export function causeMarks(site: Site, parking: readonly ParkingRow[]): Decal[] {
+/** A trench is closed a few metres a day: each stretch a little wider or narrower, off the line, and lighter or darker than the last. */
+export function sections(pieces: readonly Decal[]): Decal[] {
+  let left = 0;
+  let [wide, off, tone] = [1, 0, 0];
+  return pieces.map((d) => {
+    if (left-- <= 0) {
+      const [h, g, k] = [hash(d.x, d.z), hash(d.z, d.x), hash(d.x + 7, d.z)];
+      left = 1 + Math.floor(3 * h);
+      [wide, off, tone] = [1 + 0.14 * (g - 0.5), 0.07 * (k - 0.5), 0.2 * (hash(d.z + 5, d.x) - 0.5)];
+    }
+    return { ...d, x: d.x + Math.sin(d.rotation) * off, z: d.z + Math.cos(d.rotation) * off, scale: d.scale * wide, long: d.long! / wide, alpha: Math.min(0.98, Math.max(0.35, d.alpha + tone)) };
+  });
+}
+
+/** `platforms`: stops the map knows without a post. */
+export function causeMarks(site: Site, parking: readonly ParkingRow[], platforms: readonly { x: number; z: number }[] = []): Decal[] {
   const lane = (x: number, z: number): boolean => site.surface.at(x, z) === Surface.lane;
   /** No crack, cover or trench of the street on the bed of a tram. */
   const paved = (x: number, z: number): boolean => lane(x, z) && !site.tramBed(x, z);
@@ -89,7 +104,7 @@ export function causeMarks(site: Site, parking: readonly ParkingRow[]): Decal[] 
     mouths(site, nodes, links, open),
     drives(site, lane),
     oil(site, parking),
-    ...gutter(site, lane),
+    ...gutter(site, lane, platforms),
   ];
   return layers.flat();
 }
@@ -187,7 +202,8 @@ function branchesOf(site: Site, link: Link, from: number, to: number, water: num
 function drawScar(site: Site, { link, from, to, offset, branches }: Scar, { kerb }: Course, open: (x: number, z: number) => boolean): Decal[] {
   // younger ones are blacker
   const alpha = 0.55 + 0.4 * hash(from, link.length);
-  const [a, b] = [spotOn(link, from, offset), spotOn(link, to, offset)];
+  // set out by eye: its ends lie a hand off the line
+  const [a, b] = [spotOn(link, from, offset + 0.2 * (hash(from, to) - 0.5)), spotOn(link, to, offset + 0.2 * (hash(to, from) - 0.5))];
   const out: Decal[] = [];
   const side = Math.sign(offset);
   for (const s of branches) {
@@ -198,7 +214,7 @@ function drawScar(site: Site, { link, from, to, offset, branches }: Scar, { kerb
     if (d > 0.7) out.push(...trench(p.x + nx * 0.3, p.z + nz * 0.3, p.x + nx * d, p.z + nz * d, BRANCH, alpha * 0.95, [false, false]));
   }
   // over the branches, so that their open end is under it
-  out.push(...trench(a.x, a.z, b.x, b.z, TRENCH, alpha, [true, true]));
+  out.push(...sections(trench(a.x, a.z, b.x, b.z, TRENCH, alpha, [true, true])));
   for (const s of branches) {
     // the stopcock of the house, beside its branch
     const p = spotOn(link, s + 0.55, offset + side * 0.6);
@@ -387,62 +403,96 @@ export function lowered(run: readonly { drop: string | null }[], why: RegExp): [
   return out;
 }
 
-/** Metres between two drains at most. */
-const DRAINS = 30;
+/** Metres between two drains at most: on level streets, where the gutter itself is laid up and down, and where the street falls. */
+const LEVEL_STEP = 24;
+const FALL_STEP = 30;
+/** Fall along the gutter below which a street counts as level (fitted over 60 m; the ground is too coarse to say more). */
+const LEVEL = 0.005;
+/** What lies beyond the end of a run counts as this many metres without a drain. */
+const BEYOND = 9;
+/** Steps to either side in which a drain may stand beside its place: 0, 1, −1, 2 … up to 12 m. */
+const NEAR = Array.from({ length: 49 }, (_, i) => (i % 2 ? (i + 1) / 2 : -i / 2));
+
 export interface Drain {
   i: number;
-  why: 'crossing' | 'low' | 'between';
+  why: 'crossing' | 'stop' | 'low' | 'between';
   /** Along the run, the way the water comes from: −1 or 1. */
   up: 1 | -1;
 }
 /**
  * Drains along one kerb whose points lie half a metre apart. `high` = height of the gutter at each. Before a lowered kerb on
- * the side the water comes from, so that nobody steps into a puddle (on both, where it is flat); at low points; and between
- * these often enough. None in a lowered stretch.
+ * the side the water comes from, so that nobody steps into a puddle (on both, where it is level); before a stop (`stops` = where
+ * its posts stand), so that the bus does not splash those who wait; at low points; and between
+ * these often enough. None in a lowered stretch or where `free` says no. No run of 12 m or more with a free place is without one.
  */
-export function drainsOf(run: readonly { drop: string | null }[], high: readonly number[]): Drain[] {
+export function drainsOf(run: readonly { drop: string | null }[], high: readonly number[], free: (i: number) => boolean = () => true, stops: readonly number[] = []): Drain[] {
   const n = run.length;
+  const over = (i: number, half: number): [number, number] => [Math.max(0, i - half), Math.min(n - 1, i + half)];
   const mean = high.map((_, i) => {
-    let [sum, k] = [0, 0];
-    for (let j = Math.max(0, i - 5); j <= Math.min(n - 1, i + 5); j++) [sum, k] = [sum + high[j]!, k + 1];
-    return sum / k;
+    const [a, b] = over(i, 13);
+    let sum = 0;
+    for (let k = a; k <= b; k++) sum += high[k]!;
+    return sum / (b - a + 1);
   });
-  const upOf = (i: number): 1 | -1 => (mean[Math.min(n - 1, i + 6)]! > mean[Math.max(0, i - 6)]! ? 1 : -1);
+  /** Metres per metre along the run, 0 where the street is level. */
+  const fall = high.map((_, i) => {
+    const [a, b] = over(i, 60);
+    const mid = (a + b) / 2;
+    let [up, all] = [0, 0];
+    for (let k = a; k <= b; k++) [up, all] = [up + (k - mid) * high[k]!, all + (k - mid) ** 2];
+    const slope = all ? (2 * up) / all : 0;
+    return Math.abs(slope) < LEVEL ? 0 : slope;
+  });
   const out: Drain[] = [];
-  const add = (i: number, why: Drain['why'], up: 1 | -1, apart: number): void => {
-    if (i < 1 || i >= n - 1 || run[i]!.drop !== null || out.some((o) => Math.abs(o.i - i) < apart * 2)) return;
+  const add = (i: number, why: Drain['why'], up: 1 | -1, apart: number): boolean => {
+    if (i < 1 || i >= n - 1 || run[i]!.drop !== null || out.some((o) => Math.abs(o.i - i) < apart * 2) || !free(i)) return false;
     out.push({ i, why, up });
+    return true;
   };
+  const upOf = (i: number): 1 | -1 => (fall[i] ? (fall[i]! > 0 ? 1 : -1) : mean[over(i, 12)[1]]! > mean[over(i, 12)[0]]! ? 1 : -1);
+  /** The free place nearest to `i`, a few metres to either side. */
+  const beside = (i: number, why: Drain['why'], apart: number): boolean => NEAR.some((d) => run[i + d] && add(i + d, why, upOf(i + d), apart));
   for (const [a, b] of lowered(run, /^crossing$/)) {
-    const fall = (mean[Math.max(0, a - 4)]! - mean[Math.min(n - 1, b + 4)]!) / ((b - a + 8) / 2);
-    if (fall > -0.003) add(a - 2, 'crossing', -1, 2);
-    if (fall < 0.003) add(b + 2, 'crossing', 1, 2);
+    const f = fall[(a + b) >> 1]!;
+    if (f <= 0) add(a - 2, 'crossing', -1, 4);
+    if (f >= 0) add(b + 2, 'crossing', 1, 4);
   }
+  for (const i of stops) for (const d of [8, 10, 6, 12]) if (add(i + d * upOf(i), 'stop', upOf(i), 6)) break;
   for (let i = 4; i < n - 4; i++) {
-    const [l, r] = [mean.slice(Math.max(0, i - 30), i), mean.slice(i + 1, i + 31)];
+    const [a, b] = over(i, 30);
+    const [l, r] = [mean.slice(a, i), mean.slice(i + 1, b + 1)];
     if (mean[i]! > Math.min(...l) || mean[i]! >= Math.min(...r) || Math.max(...l) - mean[i]! < 0.03 || Math.max(...r) - mean[i]! < 0.03) continue;
-    add(i, 'low', upOf(i), 8);
+    beside(i, 'low', 8);
   }
-  // the ends of a run are half a gap away from what lies beyond them
-  const at = [-DRAINS, ...out.map((o) => o.i).sort((a, b) => a - b), n - 1 + DRAINS];
+  // the way allowed is counted step by step: 1 = one whole distance walked
+  const walked = [0];
+  for (let i = 1; i < n; i++) walked.push(walked[i - 1]! + 0.5 / (fall[i] ? FALL_STEP : LEVEL_STEP));
+  const fixed = out.map((o) => walked[o.i]!).sort((a, b) => a - b);
+  const at = [-BEYOND / LEVEL_STEP, ...fixed, walked[n - 1]! + BEYOND / LEVEL_STEP];
   for (let q = 0; q + 1 < at.length; q++) {
-    const gap = (at[q + 1]! - at[q]!) / 2;
-    const k = Math.ceil(gap / DRAINS - 1e-9);
-    for (let m = 1; m < k; m++) {
-      const mid = Math.round(at[q]! + ((at[q + 1]! - at[q]!) * m) / k);
-      const near = [0, 2, -2, 4, -4, 6, -6, 8, -8].map((d) => mid + d).find((i) => run[i] && run[i]!.drop === null);
-      if (near !== undefined) add(near, 'between', upOf(near), 8);
+    const parts = Math.ceil(at[q + 1]! - at[q]! - 1e-9);
+    for (let m = 1; m < parts; m++) {
+      const want = at[q]! + ((at[q + 1]! - at[q]!) * m) / parts;
+      const i = walked.findIndex((v) => v >= want);
+      if (i >= 0) beside(i, 'between', 8);
     }
   }
+  for (let d = 0; !out.length && n >= 24 && d <= n >> 1; d++) if (!add((n >> 1) + d, 'between', 1, 0)) add((n >> 1) - d, 'between', 1, 0);
   return out.sort((a, b) => a.i - b.i);
 }
-
 const streetKerb = (k: KerbLine): boolean => STREET.test(k.class);
 
-/** Drains, and the leaves and the litter the water leaves there. */
-function gutter(site: Site, lane: (x: number, z: number) => boolean): Decal[][] {
+/**
+ * The grate, 30 × 50 cm with its long side along the kerb (the picture is square: `scale` its depth, `long` stretches it), and
+ * the metres of its middle before the kerb: inside a gutter of 34 cm, never over the asphalt.
+ */
+export const GRATE = { out: 0.17, scale: 0.6, long: 5 / 3 };
+/** Drains, and the dirt, the leaves and the litter the water leaves there. */
+function gutter(site: Site, lane: (x: number, z: number) => boolean, platforms: readonly { x: number; z: number }[]): Decal[][] {
+  const mapped = site.tiles.flatMap((t) => t.points).filter((p) => p.kind === 'bus_stop');
+  const posts = [...mapped, ...platforms.filter((s) => !mapped.some((p) => Math.hypot(p.x - s.x, p.z - s.z) < 25))];
   const found: (Drain & { x: number; z: number; k: KerbPoint; first: number })[] = [];
-  const [leaves, litter]: Decal[][] = [[], []];
+  const [leaves, litter, dirt]: Decal[][] = [[], [], []];
   const tree = (k: KerbPoint, r: number): boolean => site.trunk({ x: k.x, z: k.z, hx: r, hz: r, r: 0 });
   const heap = (k: KerbPoint, scale: number, alpha: number): void => {
     const [x, z] = [k.x - k.nx * 0.42, k.z - k.nz * 0.42];
@@ -452,11 +502,20 @@ function gutter(site: Site, lane: (x: number, z: number) => boolean): Decal[][] 
     if (!run[0] || !streetKerb(run[0].kerb) || run.length < 6) continue;
     const high: number[] = [];
     for (const k of run) high.push(site.standAt(k.x - k.nx * 0.4, k.z - k.nz * 0.4) ?? high[high.length - 1] ?? 0);
-    for (const d of drainsOf(run, high)) {
+    // the plan of surfaces is coarse: right at the kerb it may already say pavement
+    const free = (i: number): boolean => {
+      const k = run[i]!;
+      return [0.3, 0.6, 0.9].some((d) => lane(k.x - k.nx * d, k.z - k.nz * d)) && !site.atDeck(k.x, k.z, 1, 1);
+    };
+    const stops = posts.flatMap((p) => {
+      const k = site.kerbs.nearest(p.x, p.z, 6)?.p;
+      return k?.kerb === run[0]!.kerb ? [run.indexOf(k)] : [];
+    });
+    for (const d of drainsOf(run, high, free, stops)) {
       const k = run[d.i]!;
       if (site.gone(k)) continue; // a tram runs through this kerb
-      const [x, z] = [k.x - k.nx * 0.27, k.z - k.nz * 0.27];
-      if (lane(x, z) && !site.atDeck(x, z, 1, 1)) found.push({ ...d, x, z, k, first: { crossing: 0, low: 1, between: 2 }[d.why] });
+      const [x, z] = [k.x - k.nx * GRATE.out, k.z - k.nz * GRATE.out];
+      found.push({ ...d, x, z, k, first: { crossing: 0, stop: 1, low: 2, between: 3 }[d.why] });
     }
     if (!site.wants(run[0].kerb.line)) continue;
     for (let i = 8, last = -99; i + 8 < run.length; i++) {
@@ -477,8 +536,14 @@ function gutter(site: Site, lane: (x: number, z: number) => boolean): Decal[][] 
     const [h, g] = [hash(d.x, d.z), hash(d.z, d.x)];
     // the water brings them, the grate holds them back
     const k = site.kerbs.nearest(d.k.x + d.k.nz * 0.7 * d.up, d.k.z - d.k.nx * 0.7 * d.up, 1.5)?.p ?? d.k;
+    // a tongue of dirt on the side the water comes from, one here and there swept clean
+    if (g > 0.15) {
+      const long = 1.5 + h;
+      const m = site.kerbs.nearest(d.k.x + d.k.nz * (0.2 + long / 2) * d.up, d.k.z - d.k.nx * (0.2 + long / 2) * d.up, 1.5)?.p;
+      if (m && m.drop === null) dirt!.push({ kind: 'decal-stain', x: m.x - m.nx * 0.16, z: m.z - m.nz * 0.16, rotation: face(m.nx, m.nz), scale: 0.34, long: long / (0.9 * 0.34), alpha: 0.4 + 0.3 * h, gutter: true });
+    }
     if (tree(d.k, 6) && h < 0.7) heap(k, 0.6 + 0.5 * g, 0.9);
     else if (h > 0.9) litter!.push({ kind: 'decal-litter', x: k.x - k.nx * 0.5, z: k.z - k.nz * 0.5, rotation: g * 6.28, scale: 0.5 + 0.3 * g, alpha: 0.95, gutter: true });
   }
-  return [drains.map((d): Decal => ({ kind: 'decal-drain', x: d.x, z: d.z, rotation: face(d.k.nx, d.k.nz), scale: 1, alpha: 1, gutter: true })), leaves!, litter!];
+  return [dirt!, drains.map((d): Decal => ({ kind: 'decal-drain', x: d.x, z: d.z, rotation: face(d.k.nx, d.k.nz), scale: GRATE.scale, long: GRATE.long, alpha: 1, gutter: true })), leaves!, litter!];
 }

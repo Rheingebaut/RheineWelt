@@ -233,7 +233,7 @@ export function posterModels(sheet: THREE.Texture, night: { value: number } | nu
 
 /** Added to the lower edge of a rectangle: this paper has a light behind it. And how bright that is at night. */
 const LIT = 2;
-const GLOW = 0.55;
+const GLOW = 1.1;
 
 export function* posterItems(posters: readonly Poster[], reasons = false): Generator<LayerItem> {
   const rows = ROWS + (reasons ? 1 : 0);

@@ -4,7 +4,7 @@ import type { RoadLine } from '../../src/core/types';
 import { rectsTouch } from '../../src/world/dressing/geometry';
 import { BIN_SLACK, binPlace, binRows, type Border } from '../../src/world/dressing/reasons/bins';
 import { bendsOf, linksOf, meeting, network, shaftsOf, spotOn } from '../../src/world/dressing/reasons/lines';
-import { drainsOf, lowered, thin, trench } from '../../src/world/dressing/reasons/marks';
+import { drainsOf, GRATE, lowered, sections, thin, trench } from '../../src/world/dressing/reasons/marks';
 import { poseOf } from '../../src/world/dressing/reasons/pose';
 
 const road = (id: string, name: string, ...line: number[]): RoadLine => ({ id, name, class: 'residential', width: 7, line });
@@ -86,6 +86,26 @@ describe('drains', () => {
     for (let i = 1; i < d.length; i++) expect((d[i]!.i - d[i - 1]!.i) / 2).toBeLessThanOrEqual(30.5);
     expect(d[0]!.i / 2).toBeLessThanOrEqual(30);
   });
+  it('fit into the gutter of 34 cm, and are 30 by 50 cm', () => {
+    const [deep, wide] = [0.5 * GRATE.scale, 0.5 * GRATE.scale * GRATE.long];
+    expect([deep, wide].map((v) => +v.toFixed(3))).toEqual([0.3, 0.5]);
+    expect(GRATE.out - deep / 2).toBeGreaterThanOrEqual(0);
+    expect(GRATE.out + deep / 2).toBeLessThanOrEqual(0.34);
+  });
+  it('stand before a stop, on the side the water comes from', () => {
+    const kerb = run(200);
+    expect(drainsOf(kerb, kerb.map((_, i) => 10 - i * 0.01), undefined, [90]).find((d) => d.why === 'stop')).toEqual({ i: 82, why: 'stop', up: -1 });
+  });
+  it('leave no kerb of 12 m or more without one, and pass by places that are not free', () => {
+    for (let n = 24; n < 400; n += 7) {
+      const kerb = run(n);
+      const free = (i: number): boolean => i % 9 > 5;
+      const d = drainsOf(kerb, kerb.map((_, i) => 10 + 0.02 * Math.sin(i / 6)), free);
+      expect(d.length).toBeGreaterThan(0);
+      expect(d.every((o) => free(o.i))).toBe(true);
+      for (let q = 1; q < d.length; q++) expect((d[q]!.i - d[q - 1]!.i) / 2).toBeLessThanOrEqual(30);
+    }
+  });
   it('knows lowered stretches by their reason', () => {
     expect(lowered([...run(5, 1, 2), { drop: 'garage' }, { drop: 'garage' }], /^garage$/)).toEqual([[5, 6]]);
   });
@@ -149,5 +169,19 @@ describe('the last bit of a pose', () => {
     expect(bent).toBeGreaterThan(30);
     expect(bent).toBeLessThan(120);
     expect(poseOf('bollard-steel', 12, 8)).toEqual(poseOf('bollard-steel', 12, 8));
+  });
+});
+
+describe('a trench closed in sections', () => {
+  it('stays closed and near its line, but is neither straight nor of one tone', () => {
+    const whole = trench(0, 0, 24, 0, 0.7, 0.8, [true, true]);
+    const made = sections(whole);
+    expect(made).toHaveLength(whole.length);
+    made.forEach((d, i) => {
+      expect(Math.hypot(d.x - whole[i]!.x, d.z - whole[i]!.z)).toBeLessThan(0.04);
+      expect(d.scale * d.long!).toBeCloseTo(whole[i]!.scale * whole[i]!.long!, 6);
+    });
+    expect(new Set(made.map((d) => d.alpha.toFixed(3))).size).toBeGreaterThan(3);
+    expect(new Set(made.map((d) => d.scale.toFixed(3))).size).toBeGreaterThan(3);
   });
 });

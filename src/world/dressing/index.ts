@@ -730,7 +730,7 @@ export class Dressing {
         const h = (dx: number, dz: number): number => standAt(d.x + dx, d.z + dz) ?? y;
         const slope = (a: number, b: number): number => (!d.gutter ? a - b : Math.abs(a - y) < Math.abs(b - y) ? 2 * (a - y) : 2 * (y - b));
         let up = 0;
-        if (d.long) {
+        if (d.long && !d.gutter) {
           // a long piece rests on the heights at its own ends, so that the next one meets it, and nowhere under the road,
           // which waves by some centimetres within a few metres
           const [cx, sx] = [Math.cos(d.rotation), Math.sin(d.rotation)];

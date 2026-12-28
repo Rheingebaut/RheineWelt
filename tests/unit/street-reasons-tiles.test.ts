@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { InventedFurniture, TileData } from '../../src/core/types';
 import type { CarCatalogue, StreetCatalogue } from '../../src/world/dressing/catalogue';
 import { KerbIndex, pointToSegment } from '../../src/world/dressing/geometry';
+import { GRATE } from '../../src/world/dressing/reasons/marks';
 import { withSignModels } from '../../src/world/dressing/place-signs';
 import { planDressing } from '../../src/world/dressing/plan';
 import type { SignBook, SignFacts } from '../../src/world/dressing/sign-facts';
@@ -42,7 +43,18 @@ describe.skipIf(!world.edges.kerbs.length)('streets with a reason, on the real t
     const covers = of('decal-manhole');
     expect(covers.length).toBeGreaterThan(100);
     for (const a of covers) for (const b of covers) if (a !== b) expect(apart(a, b)).toBeGreaterThanOrEqual(20);
-    for (const d of [...covers, ...of('decal-patch'), ...of('decal-drain')]) expect(surface.at(d.x, d.z)).toBe(Surface.lane);
+    for (const d of [...covers, ...of('decal-patch')]) expect(surface.at(d.x, d.z)).toBe(Surface.lane);
+    // the plan of surfaces is coarse: a grate wholly in the gutter may lie in the cell of the kerb
+    const kerbs = new KerbIndex(world.edges.kerbs);
+    for (const d of of('decal-drain')) expect(kerbs.nearest(d.x, d.z, 1)!.d).toBeCloseTo(GRATE.out, 1);
+  });
+  it('has a drain on every kerb of 12 m or more, and one within 14 m of every bus stop at a kerb', () => {
+    const drains = of('decal-drain');
+    const kerbs = new KerbIndex(world.edges.kerbs);
+    const dry = kerbs.runs.filter((r) => r.length >= 24 && /^(primary|secondary|tertiary|unclassified|residential|living_street)$/.test(r[0]!.kerb.class) && !r.some((k) => drains.some((d) => apart(d, k) < 1)));
+    expect(dry.map((r) => r[0]!.kerb.name)).toEqual([]);
+    const stops = tiles.flatMap((t) => t.points).filter((p) => p.kind === 'bus_stop' && kerbs.nearest(p.x, p.z, 6));
+    for (const s of stops) expect(Math.min(...drains.map((d) => apart(d, s))), s.id).toBeLessThan(14);
   });
   it('has a drain beside most lowered kerbs of crossings, and none in one', () => {
     const drains = of('decal-drain');

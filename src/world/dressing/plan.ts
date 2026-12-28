@@ -94,7 +94,7 @@ export function planDressing(input: PlanInput, on: DressingParts = dressingParts
   const plan = placeKit(site, input.kit, shelters, { ...on, signs: input.signs ?? null });
   // on pavements by the one rule, on the carriageway and where cars stand by the other
   if (on.wear && on.fineWeeds) plan.decals.push(...placeWear(site, on.reasons ? [] : input.edges.parking));
-  if (on.wear && on.reasons) plan.decals.push(...causeMarks(site, input.edges.parking));
+  if (on.wear && on.reasons) plan.decals.push(...causeMarks(site, input.edges.parking, input.signs?.facts.stops));
   const cars = on.parked ? placeCars(site, input.edges.parking, input.cars, on.reasons) : null;
   const bicycles = on.parked ? placeBicycles(site, plan, input.kit) : [];
   const objects = [...plan.placed, ...bicycles];
