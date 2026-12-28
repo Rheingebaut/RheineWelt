@@ -46,6 +46,8 @@ export interface Ink extends Text {
   colour: string;
 }
 export interface BoardSheet {
+  w: number;
+  h: number;
   texts: Ink[];
   /** x, y, width, height, colour. */
   fills: [number, number, number, number, string][];
@@ -62,6 +64,8 @@ const TOP = 66;
 const FOOT = 26;
 /** Smallest letters of the times. */
 const LEAST = 10;
+/** Letters that are large enough on the screen; below them a further column is opened. */
+const CLEAR = 14;
 
 const hour = (h: number): string => String(h % 24);
 const hours = ([a, b]: Row): string => (a === b ? hour(a) : `${hour(a)}–${hour(b)}`);
@@ -83,67 +87,99 @@ function gist(rows: readonly Row[]): string {
 /** Rows of a line's block, in heights of a row: head, letters, days, times, gap. */
 const tall = (d: Departures, short: boolean): number => 1.55 + (d.others.length ? 0.95 : 0) + (short ? d.days.length : 1.15 + Math.max(1, ...d.days.map((q) => q.rows.length))) + 0.45;
 
-export function boardOf(name: string, platform: string, lines: readonly Departures[]): BoardSheet {
-  const { w, h } = BOARD;
+type Put = (text: string, x: number, y: number, size: number, room: number, align?: Text['align'], colour?: string) => void;
+
+/** One line's block with its left edge at x; returns its lower end. */
+function block(d: Departures, x0: number, top: number, step: number, short: boolean, put: Put, fills: BoardSheet['fills']): number {
+  const size = step / 1.16;
+  const across = BOARD.w - 2 * EDGE;
+  const head = step * 1.35;
+  let y = top;
+  fills.push([x0, y, across, head, '#dfe3e4'], [x0, y, 62, head, INK]);
+  put(d.ref, x0 + 31, y + head / 2 + 1, size * 1.15, 54, 'center', '#ffffff');
+  put(d.to, x0 + 72, y + head / 2 + 1, size * 1.1, across - 80);
+  y += step * 1.55;
+  if (d.others.length) {
+    put(legend(d), x0 + 2, y + step * 0.42, size * 0.85, across - 4, 'left', GREY);
+    y += step * 0.95;
+  }
+  if (short) {
+    for (const q of d.days) {
+      put(q.name, x0 + 2, y + step / 2, size, 56, 'left', GREY);
+      put(gist(q.rows), x0 + 66, y + step / 2, size, across - 68);
+      y += step;
+    }
+    return y + step * 0.45;
+  }
+  const wide = across / d.days.length;
+  const rows = Math.max(1, ...d.days.map((q) => q.rows.length));
+  const label = Math.min(size * 2.35, wide * 0.3);
+  d.days.forEach((q, i) => {
+    const x = x0 + wide * i;
+    if (i) fills.push([x - 1, y, 1, step * (rows + 1.15), '#a9adaf']);
+    put(q.name, x + 4, y + step / 2, size, wide - 8, 'left', GREY);
+    q.rows.forEach((r, k) => {
+      const mid = y + step * (k + 1.65);
+      put(hours(r), x + 4, mid, size, label - 4);
+      put(r[2].join(' '), x + 4 + label, mid, size, wide - label - 8);
+    });
+    if (!q.rows.length) put('–', x + 4, y + step * 1.65, size, wide - 8);
+  });
+  fills.push([x0, y + step, across, 1, '#a9adaf']);
+  return y + step * (rows + 1.6);
+}
+
+/** The lines in so many columns, in their order, the tallest column as low as can be. */
+export function inColumns(heights: readonly number[], columns: number): number[][] {
+  const all = heights.map((_, i) => i);
+  if (columns < 2 || heights.length < 2) return [all];
+  const tallest = (parts: number[][]): number => Math.max(...parts.map((c) => c.reduce((n, i) => n + heights[i]!, 0)));
+  let best = [all];
+  for (let cut = 1; cut < heights.length; cut++) {
+    const parts = [all.slice(0, cut), ...inColumns(heights.slice(cut), columns - 1).map((c) => c.map((i) => i + cut))];
+    if (tallest(parts) < tallest(best)) best = parts;
+  }
+  return best;
+}
+
+/** `full`: for reading large on the screen, every hour of every line, in up to three columns side by side. */
+export function boardOf(name: string, platform: string, lines: readonly Departures[], full = false): BoardSheet {
+  const room = BOARD.h - TOP - FOOT;
+  let [h, columns, step, short]: [number, number[][], number, boolean] = [BOARD.h, [], 27, false];
+  if (full && lines.length) {
+    const heights = lines.map((d) => tall(d, false));
+    const most = (parts: number[][]): number => Math.max(...parts.map((c) => c.reduce((n, i) => n + heights[i]!, 0)));
+    for (const n of [1, 2, 3]) {
+      columns = inColumns(heights, n);
+      step = Math.min(room / most(columns), 23);
+      if (step / 1.16 >= CLEAR) break;
+    }
+    h = Math.ceil(TOP + most(columns) * step + FOOT);
+  } else if (lines.length) {
+    const pitch = (s: boolean): number => room / lines.reduce((n, d) => n + tall(d, s), 0);
+    short = pitch(false) / 1.16 < LEAST;
+    step = Math.min(pitch(short), 27);
+    columns = [lines.map((_, i) => i)];
+  } else if (full) h = 460;
+  const w = BOARD.w * Math.max(1, columns.length);
   const texts: Ink[] = [];
   const fills: BoardSheet['fills'] = [];
-  const put = (text: string, x: number, y: number, size: number, room: number, align: Text['align'] = 'left', colour = INK): void => void texts.push({ text, x, y, size, room, align, colour });
+  const put: Put = (text, x, y, size, most, align = 'left', colour = INK) => void texts.push({ text, x, y, size, room: most, align, colour });
   const title = broken(name, 26);
   title.forEach((t, i) => put(t, EDGE, title.length > 1 ? 19 + i * 27 : 31, title.length > 1 ? 24 : 32, w - 2 * EDGE - 110));
   put(platform ? `Steig ${platform}` : 'Abfahrt', w - EDGE, 31, 20, 100, 'right', GREY);
   fills.push([EDGE, TOP - 8, w - 2 * EDGE, 3, INK]);
   put(operator(), w - EDGE, h - FOOT / 2, 15, 200, 'right', GREY);
   if (!lines.length) {
-    put('Für diese Haltestelle hängt', w / 2, 340, 24, w - 60, 'center', GREY);
-    put('zurzeit kein Fahrplan aus.', w / 2, 372, 24, w - 60, 'center', GREY);
-    return { texts, fills, size: 24, short: false };
+    put('Für diese Haltestelle hängt', w / 2, h / 2 - 16, 24, w - 60, 'center', GREY);
+    put('zurzeit kein Fahrplan aus.', w / 2, h / 2 + 16, 24, w - 60, 'center', GREY);
+    return { w, h, texts, fills, size: 24, short: false };
   }
-  const room = h - TOP - FOOT;
-  const pitch = (short: boolean): number => room / lines.reduce((n, d) => n + tall(d, short), 0);
-  const short = pitch(false) / 1.16 < LEAST;
-  const step = Math.min(pitch(short), 27);
-  const size = step / 1.16;
-  let y = TOP;
-  for (const d of lines) {
-    const head = step * 1.35;
-    fills.push([EDGE, y, w - 2 * EDGE, head, '#dfe3e4'], [EDGE, y, 62, head, INK]);
-    put(d.ref, EDGE + 31, y + head / 2 + 1, size * 1.15, 54, 'center', '#ffffff');
-    put(d.to, EDGE + 72, y + head / 2 + 1, size * 1.1, w - 2 * EDGE - 80);
-    y += step * 1.55;
-    if (d.others.length) {
-      put(legend(d), EDGE + 2, y + step * 0.42, size * 0.85, w - 2 * EDGE - 4, 'left', GREY);
-      y += step * 0.95;
-    }
-    if (short) {
-      for (const q of d.days) {
-        put(q.name, EDGE + 2, y + step / 2, size, 56, 'left', GREY);
-        put(gist(q.rows), EDGE + 66, y + step / 2, size, w - 2 * EDGE - 68);
-        y += step;
-      }
-    } else {
-      const wide = (w - 2 * EDGE) / d.days.length;
-      const rows = Math.max(1, ...d.days.map((q) => q.rows.length));
-      const label = Math.min(size * 2.35, wide * 0.3);
-      d.days.forEach((q, i) => {
-        const x = EDGE + wide * i;
-        if (i) fills.push([x - 1, y, 1, step * (rows + 1.15), '#a9adaf']);
-        put(q.name, x + 4, y + step / 2, size, wide - 8, 'left', GREY);
-        q.rows.forEach((r, k) => {
-          const mid = y + step * (k + 1.65);
-          put(hours(r), x + 4, mid, size, label - 4);
-          put(r[2].join(' '), x + 4 + label, mid, size, wide - label - 8);
-        });
-        if (!q.rows.length) put('–', x + 4, y + step * 1.65, size, wide - 8);
-      });
-      fills.push([EDGE, y + step, w - 2 * EDGE, 1, '#a9adaf']);
-      y += step * (rows + 1.15);
-    }
-    y += step * 0.45;
-  }
-  return { texts, fills, size, short };
+  columns.forEach((c, k) => c.reduce((y, i) => block(lines[i]!, EDGE + BOARD.w * k, y, step, short, put, fills), TOP));
+  return { w, h, texts, fills, size: step / 1.16, short };
 }
 
-export const boardFor = (file: TimetableFile, id: string): BoardSheet => {
+export const boardFor = (file: TimetableFile, id: string, full = false): BoardSheet => {
   const s = stopSign(id);
-  return boardOf(s.name, s.platform, departures(file, id));
+  return boardOf(s.name, s.platform, departures(file, id), full);
 };

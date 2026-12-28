@@ -43,6 +43,7 @@ import { dressingParts } from './switches';
 import { WeedLayer } from './weed-layer';
 import type { TimetableFile } from '../stops/board';
 import { StopSigns } from '../stops/look';
+import type { Case } from '../stops/reach';
 import type { GardenPart } from './gardens/design';
 import { floraLook } from './gardens/flora';
 import { layPaint, liftPaint, updateGround } from './gardens/ground';
@@ -901,6 +902,13 @@ export class Dressing {
     }
     this.corners.set(model, list);
     return list;
+  }
+
+  /** The timetables at the stops, for whoever stands in front of one (switch `stopTimetables`); null without them. */
+  timetables(): { times: TimetableFile; near(x: number, z: number, r: number): Case[] } | null {
+    const stops = this.stops;
+    const times = stops?.signs.times;
+    return stops && times ? { times, near: (x, z, r) => stops.signs.cases(stops.layer, x, z, r) } : null;
   }
 
   /** Once per picture. `growth`: the detail of what grows. */

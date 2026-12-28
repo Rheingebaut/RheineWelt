@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import type { InstanceLayer, LayerItem, LayerModel } from '../dressing/layer';
 import type { Placed } from '../dressing/catalogue';
 import { BOARD, boardFor, type BoardSheet, type TimetableFile } from './board';
+import type { Case } from './reach';
 import { deal, SHEET, sheetOf, stopSign, type StopSign } from './plan';
 
 /** Stops with a sheet of their own, and the metres within which they get it. */
@@ -172,8 +173,8 @@ export function paint(c: OffscreenCanvasRenderingContext2D, s: StopSign | null):
 }
 
 /** Writes one timetable; null = grey columns, for all stops further off. */
-export function paintBoard(c: OffscreenCanvasRenderingContext2D, b: BoardSheet | null): void {
-  const { w, h } = BOARD;
+export function paintBoard(c: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D, b: BoardSheet | null): void {
+  const { w, h } = b ?? BOARD;
   c.fillStyle = '#f4f3ee';
   c.fillRect(0, 0, w, h);
   if (!b) {
@@ -231,7 +232,7 @@ export class StopSigns {
   private boards: { stack: THREE.DataArrayTexture; pen: OffscreenCanvasRenderingContext2D; held: Map<string, number> } | null = null;
 
   /** `times`: the departures for the cases; null = grey bars in them. */
-  constructor(night: { value: number }, anisotropy: number, private times: TimetableFile | null = null) {
+  constructor(night: { value: number }, anisotropy: number, readonly times: TimetableFile | null = null) {
     this.pen = penOf(SHEET);
     this.stack = stackOf(SHEET, SHEETS, anisotropy);
     for (let i = 0; i <= SHEETS; i++) this.write(i, null);
@@ -274,6 +275,16 @@ export class StopSigns {
       this.data.set(id, data);
       yield { id, model: bare ? 'case' : stopSign(o.id).kind, matrix: matrixOf(bare ? { ...o, scaleX: 1 } : o), data };
     }
+  }
+
+  /** Cases within `r` metres: place, the way the sheet faces, and whether it has one on the back too. */
+  cases(layer: InstanceLayer, x: number, z: number, r: number): Case[] {
+    return layer.near(x, z, r + 0.3).map((id) => {
+      const e = layer.matrixOf(id)!.elements;
+      const both = this.bare.has(id);
+      const aside = both ? -0.218 : 0;
+      return { id: id.replace(/#stop$/, ''), x: e[12]! + e[0]! * aside, z: e[14]! + e[2]! * aside, nx: -e[8]!, nz: -e[10]!, both };
+    });
   }
 
   /** Once per picture: every quarter of a second at most one sheet is written. */
