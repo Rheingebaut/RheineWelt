@@ -105,6 +105,13 @@ const UNDERFOOT = 120;
 export const underFoot = <T extends TileSpot>(tiles: readonly T[], anchors: readonly Anchor[], size = 500): T[] =>
   tiles.filter((t) => anchors.some((a) => gap(t, a.x, a.z, size) < UNDERFOOT));
 
+/** Of the tiles to load, most urgent first, so many may have their ground laid ahead of being built. */
+const LAID_AHEAD = 4;
+
+/** Whose ground is laid next (switch `groundFirst`): the most urgent that has none and is not being built. */
+export const nextToLay = <T extends { floor: unknown }>(load: readonly T[], coming: T | null): T | null =>
+  load.slice(0, LAID_AHEAD + 1).find((t) => t !== coming && !t.floor) ?? null;
+
 /** Tiles to load, the most urgent first. */
 export function toLoad<T extends TileSpot>(tiles: readonly T[], anchors: readonly Anchor[], loaded: ReadonlySet<string>, reach: Reach, size = 500): T[] {
   return ranked(tiles, (t) => (loaded.has(t.id) ? Infinity : urgency(t, anchors, reach, size)));

@@ -1,7 +1,7 @@
 // Rules of loading the world by distance: what comes, what goes, in which order.
 import { describe, expect, it } from 'vitest';
 import { SLOTS, slotOf } from '../../src/world/tiles/colours';
-import { REACH, REACHES, atStart, flightOf, footing, gap, needed, retryAfter, toDrop, toLoad, underFoot, type Anchor, type TileSpot } from '../../src/world/tiles/rules';
+import { REACH, REACHES, atStart, flightOf, footing, gap, needed, retryAfter, nextToLay, toDrop, toLoad, underFoot, type Anchor, type TileSpot } from '../../src/world/tiles/rules';
 import { solidPieces } from '../../src/world/tiles/solids';
 
 const grid = (x0: number, x1: number, z0: number, z1: number): TileSpot[] => {
@@ -23,6 +23,16 @@ describe('tiles by distance', () => {
     const at = (x: number, z: number): Anchor => ({ x, z, vx: 0, vz: 0 }) as Anchor;
     expect(underFoot(tiles, [at(750, 750)]).map((t) => t.id)).toEqual(['1_1']);
     expect(underFoot(tiles, [at(950, 750)]).map((t) => t.id)).toEqual(['1_1', '2_1']);
+  });
+
+  it('lays the ground of the most urgent tiles that have none, but not of the one being built', () => {
+    const [a, b, c, d, e, f] = [...'abcdef'].map((id) => ({ id, floor: null as object | null }));
+    expect(nextToLay([a!, b!], null)).toBe(a);
+    expect(nextToLay([a!, b!], a!)).toBe(b);
+    b!.floor = {};
+    expect(nextToLay([a!, b!, c!], a!)).toBe(c);
+    for (const t of [c!, d!, e!]) t.floor = {};
+    expect(nextToLay([a!, b!, c!, d!, e!, f!], a!)).toBeNull(); // far down the list: not yet
   });
 
   it('tries a failed tile again, ever later, and never gives it up', () => {

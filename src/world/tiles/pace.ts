@@ -4,8 +4,8 @@
 
 /** Milliseconds of loading work per picture, all loaders together. A single step can take longer: keep the steps small. */
 const SLICE = 5;
-/** The same while somebody is about to get where nothing stands yet: still room for the picture at 60 a second. */
-const HURRY = 9;
+/** The same while somebody is about to get where nothing stands yet: a missing road is worse than a slower picture. */
+const HURRY = 18;
 /** Where pictures come slowly, a share of each goes to loading, or the world arrives ever later; but at most this. */
 const SHARE = 0.25;
 const MOST = 20;

@@ -39,6 +39,8 @@ const DEFAULTS = {
   warmUp: PLAYER,
   /** The game shows when the tiles under the player's feet stand; the rest of the surroundings comes in after (src/world/tiles/stream.ts). */
   quickStart: PLAYER,
+  /** A tile that comes while playing shows its ground with the photo of the streets and is solid before streets and houses are built. */
+  groundFirst: PLAYER,
   /** The far view of the whole area (display only). */
   overview: PLAYER,
   /** Tall buildings beyond the far view, faint in the haze (src/world/overview/skyline.ts); needs `overview`. Off until the owner has looked at it. */

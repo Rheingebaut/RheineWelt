@@ -51,7 +51,7 @@ it('when it presses, a picture gives more time to loading, and no more than that
   const { spent } = await load(2, 30, 1, breathe);
   hurry(false);
   expect(Math.max(...spent)).toBeGreaterThan(6);
-  expect(Math.max(...spent)).toBeLessThanOrEqual(10);
+  expect(Math.max(...spent)).toBeLessThanOrEqual(19);
 });
 
 it('gives loading a share of a slow picture, so that the world still arrives', async () => {

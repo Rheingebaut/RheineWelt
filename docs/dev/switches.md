@@ -126,3 +126,4 @@
 - `motorwayRaces`: the races on the motorways, with a list entry "Autobahn" of their own; on for players. Needs `street` and a world that holds the motorways.
 - `quietPlaces`: quiet zones round the remembrance boards (`src/game/history/zone.ts`, `docs/dev/history.md`); on for players.
 - **`quickStart`:** the game shows as soon as the tiles within 120 m of the player and his car stand; the others of the nine come in behind, with 30 ms of each picture while nobody moves. Off: all nine first.
+- **`groundFirst`:** a tile's ground (with the aerial photo, so the roads are seen) and its solids come first, streets, houses and the rest after; up to four tiles ahead get their ground while another is being built. Off: a tile appears when all of it is there.
