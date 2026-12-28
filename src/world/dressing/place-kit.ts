@@ -8,6 +8,7 @@ import type { Decal, KitModel, Placed, StreetCatalogue } from './catalogue';
 import { along, face, hash, rectPoint, rectSamples, type KerbPoint, type Rect } from './geometry';
 import { RoadIndex } from '../lines';
 import { placeSigns, type SignStats } from './place-signs';
+import { postSigns } from './cycle-signs';
 import type { SignBook } from './sign-facts';
 import { FROM_LANE, MAIN, POST, STREET, type Site, type SiteTile } from './site';
 import { Surface, SurfaceMap } from './surface-map';
@@ -176,6 +177,12 @@ export function placeKit(site: Site, kit: StreetCatalogue, shelters: Map<string,
     return true;
   };
   const ids = new Set<string>();
+  /** The post that was just put there gets the boards of its place in the cycle network. */
+  const cyclePost = (id: string): void => {
+    const post = options.signs?.cycle?.posts[id];
+    const o = placed[placed.length - 1];
+    if (post && o?.model === 'guidepost' && o.id.startsWith(id)) Object.assign(o, { model: 'sign-mast', signs: postSigns(post, o.rotation) });
+  };
   const key = (x: number, z: number): string => `${Math.round(x * 10)}_${Math.round(z * 10)}`;
 
   /** A litter bin at the open end of a shelter, where none is on record near it and there is room. */
@@ -397,6 +404,7 @@ export function placeKit(site: Site, kit: StreetCatalogue, shelters: Map<string,
         return;
       case 'info_board':
         single(p.type === 'guidepost' || p.type === 'route_marker' ? 'guidepost' : 'info-board', (x, z) => dir ?? toRoad(x, z, true));
+        cyclePost(p.id);
         return;
       case 'vending_machine':
         single(p.vending === 'parking_tickets' ? 'parking-meter' : 'ticket-machine', (x, z) => dir ?? toRoad(x, z) + Math.PI);

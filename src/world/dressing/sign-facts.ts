@@ -1,6 +1,7 @@
 // The signs' data: the picture with all faces (tools/signs/atlas.py), and what the open map knows
 // about signs, town borders, directions and stops (tools/signs/facts.py). Pure types and one loader.
 import { dataUrl } from '../../core/base';
+import type { CycleBook } from './cycle-signs';
 
 /** Width and height in metres, then the place in its picture (u0, v0, u1, v1). */
 export type SignCell = [w: number, h: number, u0: number, v0: number, u1: number, v1: number];
@@ -28,6 +29,8 @@ export interface SignFacts {
 
 /** Everything the placement needs. */
 export interface SignBook {
+  /** The posts of the cycle network (switch `cycleSigns`). */
+  cycle?: CycleBook;
   faces: Record<string, SignCell>;
   facts: SignFacts;
   /** Address of the picture with the words. */
