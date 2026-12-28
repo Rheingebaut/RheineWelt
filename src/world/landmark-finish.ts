@@ -1,6 +1,6 @@
 // Corrections laid over a published landmark model when it is loaded: other colours for single materials, parts cut out, and
 // small extra models beside it or in the place of what was cut. The world folder stays as it is. What to correct is content of the region: content/landmarks/finish.json.
-// Every landmark's corrections have a switch of their own (`palaceLook`, `janWellem`). No material and no shader of its own: only vertex colours and triangles change.
+// Every landmark's corrections have a switch of their own (`palaceLook`; the town hall has two, `janWellem` and `townHall`). No material and no shader of its own: only vertex colours and triangles change.
 import * as THREE from 'three';
 import data from '@region/content/landmarks/finish.json';
 import { isOn, type SwitchName } from '../core/switches';
@@ -40,12 +40,15 @@ export interface Finish {
 const HUE = 0.035;
 const FULL = 0.996;
 
-const all = data as unknown as Record<string, Finish | undefined>;
-export const finishOf = (name: string): Finish | null => all[name] ?? null;
-/** The corrections that are switched on. */
-export function finishInUse(name: string): Finish | null {
-  const f = finishOf(name);
-  return f && isOn(f.switch) ? f : null;
+const all = data as unknown as Record<string, Finish | Finish[] | undefined>;
+/** Every set of corrections of a landmark, switched on or not. */
+export const finishesOf = (name: string): Finish[] => [all[name] ?? []].flat();
+/** The corrections that are switched on, as one; null = the landmark stays as published. */
+export function finishInUse(name: string): Omit<Finish, 'switch'> | null {
+  const on = finishesOf(name).filter((f) => isOn(f.switch));
+  if (!on.length) return null;
+  const join = <T>(pick: (f: Finish) => T[] | undefined): T[] => on.flatMap((f) => pick(f) ?? []);
+  return { cut: join((f) => f.cut), extra: join((f) => f.extra), extraNear: join((f) => f.extraNear), colours: join((f) => f.colours), keepSteps: on.some((f) => f.keepSteps) };
 }
 /** Takes out the triangles that lie inside a box; `matrix` = place of the mesh in the landmark's frame. Returns how many went. */
 export function cutOut(geometry: THREE.BufferGeometry, matrix: THREE.Matrix4, cuts: readonly Cut[]): number {
