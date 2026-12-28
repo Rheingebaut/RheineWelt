@@ -1,0 +1,22 @@
+# Website concept (draft)
+
+A rough concept for a new landing page: one static file, `index.html`, with its pictures in `img/`. Open the file in a browser; nothing is built and nothing is sent anywhere. `preview.jpg` shows the whole page.
+
+![The whole page](preview.jpg)
+
+## What it is
+
+- Core message: unlike other open worlds, this one is open source, built by the people who live there.
+- `index.html`, in this order: stage with a typed headline that changes between two lines, graphics and gameplay, waiting list (links to the existing sign-in on rheinewelt.de), community, activities as tiles, what makes it different, seasons (slider), the map with the missing regions as a call to help, only in Düsseldorf, why we build it, "Bekannt aus" with press pictures to download, events and traditions, news from the workshop, sponsors. A "Entwicklung unterstützen" button stays in the corner.
+- `sponsoren.html`: a sub-page on why to become a sponsor.
+- Text is German and short on purpose. Numbers and several texts are placeholders.
+
+## Pictures
+
+Pictures of places are taken in the game on a local preview branch (state of 28 December 2026) and will be replaced one by one as places get cleaner. The `event-*.jpg` pictures are the ones of the current rheinewelt.de page.
+
+## Open
+
+- "Bekannt aus" has empty logo places on purpose: no names or logos until there are real ones. The line that the press pictures are free to use with the credit "RheineWelt" needs the owners' yes.
+- "Sponsoren" shows ideas as tiles without pictures or brands: how a real company could appear in the city. The line about the number of players and the line on how the money is used are drafts for the owners to confirm.
+- The map is still a drawing; the real game map is to replace it. The trailer button has no film behind it yet. Several pictures are still to be replaced (tram, palace at eye level, tracks in summer).
