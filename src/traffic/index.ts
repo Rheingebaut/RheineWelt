@@ -175,7 +175,7 @@ export function createTraffic(o: {
     void fetch(`${o.base}/${lanesFile}`)
       .then((r) => (r.ok ? (r.json() as Promise<NetFile>) : Promise.reject(new Error(`${r.status}`))))
       .then((file) => {
-        motorway = createMotorway(withoutClosed(file, o.closedExits ?? []), sim, (x, z) => there.has(`${Math.floor(x / tileSize)}_${Math.floor(z / tileSize)}`));
+        motorway = createMotorway(withoutClosed(file, o.closedExits ?? []), sim, (x, z) => there.has(`${Math.floor(x / tileSize)}_${Math.floor(z / tileSize)}`), isOn('motorwayRamps') ? lanes : undefined);
         motorway.setHour(hour);
         motorway.setShare(share);
         lanes.giveAway(motorway.sim.net.covers());

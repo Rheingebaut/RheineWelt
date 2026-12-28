@@ -4,6 +4,8 @@ import type { Body, TrafficSim } from '../sim';
 import { Motorist, motorists } from './cars';
 import { MOTOR_KINDS } from './kinds';
 import { MotorwayNet, type NetFile } from './net';
+import type { Lanes } from '../lanes';
+import { Ramps } from './ramps';
 import type { Siren } from '../../siren/rules';
 import { GUESTS, MOST, MotorwaySim } from './sim';
 
@@ -13,6 +15,8 @@ const LEAVES = 200;
 
 export interface Motorway {
   readonly sim: MotorwaySim;
+  /** The exits and entries where town and motorway hand over cars, or null. */
+  readonly ramps: Ramps | null;
   /** Those that are not among the vehicles of the town's traffic, for the picture. */
   readonly far: readonly Motorist[];
   setHour(h: number): void;
@@ -24,10 +28,13 @@ export interface Motorway {
   update(dt: number, me: { x: number; z: number }, drives: (Body & { vx?: number; vz?: number }) | null, others: readonly Body[], jumped: boolean, amount: number, siren?: Siren | null): void;
 }
 
-export function createMotorway(file: NetFile, town: TrafficSim, open: (x: number, z: number) => boolean): Motorway {
+/** `lanes`: the town's, to hand cars over at the ends of the slip roads; without them they just end there. */
+export function createMotorway(file: NetFile, town: TrafficSim, open: (x: number, z: number) => boolean, lanes?: Lanes): Motorway {
   const sim = new MotorwaySim(new MotorwayNet(file), MOTOR_KINDS, Math.random, open);
   const cars: (Motorist[] | null)[] = Array.from({ length: MOST }, () => null);
   const far: Motorist[] = [];
+  const ramps = lanes ? new Ramps(sim, lanes, town) : null;
+  if (ramps) town.ramp = ramps.up;
   let share: number | null = null;
   const watcher = { x: 0, z: 0, vx: 0, vz: 0 };
 
@@ -42,6 +49,7 @@ export function createMotorway(file: NetFile, town: TrafficSim, open: (x: number
 
   return {
     sim,
+    ramps,
     far,
     setHour: (h) => void (sim.hour = h),
     setShare(to) {
@@ -79,6 +87,7 @@ export function createMotorway(file: NetFile, town: TrafficSim, open: (x: number
       }
       const n = Math.max(1, Math.ceil(dt / 0.05));
       for (let k = 0; k < n; k++) sim.step(dt / n, watcher);
+      ramps?.update(me, (i) => cars[i]?.[0]?.colour ?? null);
       far.length = 0;
       for (let i = 0; i < MOST; i++) {
         let own = cars[i];
