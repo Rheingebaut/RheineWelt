@@ -46,6 +46,29 @@ it('ten loaders take no longer in a picture than one', async () => {
   }
 });
 
+it('gives loading a share of a slow picture, so that the world still arrives', async () => {
+  setStreaming(true);
+  let steps = 0;
+  const all = (async () => {
+    for (let i = 0; i < 40; i++) {
+      await breathe();
+      now += 1;
+      steps++;
+    }
+  })();
+  await settle();
+  const before = steps;
+  for (let i = 0; i < 2; i++) {
+    now += 66;
+    picture();
+    await settle();
+  }
+  expect(steps - before).toBeGreaterThanOrEqual(30);
+  now += 66;
+  picture();
+  await all;
+});
+
 it('a big step has a picture for itself, and nobody is left out', async () => {
   const { spent, done } = await load(4, 5, 30, breathe);
   expect(Math.max(...spent)).toBe(30);

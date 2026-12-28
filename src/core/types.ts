@@ -73,6 +73,8 @@ export interface Manifest {
   motorwayLanes?: string;
   /** Bridges, flyover, underpasses and passages (`src/world/bridges.ts`); absent in a world without them. */
   bridges?: import('../world/bridges').BridgesEntry;
+  /** Optional: many small files as few (src/world/bundles.ts, tools/world/bundle.py). */
+  bundles?: import('../world/bundles').BundleSpec;
   /** Optional: power lines and wind turbines along the motorways, `power.json` in the folder `path` (src/world/power.ts); per tile in `tiles` one file with the smooth solids of parapets and tunnel walls. */
   structures?: { path: string; tiles: string[]; bytes: number };
   /** Optional: posts and signs of the motorways, one JSON file per tile and the pictures of the faces (src/world/motorway/, docs/dev/motorway.md). */
