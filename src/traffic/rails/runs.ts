@@ -30,6 +30,8 @@ const TURNS_WITHIN = 500;
 const AT_MARK = 8;
 /** Metres between two trains behind each other. */
 const APART = 40;
+/** A railway train that changes ends at the main station stands so long, seconds. */
+const LAYOVER = 60;
 
 /** At the end of its track a tram that is still seen stands this long, seconds, and is not taken away nearer than this, metres. */
 const LAST_LOOK = 40;
@@ -112,10 +114,10 @@ export class RailRuns {
       });
       const every = everyOf(line);
       // no two directions and no two lines on the same track start together
-      const next = every * ((0.25 + i * 0.381966) % 1);
+      const next = line.fed ? Infinity : every * ((0.25 + i * 0.381966) % 1);
       const track: Track = { line, path, plans, runs: [], next, lights: [], signals: [], mouths: [], back: null, other: null };
       if (line.kind === 'sbahn' || (line.under && tunnel.length)) track.signals = blockSignals(path, (from, to) => track.runs.some((r) => ((front) => front > from && front - r.plan.formation.kind.length < to)(r.train?.end ?? r.plan.table.placeAt(r.t))), line.under ? tunnel : undefined);
-      for (let t = every - next; t < plans[0]!.table.seconds; t += every) track.runs.unshift({ plan: this.pick(track), t, train: null });
+      if (!line.fed) for (let t = every - next; t < plans[0]!.table.seconds; t += every) track.runs.unshift({ plan: this.pick(track), t, train: null });
       return track;
     });
     // several lines share a tunnel: a signal is red for all of them
@@ -125,10 +127,10 @@ export class RailRuns {
     for (const m of under) m.light = () => (same.get(`${m.x} ${m.z}`)!.some((f) => f() === 'red') ? 'red' : 'green');
     for (const k of this.tracks) {
       const s = endOf(k.line)?.onto;
-      const track = this.tracks.find((o) => o !== k && o.line.kind === 'tram' && o.line.ref === k.line.ref);
+      const track = this.tracks.find((o) => o !== k && o.line.kind === k.line.kind && o.line.ref === k.line.ref);
       if (s && track && sameTrack(k.path, track.path, s)) k.back = { track, s };
       // no loop: the driver walks to the other end
-      else if (k.line.kind === 'tram' && track && beside(k.path, k.path.length, track.path) !== null) k.other = track;
+      else if ((k.line.kind === 'tram' || k.line.turns) && track && beside(k.path, k.path.length, track.path) !== null) k.other = track;
     }
     const trams = this.tracks.flatMap((k) => (k.line.kind === 'tram' ? [k.path] : []));
     // the S-Bahn lines share their tracks too, and part and join again
@@ -198,17 +200,29 @@ export class RailRuns {
           const { end, hand, carries } = r.train;
           r.train.cut = hand || carries ? null : ((c) => (c ? c.from - BEFORE : null))(this.cuts.get(k)?.find((c) => c.from - BEFORE > end - 1));
         }
-        if (r.train && this.leaves(r, env)) return false;
+        if (r.train && this.leaves(r, env)) return this.hand(k, r);
         if (!r.train) {
           const was = r.t;
           if (table.placeAt(was + dt) < before - APART) r.t = was + dt;
-          if (r.t >= table.seconds) return false;
+          if (r.t >= table.seconds) return this.hand(k, r);
           if (!this.enter(r, k, env, fresh)) r.t = was; // it waits out of the world
         }
         before = (r.train?.end ?? table.placeAt(r.t)) - formation.kind.length;
         return true;
       });
     }
+  }
+
+  /** A run is over. At a terminus of the railway its train goes on the way back, also when nobody sees it. Always false, for the filter. */
+  private hand(k: Track, r: Run): false {
+    const { length } = r.plan.formation.kind;
+    const end = r.plan.table.placeAt(r.t);
+    if (k.line.turns && k.other && end > k.path.length - 8) {
+      const plan = k.other.plans[0]!;
+      const front = Math.max(length + 2, beside(k.path, end - length, k.other.path) ?? 0);
+      k.other.runs.push({ plan, t: plan.table.timeAt(front), train: null });
+    }
+    return false;
   }
 
   /** All back to the timetable: the player has jumped to another place. */
@@ -287,8 +301,10 @@ export class RailRuns {
     const track = k.back?.track ?? k.other;
     if (!track || !old || old.v > 0 || k.path.length - old.end > AT_END) return null;
     const s = k.back?.s ?? null;
-    const plan = track.plans.find((p) => p.formation === r.plan.formation)!;
-    const { stay, kind } = plan.formation;
+    // the railway's train is the same, seen from its other end
+    const plan = track.plans.find((p) => p.formation === r.plan.formation) ?? track.plans[0]!;
+    const { kind } = plan.formation;
+    const stay = k.line.turns ? LAYOVER : plan.formation.stay;
     // changing ends: its new front is where its back end is, or with its whole length on the track
     const front = s === null ? Math.max(kind.length + 2, beside(k.path, old.end - kind.length, track.path) ?? 0) : s - (k.path.length - old.end);
     const train = this.make(track, plan, front, front + 20, [{ s: front, stay }]); // people get in where it stands now
@@ -302,7 +318,7 @@ export class RailRuns {
     const place = (o: Run): number => o.train?.end ?? o.plan.table.placeAt(o.t);
     const behind = track.runs.findIndex((o) => place(o) < front);
     track.runs.splice(behind < 0 ? track.runs.length : behind, 0, run);
-    track.next = everyOf(track.line); // it is the next one of that direction
+    if (!track.line.fed) track.next = everyOf(track.line); // it is the next one of that direction
     return train;
   }
 

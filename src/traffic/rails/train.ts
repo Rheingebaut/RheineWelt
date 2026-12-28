@@ -37,7 +37,7 @@ const PULLED = formation('sbahn', 'sbahn', 1, 20, [{ id: 'loco' }, { id: 'coach'
 const PUSHED = formation('sbahn', 'sbahn', 1, 20, [{ id: 'control' }, { id: 'coach' }, { id: 'coach', back: true }, { id: 'loco', back: true }], COACHES);
 
 /** What runs on a line. The railway's engine is at the Cologne end: it pulls one way and pushes the other. */
-const SOUTH: readonly string[] = ['Köln', 'Aachen', 'Koblenz', 'Langenfeld', 'Solingen'];
+const SOUTH: readonly string[] = ['Köln', 'Aachen', 'Koblenz', 'Langenfeld', 'Solingen', 'Düsseldorf']; // Düsseldorf: it comes in from the north or west and ends here
 export const formationsOf = (line: RailLine): readonly Formation[] => (line.under ? [PAIR] : line.kind === 'tram' ? [LOW, OLD, NEW] : [SOUTH.includes(line.to) ? PULLED : PUSHED]);
 
 export class Train extends Vehicle implements Stock {

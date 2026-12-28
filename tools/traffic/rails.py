@@ -35,9 +35,13 @@ ENDS_2005 = {"S6": {"Köln Worringen": "Köln", "Essen Hbf": "Essen", "Essen Hbf
              "S28": {"Kaarster See": "Kaarst", "Wuppertal Hbf": "Wuppertal"},
              "RE 1 (RRX)": {"Aachen Hbf": "Aachen", "Hamm (Westf) Hbf": "Hamm"}}
 # what a line is called today, and what it was called then; trains of it every so many seconds, if not as the S-Bahn
-REFS_2005 = {"RE 1 (RRX)": "RE1", "RE 5 (RRX)": "RE5"}
-EVERY = {"RE1": 480, "RE5": 480}
-MORE = {"S1", "S8", "S28", "S68", "RE5"}  # came after the first railway lines: they run with the switch `railNetwork`
+REFS_2005 = {"RE 1 (RRX)": "RE1", "RE 5 (RRX)": "RE5", "RE 10": "RE10"}
+EVERY = {"RE1": 480, "RE5": 480, "RE3": 900, "RE10": 900}
+# they end at the main station: the way there is cut behind its platform and changes ends (`turns`), the way back gets
+# its trains only from it (`fed`)
+ENDS_AT, HALF = "Düsseldorf Hauptbahnhof", 65
+ENDING = {"RE3", "RE10"}
+MORE = {"S1", "S8", "S28", "S68", "RE5", "RE3", "RE10"}  # came after the first railway lines: they run with the switch `railNetwork`
 BESIDE = 2.7  # a platform is looked for so many metres from the middle of the track
 NO_GROUND = 600.0  # a railway goes on over a hole in the built ground up to so many metres
 SHORT = os.environ.get("SHORT", "").split(",")
@@ -403,7 +407,18 @@ for l in data["lines"]:
             if side:
                 stops[-1]["side"] = side
         ref = REFS_2005.get(l["ref"], l["ref"])
-        lines.append({"ref": ref, "kind": kind, **({"more": True} if ref in MORE else {}), **({"every": EVERY[ref]} if ref in EVERY else {}), "to": d["to"].removeprefix("Düsseldorf "), "stops": stops, "line": xyz, "speed": speed})
+        turn = {}
+        if ref in ENDING:
+            inward = d["to"].startswith("Düsseldorf")
+            here = [st["s"] for st in stops if st["name"] == ENDS_AT]
+            s0 = here[-1] if inward else here[0]
+            n = np.concatenate([[0], np.cumsum([math.hypot(xyz[i] - xyz[i - 3], xyz[i + 2] - xyz[i - 1]) for i in range(3, len(xyz), 3)])])
+            keep = [i for i, v in enumerate(n) if (v <= s0 + HALF if inward else v >= s0 - HALF)]
+            xyz, speed = [v for i in keep for v in xyz[i * 3 : i * 3 + 3]], [speed[i] for i in keep]
+            moved = 0 if inward else float(n[keep[0]])
+            stops = [{**st, "s": round(st["s"] - moved, 1)} for st in stops if (st["s"] <= s0 if inward else st["s"] >= s0) and not (st["name"] == ENDS_AT and st["s"] != s0)]
+            turn = {"turns" if inward else "fed": True}
+        lines.append({"ref": ref, "kind": kind, **({"more": True} if ref in MORE else {}), **({"every": EVERY[ref]} if ref in EVERY else {}), **turn, "to": d["to"].removeprefix("Düsseldorf "), "stops": stops, "line": xyz, "speed": speed})
 if RAILWAYS:
     old = json.load(open(out))["lines"]
     order = [(l["ref"], l["to"]) for l in old]

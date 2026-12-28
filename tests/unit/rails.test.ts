@@ -46,7 +46,7 @@ const gap = (t: Train, p: { x: number; z: number }): number => Math.min(...t.box
 
 describe('lines.json', () => {
   it('has both directions of every line, stops in order, smooth heights and gaps', () => {
-    expect(LINES.map((l) => [l.ref, l.kind])).toEqual([['701', 'tram'], ['S6', 'sbahn'], ['RE1', 'sbahn'], ['RE5', 'sbahn'], ['S1', 'sbahn'], ['S28', 'sbahn'], ['S68', 'sbahn'], ['S8', 'sbahn']].flatMap((l) => [l, l]));
+    expect(LINES.map((l) => [l.ref, l.kind])).toEqual([['701', 'tram'], ['S6', 'sbahn'], ['RE1', 'sbahn'], ['RE5', 'sbahn'], ['S1', 'sbahn'], ['S28', 'sbahn'], ['S68', 'sbahn'], ['S8', 'sbahn'], ['RE10', 'sbahn'], ['RE3', 'sbahn']].flatMap((l) => [l, l]));
     expect(data.credit).toContain('OpenStreetMap');
     for (const l of LINES) {
       expect(l.line.length).toBe(l.speed.length * 3);

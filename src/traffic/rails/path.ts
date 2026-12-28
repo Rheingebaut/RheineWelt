@@ -9,6 +9,10 @@ export interface RailLine {
   every?: number;
   /** Runs only with the switch `railNetwork`. */
   more?: boolean;
+  /** Of the railway: it ends here, and its train goes back as the other direction. */
+  turns?: boolean;
+  /** Its trains are only those that came in the other way. */
+  fed?: boolean;
   /** Metres from, to: there it runs below the ground, and no street crosses it. */
   under?: number[];
   to: string;

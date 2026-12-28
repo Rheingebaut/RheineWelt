@@ -11,7 +11,7 @@ const sbahn = (lineData.lines as RailLine[]).filter((l) => l.kind === 'sbahn');
 
 describe('the railway lines of the town', () => {
   it('carries every S-Bahn line but the one to the airport, in both directions', () => {
-    for (const ref of ['S1', 'S6', 'S8', 'S28', 'S68', 'RE1', 'RE5']) {
+    for (const ref of ['S1', 'S6', 'S8', 'S28', 'S68', 'RE1', 'RE3', 'RE5', 'RE10']) {
       const both = sbahn.filter((l) => l.ref === ref);
       expect(both, ref).toHaveLength(2);
       expect(both.every((l) => !!l.more === !['S6', 'RE1'].includes(ref)), ref).toBe(true);
