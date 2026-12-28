@@ -15,8 +15,8 @@ const LAID = /sett|cobble|paving|gravel|unpaved|ground|dirt|compacted|concrete/;
 /** Metres a mark in the road keeps from a rail. */
 const RAIL = 1.5;
 /** The width of a trench: scale of the patch picture (1.2 m, of which 0.86 are asphalt), and of a branch. */
-const TRENCH = 0.7;
-const BRANCH = 0.55;
+const TRENCH = 0.6;
+const BRANCH = 0.5;
 /** Metres of one piece of a trench: short enough to follow the waves of the road. */
 const PIECE = 1.2;
 /** Metres it lies over the next one: two pieces that tilt differently would leave a bright line between them. */
@@ -79,9 +79,9 @@ export function sections(pieces: readonly Decal[]): Decal[] {
     if (left-- <= 0) {
       const [h, g, k] = [hash(d.x, d.z), hash(d.z, d.x), hash(d.x + 7, d.z)];
       left = 1 + Math.floor(3 * h);
-      [wide, off, tone] = [1 + 0.14 * (g - 0.5), 0.07 * (k - 0.5), 0.2 * (hash(d.z + 5, d.x) - 0.5)];
+      [wide, off, tone] = [1 + 0.14 * (g - 0.5), 0.07 * (k - 0.5), 0.12 * (hash(d.z + 5, d.x) - 0.5)];
     }
-    return { ...d, x: d.x + Math.sin(d.rotation) * off, z: d.z + Math.cos(d.rotation) * off, scale: d.scale * wide, long: d.long! / wide, alpha: Math.min(0.98, Math.max(0.35, d.alpha + tone)) };
+    return { ...d, x: d.x + Math.sin(d.rotation) * off, z: d.z + Math.cos(d.rotation) * off, scale: d.scale * wide, long: d.long! / wide, alpha: Math.min(0.98, Math.max(0.24, d.alpha + tone)) };
   });
 }
 
@@ -200,8 +200,8 @@ function branchesOf(site: Site, link: Link, from: number, to: number, water: num
 }
 
 function drawScar(site: Site, { link, from, to, offset, branches }: Scar, { kerb }: Course, open: (x: number, z: number) => boolean): Decal[] {
-  // younger ones are blacker
-  const alpha = 0.55 + 0.4 * hash(from, link.length);
+  // younger ones are blacker; none is black, or it reads as a strip of another road along the kerb
+  const alpha = 0.3 + 0.28 * hash(from, link.length);
   // set out by eye: its ends lie a hand off the line
   const [a, b] = [spotOn(link, from, offset + 0.2 * (hash(from, to) - 0.5)), spotOn(link, to, offset + 0.2 * (hash(to, from) - 0.5))];
   const out: Decal[] = [];
