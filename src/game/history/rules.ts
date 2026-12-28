@@ -25,6 +25,8 @@ export interface Board {
   picture?: { file: string; caption: string; credit: string };
   /** The institution's own page on this place, opened in a new tab. */
   more?: { label: string; url: string };
+  /** Sources the reader can open, each a row under the card: where a number is disputed, the pages that give it. */
+  links?: { label: string; url: string }[];
 }
 
 export interface Award {
@@ -47,7 +49,7 @@ export const FOUND = 35;
 export const ZONE = 5;
 
 /** Whose pages a board may link to. */
-const HOSTS = ['duesseldorf.de', 'erinnerungsort-duesseldorf.de', 'landtag.nrw.de', 'kuladig.de', 'lvr.de'];
+const HOSTS = ['duesseldorf.de', 'erinnerungsort-duesseldorf.de', 'landtag.nrw.de', 'kuladig.de', 'lvr.de', 'ns-gedenkstaetten.de', 'gedenkbuch-duesseldorf.de'];
 
 function institution(url: string): boolean {
   if (!URL.canParse(url)) return false;
@@ -95,6 +97,7 @@ export function faults(b: Board): string[] {
   // public domain, CC0 or CC BY only; share-alike does not get in
   if (p && !/\b(gemeinfrei|CC0|CC BY [1-4]\.\d)/.test(p.credit)) out.push('picture licence');
   if (more && (!more.label || !institution(more.url))) out.push('more');
+  if (b.links?.some((l) => !l.label || !institution(l.url))) out.push('links');
   return out;
 }
 

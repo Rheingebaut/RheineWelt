@@ -7,8 +7,8 @@
   "to": 93,
   "text": [
     "Wo du stehst, stand seit 1904 die Große Synagoge, das Gotteshaus der jüdischen Gemeinde. 1933 lebten etwas mehr als 5.000 Jüdinnen und Juden in Düsseldorf.",
-    "In der Nacht zum 10. November 1938 zündeten Nationalsozialisten die Synagoge an. Sie zerstörten Wohnungen und Geschäfte und misshandelten viele Menschen. Laut Stadt Düsseldorf wurden 13 Menschen ermordet. Mehr als hundert wurden verhaftet, viele Männer in das Konzentrationslager Dachau verschleppt. Die Ruine wurde abgerissen.",
-    "Seit 1946 erinnert hier ein Gedenkstein, seit 1983 mit einem Relief. Er gehört zum Lichtkunstwerk „missing link_“ von Mischa Kuball."
+    "In der Nacht zum 10. November 1938 zündeten Nationalsozialisten die Synagoge an. In der ganzen Stadt zerstörten sie Wohnungen und Geschäfte jüdischer Familien und misshandelten viele Menschen. Je nach Quelle wurden 7 bis 18 Menschen ermordet oder starben kurz darauf an den Folgen; die Stadt Düsseldorf nennt 13. Mehr als hundert wurden verhaftet, viele Männer in das Konzentrationslager Dachau verschleppt. Die Ruine wurde abgerissen.",
+    "Seit 1946 erinnert hier ein Gedenkstein, seit 1983 mit einem Relief. Heute ist er Teil des Lichtkunstwerks „missing link_“ von Mischa Kuball."
   ],
   "sources": [
     "Landeshauptstadt Düsseldorf: Gedenkstein am ehemaligen Standort der Großen Synagoge (Pressedienst, 2024)",
@@ -28,5 +28,19 @@
   "more": {
     "label": "Landeshauptstadt Düsseldorf",
     "url": "https://www.duesseldorf.de/medienportal/pressedienst-einzelansicht/pld/gedenkstein-am-ehemaligen-standort-der-grossen-synagoge-wieder-aufgestellt"
-  }
+  },
+  "links": [
+    {
+      "label": "Zu den Zahlen: Stadt Düsseldorf",
+      "url": "https://www.duesseldorf.de/aktuelles/news/detailansicht/newsdetail/landeshauptstadt-gedenkt-der-opfer-der-novemberpogrome-3"
+    },
+    {
+      "label": "NS-Gedenkstätten NRW",
+      "url": "https://www.ns-gedenkstaetten.de/nrw/duesseldorf/forschung-und-projekte/juden-in-duesseldorf"
+    },
+    {
+      "label": "Gedenkbuch Düsseldorf",
+      "url": "https://gedenkbuch-duesseldorf.de/historische-einfuehrung/"
+    }
+  ]
 }
