@@ -3,13 +3,15 @@ import numpy as np
 
 import faces as fa
 import rails as ra
+import words
 
 # towns on the distance boards, world km (x, z)
 TOWNS = {"Wuppertal": (20.0, -10.9), "Hagen": (42.6, -22.0), "Dortmund": (42.5, -39.1), "Bremen": (135.7, -212.1), "Köln": (5.7, 24.0), "Leverkusen": (7.6, 13.5), "Krefeld": (-20.8, -20.7), "Nimwegen": (-67.8, -79.2), "Neuss": (-12.3, -5.4), "Oberhausen": (-0.2, -35.2), "Arnheim": (-64.0, -94.9), "Frankfurt": (126.3, 118.0), "Essen": (10.9, -33.4), "Velbert": (12.7, -20.4), "Mönchengladbach": (-30.2, -5.6), "Aachen": (-56.6, 40.1), "Roermond": (-61.5, -6.7), "Düsseldorf": (-6.3, -8.2), "Remscheid": (22.5, -2.3)}
-# (towards east or north, towards west or south)
-FAR = {"A 46": (("Wuppertal", "Hagen"), ("Neuss", "Aachen")), "A 57": (("Krefeld", "Nimwegen"), ("Köln",)), "A 3": (("Oberhausen", "Arnheim"), ("Leverkusen", "Köln", "Frankfurt")),
-       "A 59": (("Düsseldorf",), ("Leverkusen", "Köln")), "A 44": (("Velbert", "Essen"), ("Mönchengladbach", "Aachen")), "A 535": (("Velbert", "Essen"), ("Wuppertal",)),
-       "A 1": (("Remscheid", "Hagen", "Dortmund", "Bremen"), ("Leverkusen", "Köln")), "A 52": (("Essen",), ("Mönchengladbach", "Roermond"))}
+# (towards east or north, towards west or south); a town is listed only while it lies ahead
+FAR = {"A 46": (("Düsseldorf", "Wuppertal", "Hagen"), ("Düsseldorf", "Neuss", "Aachen")), "A 57": (("Neuss", "Krefeld", "Nimwegen"), ("Neuss", "Köln")),
+       "A 3": (("Oberhausen", "Arnheim"), ("Leverkusen", "Köln", "Frankfurt")), "A 59": (("Düsseldorf",), ("Leverkusen", "Köln")),
+       "A 44": (("Düsseldorf", "Velbert", "Essen"), ("Düsseldorf", "Mönchengladbach", "Aachen")), "A 535": (("Velbert", "Essen"), ("Wuppertal",)),
+       "A 1": (("Remscheid", "Hagen", "Dortmund", "Bremen"), ("Leverkusen", "Köln")), "A 52": (("Düsseldorf", "Essen"), ("Düsseldorf", "Mönchengladbach", "Roermond"))}
 
 
 def put(R, l, s, key, make, what, left=True, foot=1.7, tries=(0, -5, 5, -10, 10, -18, 18)):
@@ -170,7 +172,7 @@ def phones(R, km):
                 R.board(l, (k - a) / (b - a) * l.L + 30, "phone", fa.phone, "phone", foot=0.75, light=True, more=0.3, tries=(0, -12, 12, -25, 25))
 
 
-def distances(R, east, refs_of):
+def distances(R, refs_of):
     """600 m after every junction: how far to the towns."""
     out = [x for x in R.exits if x["goes"] and x["line"].kind == "main" and x["name"]]
     for x in out:
@@ -180,13 +182,13 @@ def distances(R, east, refs_of):
         if ref not in FAR or s > l.L - 50 or any(y["line"] is l and -100 < y["at"] - s < 700 for y in out):
             continue
         d = l.dir(s)
-        towns = FAR[ref][0 if (d[0] > 0 if ref in east else d[1] < 0) else 1]
+        towns = FAR[ref][words.side(l, s)]
         q = l.at(s)
         rows = []
         for t in towns:
             v = np.array(TOWNS[t]) * 1000 - q
             km = np.hypot(*v) / 1000
-            if km > 4 and np.dot(v, d) > 0:
+            if km > (10 if t == "Düsseldorf" else 4) and np.dot(v, d) > 0:  # no board in the town itself names it
                 rows.append((t, int(round(km * 1.15))))
         rows.sort(key=lambda r: -r[1])
         if rows:

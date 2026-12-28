@@ -108,16 +108,21 @@ function outlined(shapes: ReturnType<typeof signKit>, name: string, face: THREE.
 export const plateModel = (name: string, outline: Outline): string => (signKit() ? `${name}-${outline}` : name);
 
 export interface SignLook {
-  plates: { name: string; words: boolean; models: Map<string, LayerModel> }[];
+  plates: { name: string; words: boolean; cycle?: true; models: Map<string, LayerModel> }[];
   posts: Map<string, LayerModel>;
 }
 
-export function signLook(faces: THREE.Texture, words: THREE.Texture | null, night: { value: number }): SignLook {
+export function signLook(faces: THREE.Texture, words: THREE.Texture | null, night: { value: number }, cycle: THREE.Texture | null = null): SignLook {
   const shapes = signKit();
   const [near, far] = [plate(true), plate(false)];
   const models = (map: THREE.Texture): Map<string, LayerModel> => {
     const [material, depth] = [plateMaterial(map, night, true), plateDepth(map)];
     return new Map(outlined(shapes, 'plate', near, (geometry) => ({ levels: [{ parts: [{ geometry, material, depth }], to: NEAR, shadow: 'both' }, { parts: [{ geometry: far, material }], to: FAR, shadow: 'receive' }], radius: 0.75 })));
+  };
+  /** The cycle signs are flat: their plates make up boards, so no rolled edges. */
+  const flat = (map: THREE.Texture): Map<string, LayerModel> => {
+    const material = plateMaterial(map, night, true);
+    return new Map([['plate-flat', { levels: [{ parts: [{ geometry: far, material, depth: plateDepth(map) }], to: NEAR, shadow: 'both' }, { parts: [{ geometry: far, material }], to: FAR, shadow: 'receive' }], radius: 0.75 }]]);
   };
   const tube = (sides: number): THREE.BufferGeometry => {
     const g = new THREE.CylinderGeometry(1, 1, 1, sides, 1, false).translate(0, 0.5, 0);
@@ -126,7 +131,7 @@ export function signLook(faces: THREE.Texture, words: THREE.Texture | null, nigh
   };
   const caster = tube(4);
   return {
-    plates: [{ name: 'traffic signs', words: false, models: models(faces) }, ...(words ? [{ name: 'sign boards', words: true, models: models(words) }] : [])],
+    plates: [{ name: 'traffic signs', words: false, models: models(faces) }, ...(words ? [{ name: 'sign boards', words: true, models: models(words) }] : []), ...(cycle ? [{ name: 'cycle signs', words: false, cycle: true as const, models: flat(cycle) }] : [])],
     posts: shapes ? kitModels(shapes) : new Map([['post', { levels: [{ parts: [{ geometry: tube(10), material: POST }], to: NEAR, shadow: 'both' }, { parts: [{ geometry: tube(5), material: POST }], to: 150, shadow: 'receive' }], caster, radius: 1 }]]),
   };
 }
@@ -157,18 +162,18 @@ type MatrixOf = (o: Placed) => THREE.Matrix4;
 export const footOfSign = (o: Placed, matrixOf: MatrixOf): THREE.Matrix4 => matrixOf({ ...o, scaleX: 1 });
 /** Two numbers that stay with a sign when it falls: its name says where it stood. */
 const spot = (o: Placed): [number, number] => [...o.id].reduce<[number, number]>(([a, b], c, i) => (i % 2 ? [a, (b * 31 + c.charCodeAt(0)) % 997] : [(a * 31 + c.charCodeAt(0)) % 997, b]), [7, 13]);
-const turnOf = (o: Placed, i: number): number => o.signs!.faces[i]!.turn + (signKit() ? slackOf(...spot(o), i, o.signs!.arm ? 2 : o.signs!.posts.length) : 0);
+const turnOf = (o: Placed, i: number): number => o.signs!.faces[i]!.turn + (signKit() && o.signs!.faces[i]!.off === undefined ? slackOf(...spot(o), i, o.signs!.arm ? 2 : o.signs!.posts.length) : 0);
 const move = (x: number, y: number, z: number): THREE.Matrix4 => new THREE.Matrix4().makeTranslation(x, y, z);
 const size = (x: number, y: number, z: number): THREE.Matrix4 => new THREE.Matrix4().makeScale(x, y, z);
 
-export function* plateItems(objects: readonly Placed[], book: SignBook, words: boolean, matrixOf: MatrixOf): Generator<LayerItem> {
+export function* plateItems(objects: readonly Placed[], book: SignBook, words: boolean, matrixOf: MatrixOf, cycle = false): Generator<LayerItem> {
   for (const o of objects) {
     for (const [i, f] of (o.signs?.faces ?? []).entries()) {
       const own = f.cell in book.facts.cells;
-      if (own !== words) continue;
-      const [w, h, ...rect] = own ? book.facts.cells[f.cell]! : book.faces[f.cell]!;
-      const matrix = footOfSign(o, matrixOf).multiply(new THREE.Matrix4().makeRotationY(turnOf(o, i))).multiply(move(f.aside, f.y, -0.036 - o.signs!.radius)).multiply(size(w, h, 1));
-      yield { id: `${o.id}#sign${i}`, model: plateModel('plate', outlineOfSign(f.cell)), matrix, data: rect };
+      if ((f.off !== undefined) !== cycle || (!cycle && own !== words)) continue;
+      const [w, h, ...rect] = cycle ? book.cycle!.cells[f.cell]! : own ? book.facts.cells[f.cell]! : book.faces[f.cell]!;
+      const matrix = footOfSign(o, matrixOf).multiply(new THREE.Matrix4().makeRotationY(turnOf(o, i))).multiply(move(f.aside, f.y, f.off ?? -0.036 - o.signs!.radius)).multiply(size(w, h, 1));
+      yield { id: `${o.id}#sign${i}`, model: cycle ? 'plate-flat' : plateModel('plate', outlineOfSign(f.cell)), matrix, data: rect };
     }
   }
 }
@@ -181,7 +186,8 @@ export function* postItems(objects: readonly Placed[], matrixOf: MatrixOf, book:
     // the arm of a mast, two tubes one above the other, out over the lanes
     if (s.arm) for (const k of [0, 1]) yield { id: `${o.id}#arm${k}`, model: 'post', matrix: footOfSign(o, matrixOf).multiply(move(0, s.height - 0.25 - k * 0.7, 0)).multiply(new THREE.Matrix4().makeRotationZ(-Math.PI / 2)).multiply(size(0.05, s.arm, 0.05)) };
     if (!signKit()) continue;
-    const hung = s.faces.map((f, i) => {
+    const hung = s.faces.flatMap((f, i) => {
+      if (f.off !== undefined) return [];
       const [w, h] = book.facts.cells[f.cell] ?? book.faces[f.cell]!;
       return { turn: turnOf(o, i), aside: f.aside, y: f.y, w: w!, h: h!, outline: outlineOfSign(f.cell) };
     });

@@ -4,6 +4,8 @@
 
 **Contents:** [What a region consists of](#what-a-region-consists-of) · [How the engine picks it](#how-the-engine-picks-it) · [What works by configuration](#what-works-by-configuration) · [Düsseldorf still in the engine](#düsseldorf-still-in-the-engine) · [What the bake still assumes](#what-the-bake-still-assumes) · [Roadmap](#roadmap) · [Your first region](#your-first-region-untried) · [Three issues to pick up first](#three-issues-to-pick-up-first)
 
+> Once a region runs, how to make its places look like the real ones is in [making-a-place-look-real.md](making-a-place-look-real.md): what we learned in Benrath about ground, green, house fronts, models and the working loop.
+
 ## What a region consists of
 
 1. A folder `regions/<id>/` in this repository: settings, content, tests, notes, credits. What lies where: [regions/README.md](../regions/README.md).
@@ -174,6 +176,7 @@ For a town in North Rhine-Westphalia, after step 1 of the roadmap. Before that, 
 - [ ] 8. Places checked, drive around for ten minutes, look at the console
 - [ ] 9. Credits: every source in the region's `CREDITS.md`, in the world's manifest and visible in the game
 - [ ] 10. The whole town in rings, then lines, jobs and races ([region-content.md](region-content.md)), landmarks last
+- [ ] 10a. Before you polish: read [making-a-place-look-real.md](making-a-place-look-real.md) and pick three to five places people know
 - [ ] 11. A world pack ([tools/world/README.md](../tools/world/README.md#building-a-pack); you need `--without-private-list`), handed over through an issue with the label `area: world`
 
 ## Three issues to pick up first

@@ -20,6 +20,7 @@
     "check:places": "uv run tools/bake/bake.py --check-only --places regions/de-0211-duesseldorf/content/places",
     "world:get": "node tools/world/get.mjs",
     "world:pack": "python3 tools/world/pack.py",
+    "website:map": "node tools/website-map/build.mjs",
     "perf": "node tools/perf/run.mjs",
     "perf:together": "node tools/perf/together.mjs",
     "perf:ride": "node tools/perf/ride.mjs",
