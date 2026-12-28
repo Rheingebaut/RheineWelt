@@ -11,7 +11,7 @@ import type { LandmarkEntry } from '../core/types';
 import { dataUrl } from '../core/base';
 import { measureBounds } from '../core/bounds';
 import { isOn } from '../core/switches';
-import { finishOf, keepDry, recolour, type Finish } from './landmark-finish';
+import { cutOut, finishInUse, keepDry, recolour, type Finish } from './landmark-finish';
 import { LAMPS } from './light-clock';
 import { LAYER_DETAIL } from './look';
 import { farCaster, meshesOf, trianglesOf } from './meshes';
@@ -140,7 +140,7 @@ export class Landmark {
   private glass: THREE.Material;
   private casterMat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
   private info: LandmarkInfo | null = null;
-  /** Corrections of the region (switch `palaceLook`). */
+  /** Corrections of the region, where their switch is on. */
   private finish: Finish | null;
 
   constructor(
@@ -152,7 +152,7 @@ export class Landmark {
     private passages: Passages | null = null,
   ) {
     this.glass = glassMaterial(night);
-    this.finish = isOn('palaceLook') ? finishOf(entry.name) : null;
+    this.finish = finishInUse(entry.name);
     this.group.name = `landmark ${entry.name}`;
     this.group.position.set(entry.anchor[0], entry.anchor[1], entry.anchor[2]);
     this.near.visible = false;
@@ -171,8 +171,9 @@ export class Landmark {
     return this.info?.skyline === true;
   }
 
-  private async level(files: string[], into: THREE.Group, detail: boolean, from = `${this.base}/${this.entry.path}`): Promise<void> {
+  private async level(files: string[], into: THREE.Group, detail: boolean, extra = false): Promise<void> {
     const info = this.info!;
+    const from = extra ? dataUrl('/models/landmarks') : `${this.base}/${this.entry.path}`;
     for (const f of files) {
       const gltf = await this.loader.loadAsync(`${from}/${f}`);
       gltf.scene.updateMatrixWorld(true);
@@ -180,6 +181,7 @@ export class Landmark {
       for (const o of meshesOf(gltf.scene)) {
         await breathe();
         const name = (o.material as THREE.Material).name;
+        if (!extra && this.finish?.cut) cutOut(o.geometry, o.matrixWorld, this.finish.cut);
         this.part(o, name, detail);
         const wet = name === 'water';
         if (name === 'glass') {
@@ -219,8 +221,8 @@ export class Landmark {
     this.info = (await (await fetch(`${this.base}/${this.entry.path}/manifest.json`)).json()) as LandmarkInfo;
     await this.level(this.entry.far, this.far, false);
     if (this.entry.name === STORE.landmark) this.group.add(roofName(this.group.position, this.night));
-    // parts of their own names without a detailed level: they show at every distance
-    if (this.finish?.extra) await this.level(this.finish.extra, this.far, false, dataUrl('/models/landmarks'));
+    // parts of their own names; without a file in `extraNear` they show at every distance
+    if (this.finish?.extra) await this.level(this.finish.extra, this.far, false, true);
   }
 
   /** Files name a mesh by part and material ("wing_weststone"); the part decides the level. */
@@ -242,7 +244,8 @@ export class Landmark {
     const more = (typeof summer === 'object' ? (summer.files ?? []) : []).filter((f) => !this.entry.near.includes(f));
     try {
       await this.level([...this.entry.near, ...more], this.near, true);
-      await this.level((this.finish?.near ?? []).filter((n) => isOn(n.switch)).map((n) => n.file), this.near, true, dataUrl('/models/landmarks'));
+      await this.level((this.finish?.near ?? []).filter((n) => isOn(n.switch)).map((n) => n.file), this.near, true, true);
+      if (this.finish?.extraNear) await this.level(this.finish.extraNear, this.near, true, true);
       await ready?.(this.near);
     } catch (e) {
       this.unloadNear();

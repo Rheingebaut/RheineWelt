@@ -84,8 +84,12 @@ for w in json.load(open(rails_dir / "ways-in.json"))["ways"]:
 track_tree, busy_tree, built_tree, covered_tree = STRtree(tracks), STRtree(busy), STRtree(built), STRtree(covered)
 
 
+own_tree = STRtree(own)
+
+
 def nearest_track(p):
-    return tracks[track_tree.nearest(p)].distance(p) if tracks else 99
+    # the game's own lines too: past the edge of the world they go on where no tile has a track
+    return min(tracks[track_tree.nearest(p)].distance(p) if tracks else 99, own[own_tree.nearest(p)].distance(p))
 
 
 def hits(tree, shapes, p):

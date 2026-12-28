@@ -3,6 +3,7 @@
 import type { GroundAt } from '../core/types';
 import { gapBetween } from './bodies';
 import { SIREN, comesThrough, fromSiren, makesRoom, type Siren } from '../siren/rules';
+import type { Oncoming } from './rails/against';
 import { streetColour } from '../vehicles/palette';
 import { FREE, HARD, accelerate, mustWait, slowFor, type Ahead, type AtJunction } from './drive';
 import { CORNER, Path, type PathPoint, type Clear, type Crossing, type Edge, type Lanes } from './lanes';
@@ -189,6 +190,8 @@ const BACK_THIRD = 120;
 /** Metres before a narrow place at which a bus takes it, and seconds it waits for others in there at most. */
 const TAKES = 25;
 const PATIENCE = 40;
+/** Half the width of the widest tram, metres. */
+const TRAM_HALF = 1.2;
 /** Middle of the bus to the middle of the oncoming tram's track: with less they touch. */
 const TRAM_ROOM = 2.85;
 /** Seconds behind something that stands in the lane until a car goes round it, and for the next in the queue. */
@@ -207,6 +210,8 @@ const RAIL_ROOM = 2.6;
 const SHORT_OF_TRAM = 2.5;
 /** A tram that is this many seconds behind a bus, or less, goes first where only one has room. */
 const TRAM_NEAR = 4;
+/** A lane that lies in the oncoming track for longer than this is a street with the track in it: there one cannot wait for all of it to be free, metres. */
+const ACROSS = 40;
 /** How hard one brakes for that, m/s2. */
 const FIRM = 3.5;
 /** … and a tram for a siren. */
@@ -613,6 +618,8 @@ export class TrafficSim {
   shut: { points: readonly { x: number; z: number }[]; half: number } | null = null;
   /** Streets closed for a while (closure.ts), at this height; null = none. Whoever's way leads there stops before it. */
   closed: ((x: number, z: number, y: number | null) => boolean) | null = null;
+  /** The tracks of the trams, whether one is on them or not (rails/runs.ts). */
+  oncoming: Oncoming | null = null;
   private wait = 0;
   private bodies: { b: Body; of: Vehicle | null }[] = [];
 
@@ -624,6 +631,15 @@ export class TrafficSim {
     private crossings: ReadonlySet<number> = new Set(),
     private random: () => number = Math.random,
   ) {}
+
+  /** The way up a motorway's entry for one who comes along `e`, or null (src/traffic/motorway/ramps.ts). */
+  ramp: ((e: Edge, kind: Kind) => Edge | null) | null = null;
+
+  /** Takes over a vehicle that is already on its way, such as one that leaves the motorway. */
+  adopt(v: Vehicle): void {
+    v.place(0, this.groundAt);
+    this.enter(v);
+  }
 
   /** Fills the streets at once, seen or not: before the first picture. */
   fill(env: Surroundings): void {
@@ -739,6 +755,12 @@ export class TrafficSim {
     if (v.service) return;
     while (v.path.length < v.s + PLAN && !v.path.last.exit) {
       const e = v.path.last;
+      const up = v.kind && this.ramp?.(e, v.kind);
+      if (up) {
+        v.path.extend(up);
+        v.path.finish();
+        continue;
+      }
       // not out of the world where the player would see it
       const sure = e.next.filter((n) => !n.unsure);
       const inside = sure.filter((n) => !n.exit || !env.sees(n.bx, n.bz, n.deckB));
@@ -880,6 +902,7 @@ export class TrafficSim {
       this.sweep(v, front);
     } else {
       this.letRailsPass(v, front, reach);
+      if (!v.kind.bicycle) this.keepTrackFree(v, front, reach);
       if (!v.kind.bicycle) this.atNarrow(v, front, reach);
     }
     if (this.shut && !rail) {
@@ -1027,6 +1050,41 @@ export class TrafficSim {
         v.hold = hold;
         v.reason ||= 'rail';
       }
+      return;
+    }
+  }
+
+  /** Nobody drives into the track of oncoming trams, seen or not, before there is room to leave it again. */
+  private keepTrackFree(v: Vehicle, front: number, reach: number): void {
+    // a long bus may never find so much room
+    if (!this.oncoming || (v.service && v.waited > PATIENCE)) return;
+    const room = v.kind.width / 2 + TRAM_HALF + RAIL_SIDE + 0.1;
+    const inTrack = (d: number): boolean => {
+      v.path.at(front + d, P);
+      v.path.at(front + d + 1, Q);
+      const len = Math.hypot(Q.x - P.x, Q.z - P.z) || 1;
+      return this.oncoming!.at(P.x, P.z, P.y ?? v.y, (Q.x - P.x) / len, (Q.z - P.z) / len, room);
+    };
+    const end = v.path.length - front - 1;
+    let from = 0;
+    while (from <= reach && from < end && !inTrack(from)) from++;
+    if (from === 0 || from > reach || from >= end) return; // in there already: out
+    let to = from;
+    for (let d = from + 1; d < end && d - to < 4; d++) {
+      if (inTrack(d)) to = d;
+      if (to - from > ACROSS) return;
+    }
+    const hold = Math.max(0, from - SHORT_OF_TRAM);
+    if (hold >= v.hold || (v.v > 3 && hold < (v.v * v.v) / (2 * FIRM))) return;
+    // one who still moves in there counts too: he may stop behind a queue, and then it is too late to stop before the track
+    const there = this.bodies.filter(({ b, of }) => of !== v && sameLevel(b, v) && Math.hypot(b.x - v.x, b.z - v.z) < to + 2 * v.kind.length + b.halfLength + 4);
+    if (!there.length && !this.closed) return;
+    for (let d = from; d < Math.min(end, to + v.kind.length + 1); d += 1.5) {
+      v.path.at(front + d, P);
+      // a street closed just behind the track is as little room as a queue
+      if (!this.closed?.(P.x, P.z, P.y ?? v.y) && !there.some(({ b }) => boxDistance(b, P.x, P.z) < 0.8)) continue;
+      v.hold = hold;
+      if (hold < v.ahead.gap) v.reason = 'rail'; // that is what it waits for, not the queue behind the track
       return;
     }
   }

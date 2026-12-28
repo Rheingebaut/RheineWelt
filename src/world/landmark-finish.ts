@@ -1,9 +1,9 @@
-// Corrections laid over a published landmark model when it is loaded: other colours for single materials, and small extra
-// models beside it. The world folder stays as it is. What to correct is content of the region: content/landmarks/finish.json.
-// Switch `palaceLook`; `palaceTones` adds the block `tones`. No material and no shader of its own: only what the corners carry changes.
-import type * as THREE from 'three';
-import { isOn, type SwitchName } from '../core/switches';
+// Corrections laid over a published landmark model when it is loaded: other colours for single materials, parts cut out, and
+// small extra models beside it or in the place of what was cut. The world folder stays as it is. What to correct is content of the region: content/landmarks/finish.json.
+// Every landmark's corrections have a switch of their own (`palaceLook`, `janWellem`); `palaceTones` adds the block `tones`. No material and no shader of its own: only what the corners carry and the triangles change.
+import * as THREE from 'three';
 import data from '@region/content/landmarks/finish.json';
+import { isOn, type SwitchName } from '../core/switches';
 
 type Three = [number, number, number];
 export interface ColourRule {
@@ -22,11 +22,22 @@ export interface ColourRule {
    */
   raise?: number;
 }
+/** Everything of the published model inside this box goes; in the frame of the landmark's files (world place minus anchor). */
+export interface Cut {
+  min: Three;
+  max: Three;
+}
 export interface Finish {
+  switch: SwitchName;
+  cut?: Cut[];
+  /** The model brings its own railing, corners [x, z] in the world (barriers/own-railing.ts). */
+  railing?: [number, number][];
   /** Files in public/models/landmarks/, in the frame of the landmark. */
   extra?: string[];
   /** The same for near by only, each with a switch of its own. */
   near?: { file: string; switch: SwitchName }[];
+  /** The same, detailed: loaded with the detailed level; a part of the same name in `extra` stands in for it far away. */
+  extraNear?: string[];
   /** The rules colour the steps: landmarks.ts leaves them alone. */
   keepSteps?: boolean;
   colours: ColourRule[];
@@ -54,6 +65,34 @@ export function keepDry(geometry: THREE.BufferGeometry): void {
   if (!c || c.itemSize < 4) return;
   for (let i = 0; i < c.count; i++) c.setW(i, 1);
   c.needsUpdate = true;
+}
+
+/** The corrections that are switched on. */
+export function finishInUse(name: string): Finish | null {
+  const f = finishOf(name);
+  return f && isOn(f.switch) ? f : null;
+}
+
+/** Takes out the triangles that lie inside a box; `matrix` = place of the mesh in the landmark's frame. Returns how many went. */
+export function cutOut(geometry: THREE.BufferGeometry, matrix: THREE.Matrix4, cuts: readonly Cut[]): number {
+  const index = geometry.index;
+  const at = geometry.getAttribute('position');
+  if (!index) return 0;
+  const boxes = cuts.map((c) => new THREE.Box3(new THREE.Vector3(...c.min), new THREE.Vector3(...c.max)));
+  const p = new THREE.Vector3();
+  const inside = new Int8Array(at.count).fill(-1); // number of the box a corner lies in
+  for (let i = 0; i < at.count; i++) {
+    p.fromBufferAttribute(at, i).applyMatrix4(matrix);
+    inside[i] = boxes.findIndex((b) => b.containsPoint(p));
+  }
+  const kept: number[] = [];
+  for (let i = 0; i < index.count; i += 3) {
+    const [a, b, c] = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
+    if (inside[a]! < 0 || inside[a] !== inside[b] || inside[a] !== inside[c]) kept.push(a, b, c);
+  }
+  const gone = (index.count - kept.length) / 3;
+  if (gone) geometry.setIndex(at.count > 65535 ? new THREE.BufferAttribute(new Uint32Array(kept), 1) : new THREE.BufferAttribute(new Uint16Array(kept), 1));
+  return gone;
 }
 
 /** Applies the first fitting rule to every corner; returns how many corners changed. */

@@ -31,6 +31,8 @@ const DEFAULTS = {
   signals: PLAYER,
   /** Tram 701 and S-Bahn S6 on their real tracks (src/traffic/rails/); alone or together with `traffic`. */
   rails: PLAYER,
+  /** The further lines of the railway: S1, S8, S28, S68 and RE5 beside the S6 and the RE1; needs `rails`. */
+  railNetwork: PLAYER,
   /** Riding along in trams and trains as a passenger, from stop to stop (src/traffic/rails/ride/); needs `rails` and `street`. */
   railRide: PLAYER,
   /** Builds the shaders of everything at the end of loading, so that none is built while playing (src/core/warm.ts, docs/dev/warm-up.md). */
@@ -385,6 +387,9 @@ const DEFAULTS = {
   flatPuddles: PLAYER,
   /** Fields, woods, towns and water to the horizon instead of haze at the end of the far view, windows and worn roofs on the far houses by day (src/world/overview/land.ts); needs `overview`. */
   farLand: PLAYER,
+  /** The monument to Jan Wellem on the Marktplatz, modelled after photographs, in place of the rider in the town hall's model; the map's fence
+   *  along its railing is not drawn a second time (src/world/landmark-finish.ts, barriers/own-railing.ts). */
+  janWellem: PLAYER,
   /** House fronts with depth: socles, sills, bands, eaves, doors and garage doors as real geometry, windows in walls the bake left bare,
    *  colours that tell neighbours apart, weathering by maths (src/world/house-depth/). */
   deepFronts: PLAYER,
@@ -401,6 +406,8 @@ const DEFAULTS = {
   palaceSteps: PLAYER,
   /** Finer bodies, wheels and glass for the cars of the vehicle pack (src/vehicles/bodies/). */
   ruhrsideCars: PLAYER,
+  /** Cars that reach the end of an exit drive on in the town, and town cars drive up the entries (src/traffic/motorway/ramps.ts). */
+  motorwayRamps: PLAYER,
   /** Exits and entries of the motorways that lead nowhere are shut by a works closure (src/world/closed-exits/). */
   closedExits: PLAYER,
   /** Walls and roofs of a row in calm colours: one roof family, at most two of plaster besides brick (src/world/house-families/). */
@@ -418,7 +425,7 @@ function fromAddress(key: 'on' | 'off' | 'only'): string[] {
 }
 
 /** A part that cannot work without another: turning the other off turns it off too, unless the address asks for it by name. */
-const NEEDS: Partial<Record<SwitchName, SwitchName>> = { ruhrsideCars: 'carShade', mirrors: 'insideViews', clearPanes: 'insideViews', brightCabins: 'cabinLook', parachute: 'fliegen', fullClouds: 'weather', rainDrops: 'weather', flatPuddles: 'weather', farLand: 'overview', amphibian: 'swimming', signs: 'streetKit', signals: 'streetKit', parkedCars: 'streetKit', parkedBikes: 'parkedCars', mouldedBins: 'parkedCars', mouldedSignals: 'signals', mouldedStops: 'signs', mouldedSigns: 'signs', cycleSigns: 'signs', mouldedShelters: 'parkedCars', graves: 'streetKit', unkraut: 'streetKit', graffiti: 'streetKit', posters: 'streetKit', gaerten: 'streetKit', treePits: 'streetKit', paintShop: 'blaulicht', arrest: 'blaulicht', tyreShots: 'blaulicht', skyline: 'overview', dentPlace: 'clearDents', crashGlass: 'dentPlace', looseBumper: 'dentPlace', stuntJumps: 'street', trail: 'street', againKey: 'stuntJumps', winch: 'fliegen', jet: 'fliegen', airCockpits: 'airModels', railRide: 'rails', calendar: 'clock', japanDay: 'calendar', skiRace: 'calendar', stationBenrath: 'stations', carports: 'streetKit' };
+const NEEDS: Partial<Record<SwitchName, SwitchName>> = { ruhrsideCars: 'carShade', mirrors: 'insideViews', clearPanes: 'insideViews', brightCabins: 'cabinLook', parachute: 'fliegen', fullClouds: 'weather', rainDrops: 'weather', flatPuddles: 'weather', farLand: 'overview', amphibian: 'swimming', signs: 'streetKit', signals: 'streetKit', parkedCars: 'streetKit', parkedBikes: 'parkedCars', mouldedBins: 'parkedCars', mouldedSignals: 'signals', mouldedStops: 'signs', mouldedSigns: 'signs', cycleSigns: 'signs', mouldedShelters: 'parkedCars', graves: 'streetKit', unkraut: 'streetKit', graffiti: 'streetKit', posters: 'streetKit', gaerten: 'streetKit', treePits: 'streetKit', paintShop: 'blaulicht', arrest: 'blaulicht', tyreShots: 'blaulicht', skyline: 'overview', dentPlace: 'clearDents', crashGlass: 'dentPlace', looseBumper: 'dentPlace', stuntJumps: 'street', trail: 'street', againKey: 'stuntJumps', winch: 'fliegen', jet: 'fliegen', airCockpits: 'airModels', railRide: 'rails', railNetwork: 'rails', calendar: 'clock', japanDay: 'calendar', skiRace: 'calendar', stationBenrath: 'stations', carports: 'streetKit' };
 
 const state: Record<string, boolean> = { ...DEFAULTS };
 if (search?.has('only')) for (const name of Object.keys(state)) state[name] = fromAddress('only').includes(name);

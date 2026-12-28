@@ -1040,7 +1040,7 @@ print(f"tubes: {len(lay)} pieces, {len(gone)} walls of the map gone, {sum(math.d
 # as the stops were called in 2005, and no company's name
 NAMES = {"ERGO-Platz/Klever Straße": "Victoriaplatz/Klever Straße", "MERKUR SPIEL-ARENA/Messe Nord": "Arena/Messe Nord", "Düsseldorf Hauptbahnhof": "Hauptbahnhof"}
 MISSING = {("U78", "U79"): [("Nordstraße", -6108, -9238)]}  # the route in the map leaves it out
-EVERY = 450  # seconds: three lines share one pair of tracks in the middle of the town, two the other one
+EVERY = 225  # seconds: three lines share one pair of tracks in the middle of the town, two the other one
 lines = []
 for l in json.load(open(raw))["lines"]:
     p = np.array(l["line"]).reshape(-1, 3)

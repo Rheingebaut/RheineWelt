@@ -59,6 +59,9 @@ const CLEAR = 1.45;
 const ISLAND = 4.6;
 /** So far a track's own surface is laid over the edge of the tile before it is cut there, metres. */
 const PAST = 5;
+/** Metres over the bare ground at which a street is baked (LIFT + CROWN of tools/bake/roads_geom.py), and from the border of the tile: a track's own surface is back on the street as it is, all its own. */
+const LAID = 0.042;
+const RETURN = [0.3, 4.5] as const;
 /** What a tram cannot run over. */
 const BLOCK = /^(kerb|gutter|bank|verge)/;
 
@@ -277,7 +280,9 @@ export function* tram(items: readonly Surface[], out: Surface[], near: Near[], l
     chain.forEach((s, i) => {
       if (!s.own) return;
       let [w, sum] = [0, 0];
-      for (let k = Math.max(0, i - 6); k <= Math.min(chain.length - 1, i + 6); k++) {
+      // as many on both sides: at the end of the tile a slope would pull the mean to one side
+      const n = Math.min(6, i, chain.length - 1 - i);
+      for (let k = i - n; k <= i + n; k++) {
         const f = 7 - Math.abs(k - i);
         w += f;
         sum += f * plain.get(chain[k]!)!;
@@ -368,6 +373,27 @@ export function* tram(items: readonly Surface[], out: Surface[], near: Near[], l
     const f = o ? Math.min(1, Math.abs(u) / (Math.hypot(o.x - s.x, o.z - s.z) || 1)) : 0;
     const y = heightOf(s, t);
     return y + (o ? (heightOf(o, t) - y) * f : 0);
+  };
+
+  const inwards = (x: number, z: number): number => (area ? Math.min(x - area.x0, area.x0 + area.size - x, z - area.z0, area.z0 + area.size - z) : Infinity);
+  /** The next tile makes its surface on its own: at the border both are back on the street as it was laid, whose heights they share. */
+  const settled = (x: number, z: number, y: number): number => {
+    const d = inwards(x, z);
+    if (d >= RETURN[1] || !area) return y;
+    // of the ground beyond the border nothing is known here: the slope goes on
+    const [bx, bz] = [Math.min(area.x0 + area.size - 0.01, Math.max(area.x0 + 0.01, x)), Math.min(area.z0 + area.size - 0.01, Math.max(area.z0 + 0.01, z))];
+    const street = (px: number, pz: number): number | null => {
+      const t = top(px, pz);
+      if (t?.kind.startsWith('road')) return t.y;
+      const g = groundAt(px, pz);
+      return g === null ? null : g + LAID;
+    };
+    let to = street(bx, bz);
+    if (d < 0) {
+      const back = street(2 * bx - x, 2 * bz - z);
+      if (to !== null && back !== null) to += to - back;
+    }
+    return to === null ? y : y + (to - y) * (1 - smooth(...RETURN, d));
   };
 
   // the surfaces themselves, and the patches they cover
@@ -475,7 +501,19 @@ export function* tram(items: readonly Surface[], out: Surface[], near: Near[], l
   const within = function* (m: Mesh, kind: string): Steps<void> {
     const made: Surface[] = [];
     m.to(made, kind);
-    for (const { geometry } of made) for (const g of area ? yield* without(geometry, outside) : [geometry]) if (g.index!.count) out.push({ kind, geometry: g });
+    for (const { geometry } of made) for (const g of area ? yield* without(geometry, outside) : [geometry]) {
+      if (!g.index!.count) continue;
+      out.push({ kind, geometry: g });
+      if (/^(ballast|verge_)/.test(kind)) continue;
+      const P = g.getAttribute('position');
+      for (let k = 0; k < P.count; k++) {
+        const [x, y, z] = [P.getX(k), P.getY(k), P.getZ(k)];
+        if (inwards(x, z) >= RETURN[1]) continue;
+        // kerbs and rows of stones stand over the surface: they go as far as it does
+        const own = /^(kerb|track_sill)$/.test(kind) ? even(x, z, (o) => !soft(o)) : y;
+        if (own !== null) P.setY(k, y + settled(x, z, own) - own);
+      }
+    }
   };
   const stony: THREE.BufferGeometry[] = [];
   for (const [kind, m] of laid) {
@@ -525,7 +563,7 @@ export function* tram(items: readonly Surface[], out: Surface[], near: Near[], l
   const lay = (x: number, z: number): Lay => {
     const s = nearest(x, z);
     const y = s?.y ?? groundAt(x, z) ?? 0;
-    if (s?.own) return { y: (even(x, z, (o) => o.bed !== 'ballast') ?? y) + (s.bed === 'grass' ? 0.004 : 0) + atEdge(x, z), soil: s.bed === 'grass' };
+    if (s?.own) return { y: ((h) => (soft(s) ? h : settled(x, z, h)))(even(x, z, (o) => o.bed !== 'ballast') ?? y) + (s.bed === 'grass' ? 0.004 : 0) + atEdge(x, z), soil: s.bed === 'grass' };
     const t = top(x, z)?.y ?? y;
     return { y: Math.abs(t - y) < 0.14 ? t : y, soil: false };
   };
@@ -580,7 +618,8 @@ export function* tram(items: readonly Surface[], out: Surface[], near: Near[], l
     if (!s?.own) return null;
     const t = (x - s.x) * s.n[0] + (z - s.z) * s.n[1];
     const w = soft(s) ? 2.4 : s.wide[t < 0 ? 0 : 1] + 0.3;
-    return { y: (even(x, z, () => true) ?? s.y) - 0.05, part: 1 - smooth(w, w + 1.4, Math.abs(t)) };
+    const y = even(x, z, () => true) ?? s.y;
+    return { y: (soft(s) ? y : settled(x, z, y)) - 0.05, part: 1 - smooth(w, w + 1.4, Math.abs(t)) };
   };
   return { grass: all.filter((s) => s.bed === 'grass'), floor, patches, bare };
 }
