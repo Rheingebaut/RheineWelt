@@ -55,7 +55,7 @@ The method that gave most rules:
 3. Take the same spot in the game from the same angle.
 4. Compare in three columns: real, game, rule. The rule is for all places of that kind, not a copy of one place.
 
-Limits we kept: street pictures of map services are looked at only, never stored, never put into the repository, an issue or a pull request, and never used as a texture. Freely licensed photos are kept outside git with their source and licence. Shop types yes ("restaurant"), brands and logos no.
+Freely licensed photos are kept outside git with their source and licence. Shop types yes ("restaurant"), brands and logos no.
 
 A description is good enough when an image generator can make the scene recognisable from it. Such generated pictures (a few cents each) are useful as a target look for a builder. They must never decide the design of a real building: the palace follows photos and map data.
 
