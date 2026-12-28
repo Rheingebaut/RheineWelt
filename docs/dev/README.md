@@ -22,6 +22,7 @@ One page per part, for whoever works on it. Where a page and the code differ, th
 | [perf.md](perf.md) | want to know what a part costs per frame, or make it cheaper |
 | [closed-exits.md](closed-exits.md) | change the motorways, the roads beside them or the edge of the world, or the works closures at exits that lead nowhere |
 | [fields.md](fields.md) | change the farm fields: crops, colours, rows, wheel tracks |
+| [ladders.md](ladders.md) | add a ladder on a wall, or change how one climbs |
 | [photo-mode.md](photo-mode.md) | want a still of the game with all its detail, or a part to show more in one |
 
 Elsewhere:
