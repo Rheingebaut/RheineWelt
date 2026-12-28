@@ -162,6 +162,23 @@ describe('tram', () => {
     expect([Math.min(...drawn), Math.max(...drawn)].map((v) => Number(v.toFixed(3)))).toEqual([0, 30]);
   });
 
+  it('meets the next tile at one height on a slope, whatever lies under the tracks there', () => {
+    const slope = (x: number): number => 40 + 0.03 * x;
+    const sloping = (g: THREE.BufferGeometry): THREE.BufferGeometry => {
+      const P = g.getAttribute('position');
+      for (let k = 0; k < P.count; k++) P.setY(k, P.getY(k) - bump(P.getX(k)) + slope(P.getX(k)));
+      return g;
+    };
+    const items = [...tram(), { kind: 'road_asphalt', geometry: strip(0, [[-6, 0.042, 0], [6, 0.042, 12]], 1.5) }, { kind: 'bank_paved', geometry: strip(0, [[-2, 0.1, 0], [2, 0.1, 4]], 1.5) }];
+    for (const i of items) sloping(i.geometry);
+    const steps = dressing(items, { rails: [{ line: [0, 0, 30, 0], class: 'tram' }], groundAt: slope, isBorder: () => false, area: { x0: 0, z0: -15, size: 30 } });
+    let s = steps.next();
+    while (!s.done) s = steps.next();
+    const ends = s.value.surfaces.filter((q) => q.kind === 'track_sett').flatMap(({ geometry: g }) => Array.from(g.index!.array, (i) => [g.getAttribute('position').getX(i), g.getAttribute('position').getY(i)] as const)).filter(([x]) => x < 0.001 || x > 29.999);
+    expect(ends.length).toBeGreaterThan(5);
+    for (const [x, y] of ends) expect(Math.abs(y - slope(x) - 0.042)).toBeLessThan(0.004);
+  });
+
   it('leaves trams alone where no tracks are mapped', () => expect(dressTracks(tram()).map((s) => s.kind)).toEqual(tram().map((s) => s.kind)));
 });
 
