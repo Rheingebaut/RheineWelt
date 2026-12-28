@@ -107,7 +107,28 @@ export function collect(manifest: Manifest, tiles: readonly TileData[], district
     kinds.get(m.kind)!.push(Math.round(m.x), Math.round(m.z), labels.get(m.label)!);
     if (m.star) stars.push(`${m.kind} ${Math.round(m.x)} ${Math.round(m.z)}`);
   }
-  const head: Head = { bounds: data.bounds, explored: data.explored, start, labels: [...labels.keys()], marks: [...kinds].map(([kind, at]) => ({ kind, at })), stars, farTo: FAR.upTo };
+  // the search: a street is found at the point of it that lies nearest to the middle of all its points
+  const lines = new Map<string, number[]>();
+  for (const st of data.streets) {
+    if (!st.name) continue;
+    const at = lines.get(st.name) ?? [];
+    for (let i = 0; i < st.line.length; i++) at.push(st.line[i]!);
+    lines.set(st.name, at);
+  }
+  const streets = [...lines.keys()].sort((a, b) => a.localeCompare(b, 'de'));
+  const streetAt = streets.flatMap((name) => {
+    const at = lines.get(name)!;
+    let [mx, mz] = [0, 0];
+    for (let i = 0; i < at.length; i += 2) [mx, mz] = [mx + at[i]!, mz + at[i + 1]!];
+    [mx, mz] = [mx / (at.length / 2), mz / (at.length / 2)];
+    let [best, d] = [0, Infinity];
+    for (let i = 0; i < at.length; i += 2) {
+      const e = Math.hypot(at[i]! - mx, at[i + 1]! - mz);
+      if (e < d) [best, d] = [i, e];
+    }
+    return [Math.round(at[best]!), Math.round(at[best + 1]!)];
+  });
+  const head: Head = { bounds: data.bounds, explored: data.explored, start, labels: [...labels.keys()], marks: [...kinds].map(([kind, at]) => ({ kind, at })), stars, farTo: FAR.upTo, streets, streetAt };
   return { head, data, body: encode(data, STEP), far: encode(far, 4) };
 }
 

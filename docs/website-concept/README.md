@@ -37,6 +37,8 @@ pnpm website:map          # some seconds; writes karte/karte-daten.js and karte/
 
 Then put `karte/` online with the page. Only colours or symbols of the game have changed: `pnpm website:map --page` writes the program alone and needs no world. The same input gives the same files, so `git status` shows whether anything changed.
 
+The map has a street search (box at the top left): it knows every street name of the loaded world, not house numbers; a number typed after the name is ignored. Names and positions are written by the same command, nothing is asked from an outside service.
+
 - **Nothing is copied by hand.** Ground, colours, symbols and names come from `src/ui/map/`, the kinds of streets and areas from its `fromTiles`, races, dealers, garage and jumps from the game's lists, district names from the region. `tests/unit/website-map.test.ts` fails when the symbols of the game are no longer those of `karte.js`.
 - **Businesses** show what the game map shows: their kind, or a name the game invented (`src/core/names.ts`).
 - **Explored** is every tile of the baked world; everything else is hatched. A new world version with more tiles opens up more of the map by itself.
