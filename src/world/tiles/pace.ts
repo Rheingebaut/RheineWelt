@@ -4,11 +4,20 @@
 
 /** Milliseconds of loading work per picture, all loaders together. A single step can take longer: keep the steps small. */
 const SLICE = 5;
+/** The same while somebody is about to get where nothing stands yet: still room for the picture at 60 a second. */
+const HURRY = 9;
 /** Where pictures come slowly, a share of each goes to loading, or the world arrives ever later; but at most this. */
 const SHARE = 0.25;
 const MOST = 20;
+let least = SLICE;
 let slice = SLICE;
 let drawn = 0;
+
+/** Called by the tile loader: is what comes in next needed within moments? */
+export const hurry = (on: boolean, ms = HURRY): void => {
+  least = on ? ms : SLICE;
+  slice = Math.max(slice, least);
+};
 
 let streaming = false;
 let began = 0;
@@ -59,7 +68,7 @@ function goOn(): void {
 export function picture(): void {
   const now = performance.now();
   // a long gap is a pause or a tab that was away, not a slow picture
-  slice = now - drawn > 500 ? SLICE : Math.min(MOST, Math.max(SLICE, (now - drawn) * SHARE));
+  slice = now - drawn > 500 ? least : Math.max(least, Math.min(MOST, (now - drawn) * SHARE));
   drawn = now;
   turn.push(...waiting.splice(0));
   if (!turn.length) return;

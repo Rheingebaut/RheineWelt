@@ -37,6 +37,8 @@ const DEFAULTS = {
   railRide: PLAYER,
   /** Builds the shaders of everything at the end of loading, so that none is built while playing (src/core/warm.ts, docs/dev/warm-up.md). */
   warmUp: PLAYER,
+  /** The game shows when the tiles under the player's feet stand; the rest of the surroundings comes in after (src/world/tiles/stream.ts). */
+  quickStart: PLAYER,
   /** The far view of the whole area (display only). */
   overview: PLAYER,
   /** Tall buildings beyond the far view, faint in the haze (src/world/overview/skyline.ts); needs `overview`. Off until the owner has looked at it. */

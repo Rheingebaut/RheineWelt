@@ -127,3 +127,4 @@
 - `motorwayRaces`: the races on the motorways, with a list entry "Autobahn" of their own; on for players. Needs `street` and a world that holds the motorways.
 - `quietPlaces`: quiet zones round the remembrance boards (`src/game/history/zone.ts`, `docs/dev/history.md`); on for players.
 - **`ladders`** (needs `riverside`): galvanised ladders on the river walls of the town, climbed out of the water and back down with E (`src/ladders/`, [ladders.md](ladders.md); places in the region's `content/ladders/ladders.json`). On for players.
+- **`quickStart`:** the game shows as soon as the tiles within 120 m of the player and his car stand; the others of the nine come in behind, with 30 ms of each picture while nobody moves. Off: all nine first.
