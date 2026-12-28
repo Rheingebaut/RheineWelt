@@ -31,6 +31,9 @@ export interface Finish {
   extra?: string[];
   /** The same, detailed: loaded with the detailed level; a part of the same name in `extra` stands in for it far away. */
   extraNear?: string[];
+  /** A clock with hands of its own, in the frame of the landmark: its middle and the way it looks. The parts `clock_hour` and
+   *  `clock_minute` of the extra models point to twelve and are turned to the game's time. */
+  clock?: { at: Three; out: Three };
   /** The rules colour the steps: landmarks.ts leaves them alone. */
   keepSteps?: boolean;
   colours: ColourRule[];
@@ -48,7 +51,17 @@ export function finishInUse(name: string): Omit<Finish, 'switch'> | null {
   const on = finishesOf(name).filter((f) => isOn(f.switch));
   if (!on.length) return null;
   const join = <T>(pick: (f: Finish) => T[] | undefined): T[] => on.flatMap((f) => pick(f) ?? []);
-  return { cut: join((f) => f.cut), extra: join((f) => f.extra), extraNear: join((f) => f.extraNear), colours: join((f) => f.colours), keepSteps: on.some((f) => f.keepSteps) };
+  return { cut: join((f) => f.cut), extra: join((f) => f.extra), extraNear: join((f) => f.extraNear), colours: join((f) => f.colours), keepSteps: on.some((f) => f.keepSteps), clock: on.find((f) => f.clock)?.clock };
+}
+/** Turns a hand that points to twelve in its file (`file` = its matrix there) to the minute of the day. */
+export function turnHand(hand: THREE.Object3D, file: THREE.Matrix4, clock: NonNullable<Finish['clock']>, minute: number): void {
+  const round = hand.name.startsWith('clock_hour') ? 720 : 60;
+  const [at, out] = [new THREE.Vector3(...clock.at), new THREE.Vector3(...clock.out).normalize()];
+  hand.matrixAutoUpdate = false;
+  // clockwise for whoever stands before it
+  hand.matrix.makeTranslation(at).multiply(new THREE.Matrix4().makeRotationAxis(out, (-2 * Math.PI * (minute % round)) / round));
+  hand.matrix.multiply(new THREE.Matrix4().makeTranslation(at.negate())).multiply(file);
+  hand.updateMatrixWorld(true);
 }
 /** Takes out the triangles that lie inside a box; `matrix` = place of the mesh in the landmark's frame. Returns how many went. */
 export function cutOut(geometry: THREE.BufferGeometry, matrix: THREE.Matrix4, cuts: readonly Cut[]): number {

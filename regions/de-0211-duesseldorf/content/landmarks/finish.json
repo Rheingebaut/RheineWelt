@@ -28,6 +28,7 @@
       "cut": [{ "min": [-34, 30, -30], "max": [20, 70, -2] }],
       "extra": ["town-hall.glb"],
       "extraNear": ["town-hall-near.glb"],
+      "clock": { "at": [3.124, 49.42, -9.319], "out": [0.1521, 0, 0.9884] },
       "keepSteps": true,
       "colours": []
     }

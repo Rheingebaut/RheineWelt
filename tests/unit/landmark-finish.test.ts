@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { setSwitch } from '../../src/core/switches';
 import { inUse, type BarrierFile, type BarrierRun } from '../../src/world/barriers/plan';
 import { ownRailings, withoutTwins } from '../../src/world/barriers/own-railing';
-import { cutOut, finishesOf, finishInUse, recolour } from '../../src/world/landmark-finish';
+import { cutOut, finishesOf, finishInUse, recolour, turnHand } from '../../src/world/landmark-finish';
 
 /** One corner with a byte colour, as the model files store it. */
 function corner(rgb: number[], up = 0): THREE.BufferGeometry {
@@ -144,4 +144,25 @@ describe('the old town hall', () => {
     expect(far.names.some((n) => n.startsWith('summer_'))).toBe(false);
     expect(near.names).toContain('summer_hall:trim');
   });
+});
+
+it('the hands of the town hall clock show the minute of the day', () => {
+  const clock = finishesOf('rathaus').find((f) => f.clock)!.clock!;
+  const at = new THREE.Vector3(...clock.at);
+  const right = new THREE.Vector3(0, 1, 0).cross(new THREE.Vector3(...clock.out).normalize()); // of whoever stands before it
+  const tip = (name: string, minute: number): [number, number] => {
+    const hand = new THREE.Object3D();
+    hand.name = name;
+    turnHand(hand, new THREE.Matrix4(), clock, minute);
+    const p = at.clone().add(new THREE.Vector3(0, 1, 0)).applyMatrix4(hand.matrix).sub(at);
+    return [p.dot(right), p.y];
+  };
+  const near = (is: [number, number], x: number, y: number): void => {
+    expect(is[0]).toBeCloseTo(x, 2);
+    expect(is[1]).toBeCloseTo(y, 2);
+  };
+  near(tip('clock_hourtrim', 15 * 60), 1, 0); // three o'clock: to the right
+  near(tip('clock_minutetrim', 15 * 60), 0, 1);
+  near(tip('clock_minutetrim', 19 * 60 + 45), -1, 0); // a quarter to: to the left
+  near(tip('clock_hourtrim', 6 * 60), 0, -1);
 });

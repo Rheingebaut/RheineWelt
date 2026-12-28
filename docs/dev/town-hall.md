@@ -26,7 +26,8 @@ switch would delete what belongs to the other; a test holds this. Collision stay
    carry slightly different colours (ochre, red, burnt).
 3. The outline of the gables, measured point by point.
 4. Red flower boxes. They are a part named `summer_…` and hidden in winter by `landmarks.ts`.
-5. The clock: white ring on a dark blue square with gold corners.
+5. The clock: white ring on a dark blue square with gold corners. Its two hands are parts of their own (`clock_hour`, `clock_minute`), built
+   pointing to twelve; `landmarks.ts` turns them round the place given as `clock` in `finish.json` to the time every public clock shows.
 
 ## What to watch
 

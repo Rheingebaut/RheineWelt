@@ -359,10 +359,10 @@ def clock(m, g, y, panel, rng):
         s = np.array([d[1], -d[0]]) * (.028 if big else .006)
         r0, r1 = (.46, .63) if big else (.65, .68)
         fill(m, "trim", g, [np.array([(0, y) + d * r0 - s, (0, y) + d * r0 + s, (0, y) + d * r1 + s, (0, y) + d * r1 - s])], .092, shade(GOLD, .75) if big else IRON)
-    for a, r, w in ((325, .42, .05), (60, .62, .035)):
-        d = np.array([np.sin(np.radians(a)), np.cos(np.radians(a))])
-        s = np.array([d[1], -d[0]]) * w
-        fill(m, "trim", g, [np.array([(0, y) - d * .12, (0, y) + d * r * .7 + s, (0, y) + d * r, (0, y) + d * r * .7 - s])], .11, GOLD)
+    hall = m.group
+    for m.group, r, w, n in (("clock_hour", .42, .05, .11), ("clock_minute", .62, .035, .12)):  # parts of their own, at twelve: the game turns them
+        fill(m, "trim", g, [np.array([(0, y - .12), (w, y + r * .7), (0, y + r), (-w, y + r * .7)])], n, GOLD)
+    m.group = hall
 
 
 def scrolls(m, mat, f, t, y, n, size, col, r):
