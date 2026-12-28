@@ -65,7 +65,8 @@ export class StreetFronts {
 
   private hang(f: Form, at: readonly [number, number, number]): THREE.Mesh {
     const mesh = new THREE.Mesh(f.geometry(), this.paint.still);
-    mesh.userData.shadow = 'receive'; // the baked houses behind throw the shadows
+    // throws shadows too: the baked wall behind has holes where its windows are not drawn
+    mesh.userData.shadow = 'both';
     mesh.position.set(...at);
     mesh.matrixAutoUpdate = false;
     mesh.updateMatrix();

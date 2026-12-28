@@ -168,7 +168,7 @@ function pane(f: Form, x0: number, x1: number, y0: number, y1: number, frame: Pa
 }
 
 const ROOM: Partial<Record<BayData['kind'], [Surface, number]>> = {
-  shop: [['shelves', '#cfc8bc'], 0.3], cafe: [['wood', '#6b4a30'], 0.35], glass: [['drape', '#8d96a0'], 0.12], door: [['wood', '#3a3430'], 0.1], window: [['drape', '#c6c2b8'], 0.1], portal: [['wood', '#4a3a2c'], 0.2],
+  shop: [['shelves', '#cfc8bc'], 0.3], cafe: [['wood', '#6b4a30'], 0.35], glass: [['panes', '#8d9ba6'], POLISHED], door: [['wood', '#3a3430'], 0.1], window: [['panes', '#b9c3c9'], POLISHED], portal: [['wood', '#4a3a2c'], 0.2],
 };
 
 function ground(f: Form, w: number, o: Front): void {

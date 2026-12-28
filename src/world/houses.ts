@@ -270,6 +270,22 @@ function kitDepthMaterial(): THREE.Material {
   return m;
 }
 
+/** Takes out the fittings behind a front of `streetFronts`. */
+function hideBehindStreetFronts(chunks: readonly Chunk[]): void {
+  const m = new THREE.Matrix4();
+  const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+  for (const c of chunks) for (const o of c.near.children as THREE.InstancedMesh[]) {
+    if (!o.isInstancedMesh) continue;
+    for (let i = 0; i < o.count; i++) {
+      o.getMatrixAt(i, m);
+      const [x, z] = [m.elements[12]!, m.elements[14]!];
+      // a zeroed one has no place left
+      if ((x || z) && behindStreetFront(x, z)) o.setMatrixAt(i, zero.setPosition(x, 0, z));
+    }
+    o.instanceMatrix.needsUpdate = true;
+  }
+}
+
 const atRiver = new Set(Object.values(SECTIONS).flatMap((walls) => walls.map((w) => w.house)));
 /** Houses whose fronts are built by hand (at the river, on the boulevard): the fronts with depth leave them alone. */
 function handMade({ id, ring }: { id: string; ring: number[] }): boolean {
@@ -373,6 +389,8 @@ export class Houses {
     const layered = data && isOn('houseFronts') ? onTheList(data) : null;
     if (buildings && isOn('deepFronts')) await deepenFronts([...map.values()], buildings, { parts: this.kit, material: this.kitMat, dirt: this.dirtMat, depth: this.depthMat }, (b) => handMade(b) || !!layered?.has(b.id), isOn('houseFamilies'));
     if (data && layered?.size) await dressFronts(data, [...map.values()], this.kitMat);
+    // the passes above add windows, balconies and ledges of their own, also to walls that are not drawn
+    if (isOn('streetFronts')) hideBehindStreetFronts([...map.values()]);
   }
 
   /** Lets go of a tile's books; whoever set `into` frees its meshes. */
