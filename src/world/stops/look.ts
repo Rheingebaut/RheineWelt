@@ -1,13 +1,18 @@
 // Draws the signs of the stops: post, frame or box, timetable case, and a sheet with name and lines. All sheets lie in one stack of
 // pictures; the nearest stops get theirs written, one per picture at most, those far away show the first one, without words.
+// The timetables in the cases (switch `stopTimetables`) lie in a second, finer stack for the few stops one can stand in front of.
 import * as THREE from 'three';
 import type { InstanceLayer, LayerItem, LayerModel } from '../dressing/layer';
 import type { Placed } from '../dressing/catalogue';
+import { BOARD, boardFor, type BoardSheet, type TimetableFile } from './board';
 import { deal, SHEET, sheetOf, stopSign, type StopSign } from './plan';
 
 /** Stops with a sheet of their own, and the metres within which they get it. */
 const SHEETS = 24;
 const READ = 75;
+/** Stops with a readable timetable, and the metres within which they get it. */
+const BOARDS = 4;
+const STAND = 12;
 const FONT = "600 100px 'Barlow Semi Condensed', sans-serif";
 
 type RGB = readonly [number, number, number];
@@ -19,7 +24,7 @@ const PAPER: RGB = [0.72, 0.72, 0.68];
 const ORANGE: RGB = [0.62, 0.17, 0.015];
 const INK: RGB = [0.16, 0.16, 0.17];
 
-/** Boxes, tubes and sheets in one geometry: colour per corner, `aSheet` 1 = flag, 2 = lit box, 0 = no picture. */
+/** Boxes, tubes and sheets in one geometry: colour per corner, `aSheet` 1 = flag, 2 = lit box, 3 = timetable, 0 = no picture. */
 class Shape {
   private p: number[] = [];
   private n: number[] = [];
@@ -73,46 +78,55 @@ class Shape {
   }
 }
 
-/** The timetable in its case at the height of the eyes, on the front of the post. */
-function timetable(s: Shape, out: number, back: RGB, near: boolean): Shape {
+/** The timetable in its case at the height of the eyes, on the front of the post; `real` = a picture, else grey bars. */
+function timetable(s: Shape, out: number, back: RGB, near: boolean, real: boolean): Shape {
   s.box(0, 1.5, -out - 0.02, 0.34, 0.5, 0.04, back);
+  if (real) return s.panel(0, -1, out + 0.042, 0.29, 1.28, 1.72, PAPER, 3);
   s.panel(0, -1, out + 0.042, 0.29, 1.28, 1.72, PAPER);
   if (near) for (let i = 0; i < 9; i++) s.panel(0, -1, out + 0.044, i ? 0.24 : 0.16, 1.655 - i * 0.043, 1.655 - i * 0.043 + (i ? 0.014 : 0.026), INK);
   return s;
 }
 
-export function flagShape(near: boolean): THREE.BufferGeometry {
+export function flagShape(near: boolean, real = false): THREE.BufferGeometry {
   const [y0, y1, w, d] = [2.3, 3.37, 0.535, 0.036];
   const s = new Shape().tube(0.03, -0.1, y0, near ? 10 : 5, ZINC).tube(0.038, y0 - 0.2, y0, near ? 10 : 5, YELLOW);
   for (const x of [-1, 1]) s.box(x * (w / 2 + 0.0225), (y0 + y1) / 2, 0, 0.045, y1 - y0, 0.055, YELLOW);
   s.box(0, y0 - 0.0225, 0, w + 0.09, 0.045, 0.055, YELLOW).box(0, y1 + 0.004, 0, w, 0.008, d, ALU);
   for (const nz of [-1, 1]) s.panel(0, nz, d / 2, w, y0, y1, PAPER, 1);
-  return timetable(s, 0.032, ORANGE, near).build();
+  return timetable(s, 0.032, ORANGE, near, real).build();
 }
 
-export function boxShape(near: boolean): THREE.BufferGeometry {
+export function boxShape(near: boolean, real = false): THREE.BufferGeometry {
   const [y0, y1, w] = [2.35, 3.55, 0.66];
   const s = new Shape().tube(0.055, -0.1, y0, near ? 12 : 6, DARK).box(0, y0 - 0.02, 0, w, 0.04, w, DARK).box(0, y1 + 0.02, 0, w, 0.04, w, ALU);
   for (const x of [-1, 1]) for (const z of [-1, 1]) s.box(x * (w / 2 - 0.02), (y0 + y1) / 2, z * (w / 2 - 0.02), 0.04, y1 - y0, 0.04, ALU);
   for (const [nx, nz] of [[0, -1], [0, 1], [1, 0], [-1, 0]] as const) s.panel(nx, nz, w / 2 - 0.008, w - 0.08, y0, y1, PAPER, 2);
-  return timetable(s, 0.057, DARK, near).build();
+  return timetable(s, 0.057, DARK, near, real).build();
 }
 
-function material(sheets: THREE.DataArrayTexture, night: { value: number }): THREE.MeshStandardMaterial {
+/** Only the timetable, both sides, for the case of a modelled post (CASE in ../dressing/stop-look.ts). */
+export function caseShape(): THREE.BufferGeometry {
+  const s = new Shape();
+  for (const nz of [-1, 1]) s.panel(0, nz, 0.0185, 0.3, 1.46 - 0.2585, 1.46 + 0.2585, PAPER, 3);
+  return s.build().translate(-0.218, 0, 0);
+}
+
+function material(sheets: THREE.DataArrayTexture, boards: THREE.DataArrayTexture | null, night: { value: number }): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.05 });
   m.name = 'stop sign';
   m.onBeforeCompile = (s) => {
     s.uniforms.uSheets = { value: sheets };
     s.uniforms.uNight = night;
+    if (boards) s.uniforms.uBoards = { value: boards };
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aSheet; attribute vec4 iSheet; varying vec3 vSheet; varying float vSort;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSheet = vec3(uv, iSheet.x); vSort = aSheet;');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSheet = vec3(uv, aSheet > 2.5 ? iSheet.y : iSheet.x); vSort = aSheet;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform highp sampler2DArray uSheets; uniform float uNight; varying vec3 vSheet; varying float vSort;')
-      .replace('#include <color_fragment>', '#include <color_fragment>\nif (vSort > .5) diffuseColor.rgb = texture(uSheets, vec3(vSheet.xy, floor(vSheet.z + .5))).rgb * .82;')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif (vSort > .5) totalEmissiveRadiance += diffuseColor.rgb * uNight * (vSort > 1.5 ? .5 : .04);');
+      .replace('#include <common>', `#include <common>\nuniform highp sampler2DArray uSheets;${boards ? ' uniform highp sampler2DArray uBoards;' : ''} uniform float uNight; varying vec3 vSheet; varying float vSort;`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\n${boards ? 'if (vSort > 2.5) diffuseColor.rgb = texture(uBoards, vec3(vSheet.xy, floor(vSheet.z + .5))).rgb * .82; else ' : ''}if (vSort > .5) diffuseColor.rgb = texture(uSheets, vec3(vSheet.xy, floor(vSheet.z + .5))).rgb * .82;`)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif (vSort > .5) totalEmissiveRadiance += diffuseColor.rgb * uNight * (vSort > 1.5 && vSort < 2.5 ? .5 : .04);');
   };
-  m.customProgramCacheKey = () => 'stop-sign';
+  m.customProgramCacheKey = () => (boards ? 'stop-sign-boards' : 'stop-sign');
   return m;
 }
 
@@ -157,49 +171,108 @@ export function paint(c: OffscreenCanvasRenderingContext2D, s: StopSign | null):
   }
 }
 
+/** Writes one timetable; null = grey columns, for all stops further off. */
+export function paintBoard(c: OffscreenCanvasRenderingContext2D, b: BoardSheet | null): void {
+  const { w, h } = BOARD;
+  c.fillStyle = '#f4f3ee';
+  c.fillRect(0, 0, w, h);
+  if (!b) {
+    c.fillStyle = '#77797a';
+    c.fillRect(12, 18, 260, 26);
+    for (let k = 0; k < 3; k++) {
+      const y = 66 + k * 228;
+      c.fillStyle = '#dfe3e4';
+      c.fillRect(12, y, w - 24, 26);
+      c.fillStyle = '#9a9d9f';
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 8; j++) c.fillRect(16 + i * 163, y + 40 + j * 21, j % 3 ? 118 : 142, 9);
+    }
+    return;
+  }
+  for (const [x, y, wide, tall, colour] of b.fills) {
+    c.fillStyle = colour;
+    c.fillRect(x, y, wide, tall);
+  }
+  c.textBaseline = 'middle';
+  for (const t of b.texts) {
+    c.fillStyle = t.colour;
+    c.font = FONT.replace('100px', `${(t.size * 1.18).toFixed(1)}px`);
+    c.textAlign = t.align;
+    c.fillText(t.text, t.x, t.y, t.room);
+  }
+}
+
+/** A stack of pictures, one more than stops that may have their own: the first is for all others. */
+function stackOf(size: { w: number; h: number }, own: number, anisotropy: number): THREE.DataArrayTexture {
+  const t = new THREE.DataArrayTexture(new Uint8Array(size.w * size.h * 4 * (own + 1)), size.w, size.h, own + 1);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = anisotropy;
+  return t;
+}
+const penOf = (size: { w: number; h: number }): OffscreenCanvasRenderingContext2D => new OffscreenCanvas(size.w, size.h).getContext('2d', { willReadFrequently: true })!;
+function lay(stack: THREE.DataArrayTexture, pen: OffscreenCanvasRenderingContext2D, layer: number, { w, h }: { w: number; h: number }): void {
+  stack.image.data!.set(pen.getImageData(0, 0, w, h).data, layer * w * h * 4);
+  stack.addLayerUpdate(layer);
+  stack.needsUpdate = true;
+}
+
 export class StopSigns {
   readonly models: Map<string, LayerModel>;
   private stack: THREE.DataArrayTexture;
   private pen: OffscreenCanvasRenderingContext2D;
-  /** Per copy: the number of its sheet, 0 = without words. The list of copies reads the same arrays. */
+  /** Per copy: the number of its sheet and of its timetable, 0 = without words. The list of copies reads the same arrays. */
   private data = new Map<string, number[]>();
   private held = new Map<string, number>();
+  /** Copies that show only the timetable. */
+  private bare = new Set<string>();
   private wait = 0;
+  private boards: { stack: THREE.DataArrayTexture; pen: OffscreenCanvasRenderingContext2D; held: Map<string, number> } | null = null;
 
-  constructor(night: { value: number }, anisotropy: number) {
-    const { w, h } = SHEET;
-    this.pen = new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true })!;
-    this.stack = new THREE.DataArrayTexture(new Uint8Array(w * h * 4 * (SHEETS + 1)), w, h, SHEETS + 1);
-    this.stack.colorSpace = THREE.SRGBColorSpace;
-    this.stack.magFilter = THREE.LinearFilter;
-    this.stack.minFilter = THREE.LinearMipmapLinearFilter;
-    this.stack.generateMipmaps = true;
-    this.stack.anisotropy = anisotropy;
+  /** `times`: the departures for the cases; null = grey bars in them. */
+  constructor(night: { value: number }, anisotropy: number, private times: TimetableFile | null = null) {
+    this.pen = penOf(SHEET);
+    this.stack = stackOf(SHEET, SHEETS, anisotropy);
     for (let i = 0; i <= SHEETS; i++) this.write(i, null);
     this.stack.clearLayerUpdates();
-    const m = material(this.stack, night);
-    const model = (shape: (near: boolean) => THREE.BufferGeometry): LayerModel => {
-      const far = shape(false);
-      return { levels: [{ parts: [{ geometry: shape(true), material: m }], to: 22, shadow: 'both' }, { parts: [{ geometry: far, material: m }], to: 190, shadow: 'receive' }], caster: far, radius: 3.7 };
+    if (times) {
+      this.boards = { stack: stackOf(BOARD, BOARDS, anisotropy), pen: penOf(BOARD), held: new Map() };
+      for (let i = 0; i <= BOARDS; i++) this.writeBoard(i, null);
+      this.boards.stack.clearLayerUpdates();
+    }
+    const real = times !== null;
+    const m = material(this.stack, this.boards?.stack ?? null, night);
+    const model = (shape: (near: boolean, real: boolean) => THREE.BufferGeometry): LayerModel => {
+      const far = shape(false, real);
+      return { levels: [{ parts: [{ geometry: shape(true, real), material: m }], to: 22, shadow: 'both' }, { parts: [{ geometry: far, material: m }], to: 190, shadow: 'receive' }], caster: far, radius: 3.7 };
     };
     this.models = new Map([['flag', model(flagShape)], ['box', model(boxShape)]]);
+    if (real) this.models.set('case', { levels: [{ parts: [{ geometry: caseShape(), material: m }], to: 60, shadow: 'receive' }], radius: 2 });
   }
 
   private write(layer: number, s: StopSign | null): void {
-    const { w, h } = SHEET;
     paint(this.pen, s);
-    this.stack.image.data!.set(this.pen.getImageData(0, 0, w, h).data, layer * w * h * 4);
-    this.stack.addLayerUpdate(layer);
-    this.stack.needsUpdate = true;
+    lay(this.stack, this.pen, layer, SHEET);
+  }
+  private writeBoard(layer: number, id: string | null): void {
+    const { stack, pen } = this.boards!;
+    paintBoard(pen, id === null ? null : boardFor(this.times!, id));
+    lay(stack, pen, layer, BOARD);
   }
 
-  *items(objects: readonly Placed[], matrixOf: (o: Placed) => THREE.Matrix4): Generator<LayerItem> {
+  /** `cased`: stops whose post and board are modelled elsewhere; they get only the timetable. */
+  *items(objects: readonly Placed[], matrixOf: (o: Placed) => THREE.Matrix4, cased: (o: Placed) => boolean = () => false): Generator<LayerItem> {
     for (const o of objects) {
       if (!o.stop) continue;
       const id = `${o.id}#stop`;
-      const data = [this.held.get(id) ?? 0, 0, 0, 0];
+      const bare = cased(o);
+      if (bare && !this.boards) continue;
+      if (bare) this.bare.add(id);
+      else this.bare.delete(id);
+      const data = [this.held.get(id) ?? 0, this.boards?.held.get(id) ?? 0, 0, 0];
       this.data.set(id, data);
-      yield { id, model: stopSign(o.id).kind, matrix: matrixOf(o), data };
+      yield { id, model: bare ? 'case' : stopSign(o.id).kind, matrix: matrixOf(bare ? { ...o, scaleX: 1 } : o), data };
     }
   }
 
@@ -211,22 +284,27 @@ export class StopSigns {
       const at = layer.matrixOf(id)!.elements;
       return { id, d: Math.hypot(at[12]! - e[12]!, at[14]! - e[14]!) };
     });
-    for (const id of this.data.keys()) if (!layer.has(id)) this.data.delete(id), this.held.delete(id);
-    const { drop, next } = deal(near, this.held, SHEETS);
-    for (const id of drop) this.give(id, 0);
-    if (next === null || this.held.size >= SHEETS) return;
-    const used = new Set(this.held.values());
-    let free = 1;
-    while (used.has(free)) free++;
-    this.write(free, stopSign(next.replace(/#stop$/, '')));
-    this.give(next, free);
-    layer.touch();
+    for (const id of this.data.keys()) if (!layer.has(id)) this.data.delete(id), this.held.delete(id), this.boards?.held.delete(id), this.bare.delete(id);
+    if (this.boards && this.renew(near.filter((s) => s.d < STAND), this.boards.held, 1, BOARDS, (n, id) => this.writeBoard(n, id))) return layer.touch();
+    if (this.renew(near.filter((s) => !this.bare.has(s.id)), this.held, 0, SHEETS, (n, id) => this.write(n, stopSign(id)))) layer.touch();
   }
 
-  private give(id: string, sheet: number): void {
-    if (sheet) this.held.set(id, sheet);
-    else this.held.delete(id);
-    const d = this.data.get(id);
-    if (d) d[0] = sheet;
+  /** Gives the nearest stop without a picture one of the `own` places, `slot` in the data of its copy; false when nobody waits. */
+  private renew(near: { id: string; d: number }[], held: Map<string, number>, slot: 0 | 1, own: number, write: (layer: number, id: string) => void): boolean {
+    const give = (id: string, n: number): void => {
+      if (n) held.set(id, n);
+      else held.delete(id);
+      const d = this.data.get(id);
+      if (d) d[slot] = n;
+    };
+    const { drop, next } = deal(near, held, own);
+    for (const id of drop) give(id, 0);
+    if (next === null || held.size >= own) return false;
+    const used = new Set(held.values());
+    let free = 1;
+    while (used.has(free)) free++;
+    write(free, next.replace(/#stop$/, ''));
+    give(next, free);
+    return true;
   }
 }

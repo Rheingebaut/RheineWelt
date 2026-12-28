@@ -41,6 +41,7 @@ import { sheetAt } from '../../water/flat-water';
 import { SurfaceMap } from './surface-map';
 import { dressingParts } from './switches';
 import { WeedLayer } from './weed-layer';
+import type { TimetableFile } from '../stops/board';
 import { StopSigns } from '../stops/look';
 import type { GardenPart } from './gardens/design';
 import { floraLook } from './gardens/flora';
@@ -604,12 +605,13 @@ export class Dressing {
     if (on.graffiti) this.layer(new InstanceLayer('graffiti', graffitiModels(graffitiSheet(anisotropy)), { name: 'iPaint', size: 4 }), (p) => graffitiItems(p.graffiti));
     if (on.posters) this.layer(new InstanceLayer('posters', posterModels(posterSheet(anisotropy)), { name: 'iRect', size: 4 }), (p) => posterItems(p.posters));
     if (on.stops && this.signs) {
-      const signs = new StopSigns(this.night, anisotropy);
+      const times = isOn('stopTimetables') ? await import('@region/content/traffic/timetables.json').then((m) => m.default as unknown as TimetableFile) : null;
+      const signs = new StopSigns(this.night, anisotropy, times);
       const layer = new InstanceLayer('stop signs', signs.models, { name: 'iSheet', size: 4 });
       this.stops = { signs, layer };
       // a stop with a modelled post and board of its own (stop-look.ts) gets no second sign
       const flags = stops ? this.flags : null;
-      this.layer(layer, (p) => signs.items(p.objects.filter((o) => stopName(o, flags) === null), matrixOf));
+      this.layer(layer, (p) => signs.items(p.objects, matrixOf, (o) => stopName(o, flags) !== null));
     }
     if (on.graves) this.layer(new InstanceLayer('graves', graveModels(this.night), { name: 'iTint', size: 4 }), (p) => graveItems(p.graves, matrixOf));
     if (this.beds) this.layer(new InstanceLayer('gardens', gardenModels(), { name: 'iTint', size: 4 }), (p) => gardenItems(p.gardens?.things ?? [], matrixOf));
@@ -845,7 +847,7 @@ export class Dressing {
     const flags = isOn('mouldedStops') && isOn('parkedCars') ? await stopFlags(book) : null;
     if (flags) {
       const print = printModels(plateMaterial(await picture(flags.picture), this.night));
-      this.layer(new InstanceLayer('stop boards', print, { name: 'iRect', size: 4 }), (p) => printItems(p.objects, flags, matrixOf));
+      this.layer(new InstanceLayer('stop boards', print, { name: 'iRect', size: 4 }), (p) => printItems(p.objects, flags, matrixOf, isOn('stopSigns') && isOn('stopTimetables')));
     }
     this.flags = flags;
     const plain = (p: { objects: readonly Placed[] }): readonly Placed[] => (flags ? p.objects.filter((o) => stopName(o, flags) === null) : p.objects);
