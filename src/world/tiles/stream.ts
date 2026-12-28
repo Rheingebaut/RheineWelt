@@ -949,9 +949,10 @@ export class TileStream {
   private readonly tidy = isOn('realPavements') && isOn('cleanGround');
 
   private reasonsOf({ id, x0, z0 }: Entry): Pick<PictureRequest, 'reasons'> {
-    const { roads } = this.manifest;
+    const { roads, bridges } = this.manifest;
     const streets = roads?.tiles.includes(id) ? new URL(`${this.base}/${roads.path}/${id}/roads.glb`, location.href).href : null;
-    return this.tidy ? { reasons: { x0, z0, streets } } : {};
+    const decks = bridges?.tiles.some((b) => b.id === id && b.model) ? new URL(`${this.base}/${bridges.path}/${id}/bridges.glb`, location.href).href : null;
+    return this.tidy ? { reasons: { x0, z0, streets, decks } } : {};
   }
 
   private drivesOf({ id, x0, z0 }: Entry): PictureRequest['drives'] {

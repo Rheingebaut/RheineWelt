@@ -25,7 +25,7 @@ export interface PictureRequest {
   /** Outlines of laid ground put straight (src/world/ground-plan.ts); `surface` then carries their distance and the direction of the stones too. */
   tidy?: boolean;
   /** With `tidy`: corner and streets of the tile, by which laid ground has to give its reason (src/world/ground-reason.ts). */
-  reasons?: { x0: number; z0: number; streets: string | null };
+  reasons?: { x0: number; z0: number; streets: string | null; decks: string | null };
   /** Drives of garages are laid into the ground (switch `garageDrives`). */
   drives?: { base: string; world: DrivesWorld; tile: Pick<Manifest['tiles'][number], 'id' | 'x0' | 'z0'> };
 }
@@ -82,9 +82,9 @@ async function streetsOf({ x0, z0, streets }: NonNullable<PictureRequest['reason
   return mended({ file, hide: new Uint8Array(hide) }, edges.kerbs, d.buildings ?? [], { x0, z0, size: TILE }, { roads: d.roads ?? [], areas: d.areas ?? [], buildings: d.buildings ?? [], pois: d.pois });
 }
 
-async function reasonsOf({ x0, z0 }: NonNullable<PictureRequest['reasons']>, data: Promise<TileData>, streets: Promise<StreetFiles | null>): Promise<Reasons> {
-  const [d, made] = await Promise.all([data, streets]);
-  return { x0, z0, streets: made?.file ?? null, areas: d.areas ?? [], buildings: d.buildings ?? [], roads: d.roads ?? [], pois: d.pois };
+async function reasonsOf({ x0, z0, decks }: NonNullable<PictureRequest['reasons']>, data: Promise<TileData>, streets: Promise<StreetFiles | null>): Promise<Reasons> {
+  const [d, made, drawn] = await Promise.all([data, streets, decks ? read(decks).then((r) => r.arrayBuffer()) : null]);
+  return { x0, z0, decks: drawn, streets: made?.file ?? null, areas: d.areas ?? [], buildings: d.buildings ?? [], roads: d.roads ?? [], pois: d.pois };
 }
 
 function planOf(q: PictureRequest): Promise<Plan> {
