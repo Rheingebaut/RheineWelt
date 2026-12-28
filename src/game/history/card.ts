@@ -21,6 +21,7 @@ ${M}:has(figure) { width: min(980px, 94%); }
 ${M} .note figure { float: right; width: 42%; margin: 12px 0 10px 26px; }
 ${M} .note img { display: block; width: 100%; max-height: 46vh; object-fit: contain; }
 ${M} .note figcaption { margin-top: 7px; font: 500 14px/1.35 ${FONT}; color: ${QUIET}; }
+${M} .row .detail { color: inherit; opacity: 0.72; }
 @media (max-height: 820px) {
 ${M} .head .title { font-size: 28px; }
 ${M} .note li { margin-bottom: 7px; font-size: 17px; line-height: 1.34; }
