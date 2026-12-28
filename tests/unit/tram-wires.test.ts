@@ -80,7 +80,7 @@ describe('an overhead line on open ground', () => {
 describe('its shapes', () => {
   const triangles = (g: THREE.BufferGeometry): number => (g.index ?? g.getAttribute('position')).count / 3;
   it('have the number of triangles the catalogue names, and a lamp gives its head to the mast', () => {
-    const box = new THREE.BoxGeometry(0.2, 8, 0.2).translate(0, 4, 0);
+    const box = new THREE.BoxGeometry(0.2, 7, 0.2).translate(0, 3.5, 0);
     const lamp = new THREE.BoxGeometry(0.3, 0.2, 0.8).translate(0, 8.2, -1.5);
     for (const g of [box, lamp]) g.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(24 * 4).fill(10), 4, true));
     const joined = new THREE.BufferGeometry();
