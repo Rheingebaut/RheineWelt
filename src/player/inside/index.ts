@@ -11,7 +11,7 @@ import type { VehicleKind } from '../../vehicles/kinds';
 import type { VehicleView } from '../../vehicles/view';
 import type { Car } from '../car';
 import { Cockpit } from './cockpit';
-import { FlightDeck } from './flight';
+import { FlightDeck, type Deck } from './flight';
 import { Head, type LookInput } from './head';
 import type { Place } from './place';
 import { blindBehind, classOf } from './styles';
@@ -47,7 +47,7 @@ export class Inside {
     }
     if (!c) {
       const { profile, group } = kind;
-      c = group === 'air' ? new FlightDeck(view, profile.id === 'helicopter', profile.scaleKmh) : new Cockpit(view, profile, classOf(profile, group)!);
+      c = group === 'air' ? new FlightDeck(view, profile.id as Deck, profile.scaleKmh) : new Cockpit(view, profile, classOf(profile, group)!);
       this.made.set(view, c);
     }
     if (this.now !== c) {
