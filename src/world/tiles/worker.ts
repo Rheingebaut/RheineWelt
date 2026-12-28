@@ -8,6 +8,7 @@ import type { Drive } from '../drives/plan';
 import { drivesOfTile, slabsIn, type DrivesWorld } from '../drives/tile';
 import { groundPlan, painted } from '../ground-picture';
 import type { Reasons } from '../ground-reason';
+import { layGround, type GroundPaint } from './ground-paint';
 import { mended, type StreetFiles } from '../mend';
 import { CLASS_N, readClasses, readColours, type ReadPicture } from '../vegetation/ground-info';
 
@@ -26,6 +27,8 @@ export interface PictureRequest {
   tidy?: boolean;
   /** With `tidy`: corner and streets of the tile, by which laid ground has to give its reason (src/world/ground-reason.ts). */
   reasons?: { x0: number; z0: number; streets: string | null };
+  /** Ground of the region laid over the two pictures. */
+  paint?: { tile: string; ground: GroundPaint[] };
   /** Drives of garages are laid into the ground (switch `garageDrives`). */
   drives?: { base: string; world: DrivesWorld; tile: Pick<Manifest['tiles'][number], 'id' | 'x0' | 'z0'> };
 }
@@ -66,6 +69,25 @@ let field: OffscreenCanvasRenderingContext2D | null = null;
 const TILE = 500;
 const blob = async (url: string): Promise<Blob> => (await read(url)).blob();
 
+const room = (n: number): OffscreenCanvasRenderingContext2D => new OffscreenCanvas(n, n).getContext('2d', { willReadFrequently: true })!;
+
+/** The two pictures of a tile with the region's ground laid over them; without any they stay the files they are. */
+async function overlaid(q: PictureRequest, photo: Blob | null, surface: Blob | null): Promise<[ImageBitmapSource | null, ImageBitmapSource | null]> {
+  if (!q.paint) return [photo, surface];
+  const { areas } = (await (await read(`${q.url}/data.json`)).json()) as { areas: { id: string; rings: number[][] }[] };
+  const [p, s] = await Promise.all([photo, surface].map(async (b) => {
+    if (!b) return null;
+    const bitmap = await createImageBitmap(b, plain);
+    const c = room(bitmap.width);
+    c.drawImage(bitmap, 0, 0);
+    bitmap.close();
+    return c;
+  }));
+  // only the classes are asked for: a small stand-in for the picture
+  layGround(q.paint.ground, q.paint.tile, areas, p ?? room(8), s ?? null, room);
+  return [p?.canvas ?? null, s?.canvas ?? null];
+}
+
 interface Plan {
   ground: ReturnType<typeof groundPlan>;
   drives: Drive[];
@@ -100,7 +122,7 @@ function planOf(q: PictureRequest): Promise<Plan> {
       q.drives ? drivesOfTile(q.drives.base, q.drives.world, q.drives.tile).catch((e: unknown) => (console.warn(`world: no garage drives in ${q.url}`, e), [])) : [],
       mend.catch(() => null),
     ]);
-    const upright = await createImageBitmap(file, plain);
+    const upright = await createImageBitmap((await overlaid(q, null, file))[1]!, plain);
     const classes = readClasses(pixels, upright);
     upright.close();
     const slabs = q.drives ? slabsIn(drives, q.drives.tile.x0, q.drives.tile.z0) : [];
@@ -114,7 +136,10 @@ function planOf(q: PictureRequest): Promise<Plan> {
 
 async function work(q: PictureRequest): Promise<PictureAnswer> {
   const planned = q.surface && (q.tidy || q.drives) ? planOf(q) : null;
-  const [surfaceFile, photoFile] = await Promise.all([q.surface && !planned ? blob(`${q.url}/surface.png`) : null, q.classesOnly ? null : blob(`${q.url}/ground.webp`)]);
+  // the region's ground on the photo asks the classes of the file; the plan has its own
+  const files = await Promise.all([q.surface && (!planned || q.paint) ? blob(`${q.url}/surface.png`) : null, q.classesOnly ? null : blob(`${q.url}/ground.webp`)]);
+  const [photoFile, laidOver] = await overlaid(q, files[1], files[0]);
+  const surfaceFile = planned ? null : laidOver;
   const upright = surfaceFile && (await createImageBitmap(surfaceFile, plain));
   const { ground: plan, drives, streets } = (await planned) ?? { ground: null, drives: [], streets: null };
   const classes = plan?.classes ?? readClasses(pixels, upright);

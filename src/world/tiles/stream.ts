@@ -57,6 +57,9 @@ import { Streets, shoreGeometry } from '../streets';
 import { SURFACE_CLASSES, loadGroundKit, makePhotoMaterial, makeWallMaterial, type GroundKit } from '../surfaces';
 import { loadVegetation, Vegetation } from '../vegetation';
 import type { VegetationManifest } from '../vegetation/pick-tree';
+import { bareIn, coveredIn, mendHeights, showBare } from '../mend/ground';
+import paint from '@region/content/ground/paint.json';
+import type { GroundPaint } from './ground-paint';
 import { plantGardens, plantHedges } from '../vegetation/plant';
 import type { CollisionSink, WorldStats } from '../world';
 import { TileColours } from './colours';
@@ -185,6 +188,12 @@ const NOTHING: ReadonlySet<string> = new Set();
 const LANDMARK = { load: 1200, drop: 1500 };
 /** Plants booked per slice. */
 const PLANTS = 400;
+/** Ground the region lays over a tile's pictures (switch `palaceTones`). */
+function paintOf(tile: string): Pick<PictureRequest, 'paint'> {
+  const ground = isOn('palaceTones') ? (paint.tiles as unknown as Record<string, GroundPaint[] | undefined>)[tile] : undefined;
+  return ground ? { paint: { tile, ground } } : {};
+}
+
 /** Tiles this near the eye own their place in the picture of ground colours (grass reaches 30 m). */
 const COLOUR_REACH = 60;
 /** Metres from the eye: what is nearer goes with him in the air, what is farther stands somewhere of its own. */
@@ -375,7 +384,7 @@ export class TileStream {
       ways: this.far.ways.size ? this.far.ways : null,
       classes: async (t) => {
         if (!('surface.png' in t.files)) return null;
-        const a = await this.ask({ url: `${base}/tiles/${t.id}`, surface: true, classesOnly: true, tidy: this.tidy, ...this.reasonsOf(t), drives: this.drivesOf(t) });
+        const a = await this.ask({ url: `${base}/tiles/${t.id}`, surface: true, classesOnly: true, tidy: this.tidy, ...paintOf(t.id), ...this.reasonsOf(t), drives: this.drivesOf(t) });
         keepDriven(t.id, a.drives ?? []);
         return a.classes ?? null;
       },
@@ -532,6 +541,7 @@ export class TileStream {
   /** The files of a tile are there: its ground is exact and solid from now on. */
   private come(t: Tile, f: NearFiles): void {
     const { host, sink, manifest: m } = this;
+    mendHeights(t.id, f.heights); // before the streets are laid even on it
     if (isOn('realPavements') && f.road && f.kerbs.length) {
       f.even = new EvenKerbs(f.kerbs, f.parking ?? [], t.data?.buildings ?? [], { x0: t.x0, z0: t.z0, size: m.tileSize, fixed: fixedBy(t.data) });
       f.kerbs = f.even.kerbs;
@@ -965,7 +975,7 @@ export class TileStream {
 
   private pictures(t: Tile): Promise<PictureAnswer> {
     const fields = this.fields?.inTile(t.x0, t.z0, this.size) ?? [];
-    const p = this.ask({ url: `${this.base}/tiles/${t.id}`, surface: 'surface.png' in t.t.files, classesOnly: false, half: this.half, tidy: this.tidy, ...this.reasonsOf(t.t), drives: this.drivesOf(t.t), ...(fields.length && { farm: { fields, x0: t.x0, z0: t.z0, size: this.size, paint: fieldsShown() } }) });
+    const p = this.ask({ url: `${this.base}/tiles/${t.id}`, surface: 'surface.png' in t.t.files, classesOnly: false, half: this.half, tidy: this.tidy, ...paintOf(t.id), ...this.reasonsOf(t.t), drives: this.drivesOf(t.t), ...(fields.length && { farm: { fields, x0: t.x0, z0: t.z0, size: this.size, paint: fieldsShown() } }) });
     p.catch(() => undefined); // reported by whoever waits for it
     return p;
   }
@@ -1060,7 +1070,8 @@ export class TileStream {
     if (streets && files.road) {
       const shore = shoreGeometry(painted(ground, files.heights, t.data?.water ?? []), level.now ? (x, z) => level.now!.groundAt(x, z) ?? host.field.groundAt(x, z) : host.field.groundAt, { x0: t.x0, z0: t.z0, size: m.tileSize });
       streets.into = root;
-      await streets.loadTile({ id: t.id, x0: t.x0, z0: t.z0, size: m.tileSize, photo, ground, hide: p.streets?.hide ?? files.road.hide, file: p.streets?.file, openings, rails: t.data?.rails ?? [], groundAt: this.roughAt, roads: t.data?.roads, levels: files.levels, even: files.even, drives: p.drives, laid: p.laid && laidIn(p.laid, t.x0, t.z0, m.tileSize), stops: { roads: t.data?.roads ?? [], areas: t.data?.areas ?? [], points: t.data?.points ?? [], trees: files.trees, buildings: t.data?.buildings ?? [], pois: t.data?.pois } }, shore ? [{ geometry: shore, kind: 'path_gravel_edge' }] : [], leaveOut(bridges?.edit(t.id) ?? null, streetEdit(t.id)), host.field.groundAt);
+      const bare = bareIn(t.id, t.data?.areas ?? []);
+      await streets.loadTile({ id: t.id, x0: t.x0, z0: t.z0, size: m.tileSize, photo, ground, hide: showBare(p.streets?.hide ?? files.road.hide, { x0: t.x0, z0: t.z0, size: m.tileSize }, bare), file: p.streets?.file, bare, openings, rails: t.data?.rails ?? [], groundAt: this.roughAt, roads: t.data?.roads, levels: files.levels, even: files.even, drives: p.drives, laid: p.laid && laidIn(p.laid, t.x0, t.z0, m.tileSize), stops: { roads: t.data?.roads ?? [], areas: t.data?.areas ?? [], points: t.data?.points ?? [], trees: files.trees, buildings: t.data?.buildings ?? [], pois: t.data?.pois } }, shore ? [{ geometry: shore, kind: 'path_gravel_edge' }] : [], leaveOut(bridges?.edit(t.id) ?? null, streetEdit(t.id)), host.field.groundAt);
       streets.into = null;
       this.vegetation?.layAgain({ x0: t.x0, z0: t.z0, x1: t.x0 + m.tileSize, z1: t.z0 + m.tileSize });
       await breathe();
@@ -1089,7 +1100,7 @@ export class TileStream {
       const round = neighbourhood(this.tiles, t, this.size);
       await houses.loadTile(t.id, t.data?.buildings, t.data?.roads, { near: round.flatMap((o) => (o === t ? [] : (o.data?.buildings ?? []))), roads: round.flatMap((o) => o.data?.roads ?? []) });
       houses.into = null;
-      const rings = [...this.goneIn(t), ...host.drawnElsewhere.filter((r) => r.some((v, i) => i % 2 === 0 && v >= t.x0 && v < t.x0 + this.size && r[i + 1]! >= t.z0 && r[i + 1]! < t.z0 + this.size))];
+      const rings = [...this.goneIn(t), ...coveredIn(t.id), ...host.drawnElsewhere.filter((r) => r.some((v, i) => i % 2 === 0 && v >= t.x0 && v < t.x0 + this.size && r[i + 1]! >= t.z0 && r[i + 1]! < t.z0 + this.size))];
       if (rings.length) {
         await houses.cut(rings, (v, i) => cutOutlines(v, i, rings), (x, z) => rings.some((r) => insideRing(x, z, r)), t.id);
       }
