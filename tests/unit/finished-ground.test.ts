@@ -8,6 +8,7 @@ import { FORMAT, RULES, filesOf, findFinished, folderOf, readGround, readStreets
 import { packGround, unpackGround } from '../../src/world/finished/ground';
 import { packStreets, unpackStreets } from '../../src/world/finished/streets';
 import { sheetsOf, withSheets, type Sheet } from '../../src/world/mend/glb';
+import { planTile, type PlanQuestion } from '../../src/world/tiles/plan';
 
 /** A sheet of `n` squares in a row from x = `from` on, `up` metres high. */
 function sheet(kind: string, n: number, from = 0, up = 0): Sheet {
@@ -113,6 +114,52 @@ describe('looking for finished tiles', () => {
     for (const url of ['none', 'page', 'cut']) {
       expect(await readGround(url)).toBeNull();
       expect(await readStreets(url, baked)).toBeNull();
+    }
+    warn.mockRestore();
+  });
+});
+
+describe('the plan of a tile', () => {
+  const classes = new Uint8Array(1024 * 1024).map((_, k) => (k % 1024 < 300 ? 2 : 4));
+  const kerbs = [{ line: [0, 0, 60, 0], behind: 'pavement' }];
+  const files: Record<string, () => BodyInit> = {
+    'w/data.json': () => JSON.stringify({ roads: [], areas: [], buildings: [] }),
+    'w/roads.glb': () => baked.slice(0),
+    'w/edges.json': () => JSON.stringify({ kerbs }),
+    'w/terrain_hide.bin': () => new Uint8Array(15625),
+  };
+  let asked: string[] = [];
+  const serve = (more: Record<string, () => BodyInit>): void => {
+    const all = { ...files, ...more };
+    asked = [];
+    vi.stubGlobal('fetch', async (u: string) => (asked.push(u), u in all ? new Response(all[u]!()) : new Response('', { status: 404 })));
+  };
+  const question: PlanQuestion = { url: 'w', tidy: true, reasons: { x0: 0, z0: 0, streets: 'w/roads.glb' } };
+  const plan = async (q: PlanQuestion) => {
+    const p = await planTile(q, async (url) => (asked.push(url), classes.slice()));
+    const streets = await p.streets();
+    return { ground: p.ground, drives: p.drives, hide: streets!.hide, sheets: sheetsOf(streets!.file, /./) };
+  };
+
+  it('is the same read or worked out, whatever is wrong with the finished files', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    serve({});
+    const today = await plan(question);
+    const p = await planTile(question, async () => classes.slice());
+    const [g, s] = [gzipSync(packGround({ ground: p.ground as typeof ground, drives: p.drives })), gzipSync(packStreets(baked, (await p.streets())!))];
+    const other = gzipSync(packStreets(file(sheet('road_asphalt', 41)), { file: file(sheet('road_asphalt', 41)), hide: new Uint8Array(1) }));
+    const finished = { ground: 'f/ground.bin', streets: 'f/streets.bin' };
+
+    serve({ 'f/ground.bin': () => g, 'f/streets.bin': () => s });
+    expect(await plan({ ...question, finished })).toEqual(today);
+    expect(asked).toEqual(['f/ground.bin', 'w/roads.glb', 'f/streets.bin']);
+    expect(warn).not.toHaveBeenCalled();
+
+    const page = () => '<!doctype html>';
+    const faults: Record<string, () => BodyInit>[] = [{}, { 'f/ground.bin': () => g }, { 'f/streets.bin': () => s }, { 'f/ground.bin': page, 'f/streets.bin': page }, { 'f/ground.bin': () => g.subarray(0, 99), 'f/streets.bin': () => s }, { 'f/ground.bin': () => g, 'f/streets.bin': () => other }];
+    for (const wrong of faults) {
+      serve(wrong);
+      expect(await plan({ ...question, finished })).toEqual(today);
     }
     warn.mockRestore();
   });
