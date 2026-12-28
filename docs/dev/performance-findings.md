@@ -57,10 +57,11 @@ Median of 5 rounds in turns, with the wait for the graphics chip, so slower than
 
 The pass test for every fix: a ride along a fixed line (`path`, the car is set and cannot get stuck), standing with all tiles loaded (`still`),
 three starts (`start`), and a stand-in for a slower machine (`--throttle=4 --mbit=50`). Then `cost`: parts left out one by one, processor profile, memory by kind.
-These modes are written and not yet run.
+`path` has run once on battery and was then corrected; the others have not run yet. The script refuses to measure on battery.
 
 ## Lessons
 
+- A measuring ride must not move the camera more than 12 m in one picture: the grass takes that for a jump and lays everything at once (`grass.ts`, `update`). The first motorway rides along the line did so, and one slow picture caused the next (2 to 3 pictures a second). Those rides are not counted. In play this does not happen on the ground, because a picture moves the game by 0.1 s at most.
 - Note power as well as load and swap beside every number. A closed lid puts the machine to sleep in the middle of a run.
 - After a jump the tiles did not settle within 120 s, so a standing measurement has to wait for the workers too.
 - A run at load 29 with 18 GB of swap gave 4 pictures in 52 s. Such rows are thrown away, not averaged.

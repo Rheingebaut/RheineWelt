@@ -114,20 +114,22 @@ const settled = (page) =>
     return (!s || (!s.coming && !s.going && s.missing === 0)) && (!f || (f.missing === 0 && f.pending === 0));
   }, null, { timeout: 120_000, polling: 500 }).catch(() => console.log('did not settle'));
 
-/** No tile coming or missing and the workers' open jobs unchanged for five seconds. */
+/** No tile coming or missing and nothing answered or asked for five seconds; seconds it took, or what was still open. */
 async function quiet(page, limit) {
   const from = Date.now();
   let [was, since] = ['', Date.now()];
+  let open;
   while (Date.now() - from < limit * 1000) {
     const [busy, jobs] = await page.evaluate(() => {
       const s = window.__game.world.stream.stats();
-      return [!!s.coming || !!s.going || s.missing > 0, `${JSON.stringify(window.__jobs)} ${s.known}`];
+      return [!!s.coming || !!s.going || s.missing > 0, `missing ${s.missing}, coming ${s.coming}, jobs ${JSON.stringify(window.__jobs)} ${s.known}`];
     });
+    open = jobs;
     if (busy || jobs !== was) [was, since] = [jobs, Date.now()];
     else if (Date.now() - since > 5000) return Math.round((Date.now() - from) / 1000);
     await page.waitForTimeout(500);
   }
-  return `not quiet after ${limit}`;
+  return `not quiet after ${limit}: ${open}`;
 }
 
 const begin = (page, { summer = true } = {}) =>
@@ -252,11 +254,15 @@ const along = (page, run) =>
     window.__still(false);
     g.holdTime(false);
     const frames = [];
+    const missingAtStart = w.stream.stats().missing;
     await new Promise((done) => {
       const from = performance.now();
       let last = from;
+      let m = 0;
       const tick = (now) => {
-        const m = Math.min(at[at.length - 1], (speed * (now - from)) / 1000);
+        // no more than 0.1 s of way in one picture, as in the game (main.ts): farther would be a jump, after which the grass lays everything at once
+        m = Math.min(at[at.length - 1], m + speed * Math.min(0.1, (now - last) / 1000));
+        const begun = performance.now();
         const s = spot(m);
         const body = p.car.body;
         const y = body.translation().y;
@@ -273,7 +279,7 @@ const along = (page, run) =>
           ahead += Math.hypot(line[k].x - px, line[k].z - pz);
           [px, pz] = [line[k].x, line[k].z];
         }
-        frames.push({ ms: now - last, script: g.perf.last.ms, systems: g.perf.last.systems, coming: st.coming, here: shown.has(w.stream.tileAt(s.x, s.z)), ahead, missing: st.missing, m, q: g.look().quality });
+        frames.push({ mine: performance.now() - begun, ms: now - last, script: g.perf.last.ms, systems: g.perf.last.systems, coming: st.coming, here: shown.has(w.stream.tileAt(s.x, s.z)), ahead, missing: st.missing, m, q: g.look().quality });
         last = now;
         if (now - from < seconds * 1000 && m < at[at.length - 1]) requestAnimationFrame(tick);
         else done();
@@ -289,7 +295,7 @@ const along = (page, run) =>
     const systems = {};
     for (const x of f) for (const [k, v] of Object.entries(x.systems)) systems[k] = (systems[k] ?? 0) + v / f.length;
     return {
-      kmh, metres: Math.round(f.at(-1).m), fps: Math.round((1000 * f.length) / time(f)), median: q(list('ms'), 0.5), p99: q(list('ms'), 0.99), worst: q(list('ms'), 1), script: q(list('script'), 0.5), over33: share(f.filter((x) => x.ms > 34)),
+      kmh, missingAtStart, ownCost: q(list('mine'), 0.99), metres: Math.round(f.at(-1).m), fps: Math.round((1000 * f.length) / time(f)), median: q(list('ms'), 0.5), p99: q(list('ms'), 0.99), worst: q(list('ms'), 1), script: q(list('script'), 0.5), over33: share(f.filter((x) => x.ms > 34)),
       tileLoading: share(f.filter((x) => x.coming)), judged: share(f.filter((x) => !x.coming && x.ms <= 250)), notDrawnHere: share(f.filter((x) => !x.here)), aheadMedian: q(list('ahead'), 0.5), aheadLeast: q(list('ahead'), 0), missingEnd: f.at(-1).missing, levels: [...new Set(f.map((x) => x.q))],
       systems: Object.fromEntries(Object.entries(systems).sort((a, b) => b[1] - a[1]).slice(0, 14).map(([k, v]) => [k, Math.round(v * 10) / 10])),
     };
@@ -297,7 +303,15 @@ const along = (page, run) =>
 
 const swap = () => execSync('sysctl -n vm.swapusage 2>/dev/null || true').toString().replace(/.*used = (\S+).*/s, '$1');
 
-const power = () => (/AC Power/.test(execSync('pmset -g batt 2>/dev/null || true').toString()) ? 'mains' : 'battery or unknown');
+const power = () => {
+  const t = os.platform() === 'darwin' ? execSync('pmset -g batt').toString() : '';
+  return `${/AC Power/.test(t) ? 'mains' : /Battery Power/.test(t) ? 'battery' : 'unknown'} ${/(\d+)%/.exec(t)?.[1] ?? '?'} %`;
+};
+// on battery the processor may be slowed: such numbers are not comparable
+if (power().startsWith('battery') && !o.battery) {
+  console.log('on battery, nothing measured (--battery measures all the same)');
+  process.exit(3);
+}
 
 const stop = mode === 'live' || o.attach ? () => {} : await serve();
 // `hold` keeps a started game open, and `--attach` measures in it: a start takes minutes on a busy machine
@@ -648,7 +662,7 @@ if (mode === 'path') {
         }
         g.advance(0.3);
       }, run.way[0]);
-      const loaded = await quiet(page, Number(o.wait) || 60);
+      const loaded = await quiet(page, Number(o.wait) || 100);
       say({ path: name, run: n + 1, throttle: o.throttle ?? null, quietAfter: loaded, ...(await along(page, run)) });
     }
   }
