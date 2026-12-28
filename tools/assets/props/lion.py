@@ -56,36 +56,36 @@ def lion(step=0.0075):
     H = np.array((0.585, 0.775, 0.10))
     on = lambda s, u, d: tuple(H + side * s + up * u + f * d)
     ball(on(0, -0.06, -0.08), (0.300, 0.400, 0.185), 0.05, turn=turn)            # the mass of the mane round the face
-    ball(on(0, 0.03, 0.00), (0.190, 0.265, 0.185), 0.03, turn=turn)
-    ball(on(0, 0.13, 0.085), (0.140, 0.130, 0.095), 0.03, turn=turn)             # forehead
+    ball(on(0, 0.03, 0.00), (0.225, 0.255, 0.185), 0.03, turn=turn)              # the head is broad and square
+    ball(on(0, 0.125, 0.080), (0.180, 0.120, 0.095), 0.03, turn=turn)            # forehead
     for s in (-1, 1):
-        ball(on(0.110 * s, -0.085, 0.095), (0.090, 0.120, 0.100), 0.04, turn=turn)  # cheeks
-    ball(on(0, -0.130, 0.150), (0.132, 0.110, 0.140), 0.05, turn=turn)           # the muzzle, one broad wedge
+        ball(on(0.135 * s, -0.090, 0.100), (0.100, 0.115, 0.108), 0.04, turn=turn)  # full cheeks
+    ball(on(0, -0.135, 0.170), (0.168, 0.108, 0.145), 0.04, turn=turn)           # the muzzle, a wide block that stands well forward
     for s in (-1, 1):                                                         # the bridge of the nose: broad and flat
-        limb([on(0.026 * s, 0.075, 0.135), on(0.030 * s, -0.02, 0.198), on(0.032 * s, -0.095, 0.250)], [0.050, 0.047, 0.046], 0.022)
-    ball(on(0, -0.285, 0.165), (0.122, 0.074, 0.105), 0.035, turn=turn)          # lower jaw, closed against the upper lips
-    limb([on(-0.095, -0.243, 0.205), on(-0.050, -0.262, 0.250), on(0, -0.268, 0.262), on(0.050, -0.262, 0.250), on(0.095, -0.243, 0.205)], [0.030, 0.038, 0.040, 0.038, 0.030], 0.02)
+        limb([on(0.034 * s, 0.075, 0.130), on(0.040 * s, -0.02, 0.205), on(0.042 * s, -0.090, 0.268)], [0.054, 0.053, 0.052], 0.022)
+    ball(on(0, -0.280, 0.170), (0.150, 0.076, 0.118), 0.035, turn=turn)          # lower jaw, closed against the upper lips
+    limb([on(-0.120, -0.240, 0.205), on(-0.065, -0.262, 0.262), on(0, -0.268, 0.278), on(0.065, -0.262, 0.262), on(0.120, -0.240, 0.205)], [0.032, 0.040, 0.042, 0.040, 0.032], 0.02)
     for s in (-1, 1):
-        ball(on(0.050 * s, -0.178, 0.212), (0.078, 0.066, 0.084), 0.028, turn=turn)  # upper lips
-    ball(on(0, -0.106, 0.288), (0.068, 0.038, 0.036), 0.010, turn=turn)          # the leather of the nose
+        ball(on(0.068 * s, -0.176, 0.226), (0.096, 0.068, 0.090), 0.028, turn=turn)  # upper lips
+    ball(on(0, -0.102, 0.306), (0.086, 0.042, 0.036), 0.012, turn=turn)          # the leather of the nose
     skin = lambda s, u, out=0.0: c.onto(P(*on(s, u, 0.02)), f) + f * out         # a place on the face as it is so far
-    mouth = [skin(q, v, 0.003) for q, v in ((-0.138, -0.200), (-0.095, -0.232), (-0.045, -0.244), (0.0, -0.236), (0.045, -0.244), (0.095, -0.232), (0.138, -0.200))]
+    mouth = [skin(q, v, 0.003) for q, v in ((-0.152, -0.206), (-0.118, -0.230), (-0.058, -0.244), (0.0, -0.236), (0.058, -0.244), (0.118, -0.230), (0.152, -0.206))]
     split = [skin(0, -0.146, 0.002), skin(0, -0.232, 0.002)]
     furrow = [skin(0, 0.215, 0.004), skin(0, 0.085, 0.004)]
     c.eyes = []
-    sockets = [(s, skin(0.100 * s, 0.000)) for s in (-1, 1)]
-    c.limb(mouth, [0.006, 0.0085, 0.0085, 0.0075, 0.0085, 0.0085, 0.006], 0.006, cut=True)
+    sockets = [(s, skin(0.116 * s, 0.000)) for s in (-1, 1)]
+    c.limb(mouth, [0.004, 0.0075, 0.0085, 0.0075, 0.0085, 0.0075, 0.004], 0.008, cut=True)
     c.limb(split, 0.007, 0.008, cut=True)
     c.limb(furrow, [0.016, 0.012], 0.03, cut=True)
     for s in (-1, 1):
-        c.ball(P(*on(0.036 * s, -0.118, 0.318)), (0.016, 0.011, 0.017), 0.008, turn=turn, cut=True)  # nostrils
+        c.ball(P(*on(0.044 * s, -0.114, 0.336)), (0.016, 0.011, 0.017), 0.008, turn=turn, cut=True)  # nostrils
     for s, e in sockets:                                                      # a smooth ball under heavy lids, the brow above
         out = unit(f + side * 0.22 * s)
         a_ = unit(np.cross(up, out))
-        c.ball(e + f * 0.020, (0.060, 0.048, 0.022), 0.030, turn=turn, cut=True)
-        limb([on(0.040 * s, 0.070, 0.168), on(0.095 * s, 0.092, 0.150), on(0.160 * s, 0.055, 0.095)], [0.026, 0.034, 0.026], 0.03)
-        o = e - out * 0.022
-        c.ball(o, 0.041, 0.012)                                               # the ball itself and the lids come as own pieces, see `eyes`
+        c.ball(e + f * 0.020, (0.062, 0.050, 0.027), 0.030, turn=turn, cut=True)
+        limb([on(0.036 * s, 0.062, 0.182), on(0.108 * s, 0.084, 0.172), on(0.185 * s, 0.050, 0.108)], [0.034, 0.044, 0.034], 0.025)  # a heavy brow that shades the eye
+        o = e - out * 0.025
+        c.ball(o, 0.038, 0.008)                                               # the ball itself and the lids come as own pieces, see `eyes`
         c.eyes.append((o, out, a_, up))
         for tilt, r in ((64, 0.017), (-60, 0.014)):                           # flesh behind the lids, so that they grow out of brow and cheek
             arc = [o + 0.046 * (out * math.cos(q) * math.cos(h) + a_ * math.sin(q) * 1.15 + up * math.sin(h))
@@ -130,32 +130,35 @@ def lion(step=0.0075):
     strands = []                                                             # all are found on the bare mass first, so none hangs in the air
     for s in (-1, 1):
         for i, turn_ in enumerate((62, 76, 91, 107, 124, 142)):
+            if s > 0 and i == 0:
+                continue                                                      # its end would stick out beside the jaw
             low = (-0.27, -0.33, -0.31, -0.38, -0.36, -0.40)[i]
             t = np.linspace(0, 1, 18)
             high = (0.175, 0.165, 0.130, 0.100, 0.080, 0.060)[i]
             rise = high + (low - high) * t
-            a = np.radians(turn_ + (9 if s > 0 else 0) + 9.0 * np.sin(i * 0.4 + 2 * math.pi * 1.35 * t))
+            a = np.radians(turn_ + (16 if s > 0 else 2) + 9.0 * np.sin(i * 0.4 + 2 * math.pi * 1.35 * t))
             ways = [side * s * math.sin(q) + f * math.cos(q) for q in a]
             axes = [P(*on(0, u, -0.06)) for u in rise]
             reach = np.minimum([np.linalg.norm(c.onto(o, d) - o) for o, d in zip(axes, ways)], 0.37)
             reach = np.convolve(np.pad(reach, 3, 'edge'), np.ones(7) / 7, 'valid')  # hangs in one sweep over cheek and neck
-            pts = [o + d * (r_ + 0.014 * min(1, 5 * q)) for o, d, r_, q in zip(axes, ways, reach, t)]
+            pts = [o + d * (r_ + 0.013 * min(1, 5 * q)) for o, d, r_, q in zip(axes, ways, reach, t)]
             across = unit(np.cross(up, ways[-1])) * (1 if i % 2 else -1)
             for q in (50, 105, 160, 215):                                     # the end rolls up into a curl
                 q = math.radians(q)
-                pts.append(pts[17] + across * 0.036 * (1 - math.cos(q)) - up * 0.036 * math.sin(q) + ways[-1] * 0.014)
+                pts.append(pts[17] + across * 0.036 * (1 - math.cos(q)) - up * 0.036 * math.sin(q) + ways[-1] * 0.010)
+            c.limb([q_ - ways[min(k, 17)] * 0.050 for k, q_ in enumerate(pts[:18])], 0.047, 0.02)  # flesh under it: the strand lies on the neck as relief
             strands.append((pts, np.interp(np.linspace(0, 1, len(pts)), (0, 0.15, 0.6, 0.85, 1), (0.022, 0.035, 0.036, 0.027, 0.018)), side * s))
     crown = []
     for row, (v, d, reach, count, high) in enumerate(((0.235, 0.110, 0.105, 5, 0.060), (0.285, 0.060, 0.150, 6, 0.075), (0.300, -0.010, 0.150, 5, 0.070), (0.280, -0.085, 0.150, 5, 0.050))):
         for i in range(count):
             q = (i - (count - 1) / 2) / ((count - 1) / 2)
-            foot = P(*on(reach * q, v - 0.050 * q * q, d))
-            lean = side * (0.022 * q + rng.uniform(-.012, .012)) + f * (0.020 - 0.012 * row)
-            crown.append(([foot - up * 0.02, foot + up * high * 0.45 + lean * 0.3, foot + up * high * 0.8 + lean * 0.9, foot + up * high + lean * 1.7], [0.036, 0.034, 0.022, 0.009]))
+            foot = P(*on(reach * q + rng.uniform(-.014, .014), v - 0.050 * q * q, d + rng.uniform(-.015, .015)))
+            tall, lean = high * rng.uniform(0.45, 0.85), side * (0.020 * q + rng.uniform(-.022, .022)) - f * rng.uniform(0.020, 0.050)
+            crown.append(([foot - up * 0.03 + f * 0.012, foot + up * tall * 0.35, foot + up * tall * 0.8 + lean * 0.6, foot + up * tall + lean * 1.5], [0.034, 0.037, 0.028, 0.012]))
     for pts, r, away in strands:
-        c.limb(pts, r, 0.003)
+        c.limb(pts, r, 0.002)
     for pts, r in crown:
-        c.limb(pts, r, 0.004)
+        c.limb(pts, r, 0.007)
     for i in range(5):                                                        # beard, down on the chest
         q = (i - 2) / 2
         c.limb([P(*on(0.075 * q, -0.315, 0.10)), P(*on(0.085 * q + 0.015, -0.41, 0.075)), P(*on(0.075 * q - 0.01, -0.50 + 0.03 * abs(q), 0.055))], [0.034, 0.032, 0.010], 0.008)
@@ -285,6 +288,24 @@ def care(p):
     return np.where(head, 0.90, np.where(paws, 0.55, 0.30))
 
 
+def whole_only(points, faces):
+    """Only the largest connected body: loose crumbs go."""
+    name = np.arange(len(points))
+    while True:                                                               # each point takes the lowest number among its neighbours
+        low = name[faces].min(1)
+        new = name.copy()
+        for k in range(4):
+            np.minimum.at(new, faces[:, k], low)
+        new = new[new]
+        if (new == name).all():
+            break
+        name = new
+    main = np.bincount(name).argmax()
+    keep = name[faces[:, 0]] == main
+    print('  crumbs dropped:', int((~keep).sum()), 'faces')
+    return points, faces[keep]
+
+
 FACE = np.array((0.655, 0.735 + S, 0.25))                                      # between eyes and mouth
 
 
@@ -301,7 +322,7 @@ if __name__ == '__main__':
 
     def body(step):
         form = lion(step)
-        skin = form.surface()
+        skin = whole_only(*form.surface())
         keep = (skin[0][skin[1]][:, :, 1] > S - 0.24).any(1)                  # what is deep in the slab goes
         top = skin[0][skin[1]]
         inside = ((np.abs(top[..., 0]) < 0.90) & (np.abs(top[..., 2]) < 0.30) & (top[..., 1] < S - 0.015)).all(1)
