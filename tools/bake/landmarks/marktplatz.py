@@ -21,6 +21,7 @@ IRON, FLAME = lin("#2A3036"), lin("#FFF0DC")
 RIDER = np.array([-6570.05, -8299.55])
 RAIL = Polygon([(-6577.5, -8305.25), (-6565.0, -8306.6), (-6563.6, -8295.5), (-6576.0, -8294.0)])
 LAMPS = ((-6577.8, -8304.0), (-6564.4, -8295.2), (-6576.5, -8293.7), (-6565.6, -8305.3))
+GLOW_PANE = 7.25  # lit surface that the game shows at night only (glassMaterial in src/world/landmarks.ts)
 SQUARE = [(-6596.9, -8275.2), (-6597.2, -8283.0), (-6598.9, -8305.9), (-6599.95, -8324.95), (-6557.3, -8331.5), (-6546.0, -8330.5), (-6544.2, -8318.0), (-6543.0, -8300.0), (-6541.0, -8287.0),
                   (-6539.0, -8276.0), (-6552.0, -8273.4), (-6571.0, -8273.0), (-6575.0, -8275.0)]
 LEVEL = [(RAIL.buffer(1.5), 34.8), (sbox(-6606, -8325, -6592, -8309), 34.66)]  # the height model still carries the plinth and the canopy
@@ -242,6 +243,8 @@ def lantern(m, p):
     bar = lambda q, r, col, seg=4: tube(m, "trim", q, r, col, seg, caps=False)  # noqa: E731
     low, high, y0, y1 = .165, .335, 4.06, 4.62  # the cage: half width below and above, its heights
     turn([(.047, 4.17), (.06, 4.2), (.06, 4.42), (.03, 4.45)], 6 if far else 12, FLAME, "glass", hue=WARM, power=3.2)
+    # the lit glass, seen from inside only: the burner stands before it. Hue 7.25: the game shows it at night (src/world/landmarks.ts)
+    turn([(high - .012, y1), ((low + high) / 2, 4.34), (low - .01, y0 + .02)], 6, lin("#F2DDB8"), "glass", hue=GLOW_PANE, power=lambda h, a: 1.3 - 1.2 * abs(h - 4.34), flat=True)
     turn([(.001, 4.63), (high - .01, 4.612)], 6, lin("#DAD8CF"), "glass", hue=WARM, power=.9, flat=True)  # white below the hood, lit by the burner
     if far:
         turn([(.21, 0), (.18, .45), (.12, .5), (.1, 1.08), (.068, 1.15), (.062, 2.45), (.1, 2.5), (.056, 2.6), (.054, 3.9)], 6, IRON)

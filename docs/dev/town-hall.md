@@ -49,5 +49,8 @@ switch would delete what belongs to the other; a test holds this. Collision stay
   It is one function, `lantern()`, used by the bake and by the files that replace the lanterns of worlds baked earlier. When a world has been
   baked with it, `marktplatz_lamps.py`, its two files, the entry `marktplatz` in `finish.json` and the switch can go.
 - A cage without panes with a small bright burner reads as clear glass; a cage filled with one lit surface reads as a paper lamp.
+- At night a bare burner is too small to be seen from 30 m. The cage therefore has glass that glows softly behind the burner: only its inner
+  sides, so that nothing hides the burner, and only at night (lit surface 7.25 in `glassMaterial`, `src/world/landmarks.ts`; by day the
+  shader folds it away). No light, no material and no shader program is added.
 - Look at a lamp from below: the plate under the hood must face down, or one sees the sky through the hood.
 - Leave `keepSteps` out for a landmark that is only corrected in part: it changes the stone of everything that stays.

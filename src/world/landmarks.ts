@@ -43,6 +43,7 @@ function waterMaterial(covering: number): THREE.Material {
  * With a first coordinate of 4 or more it is no window but a floodlit wall or a lamp (tools/bake/landmarks/city.py):
  * vertex colour = the colour by day, 4 white, 5 blue, 6 red, 7 warm light at night, |second coordinate| = its strength,
  * negative = shiny like tinted glass.
+ * 7.25 = the glowing glass of a lantern: at night only. By day its corners fall into one point, so that one looks through the cage.
  */
 function glassMaterial(night: { value: number }): THREE.Material {
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.05, vertexColors: true });
@@ -52,8 +53,8 @@ function glassMaterial(night: { value: number }): THREE.Material {
     s.uniforms.uLampsLow = LAMPS.low;
     s.uniforms.uLampsHigh = LAMPS.high;
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec2 pane; varying vec2 vPane;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPane = pane / 4096.;');
+      .replace('#include <common>', '#include <common>\nuniform float uNight; attribute vec2 pane; varying vec2 vPane;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPane = pane / 4096.;\nif (abs(vPane.x - 7.25) < .05 && uNight < .15) transformed = vec3(0.);');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
 uniform float uNight; varying vec2 vPane;
