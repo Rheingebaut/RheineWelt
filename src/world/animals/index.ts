@@ -127,7 +127,10 @@ export class Animals {
       return out;
     };
     if (!bodies?.body) return;
-    const raw = await new Response(bodies.headers.get('content-encoding') === 'gzip' ? bodies.body : bodies.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    // The file is gzipped on disk. Whether the server unpacked it on the way shows in its first two bytes, not in a header.
+    const got = await bodies.arrayBuffer();
+    const head = new Uint8Array(got, 0, Math.min(2, got.byteLength));
+    const raw = head[0] === 0x1f && head[1] === 0x8b ? await new Response(new Blob([got]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : got;
     const [picture, herds, dogs] = await Promise.all([import('../../vendor/ruhrside/animals/picture'), import('../../vendor/ruhrside/animals/herds'), import('../../vendor/ruhrside/animals/dogs')]);
     picture.readBodies(raw);
     const kinds = picture.KINDS as unknown as Record<string, Beast['kind']>;
