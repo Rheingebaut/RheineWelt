@@ -83,8 +83,8 @@ export function leftOf(t: readonly [number, number, number, number, number, numb
   return touched ? pieces.flatMap((p) => p.slice(2).map((_, i) => [p[0]!, p[i + 1]!, p[i + 2]!])) : null;
 }
 
-/** Cuts a drawn mesh. A triangle that is touched stays in its place as nothing, the rest of it comes at the end: others count the triangles. */
-export function cutGeometry(g: THREE.BufferGeometry, outlines: readonly Outline[]): void {
+/** Cuts a drawn mesh; `top`: only below this height. A triangle that is touched stays in its place as nothing, the rest of it comes at the end: others count the triangles. */
+export function cutGeometry(g: THREE.BufferGeometry, outlines: readonly Outline[], top?: number): void {
   if (!outlines.length || !g.index) return;
   const P = g.getAttribute('position');
   const old = g.index.array;
@@ -92,7 +92,7 @@ export function cutGeometry(g: THREE.BufferGeometry, outlines: readonly Outline[
   const index = Array.from(old);
   for (let k = 0; k < old.length; k += 3) {
     const [a, b, c] = [old[k]!, old[k + 1]!, old[k + 2]!];
-    const left = leftOf([P.getX(a), P.getZ(a), P.getX(b), P.getZ(b), P.getX(c), P.getZ(c)], outlines);
+    const left = leftOf([P.getX(a), P.getZ(a), P.getX(b), P.getZ(b), P.getX(c), P.getZ(c)], outlines, top === undefined ? undefined : { y: [P.getY(a), P.getY(b), P.getY(c)], top });
     if (!left) continue;
     index[k + 1] = index[k + 2] = a;
     for (const s of left.flat()) {
@@ -185,13 +185,25 @@ export function openTerrain(t: HeightTile, outlines: readonly Outline[]): { fiel
 
 /** All openings of a world, and the floors that lie below its ground. */
 export class Openings {
-  readonly floors = new RaisedGround();
+  readonly floors = new RaisedGround(0.003);
 
   /**
    * `clear`: railings and decks of bridges are cut away there, at every height. `gone`: outlines (x, z in turn) of buildings
    * that have a model of their own. `doors`: openings in walls of houses that stay (passages.ts).
    */
-  constructor(private outlines: readonly Outline[], private clear: readonly Outline[] = [], private gone: readonly number[][] = [], readonly doors: readonly Carve[] = []) {}
+  constructor(private outlines: readonly Outline[], private clear: readonly Outline[] = [], private gone: readonly number[][] = [], public doors: readonly Carve[] = []) {}
+
+  /** What another part of the game opens as well. */
+  add(outlines: readonly Outline[], gone: readonly number[][] = [], doors: readonly Carve[] = [], clear: readonly Outline[] = []): void {
+    this.outlines = [...this.outlines, ...outlines];
+    this.gone = [...this.gone, ...gone];
+    this.doors = [...this.doors, ...doors];
+    this.clear = [...this.clear, ...clear];
+  }
+
+  get all(): readonly Outline[] {
+    return this.outlines;
+  }
 
   /** Those that touch a tile. */
   of(x0: number, z0: number, size: number): Outline[] {

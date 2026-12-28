@@ -30,9 +30,22 @@ const REAL = {
   wedge_v10: { mass: 1530, driven: 'all', top: 312, to100: 4.3, stop: [28, 41], circle: [7, 13], size: [1.9, 1.17, 4.33] },
   hatch_2000: { mass: 1400, driven: 'front', top: 222, to100: 8.6, stop: [36, 50], circle: [6, 12], size: [1.7, 1.42, 4.15] }, // a step below hatch_turbo
   saloon_1997: { mass: 1500, driven: 'front', top: 220, to100: 9.2, stop: [36, 51], circle: [6, 13], size: [1.77, 1.43, 4.8] },
+  hatch_gti: { mass: 1010, driven: 'front', top: 208, to100: 8, stop: [37, 53], circle: [5, 12], size: [1.7, 1.42, 4.05] },
+  hatch_small: { mass: 930, driven: 'front', top: 165, to100: 14, stop: [40, 57], circle: [5, 11], size: [1.68, 1.44, 3.74] },
+  saloon_90s: { mass: 1370, driven: 'front', top: 232, to100: 7.8, stop: [35, 50], circle: [6, 12], size: [1.74, 1.42, 4.49] },
+  estate_w8: { mass: 1660, driven: 'all', top: 250, to100: 6.6, stop: [33, 48], circle: [6, 13], size: [1.79, 1.47, 4.69] },
+  coupe_70s: { mass: 960, driven: 'rear', top: 188, to100: 9.8, stop: [39, 56], circle: [5, 11], size: [1.65, 1.34, 4.42] },
+  sport_italian: { mass: 1390, driven: 'rear', top: 298, to100: 4.6, stop: [29, 42], circle: [7, 13], size: [1.94, 1.21, 4.35] },
+  gullwing: { mass: 1295, driven: 'rear', top: 250, to100: 7.4, stop: [37, 54], circle: [6, 13], size: [1.78, 1.31, 4.6] },
+  small_sixties: { mass: 780, driven: 'rear', top: 128, to100: 22, stop: [44, 66], circle: [5, 11], size: [1.57, 1.53, 4.05] },
+  patrol_70s: { mass: 1980, driven: 'rear', top: 208, to100: 8.2, stop: [42, 62], circle: [8, 15], size: [2.0, 1.43, 5.75] },
   proto_silver: { mass: 980, driven: 'rear', top: 330, to100: 3, stop: [16, 27], circle: [8, 14], size: [1.96, 1.14, 4.66] },
   flat_twelve: { mass: 880, driven: 'rear', top: 350, to100: 3.2, stop: [24, 38], circle: [6, 13], size: [1.94, 1.04, 4.14] },
   gt_sixties: { mass: 1080, driven: 'rear', top: 320, to100: 4.2, stop: [29, 43], circle: [7, 13], size: [1.76, 1.07, 4.12] },
+  // the engine alone: the electric push is in hybrid.test.ts
+  proto_hybrid_v4: { mass: 945, driven: 'rear', top: 335, to100: 3.1, stop: [16, 27], circle: [8, 15], size: [1.88, 1.05, 4.75] },
+  proto_hybrid_v6: { mass: 950, driven: 'rear', top: 330, to100: 3.2, stop: [16, 27], circle: [8, 15], size: [1.88, 1.05, 4.8] },
+  proto_hybrid_v8: { mass: 1100, driven: 'rear', top: 340, to100: 3.1, stop: [17, 28], circle: [8, 16], size: [1.98, 1.13, 5.05] },
 } as const;
 const ids = Object.keys(REAL) as (keyof typeof REAL)[];
 
@@ -156,8 +169,8 @@ describe('the cars made in code', () => {
     v.root.updateMatrixWorld(true);
     const { x, y, z } = profile.seat;
     const hit = new THREE.Raycaster(new THREE.Vector3(x, 5, z + 0.08), new THREE.Vector3(0, -1, 0)).intersectObject(v.body, true).find((h) => !h.object.parent?.name.startsWith('roof_tent'))!;
-    // in the two low racing coupes he leans back (`lyingDriver` in models/racers.ts)
-    expect(hit.point.y - y).toBeGreaterThan(['flat_twelve', 'gt_sixties'].includes(id) ? 1.07 : 1.12);
+    // in the low racing coupes he leans back (`lyingDriver` in models/racers.ts)
+    expect(hit.point.y - y).toBeGreaterThan((['flat_twelve', 'gt_sixties'].includes(id) || id.startsWith('proto_hybrid')) ? 1.07 : 1.12);
   });
 
   it('roof tent: drawn as the car has it, solid as high as it is, no change to the driving', () => {

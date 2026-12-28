@@ -110,10 +110,11 @@ export function servicePath(line: LineData, lanes: Pick<Lanes, 'all' | 'junction
     }
     // not at the very ends, where the bus comes into the world and leaves it
     if (s < 15 || s > path.length - 15) continue;
-    stops.push({ s, stay: STAY, kerb: toKerb(path, edges, s) });
+    stops.push({ s, stay: STAY, kerb: toKerb(path, edges, s), name: stop.name });
     from = s + 5;
   }
-  return { path, service: { line: line.ref, to: line.to, stops } };
+  const last = stops[stops.length - 1]?.name;
+  return { path, service: { line: line.ref, to: line.to, stops, ...(last !== undefined && { last }) } };
 }
 
 /** How far to the right of its line the bus can go at a stop so that others get past, metres; not off the tram's track. */

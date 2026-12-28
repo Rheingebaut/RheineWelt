@@ -1,6 +1,6 @@
 // The one headless look at the roadside of a stretch: pictures from the driver's eye, and a car that leans on a guard rail.
 //   PORT=5281 browser-slot.sh node tools/bake/motorway/roadside/look.mjs --world=<joined world> --stretch=<stretch folder> --out=<folder>
-//        [--shots='[["name", line, metres, "ahead"|"rail", across?, "day"|"night", shown?]]'] [--scrape='[[line, side, from, to, kmh, press?, metres from the paving to the face?]]'] [--knock='[[line, metres]]'] [--bare]
+//        [--shots='[["name", line, metres, "ahead"|"rail", across?, "day"|"night", shown?]]'] [--scrape='[[line, side, from, to, kmh, press?, metres from the paving to the face?]]'] [--knock='[[line, metres]]'] [--ram='[[line, from, closure, kmh, across?]]'] [--bare]
 // `scrape`: run-up in the lane, then leans on the rail to the end; writes down every loss of 5 km/h in a twentieth of a second, set-backs and jumps.
 import { spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -123,6 +123,33 @@ try {
     }
     results[`scrape ${id} ${side} ${press} ${Object.keys(results).length}`] = r;
     console.log('scrape', id, side, press, JSON.stringify(r));
+  }
+  for (const [id, from, to, kmh, off = 0] of JSON.parse(o.ram || '[]')) { // straight at what closes the road at `to`, with full throttle: does it get past?
+    const n = Math.sign(to - from), way = Array.from({ length: Math.ceil(Math.abs(to - from) + 150) }, (_, i) => { const p = at(id, from + i * n, off); return [p.x, p.z]; });
+    const start = at(id, from, off), turn = Math.atan2(start.dx * n, -start.dz * n);
+    await settle(start.x, start.z, (turn * 180) / Math.PI);
+    const r = await page.evaluate(async ({ way, turn, kmh, wall }) => {
+      const g = window.__game, p = g.player, got = g.cheats.spawn('gt_track', { x: way[0][0], z: way[0][1], compassDeg: (turn * 180) / Math.PI });
+      if (!got) return { failed: 'no room for the car' };
+      p.takeCar(got.vehicle); p.enterVehicle(true); g.advance(0.3);
+      p.car.body.setLinvel({ x: (Math.sin(turn) * kmh) / 3.6, y: 0, z: (-Math.cos(turn) * kmh) / 3.6 }, true);
+      let [k, far, high, top, was, blow, shot] = [0, 0, -99, 0, 0, 0, null];
+      const y0 = p.car.position().y;
+      for (let i = 0; i < 400; i++) {
+        const c = p.car.position(), h = p.car.heading(), v = p.car.speed() * 3.6;
+        for (let q = Math.max(0, k - 20), bd = 1e9; q < Math.min(way.length, k + 40); q++) { const d = Math.hypot(way[q][0] - c.x, way[q][1] - c.z); if (d < bd) { bd = d; k = q; } }
+        far = Math.max(far, k); top = Math.max(top, v); if (far > wall - 15) high = Math.max(high, c.y - y0);
+        if (was - v > blow) { blow = was - v; shot = [k, Math.round(was), Math.round(v)]; }
+        was = v;
+        const a = way[Math.min(way.length - 1, k + 25)], e = Math.atan2(-(a[0] - c.x), -(a[1] - c.z)) - h;
+        g.setInput({ forward: 1, right: Math.max(-0.3, Math.min(0.3, -Math.atan2(Math.sin(e), Math.cos(e)) * 2)) });
+        g.advance(0.05);
+      }
+      g.setInput({ forward: 0, right: 0 });
+      return { 'metres to the closure': wall, 'farthest the car came': far, top: Math.round(top), 'hardest blow [m, km/h before, after]': shot, rose: +high.toFixed(2), 'set back': p.car.recoveries };
+    }, { way, turn, kmh, wall: Math.abs(to - from) });
+    results[`ram ${id} ${off}`] = r;
+    console.log('ram', id, 'from', from, 'to', to, 'across', off, JSON.stringify(r));
   }
   for (const [id, s] of JSON.parse(o.knock || '[]')) {
     const start = at(id, s - 60, 'right'), end = at(id, s, 'right');

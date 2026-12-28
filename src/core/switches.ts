@@ -20,6 +20,9 @@ const DEFAULTS = {
   walkers: PLAYER,
   /** Moving cars, taxis, vans and buses. */
   traffic: PLAYER,
+  /** Clean twigs without speckles, lean, bark and colours that differ from plant to plant, uneven hedges (src/world/vegetation/variety.ts). */
+  plantVariety: PLAYER,
+  modelTrees: PLAYER,
   /** Cyclists on cycle ways and at the edge of the smaller streets (src/cyclists/); works with and without `traffic`. */
   cyclists: PLAYER,
   /** Traffic lights that change, for lamps, cars, bus and cyclists alike (src/signals/); the lamps need `streetKit`. */
@@ -28,6 +31,8 @@ const DEFAULTS = {
   rails: PLAYER,
   /** Riding along in trams and trains as a passenger, from stop to stop (src/traffic/rails/ride/); needs `rails` and `street`. */
   railRide: PLAYER,
+  /** Builds the shaders of everything at the end of loading, so that none is built while playing (src/core/warm.ts, docs/dev/warm-up.md). */
+  warmUp: PLAYER,
   /** The far view of the whole area (display only). */
   overview: PLAYER,
   /** Tall buildings beyond the far view, faint in the haze (src/world/overview/skyline.ts); needs `overview`. Off until the owner has looked at it. */
@@ -38,12 +43,31 @@ const DEFAULTS = {
   fullWorld: PLAYER,
   /** Fences, walls, hedges by rule, guard rails, railings, gates (src/world/barriers/). */
   barriers: PLAYER,
+  /** Railings at the moat, street lamps, hedges and shrubs modelled with Blender by script (src/world/finer/, tools/assets/finer/). */
+  finerProps: PLAYER,
   /** Street furniture from the street kit instead of the simple shapes; light things fall over (src/world/dressing/). */
   streetKit: PLAYER,
+  /** Arrows on the lanes before junctions as the open map has them, by rule where it is silent (src/world/lane-arrows/). Off: the pattern of the baked world. */
+  laneArrows: PLAYER,
   /** Official traffic signs, town signs, direction signs (src/world/dressing/place-signs.ts); needs streetKit. */
   signs: PLAYER,
+  /** Stop signs with frame, name and lines at bus and tram stops (src/world/stops/); needs streetKit and signs. */
+  stopSigns: PLAYER,
   /** Parked cars and bicycles; needs streetKit. */
   parkedCars: PLAYER,
+  /** Lane lines by the German patterns: dense before junctions, solid before stop lines, dashed through at side streets
+   *  (`Streets` in src/world/streets.ts, tools/bake/lane_lines.py). Off = the marks of the baked world. */
+  lanePatterns: PLAYER,
+  /** House bins modelled with Blender, body glossy black, the lid in the colour of the waste (src/world/dressing/bin-look.ts); needs parkedCars, whose material draws them. */
+  mouldedBins: PLAYER,
+  /** Traffic lights modelled with Blender: green housings with deep visors beside the post, patterned lamps (src/world/dressing/signal-look.ts); needs signals and parkedCars. */
+  mouldedSignals: PLAYER,
+  /** Posts of bus and tram stops as in Düsseldorf: framed board with name and lines, timetable (src/world/dressing/stop-look.ts); needs signs and parkedCars. */
+  mouldedStops: PLAYER,
+  /** Shelters of bus and tram stops and green litter bins modelled with Blender: glass with a line of dirt, four seat shells, one poster case, a tube light (src/world/dressing/shelter-look.ts); needs parkedCars, whose material draws them. */
+  mouldedShelters: PLAYER,
+  /** Backs, rails, clamps, posts and feet of traffic signs, street names and motorway signs modelled with Blender (src/world/dressing/sign-kit.ts); needs signs. */
+  mouldedSigns: PLAYER,
   /** Graves in the cemeteries, drawn and solid (src/world/dressing/place-graves.ts); needs streetKit. */
   graves: PLAYER,
   /** Weeds at kerbs, walls, posts, paths, tracks and under guard rails (src/world/dressing/place-weeds.ts); needs streetKit. */
@@ -55,6 +79,11 @@ const DEFAULTS = {
   /** Gardens designed plot by plot: lawns, beds, terraces, paths, fences and hedges between neighbours, sheds, things
    *  (src/world/dressing/gardens/); needs streetKit. */
   gaerten: PLAYER,
+  /** Farm fields from the region's field map: crops in rows, furrows, stubble and wheel tracks in winter, near and far
+   *  (src/world/fields/); needs a world that loads by distance. */
+  fields: PLAYER,
+  /** Carports as models of six kinds, fitted to their plot, in place of the grey roofs on posts of the building data (src/world/carports/); needs streetKit. */
+  carports: PLAYER,
   /** The free-roam game's time of day: a short day under changing skies, then evening and night (src/game/street/clock.ts).
    *  `?off=clock` gives the fixed day. */
   clock: PLAYER,
@@ -64,8 +93,10 @@ const DEFAULTS = {
   /** The player chooses the date or the season in the settings, and the town's dated events come on their day
    *  (src/game/calendar/, docs/contracts/calendar.md); needs `street` and `clock`. */
   calendar: PLAYER,
-  /** The big map's own jump ("J: hierhin springen"). A player explores instead; the tests and looks keep it, and
-   *  `?on=mapJump` gives it back. The cheat that opens the map to pick a place does not ask this switch. */
+  /** The ski race and biathlon on the boulevard on its day in January (src/game/events/ski/); needs `calendar`. Not approved yet. */
+  skiRace: PLAYER,
+  /** The big map's own jump ("J: hierhin springen"). A player has the cheat that jumps to his way-point instead (src/cheats/extras.ts);
+   *  the tests and looks keep this one, and `?on=mapJump` gives it back. */
   mapJump: !PLAYER,
   /** The big map starts covered; being somewhere uncovers a circle round it (src/core/explored.ts). Off = the whole map is known. */
   mapFog: PLAYER,
@@ -92,36 +123,66 @@ const DEFAULTS = {
   crashGlass: PLAYER,
   /** The bumper hangs down on the side that was hit. */
   looseBumper: PLAYER,
+  /** The kiosk built from boxes (`prop: "kiosk"` of a place, src/game/stands.ts), with who stands there and the shop; off = none of it (`withoutKiosks` in src/core/content.ts). */
+  boxKiosk: true,
   /** Recorded sounds of the world: steps, engine, tyres, horn. */
   worldSounds: true,
   /** Christmas markets: Benrath, later the old town (content/market/places.json of the region). */
   xmas: PLAYER,
+  /** St Martin's procession from the quarter Paulsmühle to the palace on 10 November (src/game/events/feasts/martin.ts); needs `calendar`. */
+  martin: PLAYER,
+  /** The marksmen's fair before the palace of Benrath: bird shoot, and the parade with the king's coach (src/game/events/feasts/fair.ts); needs `calendar`. */
+  fair: PLAYER,
   /** The Japan day on the Rhine promenade: tents, drums, fireworks (src/game/events/japan-day/); needs `calendar`. Off until the owner has seen it. */
-  japanDay: false,
+  japanDay: PLAYER,
   /** Carnival: the opening on the market square on 11 November and the Monday parade (src/game/events/carnival/). */
   carnival: PLAYER,
   /** The casemates: the river wall below the promenade with its vaulted bars, stairs, quay and ship (src/world/riverside/). */
   riverside: PLAYER,
+  /** Long-term campers at the Unterbach lake: caravans, gardens, people on both camp sites (src/world/campers/). */
+  campers: PLAYER,
+  /** The avenue with its moat: shop fronts, the department store with its Christmas windows, the Triton fountain, the house on the square (src/world/boulevard/). */
+  boulevard: PLAYER, // not approved yet
   /** The children's cartwheel contest on the quay in June (src/game/events/cartwheel/); needs `riverside`. */
-  cartwheel: false, // not approved yet
+  cartwheel: PLAYER, // not approved yet
   /** The fish market below the concert hall on eight Sundays a year (src/game/events/fishmarket/). */
-  fishmarket: false, // not approved yet
+  fishmarket: PLAYER, // not approved yet
   /** The white lady of the castle tower, on two nights a year (src/game/events/ghost/). */
-  ghost: false, // not approved yet
+  ghost: PLAYER, // not approved yet
   /** Breweries, serving windows and pub lanes of the old town, ordering there, and the round through all of them (src/game/events/pubs/). */
-  pubs: false,
+  pubs: PLAYER,
+  /** Boards with the town's history, to be read on foot (src/game/history/). Off until the owner has read the texts. */
+  historyBoards: PLAYER,
   /** The rock concert in the arena (src/game/events/concert/). Off until the owner has seen it and the way in is there. */
-  concert: false,
+  concert: PLAYER,
   /** Raised platforms of the railway stations with boards, clocks, benches and lamps (src/world/stations/). */
   stations: PLAYER,
+  /** The main station: roofs over the tracks, platforms with their boards, the hall and the shops of the passage (src/world/main-station/); needs `stations` and `underground`. */
+  mainStation: PLAYER,
+  suttnerPlatz: PLAYER,
+  /** The light rail below the town: stations to walk into, the tubes between them, and the U lines (src/world/underground/). */
+  underground: PLAYER,
+  /** The floor of woods by the trees that stand there: moss, brambles, wood sorrel, young trees, dead wood, stumps, needles, and mushrooms in autumn (src/world/vegetation/floor/). */
+  forestFloor: PLAYER,
+  /** Openings in the paving round street trees: earth, stones or steel round it, tall grass, bent hoops against cars (src/world/dressing/pits/); needs `streetKit`. */
+  treePits: PLAYER,
+  /** Benrath station as it is today: canopies, stairs and lifts modelled with Blender by script (src/world/stations/benrath/); needs `stations`. */
+  stationBenrath: PLAYER,
+  /** Railway and tram tracks with their real shape: rails, sleepers, ballast, points; trams grooved in the street, in grass or on
+   *  ballast by where they run (src/world/tracks/). */
+  trackBed: PLAYER,
   /** Beside the railway tracks: signals, kilometre boards, cable troughs, litter, bushes and young birches (src/world/trackside/). */
   trackside: PLAYER,
   /** Ships on the Rhine: barges, white day-trip ships, party boats and their landing stages (src/water/ships/). Off: nobody has approved them yet. */
-  ships: false,
+  ships: PLAYER,
   /** Weather that changes by itself, wet and snowy ground, rain, snow, fog (src/world/weather/). `?weather=<state>` starts with one. */
   weather: PLAYER,
   /** Police and pursuit (docs/dev/pursuit.md). */
   blaulicht: PLAYER,
+  /** Horn and blue lights by the horn key in the ambulance, the fire engine and the patrol car; the traffic forms a lane (src/siren/). */
+  siren: PLAYER,
+  /** Bicycles at racks and fences can be taken (src/player/parked.ts); needs `street` and `parkedCars`. */
+  parkedBikes: PLAYER,
   /** From three stars on being caught is an arrest: out of the car, hands on the roof, and hours later out of the nearest station on foot, the car on the pound (src/game/blaulicht/arrest.ts); needs `blaulicht`. */
   arrest: PLAYER,
   /** From four stars on the police shoot at tyres, never at people (src/game/blaulicht/shots.ts); needs `blaulicht`, and `crash` for the flat tyre. */
@@ -146,16 +207,18 @@ const DEFAULTS = {
   jobLine: PLAYER,
   /** … driving the getaway van (src/game/street/flucht/); needs `street`, and `blaulicht` for its police. */
   jobFlucht: PLAYER,
-  /** Races on the motorways (src/game/street/races/motorway.ts); needs `street` and a world that has them. Off until that world is served. */
-  motorwayRaces: false,
+  /** Races on the motorways (src/game/street/races/motorway.ts); needs `street` and a world that has them. */
+  motorwayRaces: PLAYER,
   /** Camping by the Rhine and at Unterbacher See, and in the roof tent of the big off-roader (src/game/street/camp/); needs `street`. */
   camping: PLAYER,
   /** The camping estate: a second kind of the estate with a roof tent that pops up by key, for sale and standing by two camps
    *  (src/vehicles/camper/, src/game/street/camper.ts); the key and the stands need `street`. */
   camperTent: PLAYER,
+  /** The special cars by the old roundhouse, locked, for anybody who dares (src/game/street/hall.ts); needs `street`. */
+  hallCars: PLAYER,
   /** The inside of cars as one sees it from the seat: grain and relief of each stuff, light only as far as it comes through the
-   *  windows, sunk dials, sewn wheel (src/vehicles/cabin-look/, src/player/inside/cabin-shapes.ts). Off until somebody has seen it. */
-  cabinLook: false,
+   *  windows, sunk dials, sewn wheel (src/vehicles/cabin-look/, src/player/inside/cabin-shapes.ts). */
+  cabinLook: PLAYER,
   /** Fishing at the water beside the camps, with an album (src/game/street/waterside/); needs `camping`. */
   fishing: PLAYER,
   /** Skipping stones at the same banks (src/game/street/waterside/); needs `camping`. */
@@ -166,6 +229,8 @@ const DEFAULTS = {
   swimming: PLAYER,
   /** Motor boats at moorings on the Rhine, in the harbour and on the lakes, for anybody to take (src/water/moorings.ts). */
   motorBoats: PLAYER,
+  /** Amphibious cars at a few banks, for anybody to take: they drive into the water, swim and drive out again (src/vehicles/amphibian/, spray and wake src/water/wash/); needs `swimming`. */
+  amphibian: PLAYER,
   /** Helicopters and small planes that stand ready in the city, for anybody to take (src/vehicles/air/stands.ts). */
   fliegen: PLAYER,
   /** The helicopter's way follows its nose in curves, and it pulls away and stops harder (`AGILE` in src/vehicles/helicopter.ts). */
@@ -176,6 +241,8 @@ const DEFAULTS = {
   heliRotor: PLAYER,
   /** Dust, powder snow and spray under a rotor near the ground (src/vehicles/air/rotor-wind.ts). */
   rotorWind: PLAYER,
+  /** Out of a plane in the air with a parachute; the plane flies home alone (src/vehicles/air/jump/); needs `fliegen`. */
+  parachute: PLAYER,
   /** The helicopter's winch: hooks parked cars and containers, carries them and sets them down (src/vehicles/air/winch.ts); needs `fliegen`. */
   winch: false,
   /** The current of the Rhine and the brooks: carries swimmers, boats and cars in the water (src/water/stream.ts). */
@@ -183,7 +250,7 @@ const DEFAULTS = {
   /** On foot: ring a doorbell and be gone before somebody looks (src/game/street/streich/); needs `street` and the detailed houses. */
   klingelstreich: PLAYER,
   /** The downhill trail for bicycles in the wood above Gerresheim (src/game/trail/); needs `street`. Off until the owner has seen it. */
-  trail: false,
+  trail: PLAYER,
   /** The paint shop "Zweiter Anstrich"; needs `blaulicht` too. */
   paintShop: PLAYER,
   /** The plate with the name of the district and quarter one comes into (src/ui/district/). */
@@ -193,6 +260,12 @@ const DEFAULTS = {
   liveCamera: PLAYER,
   /** Views from closer by: near behind, over the bonnet, and from the driver's seat with live instruments; the pick is kept per kind of vehicle (src/player/inside/). */
   insideViews: PLAYER,
+  /** Inner and outer mirrors that show what is behind, seen from the driver's seat (src/player/inside/mirrors.ts); needs `insideViews`. */
+  mirrors: PLAYER,
+  /** Window panes are clear when somebody looks out of the driver's or pilot's seat; from outside they stay tinted (src/vehicles/paint.ts); needs `insideViews`. */
+  clearPanes: PLAYER,
+  /** By day cabins and cockpits are shown lighter to who sits in them, in warmer leather and panels (src/vehicles/cabin-look/surface.ts); needs `cabinLook`. */
+  brightCabins: PLAYER,
   /** The pilot's seat of the helicopter and the plane in the same round of views, with live instruments (src/player/inside/flight.ts); needs `airModels`. */
   airCockpits: PLAYER,
   /** Slides after the handbrake last longer and go further (LONG in src/player/car.ts). */
@@ -205,9 +278,51 @@ const DEFAULTS = {
   kerbs: PLAYER,
   /** The water near the eye shows its current, shallow edges, a line of foam and the banks mirrored in it (src/water/river-map.ts, src/world/surfaces.ts). */
   riverLook: PLAYER,
-  riverLevel: false, // the Rhine rises and falls by the calendar: floods, dry gravel (src/water/level/), docs/dev/river-level.md
+  /** Streams stay in their bed: where the ground climbs out of the water, a stony bank is drawn instead of water (src/water/over-level.ts, src/world/surfaces.ts). */
+  waterBanks: PLAYER,
+  riverLevel: PLAYER, // the Rhine rises and falls by the calendar: floods, dry gravel (src/water/level/), docs/dev/river-level.md
+  /** Tidy borders between kinds of ground: edging stones and worn strips where paving meets green, soft broken blends between natural
+   *  grounds (src/world/surfaces.ts, src/world/seams.ts). */
+  cleanGround: PLAYER,
+  /** Kerbs of single granite stones along a smooth line, a gutter of setts, paving worked out slab by slab, and small plants in the
+   *  joints that hold up close by (src/world/kerbstones.ts, src/world/streets.ts, src/world/dressing/weed-plants.ts). */
+  realPavements: PLAYER,
+  /** The ground of streets laid even: small bumps of the survey go, pavements fall evenly to the kerb (src/world/levels.ts). Moves the solid ground too. */
+  levelStreets: PLAYER,
+  /** A paved drive from every garage and carport to the road (src/world/drives/); needs streetKit for what is kept off it. */
+  garageDrives: PLAYER,
+  /** Railings, fences, guard rails and gates near the eye throw shadows (src/world/barriers/layer.ts); needs `barriers`. */
+  furnitureShadows: PLAYER,
+  /** Fences, railings and garden gates with posts, caps and real rods, drawn only where a run closes something off
+   *  (src/world/barriers/fences.ts, runs.ts); needs `barriers`. */
+  realFences: PLAYER,
+  /** Lawn, earth, gravel, paving and asphalt without a visible repeat: patches laid by chance, slow changes of tone and their causes
+   *  (src/world/ground-variety.ts). */
+  groundVariety: PLAYER,
+  /** Every pond and stream has a level: a flat sheet with small waves fills its bed up to it (src/water/flat-water.ts, src/world/ground.ts, src/world/surfaces.ts); needs `waterBanks`. */
+  waterLevel: PLAYER,
+  /** Small waters are calm and dark, rough only below sills and at the mouths of pipes; no pale line and no strip of gravel at the edge but a wet lip of earth; stone only where something causes it (src/world/calm-water.ts, src/water/bank-causes.ts); needs `waterLevel`. */
+  calmWater: PLAYER,
+  /** Tall grass, reeds and dry stalks along the water line of streams and ditches, leaves in still corners (src/water/bank-line.ts, src/world/streambank/); needs `waterLevel`. */
+  bankPlants: PLAYER,
+  /** A concrete wall with dark openings where a small water goes into a pipe or comes out of one (src/water/channel-ends.ts, src/world/channel-ends/); needs `waterLevel`. */
+  channelEnds: false,
+  /** Walls that hold back a bank have one calm top line and the tone of old damp stone (src/world/barriers/wall-top.ts). */
+  evenWalls: PLAYER,
+  /** Beds of front gardens planted in groups with an evergreen frame and bare soil between, instead of rows (src/world/dressing/gardens/groups.ts); needs `gaerten`. */
+  gardenGroups: false,
+  /** Ponds stand at the height the survey saw of their surface and have a bed under it (src/water/flat-water.ts); needs `waterLevel`. */
+  pondBeds: PLAYER,
+  /** Ferns and ivy as bright as the lawn beside them, in damp groups away from paths; in winter most ferns are brown and flat or gone (src/world/vegetation/undergrowth.ts). */
+  undergrowth: false,
+  /** Puddles grow over minutes of rain, from the low spots and gutters outwards, and shrink slowly afterwards (src/world/weather/sim.ts). Off: in rain the wet gutters look as if snow lay in them. */
+  puddlesGrow: false,
+  /** Railings beside water, streets and paths and on stairs in one design and in whole runs (src/world/barriers/railings.ts); needs `barriers`. */
+  oneRailing: PLAYER,
   /** The dark under every vehicle worked out from its body and tyres instead of a painted patch (src/vehicles/shade.ts). */
   carShade: PLAYER,
+  /** The ground is darker close to what stands on it: posts, trunks, walls, house bases (src/world/ground-contact.ts). */
+  groundContact: PLAYER,
   /** Paint and glass near the player's car mirror the real street, from a small picture drawn now and then (src/vehicles/surroundings.ts). Off: at dusk the car mirrors its own tail lights, and the frame time is not measured. */
   carReflection: false,
   /** The helicopter with a real hull, rotor head and cockpit (src/vehicles/models/heli/); off = the plain one. */
@@ -216,26 +331,74 @@ const DEFAULTS = {
   planeModel: PLAYER,
   /** Dashboards, seats, door cards and lining (src/vehicles/cabin.ts), also in the cars and vans from files when they are driven (src/vehicles/file-cabins.ts); fittings in the bus. */
   carInteriors: PLAYER,
+  /** The three hybrid prototypes recover energy while they slow down and get it back as a push; off = their engine alone (src/vehicles/hybrid/). */
+  hybridDrive: PLAYER,
   /** Wheels with a tread, a deep rim and a vented brake disc (src/vehicles/rims.ts). */
   carRims: PLAYER,
+  /** Road paint worn where the wheels run, and asphalt with wheel tracks, age, repairs and sealed cracks by rule (src/world/street-wear/). */
+  markingWear: PLAYER,
+  /** Trains, trams and light rail with voices worked out from speed, pull, curve and track, echo below the ground, doors, chime (src/traffic/rails/sound/). Off: two recorded loops. */
+  trainSound: PLAYER,
+  /** Driver's cabs of trams, light rail and S-Bahn from inside, with desk, lever, needles and lamps (src/traffic/rails/cabin/). Off: the driver looks out before the front. */
+  trainCabs: PLAYER,
   /** Trams with the paint, the mirroring windows and the lit windows of the buses (src/traffic/stock/view.ts). */
   tramLook: PLAYER,
+  /** Finer trams from a file: cut windows and doors one looks through, a cabin, bogies, roof gear, bellows that bend (src/traffic/stock/tram-models.ts). */
+  tramModels: PLAYER,
   /** Car windows tinted and clear instead of grey (src/vehicles/paint.ts). */
   carGlass: PLAYER,
   /** A film of road dust on the paint, thick below and behind the wheels; among the traffic every car has its own share (src/vehicles/paint.ts). Off: it greys dark paint. */
   carDirt: false,
+  /** Buses and trams get dirty with the weather: spray from wet roads, dried mud and drip lines, dust; each its own share (src/vehicles/grime/); needs `weather`. */
+  vehicleGrime: PLAYER,
   /** The near cars of the traffic have the player's clear coat (src/traffic/view.ts). Off until its frame time is measured. */
   trafficCoat: false,
+  /** Small birds fly up from shrubs and hedges when somebody walks through or a car passes close by (src/world/startled/). */
+  startledBirds: PLAYER,
+  /** Herds on meadows, farm animals, horses, deer, rabbits, dogs, water birds, crows and gulls (src/world/animals/). */
+  animals: PLAYER,
   /** Real jumps: a moment of slow motion, a side view, a plate with distance, air time and height, the best one per place, ten marked
    *  places, and the key "again" (G) that puts the car back before the ramp (src/game/street/stunts/); needs `street`.
    *  Slow motion and side view are off by themselves where the computer asks for reduced motion. */
   stuntJumps: PLAYER,
   /** Pictures of the town behind the start screen while it loads (src/ui/loading/). */
   loadingPictures: PLAYER,
+  /** Other faces, from generated pictures, on the detailed bodies of four townspeople (src/people/photo-faces.ts). */
+  photoFaces: PLAYER,
   /** The key "again" also before a missed drift and to the start of a race. Off: nobody has seen it in the game yet. Needs `stuntJumps`. */
   againKey: false,
+  /** The church on Kirchplatz as a model of its own, and the evening its roof burns (src/game/events/fire/); needs `calendar`. Off until the owner has looked at it. */
+  churchFire: PLAYER,
+  /** Clear air: glow only round the sun, lamps and glints, mixed in instead of added, on every quality setting; real blacks (src/world/glow.ts). Off: the old glow with its white veil. */
+  clearView: PLAYER,
+  /** Clouds with light and shade in them and the colours of the hour in the sky at dusk and dawn (src/vendor/ruhrside/sky/); needs `weather`. Off: the thin clouds of the sky's own shader. */
+  fullClouds: PLAYER,
+  /** Rain on vehicles: drops on paint and glass, water that runs down the flanks, other drops on the windscreen (src/world/weather/drops.ts); needs `weather`. */
+  rainDrops: PLAYER,
+  /** Puddles on level roads as well as in hollows, by day too (src/world/weather/shading.ts); needs `weather`. */
+  flatPuddles: PLAYER,
+  /** Fields, woods, towns and water to the horizon instead of haze at the end of the far view, windows and worn roofs on the far houses by day (src/world/overview/land.ts); needs `overview`. */
+  farLand: PLAYER,
+  /** House fronts with depth: socles, sills, bands, eaves, doors and garage doors as real geometry, windows in walls the bake left bare,
+   *  colours that tell neighbours apart, weathering by maths (src/world/house-depth/). */
+  deepFronts: PLAYER,
+  /** Windows light up by the hour, by flat, room and shop, in warm and cool tones, with furnished rooms and curtains behind them (src/world/night/evening.ts). */
+  eveningWindows: PLAYER,
+  /** House fronts of the streets in the region's content/fronts/streets.json put together from layers: wall, ground floor, socle, cornice,
+   *  windows, bands, shutters, door and dirt, chosen per house (src/world/fronts/). */
+  houseFronts: PLAYER,
+  /** Schloss Benrath: pale rose plaster, light stone steps and figures, stone edges at the pond and the lawns (src/world/landmark-finish.ts). */
+  palaceLook: PLAYER,
+  /** Finer bodies, wheels and glass for the cars of the vehicle pack (src/vehicles/bodies/). */
+  ruhrsideCars: PLAYER,
+  /** Exits and entries of the motorways that lead nowhere are shut by a works closure (src/world/closed-exits/). */
+  closedExits: PLAYER,
+  /** Walls and roofs of a row in calm colours: one roof family, at most two of plaster besides brick (src/world/house-families/). */
+  houseFamilies: PLAYER,
   /** Shows and measures what each picture costs, by system (docs/dev/perf.md). */
   perf: false,
+  /** Draws the view as a still picture with all the detail there is: `__game.photo()` (src/photo/, docs/dev/photo-mode.md). A tool for now. */
+  photo: PLAYER,
 };
 
 export type SwitchName = keyof typeof DEFAULTS;
@@ -245,7 +408,7 @@ function fromAddress(key: 'on' | 'off' | 'only'): string[] {
 }
 
 /** A part that cannot work without another: turning the other off turns it off too, unless the address asks for it by name. */
-const NEEDS: Partial<Record<SwitchName, SwitchName>> = { signs: 'streetKit', signals: 'streetKit', parkedCars: 'streetKit', graves: 'streetKit', unkraut: 'streetKit', graffiti: 'streetKit', posters: 'streetKit', gaerten: 'streetKit', paintShop: 'blaulicht', arrest: 'blaulicht', tyreShots: 'blaulicht', skyline: 'overview', dentPlace: 'clearDents', crashGlass: 'dentPlace', looseBumper: 'dentPlace', stuntJumps: 'street', trail: 'street', againKey: 'stuntJumps', winch: 'fliegen', airCockpits: 'airModels', railRide: 'rails', calendar: 'clock', japanDay: 'calendar' };
+const NEEDS: Partial<Record<SwitchName, SwitchName>> = { ruhrsideCars: 'carShade', mirrors: 'insideViews', clearPanes: 'insideViews', brightCabins: 'cabinLook', parachute: 'fliegen', fullClouds: 'weather', rainDrops: 'weather', flatPuddles: 'weather', farLand: 'overview', amphibian: 'swimming', signs: 'streetKit', signals: 'streetKit', parkedCars: 'streetKit', parkedBikes: 'parkedCars', mouldedBins: 'parkedCars', mouldedSignals: 'signals', mouldedStops: 'signs', mouldedSigns: 'signs', mouldedShelters: 'parkedCars', graves: 'streetKit', unkraut: 'streetKit', graffiti: 'streetKit', posters: 'streetKit', gaerten: 'streetKit', treePits: 'streetKit', paintShop: 'blaulicht', arrest: 'blaulicht', tyreShots: 'blaulicht', skyline: 'overview', dentPlace: 'clearDents', crashGlass: 'dentPlace', looseBumper: 'dentPlace', stuntJumps: 'street', trail: 'street', againKey: 'stuntJumps', winch: 'fliegen', airCockpits: 'airModels', railRide: 'rails', calendar: 'clock', japanDay: 'calendar', skiRace: 'calendar', stationBenrath: 'stations', carports: 'streetKit' };
 
 const state: Record<string, boolean> = { ...DEFAULTS };
 if (search?.has('only')) for (const name of Object.keys(state)) state[name] = fromAddress('only').includes(name);

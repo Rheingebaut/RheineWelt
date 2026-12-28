@@ -24,6 +24,7 @@ import shapely
 
 ROOT = Path(__file__).resolve().parents[4]
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[1]), str(ROOT / "tools")]
+import closed  # noqa: E402
 import faces as fa  # noqa: E402
 import rails as ra  # noqa: E402
 import screens  # noqa: E402
@@ -37,8 +38,9 @@ from way import T, Ways, even  # noqa: E402
 CREDITS = ["© OpenStreetMap contributors, ODbL 1.0", "Geobasis NRW, Datenlizenz Deutschland – Zero – 2.0"]
 # where a motorway leads when the map does not say: by the way it runs (towards east/west or north/south)
 CITIES = {"A 46": ("Wuppertal", "Neuss"), "A 57": ("Krefeld", "Köln"), "A 3": ("Oberhausen", "Köln"), "A 59": ("Düsseldorf", "Leverkusen"), "A 44": ("Velbert", "Mönchengladbach"),
-          "A 535": ("Velbert", "Wuppertal"), "A 1": ("Dortmund", "Köln"), "A 52": ("Essen", "Mönchengladbach")}
-EAST = {"A 46", "A 44"}
+          "A 535": ("Velbert", "Wuppertal"), "A 1": ("Dortmund", "Köln"), "A 52": ("Essen", "Mönchengladbach"),
+          "L 418": ("W.-Ronsdorf", "Düsseldorf")}
+EAST = {"A 46", "A 44", "L 418"}
 OVER = 5.0  # metres of room under a board over the road
 turn = lambda d: float(np.arctan2(d[0], d[1]))  # a face that looks against the traffic
 parts_of = lambda v: [t.strip() for t in re.split(r"[;,]", v or "") if t.strip() and t.strip() != "none"]
@@ -55,10 +57,26 @@ class Roadside:
         self.atlas = fa.Atlas()
         self.signs, self.posts, self.need, self.notes = [], [], defaultdict(list), []
         self.taken = []
-        self.legs, self.screens, self.works = [], [], []  # gantry legs; noise walls; roadworks
+        self.legs, self.screens, self.works, self.closed = [], [], [], []  # gantry legs; noise walls; roadworks; closures at the edge of the world
         self.frames = []  # (line, metres) of the gantries
-        self.shows, self.arrows, self.extra = [], [], []  # electronic signs, lit arrows, barriers of roadworks
+        self.shows, self.arrows, self.extra = [], [], []  # electronic signs, lit arrows and crosses, barriers of roadworks
+        self.yellow = self.no_motorway()
         self.exits = self.find_exits()
+        self.beyond = closed.squares(a.beyond) if a.beyond else None
+
+    def no_motorway(self):
+        """Lines of an expressway (built like a motorway, with yellow boards) and the slip roads that touch no motorway."""
+        blue = lambda l: bool(re.match(r"A \d", l.ref or ""))
+        out = {l.id for l in self.w.paved if l.kind == "main" and not blue(l)}
+        near = defaultdict(set)
+        for m in self.w.a["meets"]:
+            here = [v["line"] for v in m["lines"] if v["line"] in self.w.lines and self.w.lines[v["line"]].fast]
+            for i in here:
+                near[i] |= set(here) - {i}
+        links = [l for l in self.w.paved if l.kind == "link" and not any(blue(self.w.lines[i]) and self.w.lines[i].kind == "main" for i in near[l.id])]
+        while more := {l.id for l in links if l.id not in out and (near[l.id] & out or re.match(r"[LB] \d", l.ref or ""))}:
+            out |= more
+        return out
 
     # ------------------------------------------------------------------ where roads part
     def find_exits(self):
@@ -99,6 +117,9 @@ class Roadside:
     def onward(self, l, s):
         """(numbers, places) of the road that goes on."""
         ref = (refs_of(l.ref) or [""])[0]
+        if (l.ref or "") in CITIES and not ref:  # the numbers of state roads stand on no board
+            d = l.dir(s)
+            return [], [CITIES[l.ref][0 if (d[0] > 0 if l.ref in EAST else d[1] < 0) else 1]]
         if ref not in CITIES:
             return ([ref] if ref else []), []
         d = l.dir(s)
@@ -129,7 +150,9 @@ class Roadside:
         return None
 
     def board(self, l, s, key, make, what, foot=1.7, light=False, more=0.0, tries=(0, -15, 15, -30, 30, -50, -70), rail=True):
-        p = make()
+        with fa.road_colours(l.id in self.yellow):
+            p = make()
+        key = f"yellow {key}" if l.id in self.yellow else key
         got = self.free_spot(l, s, p.w, tries, more)
         if not got:
             self.notes.append(f"no place: {what} on line {l.id} at {s:.0f} m")
@@ -200,9 +223,11 @@ class Roadside:
                 if self.w.room(c[None], np.array([a.v("y", s)]))[0] < 0.6 or not self.stands(a, s, c, 3.0)[0]:
                     break
                 word = l.kind == "main" and fa.sort_of(x["name"]) == "exit" and bool(x["name"])
-                p = fa.nose(word)
-                self.atlas.add(f"nose {word}", lambda: p)
-                self.signs.append({"at": c, "y": float(y), "r": turn(a.dir(s)), "light": True, "posts": [[0.0, 1.0 + p.h, 0.04]], "key": f"nose {word}", "low": 1.0, "what": "nose", "line": a.id, "s": float(s)})
+                with fa.road_colours(l.id in self.yellow):
+                    p = fa.nose(word)
+                key = f"nose {word}{' yellow' if l.id in self.yellow else ''}"
+                self.atlas.add(key, lambda: p)
+                self.signs.append({"at": c, "y": float(y), "r": turn(a.dir(s)), "light": True, "posts": [[0.0, 1.0 + p.h, 0.04]], "key": key, "low": 1.0, "what": "nose", "line": a.id, "s": float(s)})
                 break
 
     def grand(self, x):
@@ -274,8 +299,9 @@ class Roadside:
             if not rows and not junction:
                 continue
             lanes = max(1, int(round(b - a)))
-            key = f"over {rows} {junction} {lanes} {lw:.2f} {to_right}"
-            p = fa.overhead(rows, lanes, lw, to_right, junction)
+            key = f"over {rows} {junction} {lanes} {lw:.2f} {to_right}{' yellow' if l.id in self.yellow else ''}"
+            with fa.road_colours(l.id in self.yellow):
+                p = fa.overhead(rows, lanes, lw, to_right, junction)
             self.atlas.add(key, lambda p=p: p)
             made.append(((a + b) / 2 * lw + first, p, key, rows, junction))
         if not made:
@@ -424,6 +450,9 @@ class Roadside:
 
     def run(self, out):
         works.find(self, refs_of, SITES / "works.json")
+        if self.beyond is not None:
+            closed.find(self, self.beyond)
+            closed.build(self)
         self.blue()
         self.brown()
         km, invented = self.kilometres()
@@ -454,6 +483,7 @@ class Roadside:
 
         runs = ra.build(self.w, need, concrete, np.array([[p[0], p[2]] for p in self.legs + [p for e in self.screens for p in e["points"]]], float).reshape(-1, 2))
         runs += self.extra
+        ra.lift(self.w, runs)
         self.runs = runs
         posts, steel, stone, solids = ra.draw(self.soup, runs)
         delin = self.delineators(runs)
@@ -503,23 +533,27 @@ class Roadside:
         for s in self.signs:
             c, d = np.cos(s["r"]), np.sin(s["r"])
             feet += [[s["at"][0] + c * x, s["y"], s["at"][1] - d * x, r, h] for x, h, r in s["posts"]]
-        (out / "roadside-lines.json").write_text(json.dumps({"version": 1, "stretch": self.w.stretch, "rails": rails, "walls": self.screens, "feet": [[round(float(v), 3) for v in f] for f in feet], "works": self.works, "tunnels": self.tunnels()}, separators=(",", ":")))
+        (out / "roadside-lines.json").write_text(json.dumps({"version": 1, "stretch": self.w.stretch, "rails": rails, "walls": self.screens, "feet": [[round(float(v), 3) for v in f] for f in feet], "works": self.works, "closed": self.closed, "tunnels": self.tunnels()}, separators=(",", ":")))
 
     def save(self, out, folder, posts, delin, spots, files, solids):
         T_ = lambda q: self.w.square(np.asarray(q))
         sq = {t: {"v": 1, "faces": files, "guard": [], "rail": [], "delin": [], "signs": [], "displays": [], "arrows": []} for t in self.w.squares}
         r2, r3 = lambda v: round(float(v), 2), lambda v: round(float(v), 3)
-        for x, y, z, r in posts:
+        for x, y, z, r, over in posts:
             t = T_((x, z))
             if t:
+                if over:
+                    sq[t].setdefault("short", []).append(len(sq[t]["rail"]) // 4)
                 sq[t]["rail"] += [r2(x), r2(y), r2(z), r2(r)]
         for r, f, n in solids:  # a piece belongs to the square its middle lies in
+            high = ra.raised(r, ra.thin(r.p, r.y, r.sink, r.concrete * 9.0))
             own = [T_(m) for m in (f[1:, [0, 2]] + f[:-1, [0, 2]]) / 2]
             a = 0
             for i in range(1, len(own) + 1):
                 if i == len(own) or own[i] != own[a]:
                     if own[a]:
                         sq[own[a]]["guard"].append([int(a == 0), int(i == len(own))] + [v for p, m in zip((f - n * ra.FACE)[a:i + 1], n[a:i + 1]) for v in (r2(p[0]), r2(p[1]), r2(p[2]), r3(m[0]), r3(m[2]))])
+                        sq[own[a]].setdefault("raised", []).extend([len(sq[own[a]]["guard"]) - 1, int(u), int(v) - 1] for u, v in ra.runs_of(high[a:i + 1]))
                     a = i
         for q, y, r, side, free in delin:
             sq[T_(q)]["delin"] += [r2(q[0]), r2(y), r2(q[1]), r2(r), side, free]
@@ -579,6 +613,10 @@ def report(R, runs, solids, steel, stone, posts, delin, wall, km, invented, file
             s, lat, _ = l.local(np.array([[q[0], q[-1]]], float))
             if a - 5 < s[0] < b + 5 and 0 < lat[0] < l.v("right", s)[0] + 2:
                 return True
+        for c in R.closed:
+            s, lat, _ = W.lines[c["line"]].local(np.array([[q[0], q[-1]]], float))
+            if c["from"] - 1 < s[0] < c["to"] + 1 and abs(lat[0]) < 25:
+                return True
         return False
 
     bad = [q for q in bad if not on_site(q)]
@@ -627,10 +665,14 @@ def report(R, runs, solids, steel, stone, posts, delin, wall, km, invented, file
             slope = np.degrees(np.arctan((room[:-4] - room[4:]) / 4))  # closing in, the way the traffic goes
             for u, v in ra.runs_of((slope > 3.3) & (room[4:] < 1.0)):
                 k = u + int(slope[u:v].argmax())
+                if r.nose[0] and k < 6 or r.nose[1] and k > len(g) - 11:  # the round point between two roads
+                    continue
                 if 6 < r.line.local(q[k + 2:k + 3])[0][0] < r.line.L - 6:
                     steep[whose].append((round(float(slope[k]), 1), *q[k + 2].round().astype(int).tolist(), r.line.id, int(k + 2)))
             if room[0] < 1.0 and (r.free[0] or r.open[0]) and W.square(r.p[0]):
                 blunt.append((round(float(room[0]), 2), *r.p[0].round().astype(int).tolist(), r.line.id, whose, "free" if r.free[0] else "at a paving", len(r.p)))
+    above = [(*r.p[e].round().astype(int).tolist(), r.line.id) for r in runs for e in (0, -1) if r.over.any() and r.over[e] and r.free[e]]
+    print(f"rails: {sum(np.count_nonzero(r.over) for r in runs)} m above other roads, there nothing hangs under the surface; free ends that stand upright for it: {len(above)} (x, z, line)", above[:12])
     print(f"rails: {flares} free ends; closing in on their own paving at more than 3.3 deg in {len(steep['own'])} places (degrees, x, z, line, metres from its start)", sorted(steep["own"], reverse=True)[:14])
     print(f"  noses where another road comes in or leaves at more than that: {len(steep['other'])}")
     print(f"  beginning less than 1 m beside a paving: {len(blunt)} (metres, x, z, line, whose paving, why, length)", sorted(blunt)[:14])
@@ -645,6 +687,11 @@ def report(R, runs, solids, steel, stone, posts, delin, wall, km, invented, file
                 for r in runs:
                     if r.line is l and r.sign == sign:
                         bare &= ~((s >= r.s.min() - 1) & (s <= r.s.max() + 1))
+                edge = l.at(s, sign * l.v("right" if sign > 0 else "left", s))
+                for o in W.paved:  # a slip road leaves right at the portal: its own outer rail stands there
+                    if o is not l and o.fast:
+                        inn, at = o.inside(edge)
+                        bare &= (inn < -2.5) | (np.abs(o.v("y", at) - l.v("y", s)) > 1.5)
                 if bare.any():
                     print(f"  BEFORE A PORTAL of line {l.id} at {g['at']:.0f} m, {side}: {bare.sum()} of {len(s)} m without a rail")
     for p in R.legs:
@@ -678,6 +725,8 @@ def report(R, runs, solids, steel, stone, posts, delin, wall, km, invented, file
     print("signs inside the squares:", dict(kinds))
     for w in R.works:
         print(f"  ROADWORKS {w}")
+    for c in R.closed:
+        print(f"  CLOSED {c}")
     for g in R.shows:
         if W.square(g["board"][::2]):
             print(f"  display {g['id']} ({g['sure']}): {len(g['lanes'])} lanes, shows {g['limit']}, line {g['line']} {g['from']:.0f} to {g['to']:.0f} m, x {g['board'][0]:.0f} z {g['board'][2]:.0f}")
@@ -693,6 +742,7 @@ if __name__ == "__main__":
     ap.add_argument("stretch", type=Path)
     ap.add_argument("--strip", type=Path, required=True)
     ap.add_argument("--km", type=Path, required=True)
+    ap.add_argument("--beyond", type=Path, nargs="+", help="manifest.json of every world the stretch is joined to: motorways that lead to none of their squares are closed")
     ap.add_argument("--out", type=Path)
     a = ap.parse_args()
     R = Roadside(a)

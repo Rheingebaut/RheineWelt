@@ -1,12 +1,23 @@
 // The visible ground of one tile, built from the same height grid and the same
 // cell diagonal as `groundAt` and the physics heightfield.
+import pondLevels from '@region/content/water/pond-levels.json';
 import * as THREE from 'three';
-import type { GroundAt } from '../core/types';
+import { isOn } from '../core/switches';
+import type { BarrierLine, GroundAt, WaterShape } from '../core/types';
+import { noteBank } from '../water/bank-line';
+import { hasLevel, noteCauses } from '../water/bank-causes';
+import { noteSheet, waterLevels, waterSheet, type WaterLevels } from '../water/flat-water';
+import { overWater } from '../water/over-level';
 import { boundsOfTiles, type HeightTile } from './heightgrid';
 import { geometryOf, still } from './meshes';
 import { makeLandMaterial } from './surfaces';
+import type { TileSink } from './tiles/stream';
 
-export function buildGroundGeometry(t: HeightTile, groundAt: GroundAt): THREE.BufferGeometry {
+const WALLS = new Set(['retaining_wall', 'wall', 'city_wall']);
+const levels = (): boolean => isOn('waterLevel') && isOn('waterBanks');
+
+/** `water`: the waters on and round the tile; the shader keeps them in their beds (switch `waterBanks`); `barriers`: walls among them end the sheet of water. */
+export function buildGroundGeometry(t: HeightTile, groundAt: GroundAt, water: readonly WaterShape[] = [], barriers: readonly BarrierLine[] = []): THREE.BufferGeometry {
   const s = t.samples;
   const n = s - 1;
   const step = t.size / n;
@@ -55,10 +66,60 @@ export function buildGroundGeometry(t: HeightTile, groundAt: GroundAt): THREE.Bu
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  // without water the attribute is left out: the shader then reads 0
+  const walls = barriers.filter((b) => WALLS.has(b.kind)).map((b) => b.line);
+  const level = levels() ? waterLevels(water, t, groundAt, walls, isOn('pondBeds'), isOn('pondBeds') ? pondLevels.ponds : {}) : null;
+  // the bed of a pond is drawn under its level; who walks there still walks on the surveyed heights
+  if (level && isOn('pondBeds')) level.over.forEach((o, k) => o < 0 && (pos[k * 3 + 1] = Math.min(pos[k * 3 + 1]!, level.level[k]! + o)));
+  const over = level ? level.over : isOn('waterBanks') && !levels() ? overWater(water, t, groundAt) : null;
+  if (level) g.userData.waterLevels = level;
+  if (level && (isOn('calmWater') || isOn('bankPlants'))) noteCauses(level, water, walls, t);
+  if (level && !isOn('calmWater')) delete level.rough; // the plants only ask for stone
+  if (level && isOn('calmWater')) {
+    // on the ground the attribute of the sheet says 0 = not the sheet, and in its last place where the bank is stone
+    const causes = new Uint8Array(s * s * 4);
+    level.stone!.forEach((v, k) => (causes[k * 4 + 3] = Math.round(255 * v)));
+    g.setAttribute('waterSheet', new THREE.BufferAttribute(causes, 4, true));
+  }
+  if (over) g.setAttribute('waterOver', new THREE.BufferAttribute(over, 1));
   g.setIndex(new THREE.BufferAttribute(idx, 1));
   g.computeBoundingSphere();
   g.computeBoundingBox();
   return g;
+}
+
+/** The waters whose shore is drawn as a strip of gravel: with `calmWater` only those without a level, as the others end in turf. */
+export function painted(ground: THREE.Mesh, t: HeightTile, water: readonly WaterShape[]): readonly WaterShape[] {
+  const w = ground.geometry.userData.waterLevels as WaterLevels | undefined;
+  return isOn('calmWater') ? water.filter((s) => !hasLevel(w, t, s)) : water;
+}
+
+/**
+ * The water of a tile as a flat sheet at its level (switch `waterLevel`), null without. It is drawn with the ground's own
+ * material, so it needs no shader program of its own; the attribute `waterSheet` tells it from the ground.
+ * `solid`: it also carries whoever is on the water, for as long as it is drawn.
+ */
+export function buildWater(ground: THREE.Mesh, t: HeightTile, solid?: { id: string; sink: Pick<TileSink, 'openTile' | 'addMesh' | 'removeTile'> }): THREE.Mesh | null {
+  const w = ground.geometry.userData.waterLevels as WaterLevels | undefined;
+  delete ground.geometry.userData.waterLevels;
+  const s = w && waterSheet(w, t);
+  if (!s) return null;
+  const uv: number[] = [];
+  for (let i = 0; i < s.position.length; i += 3) uv.push((s.position[i]! - t.x0) / t.size, 1 - (s.position[i + 2]! - t.z0) / t.size);
+  const g = geometryOf({ position: [s.position, 3], uv: [uv, 2], waterOver: [s.over, 1], waterSheet: [s.sheet, 4] }, s.index);
+  g.computeVertexNormals();
+  g.computeBoundingSphere();
+  g.computeBoundingBox();
+  g.addEventListener('dispose', noteSheet(w, t));
+  if (solid) {
+    const id = `${solid.id} water`;
+    solid.sink.openTile(id);
+    solid.sink.addMesh(id, { vertices: Float32Array.from(s.position), indices: Uint32Array.from(s.index), kind: 'ground' });
+    g.addEventListener('dispose', () => solid.sink.removeTile(id));
+  }
+  if (isOn('bankPlants')) g.addEventListener('dispose', noteBank(w, t));
+  const m = still(new THREE.Mesh(g, ground.material), 'water sheet', 'receive');
+  return m;
 }
 
 /**

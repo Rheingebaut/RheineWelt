@@ -9,11 +9,11 @@ import { angle } from './sight';
 export const SHOTS = {
   from: 4 as Stage,
   /** Metres to the car. */
-  near: 7, far: 45,
+  near: 5, far: 50,
   /** Seconds he aims, and until anybody aims again. */
-  aim: 1.5, pause: 6,
-  /** Seconds after the chase got that hot before the first one. */
-  first: 5,
+  aim: 1.2, pause: 6,
+  /** Seconds after the chase got that hot before the first one, and after they found him again: a chase of 40 seconds should bring one. */
+  first: 2.5, again: 1,
   /** Chance to hit when near and slow; what distance and speed (m/s) take from it. */
   hit: 0.75, byFar: 0.45, bySpeed: 0.012, least: 0.12,
   /** A car on this many flat tyres is left alone. */
@@ -83,8 +83,13 @@ export class Shooting {
 
   /** `clear`: nothing solid between two points. Returns the shot that was fired in this step. */
   update(dt: number, stage: Stage, hunting: boolean, t: Target | null, units: readonly Unit[], people: readonly XZ[], clear: (a: Vec3, b: Vec3) => boolean): Shot | null {
-    if (!hunting || stage < SHOTS.from || !t || t.flat.length >= SHOTS.most) {
+    if (stage < SHOTS.from || !t || t.flat.length >= SHOTS.most) {
       this.rest();
+      return null;
+    }
+    if (!hunting) {
+      this.aiming = null;
+      this.wait = Math.max(this.wait, SHOTS.again);
       return null;
     }
     const a = this.aiming;

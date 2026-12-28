@@ -1,0 +1,123 @@
+{
+ "about": "Bridges for tools/bake/full_area/one_deck.py. box: x0, z0, x1, z1; decks: the decks that become one (structure in bridges/crossings.json); between: ways of one direction, the rail stands on their left; cut: passage for a house below that reaches through the deck. level false: the decks keep their heights, only the rail and the slopes at the ends are made.",
+ "bridges": [
+  {
+   "name": "Rheinkniebrücke",
+   "box": [
+    -7760,
+    -8400,
+    -6580,
+    -7220
+   ],
+   "between": [
+    "w68906544",
+    "w4532363",
+    "w1507511966",
+    "w145472744",
+    "w245377800",
+    "w194845070",
+    "w145472743",
+    "w146605212"
+   ],
+   "cut": [
+    {
+     "square": "-15_-16",
+     "box": {
+      "structure": "house-DENW20AL0000rPgf",
+      "centre": [
+       -7041.5,
+       -7614.0
+      ],
+      "along": [
+       -0.62201,
+       -0.78301
+      ],
+      "half": [
+       27.0,
+       15.0
+      ],
+      "y": [
+       45.0,
+       60.2
+      ]
+     }
+    }
+   ],
+   "decks": [
+    "deck-w49010919",
+    "deck-w4532363",
+    "deck-w145472743",
+    "deck-w145475957",
+    "deck-w151250775",
+    "deck-w369743475"
+   ]
+  },
+  {
+   "name": "Theodor-Heuss-Brücke",
+   "box": [
+    -8210,
+    -11340,
+    -6560,
+    -10000
+   ],
+   "between": [
+    "w157966319",
+    "w1382532819",
+    "w4440598",
+    "w58724161",
+    "w6193515"
+   ],
+   "decks": [
+    "deck-w4440565",
+    "deck-w4440598",
+    "deck-w143258468",
+    "deck-w413161065",
+    "deck-w143258483"
+   ],
+   "level": false
+  },
+  {
+   "name": "Oberkasseler Brücke",
+   "box": [
+    -7260,
+    -9040,
+    -6460,
+    -8860
+   ],
+   "decks": [
+    "deck-w142750745",
+    "deck-w369744127"
+   ],
+   "level": false
+  },
+  {
+   "name": "Südbrücke",
+   "box": [
+    -10040,
+    -5560,
+    -9040,
+    -5220
+   ],
+   "decks": [
+    "deck-w145411941",
+    "deck-w468511901"
+   ],
+   "level": false
+  },
+  {
+   "name": "Fleher Brücke",
+   "box": [
+    -6700,
+    -4120,
+    -6340,
+    -2760
+   ],
+   "decks": [
+    "deck-w372549311",
+    "deck-w154653058",
+    "deck-w500532313"
+   ],
+   "level": false
+  }
+ ]
+}

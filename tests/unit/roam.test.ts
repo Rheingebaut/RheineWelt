@@ -30,6 +30,13 @@ function city(known: (x: number, z: number) => boolean, sees: Surroundings['sees
       const next = bus.s + bus.nose + 1;
       bus.service!.stops = way.service.stops.filter((q) => q.s > next);
     },
+    place: (bus, way, stop) => {
+      bus.path = way.path;
+      bus.service!.stops = way.service.stops.filter((q) => q.s >= stop.s).map((q) => ({ ...q }));
+      bus.jumpTo(stop.s - bus.nose, town.standAt);
+      bus.staying = stop.stay;
+      return true;
+    },
     has: (bus) => sim.vehicles.includes(bus),
     leave: (bus) => sim.leave(bus),
   });
@@ -79,6 +86,38 @@ describe('buses of the city near the player', () => {
     expect(grown).toBeGreaterThan(0);
     expect(leap, 'metres in one step beside its speed').toBeLessThan(0.15);
     expect(went).toBeGreaterThan(300);
+  });
+
+  it('knows the stops ahead on its line, and stands at the one asked for as soon as the roads there are read', () => {
+    let read = true;
+    const c = city(() => read);
+    Object.assign(c.env, { x, z });
+    c.run(1, () => {}, true);
+    const found = c.buses.runs.map(({ bus }) => ({ bus, ahead: c.buses.ahead(bus)! })).map((r) => ({ ...r, to: r.ahead.find((q) => Math.hypot(q.x - r.bus.x, q.z - r.bus.z) > 60 && q.x > b.x0 + 60 && q.x < b.x1 - 60 && q.z > b.z0 + 60 && q.z < b.z1 - 60) })).find((r) => r.to);
+    expect(found, 'a bus with a stop farther on in the small town').toBeDefined();
+    const { bus, ahead } = found!;
+    const to = found!.to!;
+    ahead.reduce((p, q) => (expect(q.s).toBeGreaterThan(p.s), expect(q.seconds).toBeGreaterThan(p.seconds), q));
+    bus.carries = true;
+    read = false;
+    expect(c.buses.bring(bus, to), 'not read yet').toBe(false);
+    read = true;
+    expect(c.buses.bring(bus, to)).toBe(true);
+    Object.assign(c.env, { x: to.x, z: to.z });
+    const front = { x: 0, z: 0, y: null as number | null };
+    bus.path.at(bus.s + bus.nose, front);
+    expect(Math.hypot(front.x - to.x, front.z - to.z)).toBeLessThan(15);
+    // its body lies along its way, not across it
+    const back = { x: 0, z: 0, y: null as number | null };
+    bus.path.at(bus.s - bus.base, back);
+    bus.path.at(bus.s, front);
+    expect(Math.cos(Math.atan2(back.x - front.x, back.z - front.z) - bus.heading)).toBeGreaterThan(0.99);
+    expect(c.buses.ahead(bus)![0]?.name).toBe(ahead[ahead.indexOf(to) + 1]?.name);
+    c.run(5);
+    expect(bus.v).toBe(0);
+    c.run(40);
+    expect(c.sim.vehicles).toContain(bus);
+    expect(bus.rolled).toBeGreaterThan(15);
   });
 
   it('is taken away when the player is far', () => {

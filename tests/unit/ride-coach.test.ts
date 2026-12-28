@@ -1,9 +1,13 @@
 // The coach from inside: windows where the body outside has them, seats inside the walls, a free look from his seat.
-import { describe, expect, it } from 'vitest';
-import { roomOf } from '../../src/traffic/rails/ride/coach';
-import { LENGTH, type PartId } from '../../src/traffic/stock/parts';
+import { describe, expect, it, vi } from 'vitest';
+import * as THREE from 'three';
+import { Coach, roomOf } from '../../src/traffic/rails/ride/coach';
+import { LENGTH, part, type PartId } from '../../src/traffic/stock/parts';
 
-const BODIES: PartId[] = ['coach', 'control', 'low_short', 'low_mid', 'low_long', 'low_tail', 'new_short', 'new_long', 'old_front', 'old_middle', 'old_rear'];
+// no page here to paint the pictures of the walls on
+vi.mock('../../src/world/stations/look', async (real) => ({ ...(await real<object>()), stationMaterials: () => ({ kit: new THREE.MeshBasicMaterial() }) }));
+
+const BODIES: PartId[] = ['coach', 'control', 'low_short', 'low_mid', 'low_long', 'low_tail', 'new_short', 'new_long', 'old_front', 'old_middle', 'old_rear', 'u_front', 'u_rear', 'bus', 'bus_front', 'bus_rear'];
 
 describe('the inside of a coach', () => {
   it.each(BODIES)('%s has a seat by a window one can look out of', (id) => {
@@ -35,4 +39,17 @@ describe('the inside of a coach', () => {
   });
 
   it('is no room in the engine', () => expect(roomOf('loco')).toBeNull());
+});
+
+describe('the body he looks out of', () => {
+  it('is not drawn as long as he sits in it, and only that one', () => {
+    const coach = new Coach(new THREE.Scene(), { value: 0 }, 1);
+    const [a, b] = [part('low_mid'), part('low_mid')];
+    expect(coach.show(a)).not.toBeNull();
+    expect([a.within, b.within ?? false]).toEqual([true, false]);
+    coach.show(b);
+    expect([a.within, b.within]).toEqual([false, true]);
+    coach.hide();
+    expect([a.within, b.within]).toEqual([false, false]);
+  });
 });

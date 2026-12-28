@@ -1,0 +1,8 @@
+[
+  { "id": "oberkassel", "name": "Amphibienauto auf den Rheinwiesen", "x": -7635.6, "z": -7920.1, "nose": 180 },
+  { "id": "volmerswerth", "name": "Amphibienauto am Volmerswerther Rheinufer", "x": -6663.6, "z": -3914.5, "nose": 158 },
+  { "id": "loerick", "name": "Amphibienauto am Löricker Rheinufer", "x": -8870.9, "z": -11311.9, "nose": 23 },
+  { "id": "faehre", "name": "Amphibienauto an der Urdenbacher Fähre", "x": -1129, "z": 2531, "nose": 202 },
+  { "id": "unterbach", "name": "Amphibienauto am Unterbacher See", "x": 1093.7, "z": -4640.2, "nose": 23 },
+  { "id": "elbsee", "name": "Amphibienauto am Elbsee", "x": 2578.6, "z": -4087, "nose": 135 }
+]

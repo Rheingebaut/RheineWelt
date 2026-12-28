@@ -202,6 +202,8 @@ export class Walkers {
   readonly list: Walker[] = [];
   /** Hour of the day (0 to 24) for the mix; the picture shows an afternoon. */
   hour = 15.5;
+  /** Factor of the weather on everybody's walk. */
+  private hurry = 1;
   /** Counted for tests. */
   readonly counts = { spawned: 0, gone: 0, jumps: 0, falls: 0, trapped: 0, cuts: 0, struck: 0 };
   /** Tests: called with every coming and going. */
@@ -232,6 +234,12 @@ export class Walkers {
 
   constructor(private ctx: WalkersContext) {
     this.zones = new Zones(ctx.tiles);
+  }
+
+  /** The hour of the day, and how much faster than usual people walk in this weather (`Weather.people`). */
+  setDay(hour: number, hurry: number): void {
+    this.hour = hour;
+    this.hurry = hurry;
   }
 
   /** Cars, buses and trams that move (or stand) in the streets. The list is kept and read every step. */
@@ -484,7 +492,7 @@ export class Walkers {
   room(x: number, z: number, y: number, boxes: readonly MovingBox[]): boolean {
     const { world } = this.ctx;
     const g = world.standAt(x, z);
-    if (g === null || Math.abs(g - y) > 0.4 || world.forbidden(x, z) || !world.free(x, z, g)) return false;
+    if (g === null || Math.abs(g - y) > 0.4 || world.forbidden(x, z, g) || !world.free(x, z, g)) return false;
     for (const b of boxes) if ((b.y === undefined || Math.abs(b.y - y) < 2.5) && (outOfBox(b, x, z, BODY + 0.1) || dangerFrom(b, x, z))) return false;
     for (const w of this.list) if (Math.hypot(w.x - x, w.z - z) < (lies(w) ? 1.6 : 0.65)) return false;
     return !this.strangers.some((p) => Math.hypot(p.x - x, p.z - z) < 0.65);
@@ -714,6 +722,11 @@ export class Walkers {
     return this.onDeck(w) ? w.on.y : ground + this.ctx.roadLiftAt(w.x, w.z);
   }
 
+  /** Drivers out of their cars have a pace of their own. */
+  private hurryOf(w: Walker): number {
+    return w.driver ? 1 : this.hurry;
+  }
+
   private walk(w: Walker, dt: number, player: Player): void {
     const on = pointOnWay(w.way, w.s, w.on.i, w.on);
     // right of the way is (−dz, dx)
@@ -747,7 +760,8 @@ export class Walkers {
       const other = fit(w.d - Math.sign(shift) * (4 * BODY + 0.2 - Math.abs(shift)));
       if (Math.abs(other - w.d) > Math.abs(want - w.d)) want = other;
     }
-    let pace = w.pace;
+    const hurry = this.hurryOf(w);
+    let pace = w.pace * hurry;
     const past = this.pastCars(w, want, left, right);
     if (past === null) pace = 0;
     else want = past;
@@ -775,7 +789,8 @@ export class Walkers {
       mx = nx - w.x;
       mz = nz - w.z;
       far = Math.hypot(mx, mz);
-      const most = (Math.max(w.v, 0.4) + 0.5) * dt;
+      // no faster in the rain than in the dry: more would be a run
+      const most = (Math.max(w.v / hurry, 0.4) + 0.5) * dt;
       k = far > most ? most / far : 1;
     };
     aim();
@@ -857,7 +872,7 @@ export class Walkers {
     const y = world.standAt(x, z);
     if (y === null) return false;
     if (this.onDeck(w)) return !isClosedToWalkers({ x, z });
-    return Math.abs(y - w.y) < 0.6 && world.free(x, z, y) && !world.forbidden(x, z);
+    return Math.abs(y - w.y) < 0.6 && world.free(x, z, y) && !world.forbidden(x, z, y);
   }
 
   /** On a bridge: the way itself runs well above the ground. */
@@ -1018,7 +1033,7 @@ export class Walkers {
       const x = w.x + dx * Math.min(m, metres);
       const z = w.z + dz * Math.min(m, metres);
       const g = world.standAt(x, z);
-      if (g === null || Math.abs(g - y) > 0.45 || world.forbidden(x, z) || !world.free(x, z, g)) return false;
+      if (g === null || Math.abs(g - y) > 0.45 || world.forbidden(x, z, g) || !world.free(x, z, g)) return false;
       for (const b of this.close) if (b !== w.fear && outOfBox(b, x, z)) return false;
       y = g;
     }
@@ -1168,7 +1183,7 @@ export class Walkers {
     const dz = w.hz - w.z;
     const d = Math.hypot(dx, dz);
     if (d < 0.12) return this.onWay(w);
-    const v = Math.min(w.pace, d / dt);
+    const v = Math.min(w.pace * this.hurryOf(w), d / dt);
     let x = w.x + (dx / d) * v * dt;
     let z = w.z + (dz / d) * v * dt;
     w.heading = Math.atan2(-dx, -dz);
@@ -1220,7 +1235,7 @@ export class Walkers {
     const x = w.x + (dx / d) * m;
     const z = w.z + (dz / d) * m;
     const y = this.ctx.world.standAt(x, z);
-    if (y === null || Math.abs(y - w.y) > 0.4 || this.ctx.world.forbidden(x, z) || !this.ctx.world.free(x, z, y)) return;
+    if (y === null || Math.abs(y - w.y) > 0.4 || this.ctx.world.forbidden(x, z, y) || !this.ctx.world.free(x, z, y)) return;
     put(w, x, z);
     if (w.mode === 'walk') w.d = (x - w.on.x) * -w.on.dz + (z - w.on.z) * w.on.dx;
   }

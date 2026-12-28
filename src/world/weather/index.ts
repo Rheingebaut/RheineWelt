@@ -9,6 +9,7 @@
 // `weather.changed` and `weather.thunder`. Nothing here changes how others behave.
 // Cheats and other parts get it as `WeatherApi` (below), a part of the same object.
 // Switched by `isOn('weather')`. Off means: nothing is made, the look is as before.
+import { warmLater } from '../../core/warm';
 import * as THREE from 'three';
 import type { Events } from '../../core/events';
 import type { SaveService } from '../../core/save';
@@ -17,6 +18,8 @@ import { river } from '../../water/river-map';
 import type { Vec3, WorldApi } from '../../core/types';
 import type { FollowCamera } from '../../player/camera';
 import type { CarProfile } from '../../player/profiles';
+import { showGrime } from '../../vehicles/grime';
+import { GrimeState } from '../../vehicles/grime/state';
 import type { Look, LookParts, Quality } from '../look';
 import { SURFACE_CLASSES, detailTexture, type SurfaceClass } from '../surfaces';
 import { vegetationUniforms } from '../vegetation/foliage';
@@ -25,11 +28,12 @@ import { Falling, type FallBudget } from './fall';
 import { Forecast, dateOf, seasonOf, type CalendarStart, type DatedSky, type ForecastDay } from './forecast';
 import { Hollows } from './hollows';
 import { Lens } from './lens';
-import { WeatherLight, smooth } from './light';
+import { WIND, WeatherLight, smooth } from './light';
 import { Puffs } from './puffs';
 import { Shelter } from './shelter';
+import { nowhere, warmTwin } from './warm';
 import { shadingKey, weatherShader } from './shading';
-import { WeatherSim, type Strike, type WeatherValues } from './sim';
+import { WeatherSim, spread, type Strike, type WeatherValues } from './sim';
 import { STATES, WEATHER_STATES, gripFactor, type Season, type WeatherState } from './states';
 import { Bolt, playThunder } from './thunder';
 import { wx } from './uniforms';
@@ -45,7 +49,7 @@ const FIRST_HOUR = 15;
 /** Trees were drawn for this much wind (length of `uWind` 1.0). */
 const WIND_NORMAL = 3;
 /** The wind always blows from the north-west to the south-east, so that trees never turn on the spot. */
-const WIND_DIR = { x: 0.8, z: 0.6 };
+const WIND_DIR = WIND;
 const SAVE_EVERY = 15;
 /** Seconds the picture takes to go over to a weather that was set and did not come by itself. */
 const SET_FADE = 1.6;
@@ -120,8 +124,8 @@ export interface Weather {
 
   /** Factor on the dry grip of a ground class: 1 = dry. */
   grip(surface: SurfaceClass): number;
-  /** The same for a spot in the world; dry under roofs and bridges. Multiply `world.gripAt` with it. */
-  gripAt(x: number, z: number): number;
+  /** The same for a spot in the world; dry under roofs and bridges. Comes on top of `world.gripAt`, which stays the ground's own. */
+  gripAt(x: number, z: number, y?: number): number;
   /** How far somebody can see who sees `clear` metres in clear weather. */
   sight(clear: number): number;
   /** What people on the street want to do. */
@@ -141,7 +145,7 @@ export interface Weather {
 export interface WeatherWorld extends Pick<WorldApi, 'groundAt' | 'gripAt'> {
   readonly group: THREE.Object3D;
   readonly vegetation: Vegetation | null;
-  surfaceAt(x: number, z: number): number;
+  surfaceAt(x: number, z: number, y?: number): number;
 }
 export interface WeatherPlayer {
   readonly mode: 'foot' | 'car';
@@ -183,7 +187,9 @@ const gripTable = (v: WeatherValues): Record<SurfaceClass, number> =>
 
 class LiveWeather implements Weather {
   readonly enabled = true;
-  private sim = new WeatherSim();
+  private sim = Object.assign(new WeatherSim(), { grows: isOn('puddlesGrow') });
+  /** What this weather leaves on the vehicles (switch `vehicleGrime`). */
+  private grime = new GrimeState();
   private cast: Forecast;
   /** Hours since midnight of the first day. */
   private hours = FIRST_HOUR;
@@ -226,7 +232,7 @@ class LiveWeather implements Weather {
     this.cast = this.draws(1 + Math.floor(Math.random() * 1e6));
     this.shelter = new Shelter(o.renderer);
     wx.wxNoise.value = detailTexture();
-    o.scene.add(this.falling.group, this.puffs.mesh, this.bolt.mesh);
+    o.scene.add(this.falling.group, this.puffs.mesh, this.bolt.mesh, warmTwin(this.puffs.mesh), warmTwin(this.bolt.mesh, nowhere()));
     o.look.extend((parts) => {
       this.light = new WeatherLight(parts);
       this.lens = new Lens(parts.output, new THREE.Vector4());
@@ -251,6 +257,7 @@ class LiveWeather implements Weather {
     o.events.on('arcade.start', () => (this.frozen = true));
     o.events.on('arcade.close', () => (this.frozen = false));
     o.events.on('area.ready', () => this.shelter.refresh());
+    warmLater('weather', () => (this.shelter.warm(), this.light.warm()));
     globalThis.addEventListener?.('keydown', (e) => {
       if (e.code !== 'F9' || e.repeat) return;
       e.preventDefault();
@@ -343,6 +350,8 @@ class LiveWeather implements Weather {
     }
     this.arrived = false;
     for (let left = dt; left > 0; left -= 0.5) this.sim.step(Math.min(0.5, left));
+    this.grime.step(dt, this.sim.now);
+    showGrime(this.grime.now);
   }
 
   // ---------------------------------------------------------------- what others read
@@ -350,11 +359,11 @@ class LiveWeather implements Weather {
     return gripFactor(surface, this.sim.now);
   }
 
-  gripAt(x: number, z: number): number {
+  gripAt(x: number, z: number, y?: number): number {
     const v = this.sim.now;
     if (!this.world || (v.wet < 0.01 && v.snowCover < 0.01)) return 1;
-    if (this.dryAt(x, z)) return 1;
-    return this.grip(SURFACE_CLASSES[this.world.surfaceAt(x, z)] ?? 'unknown');
+    if (this.dryAt(x, z, y)) return 1;
+    return this.grip(SURFACE_CLASSES[this.world.surfaceAt(x, z, y)] ?? 'unknown');
   }
 
   /** Under a roof or a bridge, by the physics; remembered per square metre for a while. */
@@ -425,16 +434,17 @@ class LiveWeather implements Weather {
     this.sinceSave += dt;
     if (this.sinceSave > SAVE_EVERY) {
       this.sinceSave = 0;
-      this.o.save?.set('weather', { seed: this.cast.seed, hours: this.hours, byHand: this.byHand, sim: this.sim.save() });
+      this.o.save?.set('weather', { seed: this.cast.seed, hours: this.hours, byHand: this.byHand, sim: this.sim.save(), grime: this.grime.now });
     }
   }
 
   private load(): void {
-    const d = this.o.save?.get('weather') as { seed?: number; hours?: number; byHand?: boolean; sim?: unknown } | null | undefined;
+    const d = this.o.save?.get('weather') as { seed?: number; hours?: number; byHand?: boolean; sim?: unknown; grime?: unknown } | null | undefined;
     if (!d || typeof d.seed !== 'number' || typeof d.hours !== 'number' || !Number.isFinite(d.hours) || !this.sim.load(d.sim)) return;
     this.cast = this.draws(d.seed);
     this.hours = Math.max(0, d.hours);
     this.byHand = d.byHand === true;
+    this.grime.load(d.grime);
     this.jump = true;
   }
 
@@ -511,10 +521,10 @@ class LiveWeather implements Weather {
 
   /** Called by the look right before it draws; also while the game is held or paused. */
   private draw(parts: LookParts, camera: THREE.PerspectiveCamera): void {
-    const real = performance.now();
+    const real = parts.now();
     // the picture may run while the game stands: then only blending goes on
     const dt = this.pending;
-    const blend = Math.max(dt, Math.min(0.1, (real - this.lastDraw) / 1000));
+    const blend = Math.max(dt, Math.min(0.1, (real - this.lastDraw) / 1000), 0);
     this.pending = 0;
     this.lastDraw = real;
     const v = this.seenNow(blend);
@@ -527,12 +537,12 @@ class LiveWeather implements Weather {
     }
     const budget = BUDGET[q];
     const ground = this.world?.groundAt(this.eye.x, this.eye.z) ?? this.eye.y - 1.7;
-    this.light.update(v, this.sim.flash, this.bearing, this.eye.y, ground, blend, budget.bake, !this.drawn);
+    this.light.update(v, this.sim.flash, this.bearing, this.eye, ground, blend, budget.bake, !this.drawn);
     this.drawn = true;
 
     const wet = v.wet > 0.003 || v.puddles > 0.003 || v.snowCover > 0.003;
     const falls = v.rain > 0.003 || v.snow > 0.003;
-    wx.wxGround.value.set(v.wet, v.puddles, v.snowCover, wet || falls ? 1 : 0);
+    wx.wxGround.value.set(v.wet, this.sim.grows ? spread(v.puddles) : v.puddles, v.snowCover, wet || falls ? 1 : 0);
     wx.wxAir.value.set(v.rain, v.snow, (wx.wxAir.value.z + dt) % 3600, v.wind);
     if (this.world && (wet || falls)) {
       this.shelter.update(this.eye, ground, this.world.group, this.world.vegetation, blend);
@@ -546,7 +556,7 @@ class LiveWeather implements Weather {
     river.mirror.value = picture && byWater ? 1 : 0;
     wx.wxPicture.value = picture ?? wx.wxNoise.value;
     wx.wxMirror.value = picture && v.wet > 0.05 ? budget.mirror : 0;
-    wx.wxPictureMatrix.value.copy(this.lastView);
+    wx.wxPictureMatrix.value.copy(parts.lastView() ?? this.lastView);
     this.lastView.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
 
     const wind = { x: WIND_DIR.x * v.wind, z: WIND_DIR.z * v.wind };
@@ -561,11 +571,12 @@ class LiveWeather implements Weather {
     this.leaves(parts);
 
     const p = this.player;
-    const behindGlass = !!p && p.mode === 'car' && p.cam.firstPerson();
+    const cab = !!p && p.mode === 'foot' && !!p.windscreen?.(); // of a train
+    const behindGlass = !!p && (p.mode === 'car' || cab) && p.cam.firstPerson();
     this.toRoof = behindGlass && falls ? (this.dryAt(this.eye.x, this.eye.z, this.eye.y - 1.5) ? 0 : Math.max(v.rain * 1.15, v.snow * 0.4)) : 0;
-    this.lens.update(Math.min(1, this.toRoof), v.rain, dt, camera.aspect);
+    this.lens.update(Math.min(1, this.toRoof), v.rain, dt, camera.aspect, p?.mode === 'car' ? (p.car?.forwardSpeed() ?? 0) : 0, height);
     // from the driver's seat they sit on the windscreen, and none falls in the cabin
-    const seat = behindGlass && p.viewNow?.() === 'seat' && !p.cam.behind;
+    const seat = behindGlass && (cab || p.viewNow?.() === 'seat') && !p.cam.behind;
     this.lens.onGlass(seat && this.toRoof > 0 ? (p.windscreen?.() ?? null) : null, camera, parts.depth());
     this.falling.clear.value = seat ? 1.1 : 0;
   }
@@ -596,7 +607,7 @@ class LiveWeather implements Weather {
 
   debugState(): object {
     return {
-      ...this.getWeather(), flash: this.sim.flash, thunders: this.thunders.length,
+      ...this.getWeather(), grime: { ...this.grime.now }, flash: this.sim.flash, thunders: this.thunders.length,
       shelter: this.shelter.stats, hollowsMs: this.hollows?.ms ?? 0, bakes: this.light.bakes, lens: this.toRoof, today: dateOf(this.start, Math.floor(this.hours / 24)),
     };
   }

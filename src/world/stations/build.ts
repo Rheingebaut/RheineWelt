@@ -2,8 +2,10 @@
 // height of its first end. Every piece of furniture faces −z at heading 0, its foot at y = 0.
 import * as THREE from 'three';
 import { rgb, Shape, type Rgb } from '../market/shape';
+import { coversOf, floorOf, type FloorPiece } from './benrath/floor';
+import { fitOf, hanging, MAST, ownKind } from './benrath/plan';
 import { PICTURE, SLABS } from './look';
-import { guarded, lengthOf, ramps, surface, topAt, walls, type P3, type Platform } from './plan';
+import { flights, guarded, lengthOf, ramps, surface, topAt, walls, type P3, type Platform } from './plan';
 
 const CONCRETE = rgb(0x9a9890);
 const KERB = rgb(0xc4c2ba);
@@ -12,6 +14,8 @@ const STEEL = rgb(0x5d6468);
 const DARK = rgb(0x2b2f33);
 const WOOD = rgb(0x8a5a33);
 const GREY = rgb(0xb9bcbd);
+const FILL = rgb(0x85827a);
+const RUST = rgb(0x4a3427);
 const PLAIN: Rgb = [1, 1, 1];
 const LIGHT: Rgb = [1, 0.95, 0.84];
 const LAMP = 4.3;
@@ -21,7 +25,9 @@ const CLOCK = { y: 3.05, r: 0.36 };
 
 export interface Built {
   body: THREE.BufferGeometry;
-  ground: THREE.BufferGeometry;
+  /** The paving; `floor` in its place where a platform has one of its own. */
+  ground: THREE.BufferGeometry | null;
+  floor: FloorPiece[] | null;
   /** Lamps that get a halo at night: x, y, z in turn. */
   halos: number[];
   /** Light on the paving: x, y, z, radius. */
@@ -32,22 +38,34 @@ const local = (base: number) => ([t, y, u]: P3): P3 => [u, y - base, -t];
 
 export function buildPlatform(p: Platform, name: string): Built {
   const base = p.y[0]!;
+  const fit = fitOf(p);
   const to = local(base);
   const s = new Shape(PICTURE.white);
   s.place(0, 0, 0);
-  for (const [a, b, c] of [...walls(p), ...ramps(p).side]) s.tri(to(a), to(b), to(c), CONCRETE);
-  for (const h of p.holes) coping(s, p, h, to);
-  for (const e of p.edges) edge(s, p, e, to);
+  for (const [a, b, c] of [...walls(p, !fit), ...ramps(p).side]) s.tri(to(a), to(b), to(c), CONCRETE);
+  if (!fit) for (const h of p.holes) coping(s, p, h, to);
+  if (!fit) for (const e of p.edges) edge(s, p, e, to);
+  const upper = flights(p);
+  for (const [list, colour] of [[upper.treads, KERB], [upper.risers, STEEL]] as const) for (const [a, b, c, d] of list) {
+    // seen from above and from the foot
+    s.quad(to(a), to(b), to(c), to(d), colour);
+    s.quad(to(d), to(c), to(b), to(a), colour);
+  }
+  for (const [t, u] of fit ? coversOf(p, fit) : []) {
+    s.place(u, topAt(p, t) - base, -t);
+    cover(s);
+  }
   const halos: number[] = [];
   const pools: Built['pools'] = [];
   for (const [kind, t, u, turn] of p.items) {
+    if (fit && ownKind(kind)) continue;
     const y = topAt(p, t) - base;
     s.place(u, y, -t, (-turn * Math.PI) / 180);
     if (kind === 'board') board(s, name);
     else if (kind === 'clock') clock(s);
     else if (kind === 'case') timetable(s);
-    else if (kind === 'shelter') shelter(s);
-    else if (kind === 'bench') bench(s);
+    else if (kind === 'shelter') shelter(s, !fit);
+    else if (kind === 'bench') fit || bench(s); // seatsOf
     else if (kind === 'bin') s.turned(0, 0, [[0.19, 0.12], [0.21, 0.9], [0, 0.95]], 8, STEEL);
     else {
       const h = kind === 'low' ? LOW : LAMP;
@@ -56,7 +74,18 @@ export function buildPlatform(p: Platform, name: string): Built {
       pools.push([u, y + 0.03, -t, 3.2]);
     }
   }
-  return { body: s.geometry(), ground: paved(p, to), halos, pools };
+  for (const [t, h, u] of fit ? hanging(fit) : []) {
+    const y = topAt(p, t) - base;
+    halos.push(u, y + h, -t);
+    pools.push([u, y + 0.03, -t, 3]);
+  }
+  for (const [kind, t, u] of fit ? p.items : []) {
+    if (kind !== 'lamp') continue;
+    const y = topAt(p, t) - base;
+    halos.push(u, y + MAST - 0.12, -t);
+    pools.push([u, y + 0.03, -t, 4]);
+  }
+  return { body: s.geometry(), ground: fit ? null : paved(p, to), floor: fit && floorOf(p, fit), halos, pools };
 }
 
 /** The surface in slabs, laid along the axis. */
@@ -119,17 +148,28 @@ function clock(s: Shape): void {
 /** The hands of every clock of a platform at this minute of the day. */
 export function hands(p: Platform, minute: number): THREE.BufferGeometry {
   const s = new Shape(PICTURE.white);
-  for (const [kind, t, u, turn] of p.items) {
-    if (kind !== 'clock') continue;
-    for (const back of [0, Math.PI]) {
-      s.place(u, topAt(p, t) - p.y[0]!, -t, (-turn * Math.PI) / 180 + back);
-      for (const [angle, long, wide] of [[(minute / 720) * 2 * Math.PI, 0.2, 0.05], [((minute % 60) / 60) * 2 * Math.PI, 0.31, 0.035]] as const) {
-        // seen from −z the right side is at −x: clockwise there
-        const at = (along: number, side: number): P3 => [-(Math.sin(angle) * along + Math.cos(angle) * side), CLOCK.y + Math.cos(angle) * along - Math.sin(angle) * side, -0.112];
-        s.quad(at(-0.05, -wide / 2), at(-0.05, wide / 2), at(long, wide / 2), at(long, -wide / 2), DARK);
-      }
-    }
+  const clocks = fitOf(p)?.clocks.map(([t, u, y]) => ({ t, u, turn: 0, y, k: 0.82, off: 0.086 }))
+    ?? p.items.filter(([kind]) => kind === 'clock').map(([, t, u, turn]) => ({ t, u, turn, y: CLOCK.y, k: 1, off: 0.112 }));
+  for (const { t, u, turn, y, k, off } of clocks) for (const back of [0, Math.PI]) dial(s, { x: u, y: topAt(p, t) - p.y[0]! + y, z: -t, turn: (-turn * Math.PI) / 180 + back, k, off }, minute);
+  return s.geometry();
+}
+
+/** A face of a clock: its middle, how it is turned (0 = it looks to −z), its size against one of 36 cm, how far its hands stand off. */
+export interface Dial { x: number; y: number; z: number; turn: number; k: number; off: number }
+
+function dial(s: Shape, { x, y, z, turn, k, off }: Dial, minute: number): void {
+  s.place(x, y, z, turn);
+  for (const [angle, long, wide] of [[(minute / 720) * 2 * Math.PI, 0.2, 0.05], [((minute % 60) / 60) * 2 * Math.PI, 0.31, 0.035]] as const) {
+    // seen from −z the right side is at −x: clockwise there
+    const at = (along: number, side: number): P3 => [-k * (Math.sin(angle) * along + Math.cos(angle) * side), k * (Math.cos(angle) * along - Math.sin(angle) * side), -off];
+    s.quad(at(-0.05, -wide / 2), at(-0.05, wide / 2), at(long, wide / 2), at(long, -wide / 2), DARK);
   }
+}
+
+/** The hands of clocks that are part of a model. */
+export function handsOf(faces: readonly Dial[], minute: number): THREE.BufferGeometry {
+  const s = new Shape(PICTURE.white);
+  for (const face of faces) dial(s, face, minute);
   return s.geometry();
 }
 
@@ -143,11 +183,12 @@ function timetable(s: Shape): void {
 }
 
 /** Back wall, roof, posts and a bench; open to the track. */
-function shelter(s: Shape): void {
+function shelter(s: Shape, seat: boolean): void {
   for (const x of [-2.05, 0, 2.05]) for (const z of [-0.62, 0.72]) s.box(x, 1.18, z, 0.07, 2.36, 0.07, STEEL);
   s.box(0, 2.42, 0.02, 4.5, 0.1, 1.75, STEEL);
   s.box(0, 0.5, 0.72, 4.1, 0.8, 0.03, GREY);
   s.box(0, 1.6, 0.72, 4.1, 0.05, 0.05, STEEL);
+  if (!seat) return;
   s.box(0, 0.45, 0.42, 3.2, 0.05, 0.38, WOOD);
   for (const x of [-1.3, 1.3]) s.box(x, 0.22, 0.42, 0.06, 0.44, 0.3, STEEL);
 }
@@ -158,6 +199,14 @@ function bench(s: Shape): void {
   for (const k of [-1, 1]) for (const z of [0.1, 0.22]) s.box(0, 0.45, z * k, 1.8, 0.04, 0.1, WOOD);
   s.box(0, 0.75, 0, 1.8, 0.22, 0.05, WOOD);
   for (const x of [-0.7, 0.7]) s.box(x, 0.62, 0, 0.05, 0.4, 0.05, STEEL);
+}
+
+/** Cover of a cable shaft: a rusty frame filled with concrete, a small grating in the middle. */
+function cover(s: Shape): void {
+  s.box(0, 0, 0, 0.98, 0.016, 0.8, RUST);
+  s.box(0, 0.002, 0, 0.88, 0.02, 0.7, FILL);
+  s.box(0, 0.004, 0, 0.19, 0.022, 0.15, RUST);
+  for (let k = -3; k <= 3; k++) s.box(k * 0.025, 0.0055, 0, 0.011, 0.022, 0.12, DARK);
 }
 
 function lamp(s: Shape, h: number): void {

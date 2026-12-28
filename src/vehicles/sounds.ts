@@ -2,9 +2,11 @@
 import { isOn } from '../core/switches';
 import type { VehicleSound } from '../core/types';
 import type { Car } from '../player/car';
+import { Amphibian } from './amphibian';
 import { Boat } from './boat';
 import { Plane } from './air/plane';
 import { Helicopter } from './helicopter';
+import { HybridRacer } from './hybrid';
 import type { VehicleKind } from './kinds';
 import { TwoWheeler } from './two-wheeler';
 
@@ -23,6 +25,8 @@ export function soundOf(k: VehicleKind, c: Car): VehicleSound {
   } else if (c instanceof Boat) {
     if (loop) loops.push({ id: loop, gain: share(c.effort), rate: 1 });
     if (idle) loops.push({ id: idle, gain: 0.15 + 0.85 * share(speed / (c.traits.oars ? 1.8 : 6)), rate: 0.9 + share(speed / 9) * 0.3 });
+  } else if (c instanceof Amphibian) {
+    if (idle) loops.push({ id: idle, gain: c.swim * (0.2 + 0.8 * share(speed / 6)), rate: 0.9 + share(speed / 9) * 0.3 });
   } else if (c instanceof Helicopter && loop) {
     const rate = 0.55 + 0.45 * c.rotor;
     if (!ROTOR) loops.push({ id: loop, gain: c.rotor, rate });
@@ -33,5 +37,6 @@ export function soundOf(k: VehicleKind, c: Car): VehicleSound {
     }
   }
   else if (c instanceof Plane && loop) loops.push({ id: loop, gain: c.prop * (0.45 + 0.55 * c.lever), rate: c.prop * (0.6 + 0.5 * c.lever + 0.1 * share(speed / 60)) });
-  return { engine: engine ?? null, pitch: pitch ?? 1, whistle, horn: horn ?? 'horn_twin', loops, rolls: k.group !== 'boat' && k.group !== 'air' };
+  const motor = c instanceof HybridRacer && c.hybrid ? share(Math.abs(c.hybrid.power) / c.hybrid.traits.boost) : undefined;
+  return { engine: engine ?? null, pitch: pitch ?? 1, whistle, ...(motor !== undefined && { motor }), horn: horn ?? 'horn_twin', loops, rolls: k.group !== 'boat' && k.group !== 'air' && !(c instanceof Amphibian && c.afloat) };
 }

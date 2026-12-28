@@ -24,21 +24,28 @@ interface Raised {
 export class RaisedGround {
   private squares = new Map<number, Raised[]>();
 
+  /**
+   * `slack`: metres by which every triangle counts as larger. Corners are kept to half a millimetre out here, so floors laid side by
+   * side have hairlines between them; who stands in one must not be told that there is no floor.
+   */
+  constructor(private slack = 0) {}
+
   /** `id`: of the tile, to take it out again. */
   add(mesh: Triangles, id = ''): void {
     const { vertices: v, indices: t } = mesh;
     if (!t.length) return;
-    const { x0, x1, z0, z1 } = boundsOf(v, 3);
+    const b = boundsOf(v, 3);
+    const [x0, x1, z0, z1] = [b.x0 - this.slack, b.x1 + this.slack, b.z0 - this.slack, b.z1 + this.slack];
     const nx = Math.floor((x1 - x0) / CELL) + 1;
     const nz = Math.floor((z1 - z0) / CELL) + 1;
     const start = new Uint32Array(nx * nz + 1);
     const eachCell = (f: (cell: number, tri: number) => void): void => {
       for (let k = 0; k < t.length; k += 3) {
         const [a, b, c] = [t[k]! * 3, t[k + 1]! * 3, t[k + 2]! * 3];
-        const i0 = Math.floor((Math.min(v[a]!, v[b]!, v[c]!) - x0) / CELL);
-        const i1 = Math.floor((Math.max(v[a]!, v[b]!, v[c]!) - x0) / CELL);
-        const j0 = Math.floor((Math.min(v[a + 2]!, v[b + 2]!, v[c + 2]!) - z0) / CELL);
-        const j1 = Math.floor((Math.max(v[a + 2]!, v[b + 2]!, v[c + 2]!) - z0) / CELL);
+        const i0 = Math.floor((Math.min(v[a]!, v[b]!, v[c]!) - this.slack - x0) / CELL);
+        const i1 = Math.floor((Math.max(v[a]!, v[b]!, v[c]!) + this.slack - x0) / CELL);
+        const j0 = Math.floor((Math.min(v[a + 2]!, v[b + 2]!, v[c + 2]!) - this.slack - z0) / CELL);
+        const j1 = Math.floor((Math.max(v[a + 2]!, v[b + 2]!, v[c + 2]!) + this.slack - z0) / CELL);
         for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) f(j * nx + i, k);
       }
     };
@@ -83,7 +90,12 @@ export class RaisedGround {
         if (Math.abs(d) < 1e-9) continue;
         const u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / d;
         const w = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / d;
-        if (u < -1e-6 || w < -1e-6 || u + w > 1 + 1e-6) continue;
+        if (this.slack) {
+          // the same slack in metres for all three sides
+          const far = this.slack / Math.abs(d);
+          const beyond = (long: number): number => -Math.min(0.5, long * far);
+          if (u < beyond(Math.hypot(bx - cx, bz - cz)) || w < beyond(Math.hypot(ax - cx, az - cz)) || 1 - u - w < beyond(Math.hypot(ax - bx, az - bz))) continue;
+        } else if (u < -1e-6 || w < -1e-6 || u + w > 1 + 1e-6) continue;
         const y = u * v[a + 1]! + w * v[b + 1]! + (1 - u - w) * v[c + 1]!;
         if (y <= below && (top === null || y > top)) top = y;
       }

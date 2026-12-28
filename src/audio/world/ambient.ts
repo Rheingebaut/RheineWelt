@@ -21,6 +21,8 @@ export interface Around {
   yaw(): number;
   /** The traffic with rivals and police (src/traffic); null while there is none. */
   cars?(): Cars | null;
+  /** He is below the ground, in the underground. */
+  below?(): boolean;
 }
 
 const LOOK = 0.2; // seconds between two looks around
@@ -158,7 +160,7 @@ export class Ambient {
     const falls = wish.beds.find((b) => b.id.startsWith('bed_rain'))?.gain ?? 1;
     return {
       ...this.place, hour: earHour(w.hour, this.light), season: w.season, rain: w.rain, snow: w.snow, wet: w.wet, puddles: w.puddles, snowCover: w.snowCover, wind: w.wind,
-      roof: w.rain > 0.05 && falls < 0.7 * w.rain ** 0.6, seat: p.seat, speed: p.speed,
+      roof: w.rain > 0.05 && falls < 0.7 * w.rain ** 0.6, seat: p.seat, speed: p.speed, below: this.around.below?.() ?? false,
     };
   }
 
@@ -284,7 +286,7 @@ export class Ambient {
     const hour = this.around.weather.getWeather().hour;
     const before = this.lastHour;
     this.lastHour = hour;
-    if (before < 0 || !this.places?.ready) return;
+    if (before < 0 || !this.places?.ready || s.below) return;
     const full = Math.floor(hour) !== Math.floor(before) && Math.abs(hour - before) < 0.5;
     if (full && s.church < CHURCH_REACH && this.light !== 'night') {
       this.tolls = strokes(hour);
@@ -306,6 +308,7 @@ export class Ambient {
   // ---------------------------------------------------------------- called by others
   /** The weather's strike, at the moment its sound arrives. */
   private thunder(distance: number, bearing: number): void {
+    if (this.scene?.below) return;
     const t = thunderFor(distance);
     const a = (bearing * Math.PI) / 180;
     // placed at 20 m for the level: how loud a thunder is at its distance is thunderFor's business

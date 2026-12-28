@@ -1,0 +1,46 @@
+{
+  "id": "schuetzenfest-benrath",
+  "title": "Schützenfest vor dem Schloss",
+  "text": "Erst holen alle den hölzernen Vogel von der Stange. Wer den Rest herunterschießt, ist Schützenkönig und fährt in der Kutsche durch Benrath.",
+  "note": "First Sunday in July, as the marksmen's parade of Benrath. Bird pole before the palace and coach are invented.",
+  "days": [
+    "2006-07-02",
+    "2007-07-01",
+    "2008-07-06",
+    "2009-07-05",
+    "2010-07-04",
+    "2011-07-03",
+    "2012-07-01",
+    "2013-07-07",
+    "2014-07-06",
+    "2015-07-05",
+    "2016-07-03",
+    "2017-07-02",
+    "2018-07-01",
+    "2019-07-07",
+    "2020-07-05",
+    "2021-07-04",
+    "2022-07-03",
+    "2023-07-02",
+    "2024-07-07",
+    "2025-07-06",
+    "2026-07-05",
+    "2027-07-04",
+    "2028-07-02",
+    "2029-07-01",
+    "2030-07-07"
+  ],
+  "hours": [
+    14,
+    19
+  ],
+  "ahead": 1,
+  "after": 0.5,
+  "place": [
+    100,
+    -948.5
+  ],
+  "radius": 1200,
+  "minutes": 40,
+  "part": "fair"
+}

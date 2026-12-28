@@ -1,6 +1,6 @@
 // A small propeller plane with its wing on top. Arcade: gas like a car, the nose up and down, and it banks into its
 // turns by itself. Hands off it flies on level at cruising speed; too slow, the nose drops gently until it flies again.
-import { clamp, type CarControls } from '../../player/car';
+import { clamp, yawQuat, type CarControls } from '../../player/car';
 import { G_ALL, G_BARRIER, G_CAR, G_KERB_FACE, G_WALKER, RAPIER, groups } from '../../player/physics';
 import { AIR, Aircraft } from './aircraft';
 
@@ -31,6 +31,8 @@ export class Plane extends Aircraft {
   lever = 0;
   prop = 0;
   stalling = false;
+  /** Nobody sits in it any more: it flies on, a little uphill, until `goHome` (src/vehicles/air/jump/). */
+  alone = false;
   /** The way it turns back at the edge of the world; 0 = it does not. */
   private back = 0;
   private mayBack = true;
@@ -45,6 +47,7 @@ export class Plane extends Aircraft {
   }
 
   override fixedUpdate(controls: CarControls | null, dt: number): void {
+    if (this.alone) controls = { throttle: 0.2, steer: 0, handbrake: false, rise: this.height < 200 ? 0.3 : 0 };
     this.measure(PLANE.hard, dt);
     const m = this.profile.mass;
     const v = this.body.linvel();
@@ -142,8 +145,21 @@ export class Plane extends Aircraft {
     return this.back !== 0;
   }
 
+  /** Back to where it stood last, engine off; also when the ground there is not loaded yet: it is held there until then. */
+  goHome(): void {
+    this.alone = false;
+    this.prop = 0;
+    const { x, z, heading, y } = this.safe;
+    if (this.groundAt(x, z, y) !== null) return this.placeUpright(x, z, heading, y);
+    this.body.setTranslation(this.lastRest(), true);
+    this.body.setRotation(yawQuat(heading), true);
+    this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+  }
+
   override placeUpright(x: number, z: number, heading: number, nearY?: number): void {
     super.placeUpright(x, z, heading, nearY);
+    this.alone = false;
     this.lever = 0;
     this.back = 0;
   }

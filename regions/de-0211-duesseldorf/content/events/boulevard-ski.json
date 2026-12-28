@@ -1,0 +1,18 @@
+{
+  "id": "boulevard-ski",
+  "title": "Biathlon auf der Königsallee",
+  "text": "Lastwagen haben Schnee auf die Kö gekippt: einmal um den Graben, geschossen wird auf dem Corneliusplatz. Am Startbogen gibt es Ski und ein Gewehr für jeden, der sich traut.",
+  "days": ["2006-01-14"],
+  "hours": [13, 18],
+  "ahead": 3,
+  "after": 1.5,
+  "place": [-6062, -8175],
+  "radius": 420,
+  "minutes": 25,
+  "part": "ski",
+  "closed": {
+    "streets": [{ "name": "Königsallee", "from": [-6092, -8360], "to": [-6100, -7962], "wide": 50 }],
+    "areas": [[-6134, -7962, -6050, -7962, -6050, -8340, -6134, -8340]],
+    "trams": true
+  }
+}

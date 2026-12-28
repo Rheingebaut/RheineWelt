@@ -8,7 +8,9 @@
 // Body paint is named `paint` and carries `userData.paint`: the paint shop, the workshop and the dents find it by that.
 import * as THREE from 'three';
 import { isOn } from '../core/switches';
-import { cutLamps } from './file-lamps';
+import { WET_GLASS, WET_GLASS_LIGHT, WET_PAINT } from '../world/weather/drops';
+import { addIndicators, cutLamps } from './file-lamps';
+import { GRIME, grimeShader } from './grime';
 import { isPlain } from './palette';
 import { shadeFile } from './shade';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -132,6 +134,16 @@ function ownPlace(s: Shader): void {
   s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCar;');
 }
 
+/** Rain on it (src/world/weather/drops.ts): the normal in the vehicle's frame, and the places where the weather puts its drops. */
+const DROPS = isOn('rainDrops');
+function rainOn(s: Shader, glass: boolean): void {
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCarN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCarN = objectNormal;');
+  s.fragmentShader = s.fragmentShader
+    .replace('#include <common>', '#include <common>\nvarying vec3 vCarN;')
+    .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${glass ? WET_GLASS : WET_PAINT}\n`)
+    .replace('#include <opaque_fragment>', `${glass ? `${WET_GLASS_LIGHT}\n` : ''}#include <opaque_fragment>`);
+}
+
 /** Colour of one car out of many that are drawn at once; whether its paint is plain rides along: red is 8 too high. */
 export function colourOfOne(hex: string): THREE.Color {
   const c = new THREE.Color(hex);
@@ -212,6 +224,8 @@ function paintHook(this: THREE.Material, s: Shader): void {
       material.specularF90 *= 1.0 - 0.85 * deepDark; // along the flank a low sun would lay a brown haze over it; the lacquer above mirrors enough
       if ( ! gl_FrontFacing ) { material.clearcoat = 0.0; material.roughness = 0.9; }\n#endif`);
   if (DUSTY) dust(s, num(this, 'dirt', DUST));
+  if (DROPS) rainOn(s, false);
+  if (GRIME) grimeShader(s, false);
 }
 
 /** Clear-coated body paint. */
@@ -244,6 +258,10 @@ function layers(m: CarPaint): void {
 
 const shineHook = function (this: THREE.Material, s: Shader): void {
   reflectStreet(s, num(this, 'shine', 1));
+  if (GRIME) {
+    ownPlace(s);
+    grimeShader(s, true);
+  }
 };
 /** Makes a paint the cheap one, a single shiny layer: for traffic, of which many cars are in the picture. The few near ones (`near`) keep the player's. */
 export function forTraffic(m: THREE.Material, near = false): boolean {
@@ -266,8 +284,19 @@ export class CarMetal extends THREE.MeshStandardMaterial {
 
 /** Tinted glass takes light away and throws hardly any back of its own: with a bright film on it a window is grey instead of dark and clear. */
 const CLEAR = isOn('carGlass');
+/** 1 = somebody looks out of the driver's seat: the panes round him are clear from inside (switch `clearPanes`), else the tint lies over the whole street. */
+export const fromSeat = { value: 0 };
+const PANES = isOn('clearPanes');
+/** Tint of a pane seen from inside; metres from the eye that count as his own car. */
+const INSIDE = { tint: 0.06, reach: 5.5 };
 const glassHook = function (this: THREE.Material, s: Shader): void {
   reflectStreet(s, num(this, 'shine', CLEAR ? 1.35 : 1));
+  if (PANES) {
+    s.uniforms.uFromSeat = fromSeat;
+    s.fragmentShader = `uniform float uFromSeat;\n${s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+    float ownPane = gl_FrontFacing ? 0.0 : uFromSeat * ( 1.0 - smoothstep( ${(INSIDE.reach - 0.5).toFixed(1)}, ${INSIDE.reach.toFixed(1)}, length( vViewPosition ) ) );
+    diffuseColor.a = mix( diffuseColor.a, min( diffuseColor.a, ${INSIDE.tint} ), ownPane );`)}`;
+  }
   // the mirror image does not get thinner with the tint: glass one looks through still reflects in full
   s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `
     {
@@ -278,6 +307,10 @@ const glassHook = function (this: THREE.Material, s: Shader): void {
       diffuseColor.a = cover;
     }
     #include <opaque_fragment>`);
+  if (DROPS) {
+    ownPlace(s);
+    rainOn(s, true);
+  }
 };
 export class CarGlass extends THREE.MeshStandardMaterial {
   constructor(p?: THREE.MeshStandardMaterialParameters) {
@@ -361,7 +394,7 @@ function copyOf(m: THREE.MeshStandardMaterial): THREE.Material | null {
 
 /** Gives the file of a vehicle these materials, once, when it has arrived. */
 export function dressVehicle(path: string, file: GLTF): GLTF {
-  if (!path.startsWith('vehicles/')) return file;
+  if (!/^(vehicles|bodies)\//.test(path)) return file;
   const known = new Map<THREE.Material, THREE.Material>();
   const far = path.includes('.far.');
   file.scene.traverse((o) => {
@@ -379,8 +412,11 @@ export function dressVehicle(path: string, file: GLTF): GLTF {
     if (shared(now)) whitePoints(mesh.geometry);
     mesh.material = now;
   });
+  if (path.includes('.fine.')) return file; // the shade on the ground stays that of the near shape
   shadeFile(path, file.scene);
+  if (path.startsWith('bodies/')) return file; // its lamps are whole
   if (path.includes('car_player.near')) cutLamps(file.scene);
-  else if (path.includes('car_estate_a.near')) cutLamps(file.scene, -0.02);
+  else if (path.includes('car_estate_a.near') || path.includes('car_estate_box.near')) cutLamps(file.scene, -0.02);
+  else addIndicators(path, file.scene);
   return file;
 }

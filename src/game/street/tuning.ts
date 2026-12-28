@@ -1,7 +1,7 @@
 // Tuning at the workshop: stages for engine, tyres and nitro per owned vehicle, and its paint. Pure.
 // What a stage does is a factor on what the vehicle does anyway (src/player/car.ts: `power`, `gripAt`).
 import type { VehicleKind } from '../../vehicles/kinds';
-import { priceOf } from './catalogue';
+import { worthOf } from './catalogue';
 
 export type Part = 'engine' | 'tyres' | 'brakes' | 'nitro';
 export const PART_ORDER: readonly Part[] = ['engine', 'tyres', 'brakes', 'nitro'];
@@ -80,6 +80,16 @@ export const PAINTS: readonly Paint[] = [
   { id: 'pink', name: 'Pink', hex: '#e0408a' },
 ];
 export const PAINT_PRICE = 250;
+/** Colours for the wheels; the shape of the wheel stays the car's own. */
+export const RIMS: readonly Paint[] = [
+  { id: 'silber', name: 'Silber', hex: '#c4c8cb' },
+  { id: 'anthrazit', name: 'Anthrazit', hex: '#3a3d41' },
+  { id: 'schwarz', name: 'Schwarz', hex: '#101113' },
+  { id: 'gold', name: 'Gold', hex: '#b98a2e' },
+  { id: 'bronze', name: 'Bronze', hex: '#7a5230' },
+  { id: 'weiss', name: 'Weiß', hex: '#e8e8e4' },
+];
+export const RIMS_PRICE = 180;
 
 export interface Tune {
   engine: number;
@@ -87,6 +97,8 @@ export interface Tune {
   brakes: number;
   nitro: number;
   paint: string | null;
+  /** Colour of the wheels; left out: as built. */
+  rims?: string;
 }
 export const STOCK: Tune = { engine: 0, tyres: 0, brakes: 0, nitro: 0, paint: null };
 
@@ -97,7 +109,7 @@ export const tunable = (k: VehicleKind): boolean => k.group === 'car' || k.group
 export function stagePrice(k: VehicleKind, part: Part, has: number): number | null {
   const s = PARTS[part].stages[has];
   if (!s) return null;
-  return Math.round((s.base + (priceOf(k) ?? 5000) * s.share) / 50) * 50;
+  return Math.round((s.base + worthOf(k) * s.share) / 50) * 50;
 }
 
 export const engineFactor = (t: Tune): number => PARTS.engine.stages[t.engine - 1]?.value ?? 1;
@@ -106,6 +118,7 @@ export const brakeFactor = (t: Tune): number => PARTS.brakes.stages[t.brakes - 1
 /** Seconds of nitro in a full bottle; 0 = none fitted. */
 export const bottle = (t: Tune): number => PARTS.nitro.stages[t.nitro - 1]?.value ?? 0;
 export const paintHex = (t: Tune): string | null => PAINTS.find((p) => p.id === t.paint)?.hex ?? null;
+export const rimsHex = (t: Tune): string | null => RIMS.find((p) => p.id === t.rims)?.hex ?? null;
 
 /** The bottle over one step: blows while asked for and not empty, else it takes what the driving earned (`earned`: share of a full bottle, see daring.ts; left out = the old plain refill). Returns the seconds left and whether it blows. */
 export function nitroStep(left: number, size: number, wanted: boolean, blowing: boolean, dt: number, earned: number | null = null): { left: number; on: boolean } {
@@ -114,13 +127,22 @@ export function nitroStep(left: number, size: number, wanted: boolean, blowing: 
   return { left: Math.max(0, Math.min(size, on ? left - dt : left + (earned === null ? (dt * size) / NITRO.refill : earned * size))), on };
 }
 
+/**
+ * Where the nitro's flames begin, in the vehicle's frame: at its pipes. A car without any has one in the middle, low at
+ * the rear; a pipe that ends ahead of the rear axle would hide its flame under the body, so that one begins at the rear end.
+ */
+export function flamesOf(pipes: readonly (readonly number[])[] | null, axle: number, rear: number | null): readonly (readonly number[])[] {
+  const end = rear ?? axle + 0.75;
+  return pipes?.length ? pipes.map(([x = 0, y = 0, z = 0]) => [x, y, z < axle ? end : z]) : [[0, 0.17, end]];
+}
+
 export function readTunes(raw: unknown, known: (kind: string) => boolean): Map<string, Tune> {
   const out = new Map<string, Tune>();
   if (!raw || typeof raw !== 'object') return out;
   for (const [kind, v] of Object.entries(raw as Record<string, Partial<Tune>>)) {
     if (!known(kind) || !v || typeof v !== 'object') continue;
     const stage = (n: unknown): number => (typeof n === 'number' && n >= 0 && n <= 3 ? Math.round(n) : 0);
-    out.set(kind, { engine: stage(v.engine), tyres: stage(v.tyres), brakes: stage(v.brakes), nitro: stage(v.nitro), paint: PAINTS.some((p) => p.id === v.paint) ? v.paint! : null });
+    out.set(kind, { engine: stage(v.engine), tyres: stage(v.tyres), brakes: stage(v.brakes), nitro: stage(v.nitro), paint: PAINTS.some((p) => p.id === v.paint) ? v.paint! : null, ...(RIMS.some((p) => p.id === v.rims) && { rims: v.rims! }) });
   }
   return out;
 }

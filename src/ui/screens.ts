@@ -35,11 +35,13 @@ export const KEYS: KeyRow[] = [
   ['H', 'Hupe'],
   ['B  N  T', 'Autoradio: nächste Kassette / nächster Titel / an, aus'],
   ['+  −', 'Autoradio: lauter / leiser'],
+  ...(isOn('photo') ? [['K', 'Kamera: ein Foto machen'] as [string, string]] : []),
   ['Esc', 'Pause (auch P)'],
 ];
 
 const CREDITS = [
   'Gelände, Gebäude, Luftbilder: Geobasis NRW – Datenlizenz Deutschland – Zero – Version 2.0 (dl-de/zero-2-0, https://www.govdata.de/dl-de/zero-2-0)',
+  'Felder: Landwirtschaftskammer NRW, Teilschläge – Datenlizenz Deutschland – Namensnennung – Version 2.0 (dl-de/by-2-0, https://www.govdata.de/dl-de/by-2-0), verändert',
   'Karte, Wege, Bäume, Ortsnamen: © OpenStreetMap contributors, Open Database License (ODbL) 1.0 (https://www.openstreetmap.org/copyright)',
   'Figuren und Bewegungen: Microsoft Rocketbox Avatar Library, Copyright (c) 2020 Microsoft (MIT); Mesh2Motion (CC0)',
   'Boden-, Wand- und Dachmaterialien: Poly Haven, ambientCG (CC0)',
@@ -155,7 +157,10 @@ export interface StartScreen {
   ready(): void;
 }
 
-export function startScreen(hasSave: boolean, start: (fresh: boolean) => void, prompts: Prompts, shared: SharedPages): StartScreen {
+export function startScreen(hasSave: boolean, start: (fresh: boolean) => void, prompts: Prompts, shared: SharedPages, intro: () => string): StartScreen {
+  const words = h('p', {}, intro());
+  // where the game begins is only known once the world's list of tiles is there
+  const begin: Page = { el: h('div', { class: 'pm-text' }, words), open: () => void (words.textContent = intro()) };
   const fill = h('i');
   const percent = h('b', {}, '0');
   const status = h('div', { class: 'status' }, REGION.texts.loading);
@@ -172,7 +177,7 @@ export function startScreen(hasSave: boolean, start: (fresh: boolean) => void, p
       ...(hasSave ? [{ id: 'continue', label: 'Weiterfahren', verb: 'losfahren', page: textPage('Dein Wagen steht noch da, wo du ihn gelassen hast.'), run: () => start(false) }] : []),
       hasSave
         ? { id: 'play', label: 'Neues Spiel', title: 'Alles auf Anfang?', page: ask }
-        : { id: 'play', label: 'Neues Spiel', verb: 'losfahren', page: textPage(REGION.texts.intro), run: () => start(true) },
+        : { id: 'play', label: 'Neues Spiel', verb: 'losfahren', page: begin, run: () => start(true) },
       { id: 'start-settings', label: 'Einstellungen', page: tabbed([{ id: 'start-tab-graphics', label: 'Grafik', ...shared.graphics }, { id: 'start-tab-sound', label: 'Ton', ...shared.sound }]) },
       { id: 'start-controls', label: 'Steuerung', page: hold(shared.controls) },
       { id: 'start-credits', label: 'Mitwirkende', verb: 'lesen', page: hold(shared.credits, true) },
@@ -202,6 +207,7 @@ export function startScreen(hasSave: boolean, start: (fresh: boolean) => void, p
       show(loading, false);
       show(status, false);
       shell.el.classList.remove('loading');
+      words.textContent = intro();
       shell.open();
     },
   };
@@ -237,6 +243,7 @@ export function pauseMenu(c: PageContext, openMap: () => void, prompts: Prompts,
         run: () => (c.street()?.race?.quit(), c.resume()),
       },
       { id: 'pm-map', label: 'Karte', page: textPage('Straßen, Rennen, Händler und deine Garage. Auf der Karte setzt du auch den Wegpunkt, zu dem dich die Pfeile führen.'), run: openMap },
+      { id: 'pm-photo', label: 'Foto', verb: 'Kamera nehmen', page: textPage('Nimm die Kamera und mach ein Foto. Das Spiel steht so lange still, und das Bild landet bei deinen Downloads.'), there: () => isOn('photo'), run: () => (c.busy() ? c.say('Gerade nicht. Erst fertig machen.') : c.photo()) },
       { id: 'pm-garage', label: 'Garage', page: garagePage(c), there: racing },
       { id: 'pm-races', label: 'Rennen', page: racesPage(c), there: racing },
       { id: 'pm-phone', label: 'Handy', page: phonePage(c), there: () => c.career() !== null },

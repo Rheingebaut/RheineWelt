@@ -5,7 +5,8 @@ export class Whistle {
   private out: GainNode;
   private tones: OscillatorNode[];
 
-  constructor(private mixer: Pick<Mixer, 'ctx' | 'effects'>) {
+  /** `low`, `span`: hertz at idle, and what full revs add. */
+  constructor(private mixer: Pick<Mixer, 'ctx' | 'effects'>, private low = 2400, private span = 4200) {
     const { ctx, effects } = mixer;
     this.out = ctx.createGain();
     this.out.gain.value = 0;
@@ -21,7 +22,7 @@ export class Whistle {
   /** `revs` 0..1 from idle to the top, `throttle` 0..1. The wheel of the turbo is heavy: it follows both a moment later. */
   set(level: number, revs: number, throttle: number): void {
     const now = this.mixer.ctx.currentTime;
-    const pitch = 2400 + 4200 * Math.max(0, revs) * (0.6 + 0.4 * throttle);
+    const pitch = this.low + this.span * Math.max(0, revs) * (0.6 + 0.4 * throttle);
     this.tones.forEach((t, i) => t.frequency.setTargetAtTime(pitch * (i ? 1.007 : 1), now, 0.22));
     this.out.gain.setTargetAtTime(level * 0.5 * Math.max(0, revs) * (0.15 + 0.85 * throttle), now, 0.15);
   }

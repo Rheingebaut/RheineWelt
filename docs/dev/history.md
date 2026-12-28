@@ -1,0 +1,37 @@
+# History boards (switch `historyBoards`)
+
+`src/game/history/`. Slabs at places where something happened: on foot the action key opens a card, the phone keeps what was read. Texts and positions are the region's: `content/history/boards/<id>.json`, titles in `content/history/awards.json`.
+
+| File | What |
+|---|---|
+| `rules.ts` | found, read, titles, faults in a content file; pure, tested in `tests/unit/history.test.ts` |
+| `boards.ts` | reads the region's files |
+| `stele.ts` | the slab; one picture with all faces, one material |
+| `card.ts` | the reading card: the game's list menu with one row, in its own style |
+| `index.ts` | comes and goes with the player, action key, marks, the list in the phone |
+
+## A board
+
+| Field | Meaning |
+|---|---|
+| `id` | file name; stays for good, saved games hold it |
+| `title`, `when` | heading, and the year or years |
+| `x`, `z`, `to` | position, and the compass direction the face looks |
+| `text` | paragraphs in German, 60 to 120 words together |
+| `sources` | at least one, shown on the card |
+| `review` | `draft` until a person has checked text and sources; the card says so |
+| `quiet` | place of persecution or remembrance: darker board, counts for no title and no money |
+| `waits` | why it does not stand yet; it is neither placed nor counted |
+
+A new source gets a line in `CREDITS.md` first. Take facts only, never sentences.
+
+## Rules
+
+- **No name of a victim** in a file, an issue or a commit until the owner has decided how the game deals with them.
+- Texts: plain German a 15-year-old reads, exact years, no pathos. Say who did it. Say what is unknown or where sources differ.
+- A board counts as read when its card is closed. There is no least time and no quiz.
+- No card opens while the police chase the player or from a vehicle.
+- A board is found, and on the map, from 35 m on.
+- Titles are paid once each; the ids of those given are in the save section `history`, so boards added later pay nothing twice. A title with `at` above the number of boards cannot be reached yet.
+
+`tests/unit/history.test.ts` also checks that every board stands clear of houses, roads and tracks, where a world with that place is linked. `tests/play/history.spec.ts` walks to a board, reads it and finds it in the phone.

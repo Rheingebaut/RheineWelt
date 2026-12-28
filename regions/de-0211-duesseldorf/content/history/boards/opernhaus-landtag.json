@@ -1,0 +1,19 @@
+{
+  "id": "opernhaus-landtag",
+  "title": "Opernhaus: Der erste Landtag",
+  "when": "2. Oktober 1946",
+  "x": -6194,
+  "z": -8479,
+  "to": 271,
+  "text": [
+    "Nach dem Zweiten Weltkrieg gehörte Düsseldorf zur britischen Besatzungszone. Im August 1946 gründeten die Briten das Land Nordrhein-Westfalen und machten Düsseldorf zur Hauptstadt.",
+    "Am 2. Oktober 1946 trat hier im Opernhaus der erste Landtag zusammen. Die Stadt lag noch in Trümmern. Seine Mitglieder waren nicht gewählt, sondern ernannt.",
+    "Am 20. April 1947 durften die Menschen im Land ihr Parlament zum ersten Mal selbst wählen. Bis zu einem eigenen Saal dauerte es noch länger. Eine Zeit lang tagten die Abgeordneten sogar in einem Saal der Firma Henkel."
+  ],
+  "sources": [
+    "Wikipedia: Landtag Nordrhein-Westfalen",
+    "Landtag Nordrhein-Westfalen",
+    "Stadtarchiv Düsseldorf, Zeitleiste: 1946"
+  ],
+  "review": "draft"
+}

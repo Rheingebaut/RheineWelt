@@ -1,10 +1,15 @@
 // Cars and bikes that end up in deep water: the engine dies, they float a moment, drift with the current, go down
 // slowly, and are pulled out and put back on the bank where they came from (with whoever still sits in them).
 import type { Car } from '../player/car';
+import { Amphibian } from '../vehicles/amphibian';
 import { Boat } from '../vehicles/boat';
 import { Aircraft } from '../vehicles/air/aircraft';
-import { depthUnder } from './depth';
+import { depthFor } from './depth';
+import { drawnWater } from './flat-water';
 import type { SwimmerWorld } from './swimmer';
+
+/** Wheels this far below the surface of the water are not on it, metres. */
+const UNDER = 0.35;
 
 export const AFLOAT = {
   /** Metres of water in which wheels lose the ground. */
@@ -37,8 +42,8 @@ export class Afloat {
     if (car instanceof Boat) return 0;
     const p = car.position();
     const g = this.w.groundAt(p.x, p.z, p.y - car.rideHeight);
-    if (g === null || Math.abs(p.y - car.rideHeight - g) > (car instanceof Aircraft && !this.baths.has(car) ? 0.2 : 0.7) || this.w.firm(p.x, p.z)) return 0;
-    return depthUnder(this.w.water(), this.w.groundAt, p.x, p.z);
+    if (g === null || Math.abs(p.y - car.rideHeight - g) > (car instanceof Aircraft && !this.baths.has(car) ? 0.2 : 0.7) || this.w.firm(p.x, p.z, p.y - car.rideHeight)) return 0;
+    return depthFor(this.w, p.x, p.y - car.rideHeight, p.z);
   }
 
   /** Is it in water too deep to drive? Then nothing the driver does helps. */
@@ -48,7 +53,9 @@ export class Afloat {
 
   /** Before `car.fixedUpdate`. */
   before(car: Car): void {
+    this.upThrough(car);
     const depth = this.depth(car);
+    if (car instanceof Amphibian) return void (car.depth = depth); // at home in both: it sinks in and swims by itself
     let bath = this.baths.get(car);
     if (depth < AFLOAT.deep) {
       if (bath) this.baths.delete(car);
@@ -62,6 +69,18 @@ export class Afloat {
     if (!bath) this.baths.set(car, (bath = { t: 0, v: { x: 0, z: 0 } }));
     const v = car.body.linvel();
     bath.v = { x: v.x, z: v.z };
+  }
+
+  /** The sheet of water came in over it with its tile, or it fell right through: up onto the water again. */
+  private upThrough(car: Car): void {
+    const p = car.position();
+    const water = drawnWater(p.x, p.z);
+    const under = water && water.over < 0 ? water.level - (p.y - car.rideHeight) : 0;
+    // deeper than any sheet lies over its bed it is in a tunnel below
+    if (under < UNDER || under > -water!.over + UNDER) return;
+    car.body.setTranslation({ x: p.x, y: p.y + under, z: p.z }, true);
+    const v = car.body.linvel();
+    car.body.setLinvel({ x: v.x, y: Math.max(0, v.y), z: v.z }, true);
   }
 
   /** Right after `car.fixedUpdate`: water, not wheels. True once: it was pulled out and stands on the bank again. */

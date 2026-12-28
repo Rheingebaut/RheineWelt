@@ -8,8 +8,8 @@ export const WAKES = 8;
 const TRACK = 34;
 const APART = 7;
 /** Rows of each of the two bow waves, and how far aft they reach. */
-const ARM = 14;
-const REACH = 85;
+const ARM = 16;
+const REACH = 120;
 const POINTS = (TRACK + 2 * ARM) * 3;
 
 /** Where a ship has been: newest first, with the metres it had sailed by then. */
@@ -65,7 +65,7 @@ function foam(): THREE.CanvasTexture {
       p.fill();
     }
   };
-  p.fillStyle = 'rgba(255,255,255,.3)';
+  p.fillStyle = 'rgba(255,255,255,.38)';
   p.fillRect(0, 0, 256, 256);
   for (let i = 0; i < 70; i++) blob(rnd() * 256, rnd() * 256, 10 + rnd() * 26, 0.35);
   for (let i = 0; i < 1500; i++) blob(rnd() * 256, rnd() * 256, 0.8 + rnd() * 2, 0.4);
@@ -138,18 +138,18 @@ export class Wakes {
         [dx, dz] = l > 0.01 ? [dx / l, dz / l] : [fx, fz];
         const t = k / (TRACK - 1);
         const over = k >= list.length ? 0 : 1;
-        this.row(i, p.x, p.z, -dz, dx, o.beam * (0.24 + 0.55 * t ** 0.7), [0, 0.06 * (1 - t), 0], -p.way, over * strong * 0.72 * (1 - t) ** 1.4, [0, 1, 0]);
+        this.row(i, p.x, p.z, -dz, dx, o.beam * (0.24 + 0.55 * t ** 0.7), [0, 0.06 * (1 - t), 0], -p.way, over * strong * 0.66 * (1 - t) ** 1.4, [0, 1, 0]);
         before = p;
         i += 3;
       }
-      // the bow wave, highest right at the stem
+      // the bow wave, a crest that is highest right at the stem and comes away from the hull
       for (const side of [1, -1]) {
         for (let k = 0; k < ARM; k++) {
           const t = k / (ARM - 1);
           const a = t ** 1.6 * REACH;
           const out = (o.beam / 2) * Math.min(1, (a + 0.4) / 11) ** 0.55 + 0.3 + a * 0.17;
           const [x, z] = [o.x + fx * (o.length / 2 - 1.4 - a) - fz * side * out, o.z + fz * (o.length / 2 - 1.4 - a) + fx * side * out];
-          this.row(i, x, z, -fz * side, fx * side, 0.9 + a * 0.06, [0.5 * (1 - t) ** 3, 0.25 * (1 - t) ** 2, 0], a - o.track.way, strong * 1.15 * (1 - t) ** 1.5, [0.85, 1, 0]);
+          this.row(i, x, z, -fz * side, fx * side, 1.3 + a * 0.05, [0.5 * (1 - t) ** 4, 0.85 * (1 - t) ** 1.5, 0], a - o.track.way, strong * 1.9 * (1 - t) ** 1.4, [0.85 * (1 - t) ** 5, 1, 0]);
           i += 3;
         }
       }

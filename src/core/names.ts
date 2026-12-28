@@ -59,7 +59,7 @@ const KINDS: Record<string, string> = {
   school: 'Schule', kindergarten: 'Kindergarten', childcare: 'Kinderbetreuung', prep_school: 'Nachhilfe', music_school: 'Musikunterricht', driving_school: 'Fahrschule',
   library: 'Bücherei', social_facility: 'Soziale Einrichtung', community_centre: 'Treffpunkt', dojo: 'Kampfsport',
   sports_centre: 'Sportanlage', sports_hall: 'Sporthalle', fitness_centre: 'Fitness', museum: 'Museum', castle: 'Schlossgebäude', farm: 'Alter Hof',
-  place_of_worship: 'Kirche', theatre: 'Theater', cinema: 'Kino', stadium: 'Stadion', marina: 'Yachthafen', water_park: 'Schwimmbad', attraction: 'Ausflugsziel', industrial: 'Werk', hotel: 'Hotel', townhall: 'Rathaus', police: 'Polizei', fire_station: 'Feuerwehr',
+  place_of_worship: 'Kirche', theatre: 'Theater', cinema: 'Kino', stadium: 'Stadion', marina: 'Yachthafen', water_park: 'Schwimmbad', attraction: 'Ausflugsziel', industrial: 'Werk', hotel: 'Hotel', camp_site: 'Campingplatz', townhall: 'Rathaus', police: 'Polizei', fire_station: 'Feuerwehr',
   post_office: 'Post', bank: 'Bank', atm: 'Geldautomat', taxi: 'Taxi', lawyer: 'Anwalt', insurance: 'Versicherung', estate_agent: 'Immobilien', bus_station: 'Busbahnhof',
 };
 

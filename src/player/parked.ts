@@ -1,4 +1,4 @@
-// Other people's parked cars, for whoever wants to get into one: which stand near, and taking one out of
+// Other people's parked cars and bicycles, for whoever wants to get into one: which stand near, and taking one out of
 // the world. A taken one is out of the picture and the physics at once, stays away when its tile comes
 // back, and is saved. Who takes it, and what that costs, is not decided here.
 import * as THREE from 'three';
@@ -69,11 +69,23 @@ export const traitsOf = (id: string, model: string): { old: boolean; alarm: bool
 /** For a car whose picture has no plate of its own (the traffic). */
 export const plateFor = (id: string): string => PLATES[Math.floor(hash(id) * PLATES.length)]!;
 
+/** Share of the bicycles that are locked. */
+const LOCKED = 0.55;
+/** Metres a bicycle that was hit may lie from its stand to be found still. */
+const PUSHED = 25;
 /** So many taken cars are kept in the save; the ones taken first come back. */
 const MOST_KEPT = 500;
 
+/** Bicycles that somebody else draws and makes solid (src/world/square-bikes.ts). */
+export interface OtherBikes {
+  /** Those that stand there now. */
+  here(): Iterable<{ id: string; x: number; y: number; z: number; heading: number }>;
+  /** Away for good; false = none of these. */
+  take(id: string): boolean;
+}
+
 export class ParkedCars {
-  constructor(private o: { physics: Physics; dressing(): Dressing | null; knocks(): Knocks | null; save?: SaveService }) {}
+  constructor(private o: { physics: Physics; dressing(): Dressing | null; knocks(): Knocks | null; save?: SaveService; others?: OtherBikes | null }) {}
 
   /** Cars one could get into within `r` metres, the nearest first; none that lies on its side or roof. */
   near(x: number, z: number, r: number): ParkedNear[] {
@@ -88,6 +100,40 @@ export class ParkedCars {
     return out.sort((a, b) => a.d - b.d).map(({ d: _, ...n }) => n);
   }
 
+  /** Bicycles at stands and fences within `r` metres, the nearest first; one that was knocked over counts too: he picks it up. */
+  bikes(x: number, z: number, r: number): { id: string; x: number; z: number; locked: boolean }[] {
+    const out: { id: string; x: number; z: number; locked: boolean; d: number }[] = [];
+    for (const b of this.o.dressing()?.bikesHere() ?? []) {
+      if (Math.abs(b.x - x) > r + PUSHED || Math.abs(b.z - z) > r + PUSHED) continue;
+      const at = this.stands(b, true);
+      const d = at ? Math.hypot(at.x - x, at.z - z) : Infinity;
+      if (at && d <= r) out.push({ id: b.id, x: at.x, z: at.z, locked: hash(b.id) < LOCKED, d });
+    }
+    for (const { id, x: bx, z: bz } of this.o.others?.here() ?? []) {
+      const d = Math.hypot(bx - x, bz - z);
+      if (d <= r) out.push({ id, x: bx, z: bz, locked: hash(id) < LOCKED, d });
+    }
+    return out.sort((a, b) => a.d - b.d).map(({ d: _, ...n }) => n);
+  }
+
+  /** Takes a bicycle from its stand: the place it stood at, null when it is not there any more. */
+  takeBike(id: string): { kind: string; x: number; y: number; z: number; heading: number } | null {
+    const dressing = this.o.dressing();
+    if (!dressing) return null;
+    for (const b of dressing.bikesHere()) {
+      if (b.id !== id) continue;
+      const at = this.stands(b, true);
+      if (at) this.lift(dressing, id);
+      return at && { kind: 'bicycle', ...at };
+    }
+    for (const { id: own, ...at } of this.o.others?.here() ?? []) {
+      if (own !== id) continue;
+      this.lift(dressing, id);
+      return { kind: 'bicycle', ...at };
+    }
+    return null;
+  }
+
   /** What the player would drive after taking it, or null. */
   kindOf(id: string): string | null {
     const model = this.o.dressing()?.car(id)?.model;
@@ -100,8 +146,7 @@ export class ParkedCars {
     const c = dressing?.car(id);
     const at = c && this.stands(c);
     if (!dressing || !at) return null;
-    this.remove(dressing, id);
-    this.o.save?.set('parked', { gone: [...dressing.gone].slice(-MOST_KEPT) });
+    this.lift(dressing, id);
     const { paint } = dressing.carModel(c.model);
     const colour = c.paint || `#${new THREE.Color().setRGB(...(paint ?? [0.3, 0.3, 0.3]), THREE.LinearSRGBColorSpace).getHexString()}`;
     return { kind: kindOfModel(c.model), colour, look: { colour, plate: c.plate ?? 0 }, plate: PLATES[c.plate ?? 0] ?? PLATES[0]!, ...at };
@@ -133,19 +178,26 @@ export class ParkedCars {
     if (dressing && Array.isArray(gone)) for (const id of gone) if (typeof id === 'string') this.remove(dressing, id);
   }
 
+  /** Away for good, and in the save. */
+  private lift(dressing: Dressing, id: string): void {
+    this.remove(dressing, id);
+    this.o.save?.set('parked', { gone: [...dressing.gone].slice(-MOST_KEPT) });
+  }
+
   private remove(dressing: Dressing, id: string): void {
+    if (this.o.others?.take(id)) return void dressing.gone.add(id); // for the save
     dressing.takeCar(id);
     this.o.physics.removeObject(id);
     this.o.knocks()?.forget(id);
   }
 
-  /** Where it stands now, parked or pushed about; null when it is not there, or not on its wheels. */
-  private stands(c: Placed): { x: number; y: number; z: number; heading: number } | null {
+  /** Where it stands now, parked or pushed about; null when it is not there, or not on its wheels (unless `lying` will do). */
+  private stands(c: Placed, lying = false): { x: number; y: number; z: number; heading: number } | null {
     if (this.o.physics.object(c.id)) return { x: c.x, y: c.y, z: c.z, heading: c.rotation };
     const loose = this.o.knocks()?.pose(c.id);
     if (!loose) return null;
     const { position: p, rotation: q } = loose;
-    if (1 - 2 * (q.x * q.x + q.z * q.z) < 0.7) return null;
+    if (!lying && 1 - 2 * (q.x * q.x + q.z * q.z) < 0.7) return null;
     return { x: p.x, y: p.y, z: p.z, heading: Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y)) };
   }
 

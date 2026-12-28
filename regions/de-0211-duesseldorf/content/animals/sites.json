@@ -1,0 +1,6 @@
+[
+  {"id": "wildpark-roe", "name": "Wildpark Grafenberg, Rehwild", "herd": {"doe": 7, "buck": 2}, "ring": [-1527, -10812, -1347, -10815, -1292, -10817, -1284, -10781, -1313, -10758, -1425, -10718, -1498, -10706, -1523, -10738, -1536, -10741]},
+  {"id": "wildpark-west", "name": "Wildpark Grafenberg, Westgehege", "herd": {"doe": 4, "buck": 1}, "ring": [-1738, -10498, -1604, -10562, -1589, -10494, -1641, -10462, -1694, -10443, -1713, -10453]},
+  {"id": "wildpark-sheep", "name": "Wildpark Grafenberg, Schafe", "herd": {"heath": 6, "blacknose": 3}, "ring": [-1350, -10973, -1335, -10975, -1298, -10961, -1284, -10943, -1311, -10919, -1361, -10901, -1383, -10913, -1391, -10933]},
+  {"id": "wildpark-goats", "name": "Wildpark Grafenberg, Ziegen", "herd": {"goat": 4, "billy": 1, "pygmy": 5}, "ring": [-1803, -10761, -1673, -10757, -1653, -10747, -1653, -10715, -1674, -10734, -1803, -10745]}
+]

@@ -75,6 +75,7 @@ export const ACTIONS: Record<ActionName, Binding> = {
   drumLeft: { keys: ['KeyF'], in: ['arcade'] },
   drumRight: { keys: ['KeyJ'], in: ['arcade'] },
   rimRight: { keys: ['KeyK'], in: ['arcade'] },
+  photo: { keys: ['KeyK'], in: ['world'] }, // the camera (switch `photo`); while it is out it reads the keys itself
 };
 
 const NAMES = Object.keys(ACTIONS) as ActionName[];
@@ -149,7 +150,7 @@ export class Input {
 
     dom.addEventListener('mousedown', (e) => {
       if (this.locked) {
-        if (e.button === 0) this.keys.add('Mouse0'); // held: only the fire button; the right one would sink a flying figure
+        if (e.button === 0) this.keys.add('Mouse0'); // held: only the fire button
         this.pressed(`Mouse${e.button}`); // the click that captures the mouse is not a shot
       }
       if (e.button !== 0) return;
@@ -242,6 +243,11 @@ export class Input {
     const k = this.keyboard();
     const throttle = v?.forward ?? (k.forward || f.throttle);
     return { throttle, brake: Math.max(0, -throttle), steer: 0 - (v?.right ?? (k.right || f.steer)), handbrake: v?.handbrake ?? (k.handbrake || f.handbrake) };
+  }
+
+  /** The keys for left and right, each by itself: who strides quickly has both down for a moment. */
+  legs(): { left: boolean; right: boolean } {
+    return { left: this.keys.has('KeyA') || this.keys.has('ArrowLeft'), right: this.keys.has('KeyD') || this.keys.has('ArrowRight') };
   }
 
   /** On a bicycle with the pad: how far the left stick is pushed ahead, −1 .. 1; null while keys are used. */

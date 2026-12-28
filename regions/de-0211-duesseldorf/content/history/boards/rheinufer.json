@@ -1,0 +1,18 @@
+{
+  "id": "rheinufer",
+  "title": "Die Rheinuferpromenade",
+  "when": "seit 1995",
+  "x": -6693.5,
+  "z": -8262,
+  "to": 288,
+  "text": [
+    "Wo heute Menschen spazieren gehen, fuhren jahrzehntelang Autos. Nach dem Zweiten Weltkrieg wurde das Ufer zur mehrspurigen Bundesstraße. Sie trennte die Altstadt vom Rhein.",
+    "Dann verlegte die Stadt die Straße unter die Erde. 1993 wurde der Rheinufertunnel eröffnet. 1995 war die neue Promenade fertig. Zur Einweihung im Juni kamen nach Angaben der Stadt 1,5 Millionen Besucher.",
+    "Unter deinen Füßen fahren die Autos noch immer."
+  ],
+  "sources": [
+    "Wikipedia: Rheinuferpromenade",
+    "Stadtarchiv Düsseldorf, Zeitleiste: 1993, 1995"
+  ],
+  "review": "draft"
+}

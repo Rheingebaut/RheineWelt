@@ -31,15 +31,16 @@ export class Live {
   air: () => { hour: number; degrees: number } = () => ({ hour: 14, degrees: 8 });
   /** Share of the vehicle that is whole. */
   health = 1;
-  readonly values: Record<Shows, number> = { speed: 0, revs: 0, fuel: 0.6, water: 60, oilTemperature: 50, oil: 0, boost: 0, air: 0, volts: 13.8, economy: 0, clock: 0, height: 0 };
+  readonly values: Record<Shows, number> = { speed: 0, revs: 0, fuel: 0.6, water: 60, oilTemperature: 50, oil: 0, boost: 0, air: 0, volts: 13.8, economy: 0, clock: 0, height: 0, charge: 0, electric: 0 };
   readonly lit = new Set<Sign>();
   private kept = new Map<string, Kept>();
   private id = '';
   private since = 0;
   private saved = 0;
   private before = 0;
-  private turn = { side: 0, held: 0, off: 0 };
+  private turn = { side: 0, held: 0, off: 0, on: 0 };
   private gear = 'N';
+  private allowance = 0;
 
   /** The vehicle's own numbers, made on first use. */
   private of(id: string): Kept {
@@ -87,6 +88,9 @@ export class Live {
     v.boost = ease(v.boost, v.revs > 1.8 ? clamp(pull / 5, 0, 1) * 0.9 : 0, 0.25);
     v.clock = this.air().hour % 12;
     v.height = ease(v.height, g.height ?? 0, 0.1);
+    v.charge = ease(v.charge, g.hybrid?.charge ?? 0, 0.1);
+    v.electric = ease(v.electric, g.hybrid?.kw ?? 0, 0.1);
+    this.allowance = g.hybrid?.left ?? 0;
     this.gear = g.sign !== undefined && !g.height ? g.sign : g.reversing ? 'R' : g.kmh < 1 ? 'N' : String(gear.gear);
 
     lit.clear();
@@ -99,12 +103,16 @@ export class Live {
     if (lampOn(0.2) > 0.5) lit.add('beam').add('lights');
     // he has no key for them: they go with a slow turn, half a second longer than the wheel is held
     const { turn } = this;
-    const side = g.kmh > 3 && g.kmh < 45 && Math.abs(g.steer ?? 0) > 0.2 ? Math.sign(g.steer!) : 0;
+    // (standing they go on, as for one who waits in the middle of the crossing, but do not begin)
+    const way = Math.sign(g.steer ?? 0);
+    const side = (g.kmh > 3 || (turn.on > 0 && way === turn.side)) && g.kmh < 45 && Math.abs(g.steer ?? 0) > 0.2 ? way : 0;
     if (side && side === turn.side) turn.held += dt;
-    else if (side) Object.assign(turn, { side, held: 0 });
+    else if (side) Object.assign(turn, { side, held: 0, on: 0 });
     turn.off = side ? 0.5 : turn.off - dt;
     if (turn.off <= 0) turn.held = 0;
-    if (turn.held > 0.3 && this.since % 0.68 < 0.36) lit.add(turn.side > 0 ? 'left' : 'right');
+    // counted from the first flash, so that it begins lit
+    turn.on = turn.held > 0.3 ? turn.on + Math.max(dt, 1e-6) : 0;
+    if (turn.on > 0 && turn.on % 0.68 < 0.36) lit.add(turn.side > 0 ? 'left' : 'right');
 
     if ((this.saved += dt) > 10) this.save();
   }
@@ -136,6 +144,8 @@ export class Live {
         const m = Math.floor(this.air().hour * 60);
         return `${Math.floor(m / 60) % 24}:${String(m % 60).padStart(2, '0')}`;
       }
+      case 'allowance':
+        return this.allowance.toFixed(1).replace('.', ',');
       case 'outside':
         return `${Math.round(this.air().degrees)}°C`;
     }

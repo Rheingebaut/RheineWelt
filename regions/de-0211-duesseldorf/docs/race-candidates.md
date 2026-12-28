@@ -131,11 +131,14 @@ The race line of the game (`src/game/street/races/line.ts`) is the one that is c
 
 ## Races on the motorways
 
-Switch `motorwayRaces` (off until the world with the motorways is served: `?on=motorwayRaces`). They have a list of their own,
+Switch `motorwayRaces` (on for players since the world with the motorways is served). They have a list of their own,
 `content/races/motorway.json`; `tools/races/motorway.json` says what to make, by road number, place and direction, never by a line's id.
 After each bake of the motorways:
 
     sh tools/races/motorway.sh <joined world> <work folder>      # solids, then the list; prints every fault, leaves out a race whose way leaves the motorway
+
+One course alone: `--only <id>` (the others stay as they are). `--unseen` lays it from the files without the solids and marks it `unchecked`;
+"Wuppertaler Ring" is such a one until it has been made once without that option (`wuppertal-ring.md`).
 
 A race brings with it: gates across the whole carriageway, 500 m and more apart; the gate that is the speed camera; the lanes along the
 way (`[from metre, left edge, how many, width]`, metres right of the race line), without those that cannot be driven; a point behind

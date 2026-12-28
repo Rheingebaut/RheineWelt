@@ -262,7 +262,7 @@
  "text": {
   "name": "Beim Aal-Hannes",
   "join": "Tüte fangen",
-  "rule": "Fang die Tüte mit der Hand, zu der sie fliegt, genau wenn sie ankommt. Manchmal tut er nur so.",
+  "rule": "Fliegt die Tüte nach links, drück A, nach rechts D: sobald sie bei dir ist. Manchmal tut er nur so, dann Finger weg.",
   "banner": "Fischmarkt",
   "cries": [
    "Drei Makrelen, und den Aal gleich dazu!",

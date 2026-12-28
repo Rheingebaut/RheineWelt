@@ -11,6 +11,7 @@ share ground the earlier one is drawn and gives the height.
 from collections import defaultdict
 
 import numpy as np
+import scipy.ndimage as ndi
 import scipy.sparse as sp
 import scipy.sparse.linalg as spl
 import shapely
@@ -22,6 +23,8 @@ STREETS = ["trunk", "trunk_link", "primary", "primary_link", "secondary", "secon
 LANE = {"trunk": 3.5, "primary": 3.4, "secondary": 3.3, "tertiary": 3.2}
 #: metres of room under a deck, and thickness of the deck, by kind
 ROOM = 4.65
+#: metres of hill wanted over the road of a tunnel, from so far behind its portals; a tunnel longer than LONG does not follow the ground above it
+COVER, BEHIND, LONG = 8.5, 45.0, 500.0
 THICK = {"main": 1.15, "link": 1.05, "road": 0.95, "path": 0.9, "rail": 1.2}
 
 
@@ -455,7 +458,9 @@ def relate(chains):
             if a.i >= b.i:
                 continue
             s, lat, off = a.local(b.p)
-            reach = np.where(lat > 0, a.val("wr", s) + b.wl, a.val("wl", s) + b.wr) + 1.0
+            _, i = a.tree.query(b.p)
+            same = (a.d[i] * b.d).sum(1) > 0  # an opposite carriageway faces this one with its left side, not with its right
+            reach = np.where(lat > 0, a.val("wr", s) + np.where(same, b.wl, b.wr), a.val("wl", s) + np.where(same, b.wr, b.wl)) + 1.0
             close = (np.abs(lat) < reach) & (off < 0.01)
             if not close.any():
                 continue
@@ -585,8 +590,30 @@ def neighbours(chains, ties, over):
     return out, keep
 
 
-def solve(chains, ties, over, ground, fixed, log=print, beside=()):
-    """Heights. ground(points) = terrain; fixed = [(chain, end 0/-1, height, slope into the chain)]; beside = [(chain, station, height)]"""
+def hill(c, ground):
+    """[(station, highest the road may lie)] inside the tunnels of a chain, and which stations are deep in a long one."""
+    caps, deep = [], np.zeros(len(c.s), bool)
+    e = np.flatnonzero(np.diff(np.concatenate([[0], c.tunnel.astype(int), [0]])))
+    for a, b in zip(e[::2], e[1::2]):
+        m = np.arange(a, b)
+        # a cut end is no portal
+        m = m[((c.s[m] - c.s[a] > BEHIND) | (a == 0 and c.cut[0])) & ((c.s[b - 1] - c.s[m] > BEHIND) | (b == len(c.s) and c.cut[1]))]
+        if len(m) < 3 or c.kind not in ("main", "link"):
+            continue
+        q = np.stack([c.p[m] + c.n[m] * o[:, None] for o in (-c.wl[m] - 3, 0 * c.wl[m], c.wr[m] + 3)])
+        low = ground(q.reshape(-1, 2)).reshape(3, -1).min(0)
+        caps += list(zip(m.tolist(), (low - COVER).tolist()))
+        deep[m] = c.s[b - 1] - c.s[a] > LONG
+    return caps, deep
+
+
+#: metres of road over which its height is evened out: a new line, and one that keeps to a road that is there
+WAVE = {"main": 260, "link": 130}, {"main": 130, "link": 80}
+
+
+def solve(chains, ties, over, ground, fixed, log=print, beside=(), old=None):
+    """Heights. ground(points) = terrain; fixed = [(chain, end 0/-1, height, slope into the chain)]; beside = [(chain, station, height)];
+    old(chain) = (heights, weights 0–1) of a road that is there already, on bridges and in tunnels too: it keeps them, only smoother (city/renew.py)."""
     first = np.cumsum([0] + [len(c.s) for c in chains])
     N = first[-1]
     rows, cols, vals, rhs = [], [], [], []
@@ -601,20 +628,43 @@ def solve(chains, ties, over, ground, fixed, log=print, beside=()):
         rhs.append(r * w)
         m += 1
 
+    caps, cap = [], {}
+    under = {}  # where something crosses above: a street goes down there on purpose
+    for _, _, l, v in over:
+        under.setdefault(l, []).append(v)
     for c in chains:
+        below, deep = hill(c, ground) if old is None else ([], np.zeros(len(c.s), bool))
+        caps += [(first[c.i] + i, v) for i, v in below]
         q = np.stack([c.p + c.n * o[:, None] for o in (-c.wl * 0.7, 0 * c.wl, c.wr * 0.7)])
         g = np.median(ground(q.reshape(-1, 2)).reshape(3, -1), 0)
+        trust = None
+        if old is not None:
+            g, trust = old(c)
+        elif c.kind == "road" and len(g) > 3:
+            # a building pit or a trench under a street, down and up again within 90 m: the street goes straight on over it
+            n = int(90 / c.ds) | 1
+            full = ndi.grey_closing(np.pad(g, n, mode="edge"), n)[n:-n]
+            lab, count = ndi.label((full - g > 2) & ~c.bridge & ~c.tunnel)
+            for j in range(1, count + 1):
+                r = np.flatnonzero(lab == j)
+                if (full - g)[r].max() > 5 and not any(c.s[r[0]] - 40 < v < c.s[r[-1]] + 40 for v in under.get(c.i, ())):
+                    log(f"  street {c.ways[c.way[r[0]]][0]} goes over a pit {(full - g)[r].max():.1f} m deep, {len(r) * c.ds:.0f} m long at {c.p[r[len(r) // 2]].round().tolist()}")
+                    g = g.copy()
+                    g[r] = full[r]
         c.g = g
         # beside a bridge's ends the terrain already falls away under it
         free = np.convolve(c.bridge | c.tunnel, np.ones(5), "same") > 0
-        wave = {"main": 260, "link": 130}.get(c.kind, 60)
+        wave = WAVE[old is not None].get(c.kind, 60)
         bendw = (wave / 6.283) ** 2 / c.ds ** 2
         o = first[c.i]
         for i in range(len(c.s)):
-            add([(o + i, 1)], g[i], 1e-2 if free[i] else 1.0)
+            add([(o + i, 1)], g[i], max(1e-3, trust[i]) if trust is not None else 1e-4 if deep[i] else 1e-2 if free[i] else 1.0)
             if 0 < i < len(c.s) - 1:
                 add([(o + i - 1, 1), (o + i, -2), (o + i + 1, 1)], 0, bendw)
-        if c.kind == "path":  # a footbridge begins and ends on the ground, unless the map ends it over the road
+        for i in np.flatnonzero(np.diff(c.tunnel.astype(int))) if deep.any() else ():  # the mouth of a long tunnel lies where the hill begins
+            i += int(c.tunnel[i + 1])
+            add([(o + i, 1)], g[i] - 7.5, 3.0)
+        if c.kind == "path" and old is None:  # a footbridge begins and ends on the ground, unless the map ends it over the road
             for i in (0, len(c.s) - 1):
                 near = abs(c.s - c.s[i]) < 15
                 if any(u == c.i and near[k] for u, k, *_ in over):  # no room to come down before the end: the bridge ends up there
@@ -625,6 +675,8 @@ def solve(chains, ties, over, ground, fixed, log=print, beside=()):
             a, b = first[c.i] + len(c.s) - 1, first[c.after.i]
             add([(a, 1), (b, -1)], 0, 1000)
             add([(a - 1, 1), (a, -2), (b + 1, 1)], 0, 3 * bendw)
+    known = {first[c.i] + i for c, i, _ in beside}  # a tunnel that is delivered already keeps its depth
+    caps = [(j, v) for j, v in caps if j not in known]
     knots = []
     held = {}  # near these ends the old world's ground gives the height; tying two such ends would make a lever of their small difference
     for c, end, *_ in fixed:
@@ -647,9 +699,22 @@ def solve(chains, ties, over, ground, fixed, log=print, beside=()):
     for c, i, h in beside:
         add([(first[c.i] + i, 1)], h, 1500)  # the ground there never changes: nearly as strong as the smoothness of a motorway
     base = (list(rows), list(cols), list(vals), list(rhs), m)
+    let_go = {}  # how often a crossing was released again
+    # a street climbs no more than 14 %, unless the land itself does over 50 m
+    streets = np.zeros(N, bool)  # the step from this station to the next one
+    steepest = np.full(N, 9.0)
+    for c in chains:
+        n = len(c.s)
+        if c.kind == "road" and n > 2:
+            o, w = first[c.i], max(1, int(25 / c.ds))
+            k = np.arange(n - 1)
+            a, b = np.maximum(0, k - w), np.minimum(n - 1, k + 1 + w)
+            streets[o:o + n - 1] = True
+            steepest[o:o + n - 1] = np.maximum(0.14, 1.2 * np.abs(c.g[b] - c.g[a]) / np.maximum((b - a) * c.ds, 50))
+    climb = {}
     push, extra = {}, {}  # all weights stay below 1e4: with more the solver runs out of digits
     owner = np.concatenate([np.full(len(c.s), c.i) for c in chains])
-    limit = np.concatenate([np.full(len(c.s), {"main": 1 / 6000, "link": 1 / 1800}.get(c.kind, 9)) for c in chains])
+    limit = np.concatenate([np.full(len(c.s), {"main": 1 / 6000, "link": 1 / 1800}.get(c.kind, 9) if old is None else {"main": 1 / 2500, "link": 1 / 500}.get(c.kind, 9)) for c in chains])
     step = np.concatenate([np.full(len(c.s), c.ds) for c in chains])
     for turn in range(18):
         rows, cols, vals, rhs, m = list(base[0]), list(base[1]), list(base[2]), list(base[3]), base[4]
@@ -657,8 +722,12 @@ def solve(chains, ties, over, ground, fixed, log=print, beside=()):
             add([(first[u] + i, 1), (first[l] + k, f - 1), (first[l] + k + 1, -f)], need, w)
         for i, k, f, w in zip(kb, ka, kf, hold):
             add([(i, 1), (k, f - 1), (k + 1, -f)], 0, w)
+        for j, (v, w) in cap.items():
+            add([(j, 1)], v, w)
         for j, w in extra.items():
             add([(j - 1, 1), (j, -2), (j + 1, 1)], 0, w)
+        for j, (rise, w) in climb.items():
+            add([(j + 1, 1), (j, -1)], rise, w)
         A = sp.csr_matrix((vals, (rows, cols)), (m, N))
         h = spl.spsolve((A.T @ A).tocsc(), A.T @ np.array(rhs))
         bad = 0
@@ -674,7 +743,28 @@ def solve(chains, ties, over, ground, fixed, log=print, beside=()):
                 bad += 1
                 old = push.get((u, i, l, k, f), (need, 1))
                 push[u, i, l, k, f] = (need + 0.03, min(old[1] * 3, 3000))
+            elif room > need + 0.06 and (u, i, l, k, f) in push and let_go.get((u, i, l), 0) < 3:
+                # at least this far apart, not exactly: something else holds them further apart now, do not pull them together
+                del push[u, i, l, k, f]
+                let_go[u, i, l] = let_go.get((u, i, l), 0) + 1
         log(f"  heights, round {turn + 1}: {bad} of {len(over)} crossing stations too low, worst {worst:+.2f} m")
+        rise = np.zeros(N)
+        rise[:-1] = h[1:] - h[:-1]
+        steep = np.flatnonzero(streets & (np.abs(rise) > steepest * step + 0.02))
+        for j in steep:
+            climb[int(j)] = (float(np.sign(rise[j]) * steepest[j] * step[j]), min(climb.get(int(j), (0, 4))[1] * 3, 1000))
+        for j in [j for j, (v, w) in climb.items() if abs(rise[j]) < steepest[j] * step[j] - 0.05]:
+            del climb[j]
+        log(f"    {len(steep)} steps of streets steeper than wanted, worst {(np.abs(rise) / step * streets).max(initial=0):.2f}")
+        out = 0
+        for j, v in caps:
+            if h[j] > v + 0.05:
+                out += 1
+                cap[j] = (v, min(cap.get(j, (0, 2))[1] * 3, 1500))
+            elif j in cap and h[j] < v:  # held down by its neighbours already: a limit from above, no height to be kept
+                del cap[j]
+        if caps:
+            log(f"    {out} of {len(caps)} stations in tunnels with less than {COVER} m of hill over the road, worst {min(v - h[j] for j, v in caps) + COVER:.1f} m")
         gape = np.abs(h[kb] - h[ka] * (1 - kf) - h[ka + 1] * kf)
         wide = gape > 0.02
         hold[wide] = np.minimum(hold[wide] * 3, 1500)
@@ -686,7 +776,7 @@ def solve(chains, ties, over, ground, fixed, log=print, beside=()):
         sharp = np.flatnonzero(inner & (np.abs(curve) > limit))
         for j in sharp if turn < 11 else ():  # the last rounds belong to headroom and junctions
             c = chains[owner[j]]
-            b = ({"main": 260, "link": 130}[c.kind] / 6.283) ** 2 / c.ds ** 2
+            b = (WAVE[old is not None][c.kind] / 6.283) ** 2 / c.ds ** 2
             extra[int(j)] = min(extra.get(int(j), b) * 2.5, 40 * b)
         log(f"    {len(sharp)} stations with a sharper crest or dip than wanted")
         if turn in (5, 17):  # what does not come together, by name
@@ -705,7 +795,7 @@ def solve(chains, ties, over, ground, fixed, log=print, beside=()):
                         seen[u, "over", l] = ("too low", round(float(need - room), 2), name(first[u] + i), name(first[l] + k))
             for v in sorted(seen.values(), key=lambda v: -v[1])[:40]:
                 log("      ", *v)
-        if not bad and not wide.any() and (not len(sharp) or turn > 11):
+        if not bad and not out and not wide.any() and not len(steep) and (not len(sharp) or turn > 11):
             break
     for c in chains:
         c.h = h[first[c.i]:first[c.i + 1] if c.i + 1 < len(first) else N]

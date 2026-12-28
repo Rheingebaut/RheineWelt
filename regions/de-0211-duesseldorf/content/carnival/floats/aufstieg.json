@@ -1,0 +1,55 @@
+{
+  "id": "aufstieg",
+  "year": 2006,
+  "title": "Dieses Jahr",
+  "about": "Ein Fußball mit Schal klettert die Treppe hinauf, auf der nächsten Stufe liegt die Bananenschale.",
+  "wagon": {"cloth": "#b5191d", "deck": "#5a4632", "length": 7.6, "width": 2.6, "base": "#f1ede4"},
+  "signs": [
+    {"text": "DIESES JAHR ABER WIRKLICH!", "ink": "#ffffff", "ground": "#b5191d", "wide": 10.4, "frame": "#f3efe4", "edge": "#3a0608", "h": 0.62, "at": [1.24, 0.36, 0], "turn": [0, 90, 0]},
+    {"text": "DIESES JAHR ABER WIRKLICH!", "ink": "#ffffff", "ground": "#b5191d", "wide": 10.4, "frame": "#f3efe4", "edge": "#3a0608", "h": 0.62, "at": [-1.24, 0.36, 0], "turn": [0, -90, 0]}
+  ],
+  "palette": {"skin": "#efb793", "nose": "#e2543f", "white": "#fbf8f0", "black": "#1d1719", "red": "#d3262a", "gold": "#f0bb22", "blue": "#2b63b8", "leather": "#f4f1e8", "patch": "#26262b", "step": "#3f7fb0", "banana": "#f3cf2e", "boot": "#1d1719", "sock": "#c5221f", "sweat": "#5aa9dc"},
+  "parts": {
+    "gesicht": [
+      {"as": "ball", "at": [0.2, 0.2, -0.02], "r": [0.17, 0.22, 0.12], "paint": "white", "soft": 0.02, "twice": true},
+      {"as": "ball", "at": [0.17, 0.17, -0.12], "r": [0.075, 0.1, 0.06], "paint": "black", "soft": 0.01, "twice": true},
+      {"as": "ball", "at": [0, -0.02, -0.08], "r": [0.13, 0.12, 0.14], "paint": "nose", "soft": 0.03},
+      {"as": "ball", "at": [0, -0.32, -0.03], "r": [0.15, 0.19, 0.16], "paint": "black", "how": "cut", "soft": 0.02},
+      {"as": "ring", "at": [0, -0.32, -0.02], "r": [0.16, 0.05], "paint": "nose", "turn": [90, 0, 0], "soft": 0.02},
+      {"as": "limb", "a": [0.08, 0.56, -0.06], "b": [0.38, 0.44, -0.02], "r": [0.045, 0.045], "paint": "black", "soft": 0.01, "twice": true}
+    ]
+  },
+  "lumps": [
+    {"as": "box", "at": [0, 0.9, 1.35], "r": [2.0, 0.5, 1.3], "paint": "step", "round": 0.06},
+    {"as": "box", "at": [0, 1.05, 0.1], "r": [2.0, 0.8, 1.25], "paint": ["step", "white", 0.5, "x"], "round": 0.06, "soft": 0.01},
+    {"as": "box", "at": [0, 1.18, -1.1], "r": [2.0, 1.06, 1.2], "paint": "step", "round": 0.06, "soft": 0.01},
+    {"as": "box", "at": [0, 1.32, -2.3], "r": [2.0, 1.34, 1.25], "paint": ["step", "white", 0.5, "x"], "round": 0.06, "soft": 0.01},
+    {"as": "ball", "at": [0, 1.84, -1.0], "r": [0.18, 0.13, 0.18], "paint": "banana", "soft": 0.05},
+    {"as": "limb", "a": [0, 1.86, -1.0], "b": [0, 2.25, -0.95], "r": [0.1, 0.05], "paint": "banana", "soft": 0.05},
+    {"as": "limb", "a": [0, 1.84, -1.0], "b": [0.55, 1.76, -1.2], "r": [0.14, 0.05], "paint": "banana", "soft": 0.05, "twice": true},
+    {"as": "limb", "a": [0, 1.84, -1.0], "b": [0.12, 1.76, -0.6], "r": [0.14, 0.05], "paint": "banana", "soft": 0.05},
+    {"as": "ball", "at": [0, 2.75, 1.15], "r": [1.05, 1.05, 1.05], "paint": "leather"},
+    {"as": "ball", "at": [1.0165, 2.9105, 1.15], "r": [0.32, 0.32, 0.32], "paint": "patch", "how": "dye"},
+    {"as": "ball", "at": [-1.0165, 2.9105, 1.15], "r": [0.32, 0.32, 0.32], "paint": "patch", "how": "dye"},
+    {"as": "ball", "at": [0.0, 3.7986, 1.2035], "r": [0.32, 0.32, 0.32], "paint": "patch", "how": "dye"},
+    {"as": "ball", "at": [0.642, 3.3919999999999995, 0.5615], "r": [0.32, 0.32, 0.32], "paint": "patch", "how": "dye"},
+    {"as": "ball", "at": [-0.642, 3.3919999999999995, 0.5615], "r": [0.32, 0.32, 0.32], "paint": "patch", "how": "dye"},
+    {"as": "ball", "at": [0.5885000000000001, 2.8034999999999997, 2.0060000000000002], "r": [0.32, 0.32, 0.32], "paint": "patch", "how": "dye"},
+    {"as": "ball", "at": [-0.5885000000000001, 2.8034999999999997, 2.0060000000000002], "r": [0.32, 0.32, 0.32], "paint": "patch", "how": "dye"},
+    {"as": "ball", "at": [0.6955000000000001, 2.001, 1.4175], "r": [0.32, 0.32, 0.32], "paint": "patch", "how": "dye"},
+    {"as": "ball", "at": [-0.6955000000000001, 2.001, 1.4175], "r": [0.32, 0.32, 0.32], "paint": "patch", "how": "dye"},
+    {"as": "ball", "at": [0.0, 3.4455, 1.9525], "r": [0.32, 0.32, 0.32], "paint": "patch", "how": "dye"},
+    {"use": "gesicht", "at": [0, 2.9, 0.12], "size": 1.4},
+    {"as": "ring", "at": [0, 1.93, 1.15], "r": [0.76, 0.17], "paint": ["red", "white", 0.2, "x"], "soft": 0.03},
+    {"as": "limb", "a": [0.6, 1.9, 0.6], "b": [0.85, 1.5, 0.5], "r": [0.17, 0.2], "paint": ["red", "white", 0.16, "y"], "soft": 0.03},
+    {"as": "limb", "a": [0.4, 1.85, 1.0], "b": [0.45, 1.75, 0.3], "r": [0.17, 0.14], "paint": "sock", "soft": 0.05},
+    {"as": "ball", "at": [0.45, 1.6, 0.05], "r": [0.18, 0.15, 0.32], "paint": "boot", "soft": 0.03},
+    {"as": "limb", "a": [-0.42, 1.8, 1.3], "b": [-0.45, 1.32, 1.5], "r": [0.17, 0.14], "paint": "sock", "soft": 0.05},
+    {"as": "ball", "at": [-0.45, 1.25, 1.35], "r": [0.18, 0.14, 0.32], "paint": "boot", "soft": 0.03},
+    {"as": "limb", "a": [0.98, 2.75, 0.9], "b": [1.15, 3.35, 0.5], "r": [0.13, 0.1], "paint": "leather", "soft": 0.05, "twice": true},
+    {"as": "ball", "at": [1.13, 3.5, 0.45], "r": [0.16, 0.17, 0.16], "paint": "white", "soft": 0.03, "twice": true},
+    {"as": "ball", "at": [0.55, 3.95, 0.6], "r": [0.06, 0.11, 0.06], "paint": "sweat", "soft": 0.01},
+    {"as": "ball", "at": [-0.5, 4.0, 0.55], "r": [0.06, 0.11, 0.06], "paint": "sweat", "soft": 0.01},
+    {"as": "ball", "at": [0.25, 4.1, 0.75], "r": [0.06, 0.11, 0.06], "paint": "sweat", "soft": 0.01}
+  ]
+}

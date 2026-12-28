@@ -1,0 +1,75 @@
+{
+ "about": "What Benrath station has beyond the plan of all stations (switch stationBenrath). t = metres along the axis of the platform, u = to the right of it, as in stations.json; heights above the platform. Outlines of the canopies: Geobasis NRW, dl-de/zero-2-0; places of columns, screens, lamps and clocks set from photographs. Read by src/world/stations/benrath/ and by tools/assets/station-benrath/.",
+ "gone": [
+  [675.5, -1023.1, 707.5, -967.7, 700.3, -963.3, 669.5, -1019.4],
+  [688.0, -1038.1, 709.0, -1001.7, 700.5, -996.8, 679.6, -1033.4]
+ ],
+ "building": "bahnhof",
+ "building_clocks": [
+    { "x": 648.85, "y": 49.385, "z": -994.6, "facing": 270.68, "radius": 0.89 },
+    { "x": 658.98, "y": 48.35, "z": -1004.1, "facing": 270, "radius": 0.45 }
+  ],
+ "hall_lamps": [[652.0, -1003.6], [652.0, -998.3], [652.0, -993.0], [656.3, -1003.6], [656.3, -998.3], [656.3, -993.0]],
+ "ticket_machines": [
+  { "id": "benrath-hall-1", "x": 658.98, "z": -1000.55, "floor": 43.42, "facing": 270 },
+  { "id": "benrath-hall-2", "x": 658.98, "z": -999.35, "floor": 43.42, "facing": 270 }
+ ],
+ "kiosk": { "x": 658.96, "z": -990.6, "floor": 43.42, "wide": 9.32, "deep": 8.06, "high": 3.2, "side_door": [2.6, 3.9] },
+ "platforms": {
+  "r4060911": {
+   "name": "34",
+   "canopy": [106.27, -5.06, 3.38, 170.25, -3.59, 3.46],
+   "frames": [
+    [111.8],
+    [118.8],
+    [125.8],
+    [132.6],
+    [139.0],
+    [145.2, -2.3, 1.55],
+    [152.9, -2.3, 1.55],
+    [163.7]
+   ],
+   "screens": [
+    [133.2, 138.4]
+   ],
+   "clocks": [
+    [161.3, 2.75, 3.3]
+   ],
+   "hatched": false,
+   "covers": [[96.4, -1.2], [141.0, -3.1], [187.2, 1.4]], "help": [155.4, -0.3],
+   "lift": {
+    "kind": "glass",
+    "t": 161.44,
+    "u": -0.31,
+    "half": [1.25, 1.25],
+    "high": 3.3
+   }
+  },
+  "r4060910": {
+   "name": "12",
+   "canopy": [124.97, -5.31, 4.5, 167.06, -5.1, 4.53],
+   "frames": [
+    [129.0],
+    [134.8, -2.45, 1.55],
+    [142.7, -2.45, 1.55],
+    [154.6],
+    [161.6]
+   ],
+   "screens": [
+    [155.5, 160.7]
+   ],
+   "clocks": [
+    [131.4, 3.3, 3.3]
+   ],
+   "hatched": true,
+   "covers": [[60.3, 2.1], [148.6, 2.9], [205.5, -1.9]], "help": [144.4, -0.42],
+   "lift": {
+    "kind": "concrete",
+    "t": 151.26,
+    "u": -0.41,
+    "half": [1.6, 1.7],
+    "high": 3.3
+   }
+  }
+ }
+}

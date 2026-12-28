@@ -2,6 +2,7 @@
 // player is a stand-in that the test moves. The scenarios of docs/dev/pursuit.md.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import * as THREE from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { buildContent } from '../../src/core/content';
 import { createEvents, type Events, type PursuitView } from '../../src/core/events';
@@ -29,8 +30,11 @@ beforeAll(async () => {
   physics.step();
 });
 
-function game(events: Events = createEvents(), more: { grip?: number; on?: Pick<RoadLine, 'class' | 'maxspeed'>; openGround?: (x: number, z: number) => boolean } = {}) {
-  const me = { x: 454, z: -760, heading: 0, speed: 0, mode: 'foot' as 'foot' | 'car', car: { x: 0, z: 0 } };
+/** A vehicle of one colour, as far as the police look at it. */
+const painted = (hex: string) => ({ root: new THREE.Mesh(new THREE.BoxGeometry(), Object.assign(new THREE.MeshStandardMaterial({ color: hex }), { name: 'paint' })) });
+
+function game(events: Events = createEvents(), more: { grip?: number; on?: Pick<RoadLine, 'class' | 'maxspeed'>; openGround?: (x: number, z: number) => boolean; weather?: () => { rain: number; visibility: number } } = {}) {
+  const me = { x: 454, z: -760, heading: 0, speed: 0, mode: 'foot' as 'foot' | 'car', car: { x: 0, z: 0 }, id: 'auto-1', kind: 'estate', vehicle: painted('#18294a') };
   const body = createBody(physics);
   const at = () => ({ x: me.x, y: world.standAt(me.x, me.z) ?? 0, z: me.z });
   const player = {
@@ -41,7 +45,7 @@ function game(events: Events = createEvents(), more: { grip?: number; on?: Pick<
     exitVehicle: () => ((me.mode = 'foot'), true),
     teleport: (x: number, z: number) => Object.assign(me, { x, z }, me.mode === 'car' && { car: { x, z } }),
     placeCar: (x: number, z: number) => void (me.car = { x, z }),
-    setInputMode: () => {}, body, drawn: () => ({ figure: { visible: true } }),
+    setInputMode: () => {}, body, drawn: () => ({ figure: { visible: true }, vehicle: me.vehicle, kind: me.kind }), vehicleNow: () => ({ id: me.id, kind: me.kind }),
   } as unknown as PlayerApi;
   const wallet = new Wallet();
   wallet.set('money', 10000);
@@ -60,7 +64,7 @@ function game(events: Events = createEvents(), more: { grip?: number; on?: Pick<
   const s = new Session({
     events, content, player, wallet, dialogue,
     world: { ...{ nearestRoad, roadAt: () => more.on ?? null, route: net.route.bind(net), roadSpots: net.roadSpots.bind(net) }, bounds: world.manifest.bounds, standAt: world.standAt, gripAt: () => more.grip ?? 1, mapTiles } as unknown as WorldApi,
-    money: () => {}, commit: () => {}, closeAll: () => {}, people: () => [], random: rng(5), ...(more.openGround && { openGround: more.openGround }),
+    money: () => {}, commit: () => {}, closeAll: () => {}, people: () => [], random: rng(5), ...(more.openGround && { openGround: more.openGround }), ...(more.weather && { weather: more.weather }),
   });
   s.test.calm();
   const run = (seconds: number, until: () => boolean = () => false): number => {
@@ -277,13 +281,94 @@ describe('Blaulicht in the real streets', () => {
     g.patrol(30);
     expect(g.run(6, () => g.s.rules.phase === 'gucken')).toBeGreaterThanOrEqual(0);
     g.end();
-    g.s.repainted('Feuerrot', g.s.vehicle.plate);
+    g.me.vehicle = painted('#a3150f');
+    g.s.repainted();
     expect(g.s.rules.note.empty, 'they still look for the blue one').toBe(false);
     g.patrol(30);
     expect(g.run(6, () => g.s.seen()), 'seen').toBeGreaterThanOrEqual(0);
     g.run(3);
     expect(g.s.rules.phase, 'but not known').toBe('ruhe');
     g.end();
+  });
+
+  /** In a car before a patrol, chased; then behind their backs until they have lost him. `swap` happens while nobody looks. */
+  const lost = (swap: (g: ReturnType<typeof game>) => void) => {
+    const g = game();
+    const r = net.nearestRoad(454, -760, { for: 'car' })!;
+    Object.assign(g.me, { mode: 'car', x: r.x, z: r.z });
+    g.patrol(30);
+    expect(g.run(6, () => g.s.seen())).toBeGreaterThanOrEqual(0);
+    g.s.report('fahrzeugklau');
+    g.run(0.3);
+    expect([g.s.rules.phase, g.s.rules.note.lines()[0]]).toEqual(['jagd', 'Kombi, dunkelblau']);
+    Object.assign(g.me, { x: 150, z: -600 });
+    expect(g.run(20, () => g.s.rules.phase === 'suche')).toBeGreaterThanOrEqual(0);
+    swap(g);
+    g.run(1.2);
+    g.s.crew.clear();
+    Object.assign(g.me, { x: r.x, z: r.z });
+    g.patrol(30);
+    expect(g.run(6, () => g.s.seen()), 'in view again').toBeGreaterThanOrEqual(0);
+    return g;
+  };
+
+  it('found in the car of the note: the chase goes on at once', () => {
+    const g = lost(() => {});
+    expect(g.run(1, () => g.s.rules.phase === 'jagd')).toBeGreaterThanOrEqual(0);
+    g.end();
+  });
+
+  it.each([
+    ['another car', (g: ReturnType<typeof game>) => Object.assign(g.me, { id: 'auto-2', kind: 'hatch', vehicle: painted('#1b3a2d') }), 'Kleinwagen, dunkelgrün'],
+    ['a respray', (g: ReturnType<typeof game>) => (g.me.vehicle = painted('#a3150f')), 'Kombi, rot'],
+    ['a bicycle', (g: ReturnType<typeof game>) => Object.assign(g.me, { id: 'rad', kind: 'bicycle', vehicle: painted('#12382a') }), 'Fahrrad, dunkelgrün'],
+    ['on foot', (g: ReturnType<typeof game>) => (g.me.mode = 'foot'), 'Person zu Fuß, rote Jacke'],
+  ])('changed unseen (%s): the note stays, they need a longer look, then it names what they see', (_, swap, text) => {
+    const g = lost(swap);
+    g.run(0.2);
+    expect([g.s.rules.phase, g.s.rules.note.lines()[0], g.view.now?.title]).toEqual(['suche', 'Kombi, dunkelblau', 'Sie schauen genauer hin']);
+    // a car that searches drives past: one pass is not enough, a few are
+    let passes = 1;
+    for (; passes < 5 && g.run(4, () => g.s.rules.phase === 'jagd') < 0; passes++) {
+      g.s.crew.clear();
+      g.patrol(30);
+    }
+    expect(passes).toBeGreaterThan(1);
+    expect(passes).toBeLessThan(5);
+    g.run(0.1);
+    expect(g.s.rules.note.lines()[0]).toBe(text);
+    g.end();
+  });
+
+  it('changed before their eyes: the chase and the note go along', () => {
+    const g = game();
+    const r = net.nearestRoad(454, -760, { for: 'car' })!;
+    Object.assign(g.me, { mode: 'car', x: r.x, z: r.z });
+    g.patrol(30);
+    g.run(6, () => g.s.seen());
+    g.s.report('fahrzeugklau');
+    g.run(0.3);
+    Object.assign(g.me, { id: 'auto-2', kind: 'motorbike', vehicle: painted('#1c4f3a') });
+    g.run(0.1);
+    expect([g.s.rules.phase, g.s.recognition.known, g.s.rules.note.lines()[0]]).toEqual(['jagd', true, 'Motorrad, dunkelgrün']);
+    g.end();
+  });
+
+  it('every vehicle has its own plate; an old save still loads', () => {
+    const g = game();
+    g.me.mode = 'car';
+    expect(g.s.look().plate).toBe('D-BX 0815');
+    g.me.id = 'auto-2';
+    expect(g.s.look().plate).not.toBe('D-BX 0815');
+    g.s.restore({ akte: [], vehicle: { colour: 'Feuerrot', plate: 'D-QX 4711' }, note: { clothes: 'rote Jacke', vehicle: 'Kombi, Feuerrot', plate: null, left: 100 } });
+    expect([g.s.look().plate, g.s.rules.note.empty]).toEqual(['D-QX 4711', false]);
+    const kept = JSON.parse(JSON.stringify(g.s.save()));
+    const h = game();
+    Object.assign(h.me, { mode: 'car', id: 'auto-2' });
+    h.s.restore(kept);
+    expect(h.s.look().plate).toBe('D-QX 4711');
+    g.end();
+    h.end();
   });
 
   it('stage 4 brings a second car, stage 5 the helicopter; never more than allowed', () => {
@@ -351,6 +436,32 @@ describe('Blaulicht in the real streets', () => {
     g.s.setJob(null); // the job ends with the talk; what was written down stays
     g.talk();
     expect(g.wallet.get('money'), 'three times 10 €, above the usual fifth').toBe(7000);
+    g.end();
+  });
+
+  it('fog hides him at 45 m, not at 20 m, and the radar shows how far they see', () => {
+    const air = { rain: 0, visibility: 13600 };
+    const g = game(undefined, { weather: () => air });
+    /** Always so far in front of the patrol: do they see him within 2 s? */
+    const seenAt = (metres: number): boolean => {
+      g.s.crew.clear();
+      const [x, z, along] = [410, -891.7, 4.6813]; // a straight street: the patrol comes from 65 m down it
+      g.s.test.patrol(x - Math.sin(along) * 65, z - Math.cos(along) * 65, along - Math.PI);
+      g.run(0.05); // what the patrol before it saw is forgotten
+      const ahead = (): boolean => {
+        const u = g.s.units[0];
+        if (u) Object.assign(g.me, { x: u.x - Math.sin(u.heading) * metres, z: u.z - Math.cos(u.heading) * metres });
+        return g.s.seen();
+      };
+      return g.run(2, ahead) >= 0;
+    };
+    const reach = (): number | undefined => (g.run(0.2), g.view.now?.units[0]?.reach);
+    expect([seenAt(45), reach()]).toEqual([true, 60]);
+    air.visibility = 120;
+    expect([seenAt(45), reach()]).toEqual([false, 25]);
+    expect(seenAt(20)).toBe(true);
+    Object.assign(air, { visibility: 520, rain: 0.85 });
+    expect([seenAt(45), reach()]).toEqual([false, 25]);
     g.end();
   });
 
@@ -430,7 +541,8 @@ describe('Blaulicht in the real streets', () => {
   it('is saved and comes back; rubbish in the save does no harm', () => {
     const g = game();
     g.s.akte.push('Probe');
-    g.s.repainted('Petrol', 'D-QX 1234');
+    g.me.vehicle = painted('#0e4a55');
+    g.s.repainted('D-QX 1234');
     const h = game();
     h.s.restore(JSON.parse(JSON.stringify(g.s.save())));
     expect(h.s.save()).toEqual(g.s.save());

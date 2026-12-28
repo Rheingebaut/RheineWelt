@@ -1,6 +1,6 @@
 // Tuning rules: what a stage costs and does, the nitro bottle, what is read back from a save.
 import { describe, expect, it } from 'vitest';
-import { NITRO, PAINTS, PARTS, PART_ORDER, STOCK, bottle, brakeFactor, engineFactor, figures, gripFactor, nitroStep, paintHex, readTunes, stagePrice, tunable } from '../../../src/game/street/tuning';
+import { NITRO, PAINTS, PARTS, PART_ORDER, STOCK, bottle, brakeFactor, engineFactor, figures, flamesOf, gripFactor, nitroStep, paintHex, readTunes, rimsHex, stagePrice, tunable } from '../../../src/game/street/tuning';
 import { kindOf } from '../../../src/vehicles/kinds';
 
 describe('tuning', () => {
@@ -52,9 +52,16 @@ describe('tuning', () => {
     for (let t = 0; t < NITRO.refill + 1; t += 0.05) b = nitroStep(b.left, 5, false, false, 0.05);
     expect(b.left).toBe(5);
   });
+  it('the flame begins at the pipe, or at the rear end where there is none or it is hidden under the body', () => {
+    expect(flamesOf([[-0.4, 0.3, 2]], 1.3, null)).toEqual([[-0.4, 0.3, 2]]);
+    expect(flamesOf([[-0.6, 0.45, 0.6]], 1.6, 4.1)).toEqual([[-0.6, 0.45, 4.1]]);
+    for (const none of [null, []]) expect(flamesOf(none, 1.3, null)).toEqual([[0, 0.17, 2.05]]);
+  });
   it('reads back only what can be: known kinds, stages 0 to 3, known paints', () => {
     const got = readTunes({ sport: { engine: 2, tyres: 9, nitro: -1, paint: 'pink' }, tank: { engine: 3 }, hatch: { paint: 'neon' }, estate: null }, (k) => k !== 'tank');
     expect(Object.fromEntries(got)).toEqual({ sport: { engine: 2, tyres: 0, brakes: 0, nitro: 0, paint: 'pink' }, hatch: { engine: 0, tyres: 0, brakes: 0, nitro: 0, paint: null } });
+    const rims = readTunes({ sport: { rims: 'gold' }, hatch: { rims: 'neon' } }, () => true);
+    expect([rimsHex(rims.get('sport')!), rimsHex(rims.get('hatch')!)]).toEqual(['#b98a2e', null]);
     expect(readTunes('nonsense', () => true).size).toBe(0);
   });
 });

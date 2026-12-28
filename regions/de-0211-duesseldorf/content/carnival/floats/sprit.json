@@ -1,0 +1,51 @@
+{
+  "id": "sprit",
+  "year": 2006,
+  "title": "Einmal voll",
+  "about": "Eine Zapfsäule mit Gesicht presst ein kleines Auto aus wie eine Zitrone; hinten bleibt das leere Portemonnaie.",
+  "wagon": {"cloth": "#1d3f7a", "deck": "#5a4632", "length": 7.6, "width": 2.6, "base": "#c9b23a"},
+  "signs": [
+    {"text": "EINMAL VOLLTANKEN, KONTO LEER!", "ink": "#fff3c4", "ground": "#a81f22", "wide": 11.4, "frame": "#f3efe4", "edge": "#3a0a0a", "h": 0.62, "at": [1.24, 0.36, 0], "turn": [0, 90, 0]},
+    {"text": "EINMAL VOLLTANKEN, KONTO LEER!", "ink": "#fff3c4", "ground": "#a81f22", "wide": 11.4, "frame": "#f3efe4", "edge": "#3a0a0a", "h": 0.62, "at": [-1.24, 0.36, 0], "turn": [0, -90, 0]}
+  ],
+  "palette": {"skin": "#efb793", "nose": "#e2543f", "white": "#fbf8f0", "black": "#1d1719", "red": "#d3262a", "gold": "#f0bb22", "blue": "#2b63b8", "pump": "#c8262b", "panel": "#f2ede0", "dark": "#2a2c33", "car": "#3f9bd0", "glass": "#cfe3ea", "purse": "#7a4a26", "coin": "#eab62c"},
+  "parts": {
+    "gesicht": [
+      {"as": "ball", "at": [0.2, 0.2, -0.02], "r": [0.17, 0.22, 0.12], "paint": "white", "soft": 0.02, "twice": true},
+      {"as": "ball", "at": [0.17, 0.17, -0.12], "r": [0.075, 0.1, 0.06], "paint": "black", "soft": 0.01, "twice": true},
+      {"as": "ball", "at": [0, -0.02, -0.08], "r": [0.13, 0.12, 0.14], "paint": "nose", "soft": 0.03},
+      {"as": "ball", "at": [0, -0.3, -0.02], "r": [0.34, 0.17, 0.16], "paint": "black", "how": "cut", "soft": 0.02},
+      {"as": "box", "at": [0, -0.22, 0.02], "r": [0.42, 0.09, 0.1], "paint": "white", "round": 0.02, "soft": 0.01},
+      {"as": "limb", "a": [0.06, 0.4, -0.08], "b": [0.38, 0.58, -0.02], "r": [0.045, 0.045], "paint": "black", "soft": 0.01, "twice": true}
+    ],
+    "rad": [
+      {"as": "ball", "at": [0, 0, 0], "r": [0.14, 0.3, 0.3], "paint": "dark", "soft": 0.02},
+      {"as": "ball", "at": [0.08, 0, 0], "r": [0.1, 0.15, 0.15], "paint": "panel", "soft": 0.01}
+    ]
+  },
+  "lumps": [
+    {"as": "box", "at": [0, 1.95, -1.7], "r": [1.5, 2.6, 1.15], "paint": "pump", "round": 0.18},
+    {"as": "box", "at": [0, 3.42, -1.7], "r": [1.25, 0.5, 0.95], "paint": "panel", "round": 0.16, "soft": 0.08},
+    {"as": "box", "at": [0, 1.0, -1.7], "r": [1.75, 0.5, 1.4], "paint": "dark", "round": 0.1, "soft": 0.03},
+    {"use": "gesicht", "at": [0, 2.35, -2.3], "size": 1.35},
+    {"as": "limb", "a": [0.75, 2.6, -1.5], "b": [1.15, 2.2, -0.7], "r": [0.2, 0.17], "paint": "dark", "soft": 0.05, "twice": true},
+    {"as": "limb", "a": [1.15, 2.2, -0.7], "b": [0.62, 2.05, 0.15], "r": [0.17, 0.17], "paint": "dark", "soft": 0.06, "twice": true},
+    {"as": "ball", "at": [0.52, 2.05, 0.25], "r": [0.22, 0.36, 0.3], "paint": "panel", "soft": 0.04, "twice": true},
+    {"as": "ball", "at": [0.36, 2.3, 0.1], "r": [0.12, 0.12, 0.12], "paint": "panel", "soft": 0.05, "twice": true},
+    {"as": "ball", "at": [0, 2.0, -0.3], "r": [0.55, 0.4, 0.5], "paint": "car"},
+    {"as": "ball", "at": [0, 2.0, 0.95], "r": [0.62, 0.44, 0.7], "paint": "car", "soft": 0.3},
+    {"as": "ball", "at": [0, 2.42, 0.75], "r": [0.45, 0.34, 0.5], "paint": "glass", "soft": 0.05},
+    {"as": "ball", "at": [0, 2.62, 0.78], "r": [0.4, 0.2, 0.42], "paint": "car", "soft": 0.05},
+    {"use": "rad", "at": [0.56, 1.72, -0.4]},
+    {"use": "rad", "at": [-0.56, 1.72, -0.4], "turn": [0, 180, 0]},
+    {"use": "rad", "at": [0.62, 1.68, 1.25]},
+    {"use": "rad", "at": [-0.62, 1.68, 1.25], "turn": [0, 180, 0]},
+    {"as": "ball", "at": [0.3, 2.05, 1.6], "r": [0.13, 0.13, 0.1], "paint": "gold", "soft": 0.02, "twice": true},
+    {"as": "limb", "a": [0, 1.62, 0.35], "b": [0, 1.2, 0.35], "r": [0.1, 0.17], "paint": "coin", "soft": 0.05},
+    {"as": "ball", "at": [0, 0.84, 0.35], "r": [0.62, 0.16, 0.5], "paint": "coin", "soft": 0.06},
+    {"as": "box", "at": [0, 1.3, 2.75], "r": [1.5, 1.1, 0.3], "paint": "purse", "round": 0.12},
+    {"as": "box", "at": [0, 2.05, 3.0], "r": [1.5, 0.9, 0.16], "paint": "purse", "round": 0.08, "turn": [-25, 0, 0], "soft": 0.04},
+    {"as": "ball", "at": [0.42, 1.0, 2.4], "r": [0.3, 0.36, 0.12], "paint": "panel", "soft": 0.03, "twice": true},
+    {"as": "ball", "at": [0, 2.05, 2.72], "r": [0.12], "paint": "coin", "soft": 0.02}
+  ]
+}

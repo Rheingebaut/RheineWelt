@@ -50,8 +50,12 @@ const DOTS = 32;
 const FAR = 900;
 
 type Rect = [number, number, number, number];
+/** x, y of the middle, z, turn, and 1 for a cross. */
+export type LitArrow = [x: number, y: number, z: number, turn: number, cross?: number];
 /** The arrow of a roadworks trailer: the two cells after the limits. */
 const ARROW: Rect = [2 / 8, 1 / 4, 4 / 8, 2 / 4];
+/** Behind it, as large: the cross where all lanes are closed. */
+const CROSS: Rect = [4 / 8, 1 / 4, 6 / 8, 2 / 4];
 const DARK: Rect = [0.99, 0.49, 0.99, 0.49];
 const cell = (i: number): Rect => [(i % 8) / 8, Math.floor(i / 8) / 4, ((i % 8) + 1) / 8, (Math.floor(i / 8) + 1) / 4];
 const wide = (i: number): Rect => [((i % 2) * 4) / 8, (2 + Math.floor(i / 2) * 0.5) / 4, ((i % 2) * 4 + 4) / 8, (2.5 + Math.floor(i / 2) * 0.5) / 4];
@@ -83,6 +87,13 @@ function lamps(): THREE.Texture {
   s.moveTo(2 * DOTS + 20, DOTS + 4);
   s.lineTo(2 * DOTS + 7, DOTS + 16);
   s.lineTo(2 * DOTS + 20, DOTS + 28);
+  s.stroke();
+  s.strokeStyle = '#ff2a1a';
+  s.beginPath();
+  for (const [a, b] of [[4, 28], [28, 4]] as const) {
+    s.moveTo(4 * DOTS + 18, DOTS + a);
+    s.lineTo(4 * DOTS + 46, DOTS + b);
+  }
   s.stroke();
   WARNINGS.forEach((t, i) => {
     const [x, y] = [(i % 2) * 4 * DOTS, 2 * DOTS + Math.floor(i / 2) * (DOTS / 2)];
@@ -144,7 +155,7 @@ export class MotorwayDisplays {
   private air: Shown = { limit: null, warning: null };
   private told = new Map<string, number | null>();
   /** Lit arrows of roadworks by square; they blink together. */
-  private arrows = new Map<string, { lit: THREE.InstancedMesh; rects: THREE.InstancedBufferAttribute; group: THREE.Group }>();
+  private arrows = new Map<string, { lit: THREE.InstancedMesh; rects: THREE.InstancedBufferAttribute; group: THREE.Group; shapes: Rect[] }>();
   private on = true;
   private look: { box: THREE.BufferGeometry; face: THREE.BufferGeometry; housing: THREE.Material; light: THREE.MeshBasicMaterial } | null = null;
 
@@ -179,7 +190,7 @@ export class MotorwayDisplays {
     return [...this.tiles.values()].flatMap((t) => t.gantries.map((g) => ({ ...g, ...this.shown(g) })));
   }
 
-  bring(tile: string, gantries: DisplayGantry[], arrows: [number, number, number, number][] = []): void {
+  bring(tile: string, gantries: DisplayGantry[], arrows: LitArrow[] = []): void {
     this.drop(tile);
     if (arrows.length) this.bringArrows(tile, arrows);
     if (!gantries.length) return;
@@ -211,23 +222,24 @@ export class MotorwayDisplays {
     this.refresh();
   }
 
-  private bringArrows(tile: string, arrows: [number, number, number, number][]): void {
+  private bringArrows(tile: string, arrows: LitArrow[]): void {
     const look = (this.look ??= this.makeLook());
     const geometry = look.face.clone();
     const rects = new THREE.InstancedBufferAttribute(new Float32Array(arrows.length * 4), 4);
     geometry.setAttribute('iRect', rects);
     const [boxes, lit] = [new THREE.InstancedMesh(look.box, look.housing, arrows.length), new THREE.InstancedMesh(geometry, look.light, arrows.length)];
     const [m, q, up] = [new THREE.Matrix4(), new THREE.Quaternion(), new THREE.Vector3(0, 1, 0)];
+    const shapes = arrows.map((a) => (a[4] ? CROSS : ARROW));
     arrows.forEach(([x, y, z, r], i) => {
       q.setFromAxisAngle(up, r);
       boxes.setMatrixAt(i, m.compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(2.6, 1.4, 0.12)));
       lit.setMatrixAt(i, m.compose(new THREE.Vector3(0, 0, -0.07).applyQuaternion(q).add(new THREE.Vector3(x, y, z)), q, new THREE.Vector3(2.5, 1.25, 1)));
-      rects.setXYZW(i, ...ARROW);
+      rects.setXYZW(i, ...shapes[i]!);
     });
     const group = new THREE.Group().add(boxes, lit);
     boxes.computeBoundingSphere();
     lit.computeBoundingSphere();
-    this.arrows.set(tile, { lit, rects, group });
+    this.arrows.set(tile, { lit, rects, group, shapes });
     this.group.add(group);
   }
 
@@ -256,7 +268,7 @@ export class MotorwayDisplays {
     if (on !== this.on) {
       this.on = on;
       for (const a of this.arrows.values()) {
-        for (let i = 0; i < a.rects.count; i++) a.rects.setXYZW(i, ...(on ? ARROW : DARK));
+        for (let i = 0; i < a.rects.count; i++) a.rects.setXYZW(i, ...(on ? a.shapes[i]! : DARK));
         a.rects.needsUpdate = true;
       }
     }

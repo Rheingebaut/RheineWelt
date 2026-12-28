@@ -1,0 +1,21 @@
+{
+  "id": "martinszug-paulsmuehle",
+  "title": "Martinszug durch die Paulsmühle",
+  "text": "Aufstellung am Stein in der Schimmelpfennigstraße, dann mit Laternen und Musik bis vors Schloss Benrath. Dort wird der Mantel geteilt.",
+  "days": [
+    "11-10"
+  ],
+  "hours": [
+    17,
+    19.5
+  ],
+  "ahead": 1,
+  "after": 0.5,
+  "place": [
+    1382.5,
+    -966.8
+  ],
+  "radius": 2200,
+  "minutes": 40,
+  "part": "martin"
+}

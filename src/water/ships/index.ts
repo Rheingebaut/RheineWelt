@@ -20,12 +20,14 @@ import type { Built } from './parts';
 import { PARTY, partyBoat, WHITE, whiteShip } from './passenger';
 import { aside, Solid } from './solid';
 import { ShipSounds, side } from './sound';
-import { DECK, gangway, HALF, layGangway, pontoon, type StageSpec } from './stages';
+import { DECK, gangway, gate, HALF, layGangway, pontoon, type StageSpec } from './stages';
 import { type Dir, type Kind, PACE, Ship, ShipTraffic, type Stop } from './traffic';
 import { begun, type Track, trail, Wakes, type Waking } from './wake';
 
 /** Metres from the eye at which each thing is drawn. */
-const SEEN = { ship: 3400, fine: 480, dancers: 420, shadow: 420, lamps: 2600, wake: 1300 };
+const SEEN = { ship: 3400, fine: 480, dancers: 420, shadow: 420, lamps: 2600, wake: 1300, gate: 700 };
+/** Metres from the player at which small ships and stages may go to harbour unseen. */
+const UNSEEN = 1500;
 /** Metres from the player at which a ship is solid; it goes again a little farther off. */
 const SOLID = 170;
 /** m/s of the current that ships feel. */
@@ -64,7 +66,7 @@ export class Ships {
   private material: THREE.MeshStandardMaterial;
   private words: Word[] = [];
   private all: Afloat[] = [];
-  private bridges: { mesh: THREE.Group; stage: Afloat; shore: readonly [number, number, number]; length: number; gate: Solid | null }[] = [];
+  private bridges: { id: string; mesh: THREE.Group; bars: THREE.Mesh; solids: Built; stage: Afloat; shore: readonly [number, number, number]; length: number; gate: Solid | null }[] = [];
   private wakes: Wakes;
   private lamps = lampPoints(700, 0.85);
   private clock = 0;
@@ -98,8 +100,12 @@ export class Ships {
         const b = gangway(length, operator);
         mesh.add(this.mesh(b.shape, 'both'), this.mesh(b.fine, 'receive'));
         layGangway(mesh, from, g.shore, length);
-        this.group.add(mesh);
-        this.bridges.push({ mesh, stage, shore: g.shore, length, gate: null });
+        const shut = gate();
+        const bars = this.mesh(shut.shape, 'both');
+        bars.position.set(...g.shore);
+        bars.rotation.y = mesh.rotation.y;
+        this.group.add(mesh, bars);
+        this.bridges.push({ id: g.id, mesh, bars, solids: { ...shut, shape: null!, fine: null! }, stage, shore: g.shore, length, gate: null });
       });
     });
 
@@ -225,9 +231,9 @@ export class Ships {
         const to = aside({ ...at, length: o.length, beam: o.beam }, w.curr, dt);
         if (to) w.carry({ x: to.x, y: w.curr.y, z: to.z });
       } else if (away < 25 && player.mode === 'car' && player.car && player.driven()?.group === 'boat') {
-        // a boat in the way slides off along the bow, it is not shoved up the whole Rhine
+        // a boat before the stem slides off along the bow, it is not shoved up the whole Rhine; farther aft it meets the hull
         const p = player.car.position();
-        const to = aside({ ...at, length: o.length, beam: o.beam + 1 }, p, dt);
+        const to = aside({ ...at, length: o.length, beam: o.beam + 1 }, p, dt, 14);
         if (to) player.car.body.setTranslation({ x: to.x, y: p.y, z: to.z }, true);
       }
       if (away > SEEN.wake) {
@@ -243,8 +249,8 @@ export class Ships {
     // the shut gates at the quay
     for (const b of this.bridges) {
       const [x, y, z] = b.shore;
-      const away = Math.hypot(x - me.x, z - me.z);
-      if (away < 60 && !b.gate) b.gate = new Solid(player.physics, { outlines: [], solids: [{ x0: -0.1, x1: 0.35, y1: 2.2, z0: -1.25, z1: 1.25 }] }, { x, y, z, heading: b.mesh.rotation.y });
+      const away = this.flooded(b) ? Infinity : Math.hypot(x - me.x, z - me.z);
+      if (away < 60 && !b.gate) b.gate = new Solid(player.physics, b.solids, { x, y, z, heading: b.bars.rotation.y });
       else if (away > 90 && b.gate) {
         b.gate.remove();
         b.gate = null;
@@ -253,15 +259,20 @@ export class Ships {
     this.horns(dt, me);
   }
 
-  /** Ships go to harbour and come back at high water where nobody sees it, or at once when the level jumps. */
+  /** The quay at a gangway is under water, and its gate with it. */
+  private flooded(b: { stage: Afloat; shore: readonly [number, number, number] }): boolean {
+    return b.stage.at.y > b.shore[1];
+  }
+
+  /** Ships and stages go to harbour and come back at high water where nobody sees it, or at once when the level jumps. */
   private harbour(me: { x: number; z: number }): void {
     const rise = riverRise();
     const jump = Math.abs(rise - this.rise) > 0.45;
     this.rise = rise;
     for (const o of this.all) {
-      if (!o.ship) continue;
-      const away = rise > (o.ship.tour ? CLOSED.tours : CLOSED.all);
-      if (away !== o.away && (jump || Math.hypot(o.at.x - me.x, o.at.z - me.z) > SEEN.ship)) o.away = away;
+      const small = !o.ship || o.ship.tour;
+      const away = rise > (small ? CLOSED.tours : CLOSED.all);
+      if (away !== o.away && (jump || Math.hypot(o.at.x - me.x, o.at.z - me.z) > (small ? UNSEEN : SEEN.ship))) o.away = away;
     }
   }
 
@@ -343,13 +354,22 @@ export class Ships {
     this.lamps.end();
     waking.sort((a, b) => a.away - b.away);
     this.wakes.draw(waking);
-    for (const b of this.bridges) if (b.stage.root.visible) layGangway(b.mesh, this.edge(b.stage), b.shore, b.length);
+    for (const b of this.bridges) {
+      b.mesh.visible = b.stage.root.visible;
+      b.bars.visible = !this.flooded(b) && Math.hypot(b.shore[0] - eye.x, b.shore[2] - eye.z) < SEEN.gate;
+      if (b.mesh.visible) layGangway(b.mesh, this.edge(b.stage), b.shore, b.length);
+    }
     this.sounds.update(music, engine);
   }
 
   /** For tests and pictures: every ship with its place; `put(name, x, z, dir)` sets one on its lane near a point, `moor(name, stop)` at a stage. */
   state(): { name: string; kind: Kind; model: string; x: number; y: number; z: number; heading: number; v: number; dir: Dir; doing: string; solid: boolean; away: boolean; drawn: boolean }[] {
     return this.all.flatMap((o) => (o.ship ? [{ name: o.ship.name, kind: o.ship.kind, model: o.ship.model, x: o.at.x, y: o.at.y, z: o.at.z, heading: o.at.heading, v: o.ship.v, dir: o.ship.dir, doing: o.ship.doing, solid: !!o.solid, away: o.away, drawn: o.root.visible }] : []));
+  }
+
+  /** The stages with a gangway: whether pontoon and gangway are away, whether the gate on the quay is to be seen. */
+  stages(): { id: string; away: boolean; gangway: boolean; gate: boolean }[] {
+    return this.bridges.map((b) => ({ id: b.id, away: b.stage.away, gangway: b.mesh.visible, gate: b.bars.visible }));
   }
 
   put(name: string, x: number, z: number, dir: Dir): void {

@@ -2,15 +2,15 @@
 # requires-python = ">=3.12,<3.13"
 # dependencies = []
 # ///
-"""The state's 1 m terrain (Geobasis NRW, dl-de/zero-2-0) for all squares of a list, km² by km².
+"""The state's 1 m terrain (Geobasis NRW, dl-de/zero-2-0) for all squares of a list, km² by km², one request at a time.
 
     uv run tools/bake/motorway/terrain.py <{name: [squares]}.json> <dgm1_tiff.json listing> <folder>
 """
 import json
 import sys
 import time
+import urllib.error
 import urllib.request
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 squares, listing, out = json.load(open(sys.argv[1])), json.load(open(sys.argv[2])), Path(sys.argv[3])
@@ -39,13 +39,15 @@ def get(k):
                 p.with_suffix(".part").rename(p)
                 time.sleep(0.3)
                 return "new"
+        except urllib.error.HTTPError as e:
+            wait = e.headers.get("Retry-After", "")
+            time.sleep(int(wait) if wait.isdigit() else 5 * (turn + 1))
         except OSError:
             time.sleep(5 * (turn + 1))
     return "failed"
 
 
-with ThreadPoolExecutor(3) as pool:
-    done = list(pool.map(get, sorted(km)))
+done = [get(k) for k in sorted(km)]
 print({k: done.count(k) for k in set(done)}, "of", len(km), "km²;", round(sum(f.stat().st_size for f in out.glob("*.tif")) / 1e6), "MB in", out)
 if "failed" in done:
     sys.exit(1)

@@ -3,6 +3,7 @@
 // Places come from tools/bake/motorway/weeds/ (docs/dev/motorway-weeds.md), one small file per square. Drawn
 // only near the eye, thinner with distance; nothing of it is solid. No pictures: blades with colours of their own.
 import * as THREE from 'three';
+import { ROADSIDE_YEAR, lawn, leaf } from '../season';
 import { vegetationUniforms } from '../vegetation/foliage';
 
 export interface WeedsEntry {
@@ -182,11 +183,11 @@ const KINDS: ((g: Growth) => void)[] = [
   },
 ];
 
-function plantMaterial(reach: { value: number }): THREE.MeshLambertMaterial {
+export function plantMaterial(reach: { value: number }): THREE.MeshLambertMaterial {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   m.name = 'motorway weeds';
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uTime: vegetationUniforms.uTime, uWind: vegetationUniforms.uWind, uWinter: vegetationUniforms.uWinter, uReach: reach });
+    Object.assign(s.uniforms, { uTime: vegetationUniforms.uTime, uWind: vegetationUniforms.uWind, uWinter: lawn, uYear: leaf, uReach: reach });
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>
         attribute vec3 aSide; attribute vec4 aAt; attribute vec3 aMore; // place and size; turn, colour, reach
@@ -205,13 +206,13 @@ function plantMaterial(reach: { value: number }): THREE.MeshLambertMaterial {
         transformed.xz += normalize(uWind.xz + 1e-4) * length(uWind) * sway * (.14 + .1 * sin(uTime * 2.6 + aAt.x * .7 + aAt.z * .5));
         vHue = aMore.y;`);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uWinter; varying float vHue;')
+      .replace('#include <common>', `#include <common>\nuniform float uWinter; uniform vec3 uYear; varying float vHue; ${ROADSIDE_YEAR}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         { float l = dot(diffuseColor.rgb, vec3(.21, .72, .07));
           // grey-green winter grass, straw, dead brown: patches side by side
           diffuseColor.rgb = mix(diffuseColor.rgb, l * vec3(.8, 1.02, .48) * .62, smoothstep(.48, .2, vHue) * .92);
           diffuseColor.rgb = mix(diffuseColor.rgb, l * vec3(1.42, .88, .52) * .42, smoothstep(.62, .85, vHue) * .9);
-          diffuseColor.rgb = mix(l * vec3(.72, 1.12, .34), diffuseColor.rgb, .25 + .75 * uWinter); } // green in summer`)
+          diffuseColor.rgb = roadsideYear(diffuseColor.rgb, vHue, uWinter, uYear); }`)
       .replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;', 'float faceDirection = 1.0;'));
   };
   m.customProgramCacheKey = () => 'motorway-weeds';
@@ -219,17 +220,17 @@ function plantMaterial(reach: { value: number }): THREE.MeshLambertMaterial {
 }
 
 /** The plants seen from far away: an upright band, cut into blades and clumps in the shader. */
-function bandMaterial(reach: { value: number }): THREE.MeshLambertMaterial {
+export function bandMaterial(reach: { value: number }): THREE.MeshLambertMaterial {
   const m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
   m.name = 'motorway weeds from afar';
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uWinter: vegetationUniforms.uWinter, uBand: reach });
+    Object.assign(s.uniforms, { uWinter: lawn, uYear: leaf, uBand: reach });
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 aBand; varying vec4 vBand; // metres along, metres up, height of the growth, hue')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBand = aBand;');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform float uWinter; uniform float uBand; varying vec4 vBand;
+        uniform float uWinter; uniform vec3 uYear; uniform float uBand; varying vec4 vBand; ${ROADSIDE_YEAR}
         float b1(float x) { return fract(sin(x * 127.1) * 43758.5); }
         float bn(float x) { float i = floor(x), f = fract(x); f = f * f * (3. - 2. * f); return mix(b1(i), b1(i + 1.), f); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -250,7 +251,7 @@ function bandMaterial(reach: { value: number }): THREE.MeshLambertMaterial {
           vec3 dull = mix(vec3(.085, .105, .045), vec3(.17, .19, .085), b1(id + 2.));
           vec3 c = mix(straw, rust, smoothstep(.6, .78, patch_) * .95);
           c = mix(c, dull, smoothstep(.47, .27, patch_) * .95);
-          c = mix(dot(c, vec3(.21, .72, .07)) * vec3(.72, 1.12, .34), c, .25 + .75 * uWinter);
+          c = roadsideYear(c, clamp(patch_, 0., 1.), uWinter, uYear);
           diffuseColor.rgb = c * (.3 + .75 * t) * mix(1., .55 + .8 * bn(s * 13. + up * 6.), smoothstep(.4, 1.2, fine)); }`)
       .replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;', 'float faceDirection = 1.0;'));
   };
@@ -282,16 +283,17 @@ function bandGeometry(t: WeedsTile): THREE.BufferGeometry | null {
 }
 
 /** Dirt, moss and low growth where the paving ends: ragged, thin towards the lanes, broken up by a pattern worked out in the shader. */
-function dirtMaterial(): THREE.MeshLambertMaterial {
+export function dirtMaterial(): THREE.MeshLambertMaterial {
   const m = new THREE.MeshLambertMaterial({ color: 0x2e271d, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -8 }); // a larger factor shows it through walls when it is seen edge-on
   m.name = 'motorway dirt';
   m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, { uWinter: lawn, uYear: leaf });
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec2 aHard; varying vec2 vHard; varying vec2 vAt;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHard = aHard; vAt = position.xz;');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
-        varying vec2 vHard; varying vec2 vAt;
+        varying vec2 vHard; varying vec2 vAt; uniform float uWinter; uniform vec3 uYear; ${ROADSIDE_YEAR}
         float dh(vec2 p) { p = fract(p * vec2(.1031, .1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
         float dn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(dh(i), dh(i + vec2(1, 0)), f.x), mix(dh(i + vec2(0, 1)), dh(i + vec2(1, 1)), f.x), f.y); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -304,7 +306,7 @@ function dirtMaterial(): THREE.MeshLambertMaterial {
           green = max(green, joint);
           diffuseColor.a = max(smoothstep(-.05, .45, k - n * .85) * (.5 + .4 * vHard.y), green * .92);
           diffuseColor.rgb *= .75 + .7 * n;
-          diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.05, .056, .02), vec3(.25, .195, .085), smoothstep(.25, .8, dn(vAt * 1.3 + 5.) * .5 + dn(vAt * 9.) * .25 + .25 * dn(vAt * 60.))) * (.4 + .5 * dn(vAt * 34.) + .5 * dn(vAt * 83.)) * mix(vec3(1.), vec3(.55, .8, .5), joint), green);
+          diffuseColor.rgb = mix(diffuseColor.rgb, roadsideYear(mix(vec3(.05, .056, .02), vec3(.25, .195, .085), smoothstep(.25, .8, dn(vAt * 1.3 + 5.) * .5 + dn(vAt * 9.) * .25 + .25 * dn(vAt * 60.))), dn(vAt * .8), uWinter, uYear) * (.4 + .5 * dn(vAt * 34.) + .5 * dn(vAt * 83.)) * mix(vec3(1.), vec3(.55, .8, .5), joint), green);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.2, .185, .155) * (.3 + fract(grit * 13.)), near * stone * step(.8, grit) * .8);
           if (diffuseColor.a < .01) discard; }`);
   };

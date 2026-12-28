@@ -37,9 +37,11 @@ export class Beacon {
     this.column = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ ...glow, vertexColors: true }));
     this.ring = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ ...glow, opacity: 0.75 }));
     this.column.renderOrder = this.ring.renderOrder = 5;
+    this.column.userData.guide = this.ring.userData.guide = true; // not in photos
     if (rimmed) {
       this.rim = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ ...glow, color: 0x2a1c00, vertexColors: true }));
       this.rim.renderOrder = 4;
+      this.rim.userData.guide = true;
       this.rim.scale.set(1.45, 1, 1.45);
       this.column.add(this.rim);
     }

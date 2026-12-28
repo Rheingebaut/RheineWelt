@@ -2,6 +2,8 @@
 // place is in repeats, not in parts of one), colour, own light.
 import * as THREE from 'three';
 
+import { NO_LID, outside, type Lid } from './tube';
+
 export type V = readonly [number, number, number];
 export type Rgb = readonly [number, number, number];
 /** A picture with the metres one repeat covers, and a colour over it. */
@@ -17,13 +19,15 @@ export const rgb = (hex: string): Rgb => {
 };
 
 export class Shape {
-  private p: number[] = [];
-  private n: number[] = [];
-  private uv: number[] = [];
-  private c: number[] = [];
-  private g: number[] = [];
+  protected p: number[] = [];
+  protected n: number[] = [];
+  protected uv: number[] = [];
+  protected c: number[] = [];
+  protected g: number[] = [];
   /** From the shape's own frame to the world less the origin. */
   warp: (v: V) => V = (v) => v;
+  /** Road tunnels nothing may reach into, in the frame `warp` leads to. */
+  lid: Lid = NO_LID;
 
   get triangles(): number {
     return this.p.length / 9;
@@ -31,10 +35,23 @@ export class Shape {
 
   tri(a: V, b: V, c: V, paint: Paint, glow: number | readonly number[] = 0, uv?: readonly number[], smooth?: readonly V[]): void {
     const [p, q, r] = [this.warp(a), this.warp(b), this.warp(c)];
+    const left = this.lid === NO_LID ? null : outside(this.lid, p, q, r);
+    if (left) {
+      const { lid } = this;
+      this.lid = NO_LID;
+      for (const piece of left) {
+        const mix = (o: readonly V[]): V[] => piece.map((w) => [0, 1, 2].map((i) => w[0] * o[0]![i]! + w[1] * o[1]![i]! + w[2] * o[2]![i]!) as unknown as V);
+        const [d, e, f] = mix([a, b, c]) as [V, V, V];
+        this.tri(d, e, f, paint, typeof glow === 'number' ? glow : piece.map((w) => w[0] * glow[0]! + w[1] * glow[1]! + w[2] * glow[2]!), uv && piece.flatMap((w) => [0, 1].map((i) => w[0] * uv[i]! + w[1] * uv[2 + i]! + w[2] * uv[4 + i]!)), smooth && mix(smooth));
+      }
+      this.lid = lid;
+      return;
+    }
     const [ux, uy, uz, wx, wy, wz] = [q[0] - p[0], q[1] - p[1], q[2] - p[2], r[0] - p[0], r[1] - p[1], r[2] - p[2]];
     let [nx, ny, nz] = [uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx];
     const l = Math.hypot(nx, ny, nz);
-    if (l < 1e-9) return;
+    // no size, or a number that is none: one of those would spoil the whole mesh and what is worked out from it
+    if (!(l >= 1e-9 && l < Infinity)) return;
     [nx, ny, nz] = [nx / l, ny / l, nz / l];
     [a, b, c].forEach((o, i) => {
       const w = [p, q, r][i]!;

@@ -39,6 +39,9 @@ const AT_A_WALL = 2.5;
 /** The bank rises by this much within a step and a half: a wall. */
 const WALL = 1.8;
 
+/** `floorAt` finds floors up to 2 m above the height it is asked for; asked this much lower, not the ceiling over his head. */
+const BELOW = 1.8;
+
 /** Metres of water, walls at the bank seen from the terrain. */
 export function depthUnder(water: Pick<Water, 'depth' | 'bank'>, groundAt: GroundAt, x: number, z: number): number {
   const depth = water.depth(x, z);
@@ -49,3 +52,23 @@ export function depthUnder(water: Pick<Water, 'depth' | 'bank'>, groundAt: Groun
   const [level, top] = [groundAt(x, z), groundAt(bank.x + nx * 1.5, bank.z + nz * 1.5)];
   return level !== null && top !== null && top - level > WALL ? Math.max(depth, AT_A_WALL) : depth;
 }
+
+/**
+ * Metres of water for somebody or something whose feet or wheels are at `y`. High water also reaches below floors that
+ * lie above it: who stands on the promenade is dry, who stands in the casemates under it is not.
+ */
+export function depthFor(w: { water(): Pick<Water, 'depth' | 'bank'>; groundAt: GroundAt; floorAt?: GroundAt }, x: number, y: number, z: number): number {
+  const depth = depthUnder(w.water(), w.groundAt, x, z);
+  if (depth <= 0) return depth;
+  const over = floodOver(w.floorAt, x, z, y);
+  return over === null ? depth : Math.max(0, Math.min(depth, over));
+}
+
+/** Metres of high water over the floor under feet at `y`; null where no high water is. */
+function floodOver(floorAt: GroundAt | undefined, x: number, z: number, y: number): number | null {
+  const floor = river.now ? (floorAt?.(x, z, y - BELOW) ?? null) : null;
+  return floor === null ? null : river.now!.over(x, z, floor);
+}
+
+/** Does the floor under feet at `y` lie above the high water that reaches in below it? */
+export const overFlood = (floorAt: GroundAt, x: number, z: number, y: number): boolean => (floodOver(floorAt, x, z, y) ?? 1) <= 0;

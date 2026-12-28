@@ -37,7 +37,8 @@ export function ambulanceJobs(world: Roads, fleet: Fleet): JobKind {
     none: '„Gerade kein Notruf. Kaffee?“',
     again: 'Nächster Einsatz',
     excuses: ['auffaellig'],
-    places: HOSPITALS.map((h) => ({ id: h.id, name: hospitalName(h), x: h.x, z: h.z, ...(h.street && { street: h.street }) })),
+    siren: true,
+    places: HOSPITALS.map((h) => ({ id: h.id, name: hospitalName(h), x: h.x, z: h.z, ...(h.street && { street: h.street }), ...(h.gate && { gate: h.gate }) })),
     vehicle: { is: (kind) => /ambulan|rettung/.test(kind), place: { id: 'ambulance', name: 'Leitstelle', x: 0, z: 0 } },
     offer(place, { done, best }) {
       const shift = shiftOf(done);

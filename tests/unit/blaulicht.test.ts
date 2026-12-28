@@ -1,7 +1,9 @@
 // The rules of being chased, without a world.
 import { describe, expect, it } from 'vitest';
-import { consequences, DEEDS, FINES, hitSomething, Pursuit, RULES, STARS, witnessOf, type Look, type PursuitEvent, type Senses, type Stage, type Witness } from '../../src/game/blaulicht/rules';
-import { Glimpse, inView, sightRange } from '../../src/game/blaulicht/sight';
+import { consequences, DEEDS, FINES, hitSomething, Pursuit, Recognition, RULES, STARS, witnessOf, type Look, type PursuitEvent, type Senses, type Stage, type Witness } from '../../src/game/blaulicht/rules';
+import { Glimpse, inView, poorSight, sightRange } from '../../src/game/blaulicht/sight';
+import { WeatherSim } from '../../src/world/weather/sim';
+import { WEATHER_STATES, type WeatherState } from '../../src/world/weather/states';
 
 const cop: Witness = { kind: 'police', id: 'streife', x: 0, z: 0 };
 const window: Witness = { kind: 'window', id: 'fenster', x: 0, z: 0 };
@@ -358,11 +360,31 @@ describe('the note', () => {
     expect(p.note.matches(green)).toBe(true);
     expect(p.note.matches({ ...green, plate: 'D-AB 2' })).toBe(false);
   });
-  it('clothes: seen within 25 m, struck by another jacket', () => {
+  it('names what was seen last: the car, or the person on foot; a plate goes with its car', () => {
+    const { note } = new Pursuit();
+    note.see(blue, 10, 2.5);
+    expect(note.lines()).toEqual(['Kombi, nachtblau', 'Kennzeichen D-XY 1']);
+    expect(note.matches({ ...blue, vehicle: 'Kombi, rot' }, 40), 'no plate is read from 40 m').toBe(false);
+    note.see({ ...blue, vehicle: 'Fahrrad, grün', plate: null }, 30);
+    expect(note.lines()).toEqual(['Fahrrad, grün']);
+    note.see({ ...blue, vehicle: null, plate: null }, 30);
+    expect(note.lines()).toEqual(['Person zu Fuß, rote Jacke']);
+  });
+  it('a change they did not see costs them a longer look, close up half of it', () => {
+    const look = (distance: number, unseen: number): number => {
+      const r = new Recognition();
+      for (let t = 0; t < unseen; t += 0.1) r.update(0.1, false, false, Infinity);
+      let t = 0;
+      while (!r.update(0.1, true, false, distance)) t += 0.1;
+      return t;
+    };
+    expect(look(40, 5)).toBeCloseTo(RULES.strangerSeconds, 0);
+    expect(look(8, 5)).toBeCloseTo(RULES.strangerSeconds / 2, 0);
+    expect(look(40, 0.5), 'a post between them is no hiding place').toBe(0);
+  });
+  it('clothes: struck by another jacket', () => {
     const p = new Pursuit();
     const foot = { ...blue, vehicle: null, plate: null };
-    p.note.see(foot, 30);
-    expect(p.note.matches(foot)).toBe(false);
     p.note.see(foot, 20);
     expect(p.note.matches(foot)).toBe(true);
     expect(p.note.matches({ ...foot, clothes: 'blaue Jacke' })).toBe(false);
@@ -417,6 +439,40 @@ describe('sight', () => {
     expect(sightRange('car', { night: true, bad: false }, { lit: true, parked: false })).toBe(60);
     expect(sightRange('foot', { night: false, bad: true }, at(0, 0))).toBe(15);
     expect(sightRange('car', day, { lit: false, parked: true })).toBe(6);
+  });
+  /** What the weather reports (`getWeather`): rain, and haze and ground fog together. */
+  const air = ({ now: v }: WeatherSim) => ({ rain: v.rain, visibility: 3 / (3 / v.visibility + (v.mist * v.mist * 3) / 130) });
+  /** How often the answer changes while the weather runs on for so many seconds. */
+  const changes = (sim: WeatherSim, seconds: number): number => {
+    let [n, was] = [0, poorSight(air(sim))];
+    for (let t = 0; t < seconds; t += 0.1) {
+      sim.step(0.1);
+      if (poorSight(air(sim)) !== was) [n, was] = [n + 1, !was];
+    }
+    return n;
+  };
+  it('fog and a downpour are poor sight, common rain and snow are not, however long they last', () => {
+    const poor = WEATHER_STATES.filter((state) => {
+      const sim = new WeatherSim();
+      sim.set(state, true);
+      expect(changes(sim, 1800), state).toBe(0);
+      return poorSight(air(sim));
+    });
+    expect(poor).toEqual(['storm', 'fog']);
+  });
+  it('weather that turns by itself changes the sight once, without flicker', () => {
+    // begun at other moments, because the rain swells and eases
+    for (let start = 0; start < 60; start += 2.5) {
+      for (const [from, to] of [['overcast', 'storm'], ['rain', 'storm'], ['clear', 'fog'], ['clear', 'storm']] as [WeatherState, WeatherState][]) {
+        const sim = new WeatherSim();
+        sim.set(from, true);
+        changes(sim, start);
+        sim.set(to);
+        expect(changes(sim, 420), `${from} -> ${to} after ${start} s`).toBe(1);
+        sim.set(from);
+        expect(changes(sim, 420), `${to} -> ${from} after ${start} s`).toBe(1);
+      }
+    }
   });
   it('a glimpse is not a sighting: 0.4 s near, 1 s far', () => {
     for (const [share, t] of [[0, 0.4], [1, 1]] as const) {

@@ -45,3 +45,13 @@ public/radio/private/
 __pycache__
 # private strings for tools/publish/scan.py
 tools/publish/blocklist.local.txt
+
+# work notes and old pictures of the development machine: local only
+/PLAN.md
+/docs/TODO.md
+/docs/FINAL-TEST.md
+/docs/design/
+/docs/research/
+/docs/screenshots/
+/tools/publish/
+/src/vehicles/real-names.private.ts

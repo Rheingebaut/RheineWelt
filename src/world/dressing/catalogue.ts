@@ -47,6 +47,8 @@ export interface CarModel {
   /** Share among parked cars. */
   share: number;
   mass: number;
+  /** Stands in the place of some of these, on the same spot; it is no larger than they are. */
+  instead?: { of: string; share: number };
   /** Fixed paint (taxi, van); otherwise any of the list. */
   paint?: [number, number, number];
   /** Shadow picture on the ground: x0, z0, x1, z1. */
@@ -84,6 +86,8 @@ export interface Placed {
   /** Traffic signs on their post or posts (place-signs.ts): the face, height of its middle, metres to the
    * side, turn against the object, and the way the traffic goes that it speaks to. */
   signs?: { faces: { cell: string; y: number; aside: number; turn: number; go: [number, number] }[]; posts: number[]; height: number; radius: number; arm?: number };
+  /** The sign of a bus or tram stop (src/world/stops/). */
+  stop?: true;
   /** Paint (sRGB hex) and number plate of a car. */
   paint?: string;
   plate?: number;

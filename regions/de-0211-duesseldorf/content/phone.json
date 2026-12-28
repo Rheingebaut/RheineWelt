@@ -36,7 +36,7 @@
 
     { "id": "level-3", "from": "pascalito", "now": true, "when": { "level": 3 }, "until": { "level": 4 }, "text": "Bis Bilk und Eller reden die über dich. Jetzt wollen die mit den dicken Dingern, die haben Urlaub. Level 3. Zieh dich warm an." },
     { "id": "mama-nachbarn", "from": "mama", "when": { "level": 3, "minutes": 45 }, "text": "Die Nachbarin sagt, zwischen den Jahren fährt nachts einer wie bekloppt durch Benrath. Das bist aber nicht du, oder? Mama" },
-    { "id": "zwei-turbos", "from": "pascalito", "car": "coupe_biturbo", "when": { "level": 2, "affords": "coupe_biturbo" }, "until": { "champion": true }, "text": "{wagen}, zwei Turbos, gebraucht. Genau deine Kragenweite. Wenn du den nich nimmst, nehm ich ihn. Also leih mir Geld." },
+    { "id": "zwei-turbos", "from": "pascalito", "car": "sport_italian", "when": { "level": 4, "affords": "sport_italian" }, "until": { "champion": true }, "text": "{wagen}, rot, Motor hinten drin. Steht am Schwarzer Weg und guckt mich an. Nimm du den, sonst nehm ich ihn. Also leih mir Geld." },
     { "id": "rettung", "from": "nadine", "when": { "level": 3, "minutes": 50, "job": "ambulance" }, "text": "Kein Witz: Das Krankenhaus sucht wen für den Rettungswagen. Schnell, aber nich ruppig. Der Patient sagt dir schon, wenn's reicht." },
     { "id": "zobel-2", "from": "zobel", "when": { "on": [3, 1] }, "until": { "level": 4 }, "text": "Glück gehabt. Auf der langen Strecke mach ich dich platt. Mein Auspuff war teurer als dein erstes Auto. Zobel" },
     { "id": "quer", "from": "pascalito", "when": { "level": 3, "wins": 7 }, "until": { "level": 4 }, "text": "Schon mal Drift gefahren? Is wie Unfall, nur mit Absicht. Handbremse, Gas, lächeln. Gibt Punkte und Geld." },

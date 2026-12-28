@@ -44,6 +44,8 @@ export class River {
 
   /** Ground that was dug out after the file was made (the lower quay of the old town): a flood gets there as well. */
   dug: ((x: number, z: number) => boolean) | null = null;
+  /** The bed where the game has built one of its own (stones before a quay): metres under the surveyed surface, undefined = as in the file. */
+  built: ((x: number, z: number) => number | undefined) | null = null;
   private asked = new Map<string, boolean>();
 
   constructor(private file: RiverFile) {
@@ -119,7 +121,7 @@ export class River {
   at(x: number, z: number, ground: number, rise: number, onEdge = false): { y: number; water: number } {
     if (rise === 0) return { y: ground, water: 0 };
     const level = this.surface(x, z);
-    const bed = ground <= level + FLAT ? this.bed(x, z) : 0;
+    const bed = ground <= level + FLAT ? (this.built?.(x, z) ?? this.bed(x, z)) : 0;
     if (bed > 0.05) {
       if (rise > 0) return { y: ground + (level - ground) * Math.min(1, rise) + rise, water: bed + rise };
       const depth = bed + rise;

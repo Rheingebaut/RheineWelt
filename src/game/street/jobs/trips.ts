@@ -37,7 +37,7 @@ const TYPES: Record<string, Why> = {
 /** A works or a hall of a company: its name follows the names switch. */
 const works = (name: string, invented: string): string => businessName({ type: 'industrial', name, invented });
 /** Known to everybody, wanted from everywhere (world metres). */
-const LANDMARKS: readonly Place[] = [
+export const LANDMARKS: readonly Place[] = [
   { id: 'hbf', name: 'Hauptbahnhof', x: -5095, z: -7600, why: 'station' },
   { id: 'koe', name: 'Königsallee', x: -6062, z: -7847, why: 'shop' },
   { id: 'rheinturm', name: 'Rheinturm', x: -7326, z: -7442, why: 'sight' },

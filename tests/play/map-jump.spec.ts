@@ -1,4 +1,4 @@
-// The map: point somewhere, J, and one is there; and by the cheat, where a plain click jumps.
+// The map: point somewhere, J, and one is there (a tool: switch mapJump).
 import { expect, test } from '@playwright/test';
 
 test('jump to a point of the map, on foot and with the car', async ({ page }) => {
@@ -27,10 +27,10 @@ test('jump to a point of the map, on foot and with the car', async ({ page }) =>
   expect(p.walker.grounded).toBe(true);
 
   await run("__game.teleport(610, -600); (() => { const s = __game.cheats.spawn('hatch'); __game.teleport(s.x + 1.9, s.z); __game.advance(0.5); __game.player.enterVehicle(); })()");
-  await page.keyboard.type('zauberfinger', { delay: 30 });
-  await expect(page.locator('#map-help')).toContainText('Klick oder Leertaste: hierhin springen');
+  await page.keyboard.press('m');
   const before = await run('__game.state().player.car');
-  await page.mouse.click(size.width / 2 - 200, size.height / 2 + 60);
+  await page.mouse.move(size.width / 2 - 200, size.height / 2 + 60);
+  await page.keyboard.press('j');
   await expect(page.locator('#map')).toBeHidden();
   await run('__game.advance(1)');
   p = await run('__game.state().player');

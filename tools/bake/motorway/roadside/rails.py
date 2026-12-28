@@ -12,10 +12,12 @@ FACE = 0.08  # its front stands this far before the line of its posts
 END = 14.0  # the last metres of a run that ends in the open go down into the ground
 AWAY = 1.6  # so far a run turns away from the road at such an end: outside the line of a car pressed to the edge
 RUN = 1.5 / np.tan(np.radians(2.9))  # metres of road per metre aside: nowhere steeper than 2.9 degrees, or the car is knocked round
+JOG = np.tan(np.radians(3.3))  # steepest piece from one rail to the next
 MORE = 34.0  # so much longer is a run at a free end, for the turn
 W = [(0.75, 0.0), (0.68, 0.08), (0.60, 0.01), (0.52, 0.08), (0.44, 0.0)]  # height, metres before the posts
 CONCRETE = [(0.81, -0.24), (0.81, -0.06), (0.33, 0.0), (0.08, 0.11), (-0.1, 0.11)]
 LOW, HIGH = -0.45, 1.05  # the solid, from the road: src/world/motorway/guard.ts
+BESIDE, UNDER = 0.6, 2.5  # a road runs below: so near to its paving, and so much lower
 
 
 class Run:
@@ -23,12 +25,14 @@ class Run:
         self.line, self.sign, self.p, self.y, self.n, self.concrete, self.free, self.s = line, sign, p, y, n, concrete, list(free), s
         self.sink = np.zeros(len(p))
         self.open = [False, False]  # ends that stop at another road's paving and are joined to nothing
+        self.nose = [False, False]  # ends that close round the point between two roads
         self.aside = 9.0  # metres its worse end stands off the road
         self.near = None  # the rail behind it, back to back
+        self.over = np.zeros(len(p), bool)  # where a road runs below
 
     def cut(self, end, c):
         """Takes `c` points away at the beginning (0) or the end (1)."""
-        for f in ("p", "y", "n", "s", "concrete", "gap", "sink"):
+        for f in ("p", "y", "n", "s", "concrete", "gap", "sink", "over"):
             setattr(self, f, getattr(self, f)[slice(None, -c) if end else slice(c, None)])
 
 
@@ -70,7 +74,8 @@ def build(ways, need, concrete, legs):
             off = np.where(gap < 90, np.minimum(l.v(side, s) + OUT, l.lane(s) + lanes / 2 - 0.01), w + OUT)
             if "rail" + side.title() in l.val:  # the alignment's own rail line
                 off = np.minimum(l.v("rail" + side.title(), s), l.v(side, s) + OUT)
-            off = ndi.gaussian_filter1d(off, 4 / ds, mode="nearest")
+            sharp, off = np.minimum(off, l.v(side, s)), ndi.gaussian_filter1d(off, 4 / ds, mode="nearest")
+            off = off + even(np.maximum(0, sharp - off - 0.02), ds)  # where a road widens within a few metres the rounding would cut its corner
             q = l.at(s, sign * off)
             y = ways.surface(l, q, l.v("y", s))
             want = ndi.binary_dilation(l.span("bridge", s), iterations=int(60 / ds)) | l.span("tunnel", s, PORTAL) | need(l, sign, s)
@@ -105,6 +110,7 @@ def build(ways, need, concrete, legs):
     joins(ways, out)
     for r in out:
         ends(ways, r, legs)
+        clear(ways, r)
     # a short piece between two roads that finds no room to turn away would only be a blunt end beside the lane
     return [r for r in out if not (len(r.p) < 30 and r.sign > 0 and all(r.free[e] or r.open[e] for e in (0, 1)) and r.aside < 0.6)]
 
@@ -150,13 +156,17 @@ def joins(ways, runs):
                     r.p = new
             pa, pb = a.p[-ea], b.p[-eb]
             d = float(np.hypot(*(pa - pb)))
+            if abs(float((pb - pa) @ a.n[-ea])) > max(0.3, JOG * abs(float((pb - pa) @ out) / np.hypot(*out))):  # no rail stands across a car's way
+                a.open[ea] = b.open[eb] = True
+                continue
         if d > 0.05:
             # `a` reaches over to `b`, round a nose a little rounded
             k = max(2, int(np.ceil(d / 0.5)) + 1)
             u = np.linspace(0, 1, k)[1:]
             along = a.p[-ea] - a.p[(1 if ea == 0 else -2)]
             along /= max(np.hypot(*along), 1e-6)
-            nose = ea == 0 and eb == 0 or ea == 1 and eb == 1
+            nose = ea == eb
+            a.nose[ea] = nose
             bow = (np.sin(np.pi * u) * min(0.5, d * 0.35) if nose else 0 * u)[:, None] * along
             q = pa + (pb - pa) * u[:, None] + bow
             t = np.gradient(np.vstack([pa, q]), axis=0)[1:]
@@ -169,6 +179,16 @@ def joins(ways, runs):
             f = np.zeros(len(u), bool)
             a.concrete, a.gap, a.sink = put(a.concrete, f), put(a.gap, f + 99.0), put(a.sink, f * 0.0)
             a.s = put(a.s, np.full(len(u), a.s[-ea]))
+
+
+def clear(ways, r):
+    """In a tight bend the straight pieces of rail and paving cut the curve: there the rail goes back until its front is off the paving."""
+    for _ in range(4):
+        room = ways.room(r.p + r.n * FACE, r.y, (), 1.2, lanes=True)
+        d = np.where((room > -0.4) & (room < -0.025), -0.025 - room, 0.0)
+        if not d.any():
+            return
+        r.p = r.p - r.n * ndi.gaussian_filter1d(ndi.maximum_filter1d(d, 9, mode="nearest"), 2, mode="nearest")[:, None]
 
 
 def ends(ways, r, legs):
@@ -252,8 +272,35 @@ def strip(soup, kind, a, b, face, s, both=False, solid=False, draw=True):
         soup.add(kind, P[:, ::-1], T[:, ::-1], solid=False)
 
 
+def lift(W_, runs):
+    """Finds where a road, track or path runs below a rail, whatever carries the rail there: nothing of the rail hangs under its own road's
+    surface at such a place, and no end sinks into it. Tunnels lie under the ground and do not count."""
+    for r in runs:
+        r.over = np.zeros(len(r.p), bool)
+        q = np.concatenate([r.p, r.p - r.n * 0.24])  # its line, and the back of a barrier
+        y = np.tile(r.y, 2)
+        i, k = W_.wide.query(shapely.points(q), "intersects")
+        for n in np.unique(k):
+            o, m = W_.all[n], i[k == n]
+            if o is r.line:
+                continue
+            inn, s = o.inside(q[m])
+            r.over[m[(inn > -BESIDE) & (y[m] - o.v("y", s) > UNDER) & ~o.span("tunnel", s, 3)] % len(r.p)] = True
+        if r.over.any() and r.sink.any():
+            s = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(r.p, axis=0).T))])
+            d = np.abs(s[:, None] - s[r.over]).min(1)
+            r.sink = np.minimum(r.sink, smooth((d - 2) / END) * 0.85)
+
+
+def raised(r, k):
+    """Which of the points `k` of a run have their lower edge at the road's surface: those with a road below on the way to the next one."""
+    n = np.concatenate([[0], np.cumsum(r.over)])
+    a, b = np.append(k[0], k[:-1]), np.append(k[1:], k[-1])
+    return n[b + 1] > n[a]
+
+
 def draw(soup, runs):
-    """→ posts [(x, y, z, turn)], metres of rail, metres of concrete, and the solid strips for the check."""
+    """→ posts [(x, y, z, turn, a road runs below)], metres of rail, metres of concrete, and the solid strips for the check."""
     posts, metres, stone, solids = [], 0.0, 0.0, []
     for r in runs:
         k = thin(r.p, r.y, r.sink, r.concrete * 9.0)
@@ -262,7 +309,8 @@ def draw(soup, runs):
         s = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(r.p, axis=0).T))])
         up = np.array([0, 1.0, 0])
         front = foot + n * FACE
-        solids.append((r, front, n))  # solid: guard.ts makes one closed body of the points, LOW to HIGH
+        up_ = raised(r, k)
+        solids.append((r, front, n))  # solid: guard.ts makes one closed body of the points, LOW to HIGH, or 0 to HIGH where a road runs below
         tight = r.gap[k] < 1.5  # back to back: nobody sees the back
         for a, b in runs_of(np.ones(len(k) - 1, bool)):
             c = r.concrete[k]
@@ -271,11 +319,12 @@ def draw(soup, runs):
                 for u, v in runs_of(m):
                     q, nn, ss = foot[u:v + 1], n[u:v + 1], s[k][u:v + 1]
                     if kind:
-                        L = [q + up * h + nn * d for h, d in CONCRETE]
+                        least = np.where(up_[u:v + 1], 0.0, -9.0)[:, None]  # nothing under the surface where a road runs below
+                        L = [q + up * np.maximum(h, least) + nn * d for h, d in CONCRETE]
                         F = [up + 0 * nn, nn + up * 0.1, nn + up, nn]
                         for x, y, f in zip(L[:-1], L[1:], F):
                             strip(soup, "concrete_light", x, y, f, ss)
-                        strip(soup, "concrete_light", L[0], L[0] - up * 0.91 - nn * 0.12, -nn, ss)
+                        strip(soup, "concrete_light", L[0], q + up * np.maximum(-0.1, least) - nn * 0.36, -nn, ss)
                         stone += ss[-1] - ss[0]
                     else:
                         L = [q + up * h + nn * d for h, d in W]
@@ -290,7 +339,7 @@ def draw(soup, runs):
             if r.concrete[m] or r.sink[m] > 0.35:
                 continue
             q = np.array([np.interp(a, s, r.p[:, c]) for c in (0, 1)]) - r.n[m] * 0.05
-            posts.append((q[0], float(np.interp(a, s, r.y - r.sink)), q[1], float(np.arctan2(r.n[m][0], r.n[m][1]))))
+            posts.append((q[0], float(np.interp(a, s, r.y - r.sink)), q[1], float(np.arctan2(r.n[m][0], r.n[m][1])), bool(r.over[max(0, m - 1):m + 2].any())))
     return posts, metres, stone, solids
 
 

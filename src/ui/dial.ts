@@ -162,6 +162,7 @@ export function createDial(events: Events): HTMLElement {
       else el.prepend(next.el);
       panel = next;
       el.parentElement?.style.setProperty('--dial', `${Math.ceil(cluster.size[0] * panel.scale)}px`);
+      el.closest<HTMLElement>('#ui')?.style.setProperty('--dial-high', `${Math.ceil(cluster.size[1] * panel.scale)}px`); // the radio lies above it
     }
     panel.update(dt);
     const shown = gauge.sign ?? (gauge.reversing ? 'R' : gauge.kmh < 1 ? 'N' : String(g.gear));

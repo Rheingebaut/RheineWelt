@@ -9,7 +9,7 @@ import type { LayerItem, LayerModel } from '../layer';
 import { GARDEN, type GardenModel, type GardenThing } from './kit';
 
 /** What a point is made of: as it is, painted in the copy's colour, wood with grain, cloth and plastic that let light through. */
-const enum Of { plain = 0, paint = 1, wood = 2, paintWood = 3 }
+export const enum Of { plain = 0, paint = 1, wood = 2, paintWood = 3 }
 const WOOD = 0x8a6440;
 const DARK = 0x4a3524;
 const STEEL = 0x9a9c9c;
@@ -17,7 +17,7 @@ const WHITE = 0xe2e0d8;
 const SOIL = 0x3a2b1e;
 const GREEN = 0x40602c;
 
-class Shape {
+export class Shape {
   private parts: THREE.BufferGeometry[] = [];
 
   constructor(readonly full: boolean) {}
@@ -327,7 +327,8 @@ function dryer(g: Shape, full: boolean): void {
   }
 }
 
-function material(): THREE.MeshStandardMaterial {
+/** Also for other things of plain colours (../pits/look.ts): the same shader program. */
+export function thingsMaterial(): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0 });
   m.name = 'garden things';
   m.onBeforeCompile = (s) => {
@@ -356,7 +357,7 @@ function material(): THREE.MeshStandardMaterial {
 }
 
 export function gardenModels(): Map<string, LayerModel> {
-  const m = material();
+  const m = thingsMaterial();
   return new Map(Object.entries(GARDEN as Record<string, GardenThing>).map(([id, k]) => {
     const make = (full: boolean): THREE.BufferGeometry => {
       const s = new Shape(full);

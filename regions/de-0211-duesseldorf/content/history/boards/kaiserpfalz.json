@@ -1,0 +1,18 @@
+{
+  "id": "kaiserpfalz",
+  "title": "Die Kaiserpfalz in Kaiserswerth",
+  "when": "um 700 bis 1702",
+  "x": -9097,
+  "z": -16586,
+  "to": 90,
+  "text": [
+    "Um das Jahr 700 gründete der Mönch Suitbert hier ein Kloster, damals auf einer Insel im Rhein. Später stand an dieser Stelle eine Burg der Könige.",
+    "1062 geschah hier eine Entführung. Erzbischof Anno von Köln ließ den jungen König Heinrich IV. auf ein Schiff bringen und entführte ihn. Wer den jungen König hatte, der hatte die Macht im Reich.",
+    "Kaiser Friedrich Barbarossa baute die Burg aus und ließ hier Zoll von den Rheinschiffen nehmen. 1702 wurde sie gesprengt. Übrig blieben die dicken Mauern am Ufer."
+  ],
+  "sources": [
+    "Wikipedia: Kaiserpfalz Kaiserswerth"
+  ],
+  "review": "draft",
+  "waits": "Kaiserswerth ist noch nicht gebaut"
+}

@@ -1,0 +1,37 @@
+{
+  "about": "The windows of the large department store at the north end of the avenue. Sizes as in its model (tools/bake/landmarks/kaufhof.py); from and to = metres along the front, glass from sill to head. christmas = the scene with toy animals while the Christmas markets are there.",
+  "landmark": "kaufhof",
+  "names": {"store": {"invented": "Kaufhaus am Königsgraben", "name": "Kaufhof an der Kö"}, "square": {"invented": "Haus Engelhardt", "name": "Carsch-Haus"}},
+  "gone": {"about": "Left out of the baked tile: a mapped wall round a stair to the trains that is not built, before the south windows; and the porch of a hotel that opened in 2008.", "tile": "-13_-17", "walls": ["w915419852"], "roofs": [[-6158.1, -8246.9, -6158.4, -8240.6, -6171.1, -8241.1, -6170.9, -8247.5]]},
+  "sill": 36.4,
+  "head": 39.5,
+  "glass": -0.35,
+  "depth": 2.6,
+  "fronts": [
+    {"id": "s-south", "a": [-6203.4, -8266.0], "b": [-6122.2, -8262.6], "bays": [
+      {"from": 2.95, "to": 6.96, "shop": "dress"},
+      {"from": 8.46, "to": 14.36, "shop": "china"},
+      {"from": 16.56, "to": 21.17, "shop": "suit"},
+      {"from": 22.67, "to": 27.37, "shop": "door"},
+      {"from": 28.97, "to": 33.68, "shop": "bags"},
+      {"from": 35.18, "to": 39.78, "shop": "hats"},
+      {"from": 41.29, "to": 45.99, "shop": "dress"},
+      {"from": 47.49, "to": 52.2, "shop": "sweets"},
+      {"from": 53.8, "to": 58.5, "shop": "shoes", "christmas": "orchestra"},
+      {"from": 60.0, "to": 64.61, "shop": "perfume", "christmas": "bedroom"},
+      {"from": 66.11, "to": 72.91, "shop": "dress", "christmas": "bakery"},
+      {"from": 74.31, "to": 78.32, "shop": "jewels", "christmas": "carousel"}
+    ]},
+    {"id": "s-east", "a": [-6122.2, -8262.6], "b": [-6119.85, -8317.5], "bays": [
+      {"from": 2.45, "to": 6.55, "shop": "shoes", "christmas": "railway"},
+      {"from": 7.9, "to": 12.25, "shop": "dress", "christmas": "wood"},
+      {"from": 13.46, "to": 17.81, "shop": "bags", "christmas": "bakery"},
+      {"from": 19.02, "to": 23.37, "shop": "suit", "christmas": "orchestra"},
+      {"from": 24.58, "to": 28.93, "shop": "door"},
+      {"from": 30.14, "to": 34.49, "shop": "china", "christmas": "carousel"},
+      {"from": 35.7, "to": 40.05, "shop": "perfume", "christmas": "bedroom"},
+      {"from": 41.26, "to": 45.61, "shop": "dress", "christmas": "wood"},
+      {"from": 46.85, "to": 51.65, "shop": "hats", "christmas": "railway"}
+    ]}
+  ]
+}

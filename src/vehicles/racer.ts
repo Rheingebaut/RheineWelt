@@ -12,6 +12,9 @@ export const AIR = {
   proto_silver: { more: 0.85, full: 75 },
   flat_twelve: { more: 0.22, full: 80 },
   gt_sixties: { more: 0.12, full: 80 },
+  proto_hybrid_v4: { more: 0.95, full: 75 },
+  proto_hybrid_v6: { more: 0.95, full: 75 },
+  proto_hybrid_v8: { more: 0.75, full: 78 },
 } as const satisfies Record<string, Air>;
 /** Of a kind of vehicle; none for ordinary cars. */
 export const airOf = (kind: string): Air | undefined => (AIR as Record<string, Air>)[kind];

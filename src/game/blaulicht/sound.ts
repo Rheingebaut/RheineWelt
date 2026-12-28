@@ -1,6 +1,7 @@
 // Two-tone horn and rotor, made in code. Loudness follows the distance; nothing plays before the
 // first key press, and nothing at all when the browser has no sound.
 import { effectsOut } from '../../audio/mixer';
+import { twoTone, type TwoTone } from '../../audio/two-tone';
 import { apart, headingTo, type Pose, type XZ } from '../../core/coords';
 import type { Unit } from './crew';
 
@@ -8,7 +9,7 @@ export class PoliceSound {
   private audio: AudioContext | null = null;
   /** Silent while the game is paused, like every other effect. */
   private out: AudioNode | null = null;
-  private horn: { osc: OscillatorNode; gain: GainNode; pan: StereoPannerNode } | null = null;
+  private horn: TwoTone | null = null;
   private rotor: { gain: GainNode; beat: OscillatorNode } | null = null;
   private time = 0;
   private dead = false;
@@ -32,22 +33,7 @@ export class PoliceSound {
       if (a.state === 'suspended') void a.resume();
       const out = (this.out ??= effectsOut(a));
       const now = a.currentTime;
-      if (!this.horn) {
-        const osc = a.createOscillator();
-        osc.type = 'sawtooth';
-        const soft = a.createBiquadFilter();
-        soft.type = 'lowpass';
-        soft.frequency.value = 1500;
-        const gain = a.createGain();
-        gain.gain.value = 0;
-        const pan = a.createStereoPanner();
-        osc.connect(soft).connect(gain).connect(pan).connect(out);
-        osc.start();
-        this.horn = { osc, gain, pan };
-      }
-      this.horn.osc.frequency.setValueAtTime(this.time % 1.6 < 0.8 ? 440 : 585, now);
-      this.horn.gain.gain.setTargetAtTime(car ? 0.05 * Math.min(1, (22 / Math.max(22, car.d)) ** 1.3) : 0, now, 0.08);
-      this.horn.pan.pan.setTargetAtTime(car?.pan ?? 0, now, 0.1);
+      (this.horn ??= twoTone(a, out)).set(this.time, car ? 0.05 * Math.min(1, (22 / Math.max(22, car.d)) ** 1.3) : 0, car?.pan ?? 0);
       if (sky && !this.rotor) {
         const noise = a.createBufferSource();
         const b = a.createBuffer(1, a.sampleRate * 2, a.sampleRate);

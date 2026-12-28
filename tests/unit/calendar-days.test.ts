@@ -8,6 +8,7 @@ import { numberOf } from '../../src/game/calendar/dates';
 import { filled } from '../../src/game/calendar/events';
 import type { EventRun } from '../../src/game/calendar';
 import { Clock } from '../../src/game/street/clock';
+import { bareOn, followYear } from '../../src/world/season';
 import type { MenuSpec } from '../../src/game/menu';
 
 const list = [
@@ -24,6 +25,10 @@ let run: EventRun | null;
 let menu: MenuSpec | null;
 let ways: { x: number; z: number }[];
 let days: string[];
+/** Whether the trees stand bare, as the game last dressed them. */
+let bare: boolean;
+
+let night: () => void;
 
 /** Seconds of play, as the game does them. */
 const play = (seconds: number): void => {
@@ -35,6 +40,8 @@ beforeEach(() => {
   clock = new Clock();
   [me, why, seen, run, menu, ways, days] = [{ x: 0, z: 0 }, null, [], null, null, [], []];
   const events = createEvents();
+  followYear(events, () => clock.date(), (d, now) => now && (bare = bareOn(d)));
+  night = () => events.emit('look.preset', { preset: 'night', clock: true });
   events.on('waypoint.ask', (w) => ways.push(w));
   events.on('calendar.day', (d) => days.push(`${d.day} ${d.season} ${d.jumped}`));
   calendar = createCalendar({
@@ -43,6 +50,27 @@ beforeEach(() => {
     openList: (m) => ((menu = m), true), closeList: () => (menu = null),
   })!;
   calendar.register('evening', { begin: (r) => (seen.push(`begin ${r.phase}`), (run = r)), end: () => void seen.push('end') });
+});
+
+describe('the trees', () => {
+  it('follow a date the player chooses, at once: a day of the sheet and each of the four seasons', () => {
+    expect(bare).toBe(true);
+    for (const [day, hour, want] of [['2006-07-15', 18, false], ['2007-01-15', 13, true], ['2006-06-01', 3, false], ['2005-12-25', 14, true]] as const) {
+      expect(calendar.goTo(day, hour)).toBeNull();
+      expect([calendar.today(), bare], day).toEqual([day, want]);
+    }
+    for (const [season, want] of [['summer', false], ['winter', true], ['spring', false], ['winter', true], ['autumn', false]] as const) {
+      expect(calendar.goToSeason(season)).toBeNull();
+      expect(bare, season).toBe(want);
+    }
+  });
+  it('wait for nightfall when only the clock was turned: what a test does with `clock.seconds`, no player can', () => {
+    clock.seconds = 200 * 1800;
+    play(1);
+    expect([clock.date().month, bare]).toEqual([7, true]);
+    night();
+    expect(bare).toBe(false);
+  });
 });
 
 describe('another day', () => {

@@ -48,8 +48,17 @@ export const HUD_CSS = `
 
 /* ---- near bottom centre: what a key does here; a talk */
 #hint { position: absolute; left: 50%; bottom: 92px; transform: translateX(-50%); font-size: 22px; white-space: nowrap; }
+/* driving: in the middle between the radar and the panel, above speed and name plate; what is too long takes a second line */
+#hud:not(.from-seat):has(#dial:not([hidden])) #hint { left: 270px; right: calc(var(--dial, 270px) + 40px); bottom: 152px; transform: none; width: fit-content; max-width: 100%; margin: 0 auto; box-sizing: border-box; white-space: normal; text-align: center; text-wrap: balance; }
 /* from the driver's seat the middle belongs to the instruments; the dial's corner is free */
 #hud.from-seat #hint { left: auto; right: 22px; transform: none; }
+/* a train's cab: its screen and dials say most of it. Money, map and the strip at the lower edge (rails/drive.ts) stay; the keys go after ten seconds */
+#ui #hud.in-cab :is(#hint, #arcade-keys) { left: auto; right: 16px; bottom: 60px; transform: none; }
+#ui #hud.in-cab #arcade-keys { animation: gone .4s 10s forwards; }
+@keyframes gone { to { opacity: 0; visibility: hidden; } }
+#ui #hud.in-cab #toasts { top: 70px; bottom: auto; }
+#ui #hud.in-cab .toast.on-desk, #ui #hud.in-cab #arcade-info { display: none; }
+body:has(#hud.in-cab) #district-plate { visibility: hidden; }
 #ui #hud #dialogue { position: absolute; left: 50%; bottom: 92px; transform: translateX(-50%); width: min(720px, 90%); box-sizing: border-box; padding: 18px 32px; ${CARD} }
 #dialogue .speaker { ${HEADING} font-size: 25px; }
 #dialogue .text { font-size: 20px; margin: 6px 0 10px; min-height: 2.7em; }
@@ -128,7 +137,7 @@ export const HUD_CSS = `
 /* the car stands while the result is read: no speed, no gear behind the plate */
 body:has(#menu[data-menu="race-result"]:not([hidden])) #dial { visibility: hidden; }
 /* the radio's display is one line while a list or a race is on the screen */
-body:has(#menu:not([hidden])) #radio, body:has(#arcade.race:not([hidden])) #radio { width: 230px; bottom: 176px; padding: 4px 6px; }
+body:has(#menu:not([hidden])) #radio, body:has(#arcade.race:not([hidden])) #radio { width: 230px; bottom: max(176px, var(--dial-high, 0px) + 28px); padding: 4px 6px; }
 body:has(#menu:not([hidden])) #radio :is(.station, .bars, .foot), body:has(#arcade.race:not([hidden])) #radio :is(.station, .bars, .foot) { display: none; }
 #menu[data-menu="race-result"] .title b { display: block; ${NUMBER} font-size: 84px; line-height: .95; animation: slam .3s ease-out; }
 #menu[data-menu="race-result"] .title small { font-size: 28px; }
@@ -182,6 +191,6 @@ body:has(#menu:not([hidden])) #radio :is(.station, .bars, .foot), body:has(#arca
 
 #ui #arcade-keys:empty { display: none; }
 @media (max-width: 1400px) { #hud.in-world #arcade-keys { bottom: 92px; } }
-@media (max-width: 1180px) { #hud.in-world #arcade-keys, #hint { bottom: 136px; } #hud:not(.in-world) #arcade-keys { bottom: 170px; } }
+@media (max-width: 1180px) { #hud:not(.from-seat):has(#dial:not([hidden])) #hint { font-size: 18px; } #hud.in-world #arcade-keys, #hint { bottom: 136px; } #hud:not(.in-world) #arcade-keys { bottom: 170px; } }
 @media (prefers-reduced-motion: reduce) { #hud *, #hud *::before { animation-duration: .01s !important; } }
 `;

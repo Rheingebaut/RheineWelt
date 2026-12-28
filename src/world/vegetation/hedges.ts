@@ -1,6 +1,8 @@
 // Turns mapped hedge lines, hedge areas and chains of hedge cells into straight pieces of hedge.
 // Pure geometry, tested in tests/unit/hedges.test.ts.
 
+import { HEDGE_GREEN, hedgeBrown } from '../autumn';
+
 /** One straight piece: centre, length along its axis, thickness, and its axis' direction. */
 export interface HedgePiece {
   x: number;
@@ -11,6 +13,34 @@ export interface HedgePiece {
   /** Heading in radians that turns the model's x axis onto the hedge. */
   rotation: number;
 }
+
+/**
+ * What hedges are made of: share of all hedges, and the summer shade as a factor on the picture. The picture is olive; a clipped
+ * hedge is a deep green, so all of them take red away.
+ */
+export const HEDGE_KINDS = [
+  { name: 'privet', share: 0.4, shade: [0.66, 0.88, 1.1] },
+  { name: 'hornbeam', share: 0.35, shade: [0.8, 0.96, 0.9] },
+  { name: 'yew', share: 0.25, shade: [0.54, 0.72, 1.2] },
+] as const;
+
+/** A hedge's own number from the place where it begins. */
+export function hedgeAt(x: number, z: number): number {
+  let h = Math.imul(Math.round(x * 10), 374761393) ^ Math.imul(Math.round(z * 10), 668265263);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+/** Kind and shade of a hedge by its own number, 0 … 1. Two of one kind still differ a little in brightness. */
+export function hedgeLook(own: number): { kind: (typeof HEDGE_KINDS)[number]; tint: [number, number, number] } {
+  let left = own;
+  const kind = HEDGE_KINDS.find((k) => (left -= k.share) < 0) ?? HEDGE_KINDS[0];
+  const light = 0.92 + 0.16 * ((own * 97) % 1);
+  return { kind, tint: [kind.shade[0] * light, kind.shade[1] * light, kind.shade[2] * light] };
+}
+
+/** Its code for the shader's year (../autumn.ts). */
+export const hedgeLeaf = (own: number): number => (hedgeLook(own).kind.name === 'hornbeam' ? hedgeBrown((own * 41) % 1) : HEDGE_GREEN);
 
 /** Wanted length of a piece; the model is 2 m long. */
 const PIECE = 2;
@@ -99,8 +129,9 @@ export interface HedgeCell {
 /**
  * Joins hedge cells (a raster of 1.5 m) into lines: neighbours are linked by the shortest tree,
  * then the points are pulled towards their neighbours so that the raster's zigzag disappears.
+ * `first`: one cell, the same for every line of one hedge.
  */
-export function chainCells(cells: readonly HedgeCell[], reach = 2.3): { line: number[]; height: number }[] {
+export function chainCells(cells: readonly HedgeCell[], reach = 2.3): { line: number[]; height: number; first: HedgeCell }[] {
   const links: { a: number; b: number; d: number }[] = [];
   for (let a = 0; a < cells.length; a++) {
     for (let b = a + 1; b < cells.length; b++) {
@@ -132,10 +163,10 @@ export function chainCells(cells: readonly HedgeCell[], reach = 2.3): { line: nu
       return ns.length === 2 ? { x: (p.x + mean((c) => c.x)) / 2, z: (p.z + mean((c) => c.z)) / 2, h: height } : { ...p, h: height };
     });
   }
-  const lines = kept.map(({ a, b }) => ({ line: [pts[a]!.x, pts[a]!.z, pts[b]!.x, pts[b]!.z], height: (pts[a]!.h + pts[b]!.h) / 2 }));
+  const lines = kept.map(({ a, b }) => ({ line: [pts[a]!.x, pts[a]!.z, pts[b]!.x, pts[b]!.z], height: (pts[a]!.h + pts[b]!.h) / 2, first: cells[find(a)]! }));
   // a cell without a neighbour stays a short piece of its own
   cells.forEach((c, i) => {
-    if (!near[i]!.length) lines.push({ line: [c.x - 0.75, c.z, c.x + 0.75, c.z], height: c.h });
+    if (!near[i]!.length) lines.push({ line: [c.x - 0.75, c.z, c.x + 0.75, c.z], height: c.h, first: c });
   });
   return lines;
 }

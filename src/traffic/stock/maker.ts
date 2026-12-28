@@ -2,9 +2,9 @@
 // surface in one shape with the colour in its corners. Local: rail or road at 0, −z is forwards.
 import * as THREE from 'three';
 
-/** `lamp` is lit white or red, `tail` red and brighter when braking; `display` shows line and destination, `rollsign` the same as printed cloth; `name` and `number` are
- * plain letters in the colour of the piece (texts: view.ts). */
-export type Surface = 'paint' | 'glass' | 'lamp' | 'tail' | 'display' | 'rollsign' | 'name' | 'number';
+/** `lamp` is lit white at the front of a train and red at its end, `high` (the third lamp of a train) white in front and dark at the end, `tail` red and brighter when braking; `display` shows line and destination, `rollsign` the same as printed cloth; `name` and `number` are
+ * plain letters in the colour of the piece (texts: view.ts); `wheel` is matt, `inside` the room behind clear windows (room.ts). */
+export type Surface = 'paint' | 'glass' | 'lamp' | 'high' | 'tail' | 'display' | 'rollsign' | 'name' | 'number' | 'wheel' | 'inside';
 export type Shape = Partial<Record<Surface, THREE.BufferGeometry>>;
 export type P3 = [number, number, number];
 export type Look = string | { colour: string; surface: Surface };
@@ -17,6 +17,11 @@ export interface Station { z: number; wide: number; lean: number }
 export const GLASS: Look = { colour: '#1a2126', surface: 'glass' };
 export const DARK = '#232527';
 export const LAMP: Look = { colour: '#ffffff', surface: 'lamp' };
+
+/** Two pieces of a skin that meet at less than some 35 degrees are shaded as one round. */
+const EDGE = 0.82;
+
+const same = (a: Look, b: Look): boolean => (typeof a === 'string' || typeof b === 'string' ? a === b : a.colour === b.colour && a.surface === b.surface);
 
 export const sorted = (z: number[]): number[] => [...new Set(z.map((v) => Math.round(v * 1000) / 1000))].sort((a, b) => a - b);
 export const within = (list: readonly (readonly [number, number])[], z: number): boolean => list.some(([a, b]) => z > a && z < b);
@@ -35,8 +40,11 @@ export class Maker {
   private bags = new Map<Surface, { pos: number[]; nor: number[]; uv: number[]; col: number[] }>();
   private tint = new THREE.Color();
 
-  /** A flat piece with its corners in order; it faces away from `inside`. */
-  face(p: readonly [P3, P3, P3, P3], look: Look, inside: P3): void {
+  /** `far`: the same body for a distance at which small pieces are less than a dot: they are left out, long walls are one piece. */
+  constructor(readonly far = false) {}
+
+  /** A flat piece with its corners in order; it faces away from `inside`. `round`: normals of its corners, if it is part of something round. */
+  face(p: readonly [P3, P3, P3, P3], look: Look, inside: P3, round?: readonly THREE.Vector3[]): void {
     const { colour, surface } = typeof look === 'string' ? { colour: look, surface: 'paint' as const } : look;
     const [a, b, c, d] = p.map((q) => new THREE.Vector3(...q)) as [THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3];
     const n = c.clone().sub(a).cross(d.clone().sub(b));
@@ -51,17 +59,25 @@ export class Maker {
     const uv = [[0, 0], [1, 0], [1, 1], [0, 1]] as const;
     for (const i of flip ? [0, 2, 1, 0, 3, 2] : [0, 1, 2, 0, 2, 3]) {
       bag.pos.push(...p[i]!);
-      bag.nor.push(n.x, n.y, n.z);
+      const at = round?.[i] ?? n;
+      bag.nor.push(at.x, at.y, at.z);
       bag.uv.push(...uv[i]!);
       bag.col.push(this.tint.r, this.tint.g, this.tint.b);
     }
   }
 
   box(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, look: Look): void {
+    if (this.far && typeof look === 'string' && this.small(x1 - x0, y1 - y0, z1 - z0)) return;
     const m: P3 = [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2];
     for (const z of [z0, z1]) this.face([[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]], look, m);
     for (const x of [x0, x1]) this.face([[x, y0, z0], [x, y0, z1], [x, y1, z1], [x, y1, z0]], look, m);
     for (const y of [y0, y1]) this.face([[x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1]], look, m);
+  }
+
+  /** Its largest side is less than half a square metre, or it is a thin strip. */
+  private small(...sides: number[]): boolean {
+    const [, b, c] = sides.map(Math.abs).sort((p, q) => p - q) as [number, number, number];
+    return b * c < 0.5 || b < 0.12;
   }
 
   /** A block over a convex outline [x, z]; its top is `inset` metres smaller all round. */
@@ -82,7 +98,8 @@ export class Maker {
   }
 
   /** A thin bar between two points. */
-  bar(a: P3, b: P3, thick: number, look: Look): void {
+  bar(a: P3, b: P3, thick: number, look: Look, always = false): void {
+    if (this.far && !always) return;
     const d = new THREE.Vector3(...b).sub(new THREE.Vector3(...a)).normalize();
     const u = new THREE.Vector3(Math.abs(d.x) > 0.9 ? 0 : 1, Math.abs(d.x) > 0.9 ? 1 : 0, 0).cross(d).normalize().multiplyScalar(thick / 2);
     const w = d.clone().cross(u);
@@ -102,6 +119,7 @@ export class Maker {
     const [a, b] = [z0 + 0.05, z1 - 0.05];
     const sill = y0 + (y1 - y0) * 0.3;
     plate(a, b, sill, y1 - 0.12, 0.002, '#4b565c'); // the panes across
+    if (this.far) return; // without them a window would turn dark all at once
     plate(a, b, y1 - 0.2, y1 - 0.15, 0.003, '#8f928c'); // the row of lamps under the ceiling
     if (seats) for (let z = a + 0.12; z + 0.42 < b; z += 0.78) {
       plate(z, z + 0.42, y0 + 0.02, y0 + (y1 - y0) * 0.44, 0.004, seats[0], 0.035);
@@ -113,6 +131,11 @@ export class Maker {
 
   /** A round plate or drum on the axis `along` (x: a wheel, z: a lamp). */
   drum(x: number, y: number, z: number, r: number, thick: number, along: 'x' | 'z', rim: Look, face: Look = rim, sides = 12): void {
+    if (this.far) {
+      // of the lamps a square is left
+      if (along === 'z' && typeof face !== 'string') this.face([[x - r, y - r, z - thick], [x + r, y - r, z - thick], [x + r, y + r, z - thick], [x - r, y + r, z - thick]], face, [x, y, z + 3]);
+      return;
+    }
     const p = (i: number, side: number, k = 1): P3 => {
       const [c, s] = [Math.cos((i / sides) * 2 * Math.PI) * r * k, Math.sin((i / sides) * 2 * Math.PI) * r * k];
       return along === 'x' ? [x + (side * thick) / 2, y + s, z + c] : [x + c, y + s, z + (side * thick) / 2];
@@ -126,6 +149,7 @@ export class Maker {
 
   /** Railway wheels: two axles in a frame. */
   bogie(z: number, base: number, r: number, wide: number): void {
+    if (this.far) return this.box(-wide, 0.05, z - base / 2 - r, wide, r * 1.7, z + base / 2 + r, DARK);
     for (const dz of [-base / 2, base / 2]) for (const x of [-0.75, 0.75]) this.drum(x, r, z + dz, r, 0.13, 'x', '#77726b', '#3f3c39', 10);
     for (const side of [-1, 1]) this.box(side * wide - 0.06, r * 0.7, z - base / 2 - r, side * wide + 0.06, r * 1.7, z + base / 2 + r, DARK);
     this.box(-wide, r * 0.8, z - 0.3, wide, r * 1.5, z + 0.3, DARK);
@@ -136,9 +160,31 @@ export class Maker {
     const dark = '#2e2f31';
     this.box(-0.55, y, z - 0.5, 0.55, y + 0.14, z + 0.5, '#55585a');
     const knee = (y + top) / 2;
-    for (const x of [-0.3, 0.3]) this.bar([x, y + 0.14, z + 0.4], [x * 0.5, knee, z - 0.9], 0.07, dark);
-    for (const x of [-0.15, 0.15]) this.bar([x, knee, z - 0.9], [x * 2, top, z + 0.2], 0.05, dark);
-    for (const dz of [-0.15, 0.15]) this.bar([-0.8, top, z + 0.2 + dz], [0.8, top, z + 0.2 + dz], 0.05, dark);
+    for (const x of [-0.3, 0.3]) this.bar([x, y + 0.14, z + 0.4], [x * 0.5, knee, z - 0.9], 0.07, dark, true);
+    for (const x of [-0.15, 0.15]) this.bar([x, knee, z - 0.9], [x * 2, top, z + 0.2], 0.05, dark, true);
+    for (const dz of [-0.15, 0.15]) this.bar([-0.8, top, z + 0.2 + dz], [0.8, top, z + 0.2 + dz], 0.05, dark, true);
+  }
+
+  /** What a collector stands on: insulators, a frame, the arrester, and cables to the end of the roof at `to`. */
+  stand(y: number, z: number, x: number, long: number, to: number): void {
+    for (const side of [-1, 1]) for (const end of [-1, 1]) this.bar([side * x, y - 0.18, z + end * long], [side * x, y, z + end * long], 0.1, '#5a3d32');
+    for (const side of [-1, 1]) this.box(side * x - 0.04, y - 0.02, z - long - 0.15, side * x + 0.04, y + 0.04, z + long + 0.15, '#3b3d3e');
+    for (const end of [-1, 1]) this.box(-x, y - 0.02, z + end * long - 0.04, x, y + 0.04, z + end * long + 0.04, '#3b3d3e');
+    const way = Math.sign(to - z);
+    for (const side of [-1, 1]) this.bar([side * x * 0.5, y - 0.05, z + way * long], [side * x * 0.5, y - 0.1, to], 0.035, DARK);
+    this.box(-0.1, y - 0.18, z + way * (long + 0.35), 0.1, y + 0.05, z + way * (long + 0.6), '#5a3d32');
+  }
+
+  /** A box on the roof with sloping sides and slats on top, `n` fans or grids. */
+  unit(z0: number, z1: number, w: number, y0: number, y1: number, colour: string, n: number, round = false): void {
+    this.block([[-w, z0], [w, z0], [w, z1], [-w, z1]], y0, y1, colour, 0.08);
+    const step = (z1 - z0 - 0.24) / n;
+    for (let i = 0; i < n; i++) {
+      const z = z0 + 0.12 + step * (i + 0.5);
+      const r = Math.min(step * 0.42, w * 0.6);
+      if (round) this.block(Array.from({ length: 10 }, (_, k): [number, number] => [Math.cos((k / 5) * Math.PI) * r, z + Math.sin((k / 5) * Math.PI) * r]), y1 - 0.01, y1 + 0.025, '#24282a', 0.02);
+      else this.box(-w * 0.72, y1 - 0.01, z - step * 0.3, w * 0.72, y1 + 0.025, z + step * 0.3, '#24282a');
+    }
   }
 
   /** The old kind: two arms that open like scissors. */
@@ -147,28 +193,67 @@ export class Maker {
     const knee = y + (top - y) * 0.5;
     for (const x of [-0.7, 0.7]) {
       for (const end of [-1, 1]) {
-        this.bar([x, y, z + end * 0.45], [x * 0.85, knee, z + end * 1.15], 0.06, dark);
-        this.bar([x * 0.85, knee, z + end * 1.15], [x * 0.7, top, z + end * 0.15], 0.045, dark);
+        this.bar([x, y, z + end * 0.45], [x * 0.85, knee, z + end * 1.15], 0.06, dark, true);
+        this.bar([x * 0.85, knee, z + end * 1.15], [x * 0.7, top, z + end * 0.15], 0.045, dark, true);
       }
     }
     for (const end of [-1, 1]) {
-      this.bar([-0.6, knee, z + end * 1.15], [0.6, knee, z + end * 1.15], 0.04, dark);
-      this.bar([-0.6, knee, z + end * 1.15], [0.5, top, z + end * 0.15], 0.03, dark);
-      this.bar([-0.8, top, z + end * 0.15], [0.8, top, z + end * 0.15], 0.06, '#8a8c8a');
+      this.bar([-0.6, knee, z + end * 1.15], [0.6, knee, z + end * 1.15], 0.04, dark, true);
+      this.bar([-0.6, knee, z + end * 1.15], [0.5, top, z + end * 0.15], 0.03, dark, true);
+      this.bar([-0.8, top, z + end * 0.15], [0.8, top, z + end * 0.15], 0.06, '#8a8c8a', true);
     }
   }
 
-  /** Draws the sides and the roof between the stations. `look`: what is at this height, place and side (1 = right). */
+  /** Draws the sides and the roof between the stations. `look`: what is at this height, place and side (1 = right). Shallow bends are shaded round, edges stay sharp. */
   skin(section: Section, at: readonly Station[], waist: number, look: (y: number, z: number, side: number) => Look): void {
     const point = (s: Station, i: number, side: number): P3 => [side * section[i]![0] * s.wide, section[i]![1], s.z + s.lean * Math.max(0, section[i]![1] - waist)];
-    for (let k = 0; k + 1 < at.length; k++) {
-      const [a, b] = [at[k]!, at[k + 1]!];
-      const z = (a.z + b.z) / 2;
-      for (let i = 0; i + 1 < section.length; i++) {
-        const y = (section[i]![1] + section[i + 1]![1]) / 2;
-        for (const side of [-1, 1]) this.face([point(a, i, side), point(b, i, side), point(b, i + 1, side), point(a, i + 1, side)], look(y, z, side), [0, Math.min(y, 1.8), z]);
+    const [rows, columns] = [section.length - 1, at.length - 1];
+    for (const side of [-1, 1]) {
+      const corners = (k: number, i: number): [P3, P3, P3, P3] => [point(at[k]!, i, side), point(at[k + 1]!, i, side), point(at[k + 1]!, i + 1, side), point(at[k]!, i + 1, side)];
+      const flat = Array.from({ length: columns * rows }, (_, n) => {
+        const [a, b, c, d] = corners(Math.floor(n / rows), n % rows).map((q) => new THREE.Vector3(...q)) as [THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3];
+        const v = c.sub(a).cross(d.sub(b));
+        if (v.lengthSq() < 1e-10) return null;
+        v.normalize();
+        // out of the body: sideways, or up on the roof
+        return (Math.abs(v.x) > 0.02 ? v.x * side : v.y) < 0 ? v.negate() : v;
+      });
+      const round = (k: number, i: number, dk: number, di: number): THREE.Vector3 => {
+        const own = flat[k * rows + i]!;
+        const sum = new THREE.Vector3();
+        for (const q of [k + dk - 1, k + dk]) for (const r of [i + di - 1, i + di]) {
+          const other = q >= 0 && q < columns && r >= 0 && r < rows ? flat[q * rows + r] : null;
+          if (other && other.dot(own) > EDGE) sum.add(other);
+        }
+        return sum.normalize();
+      };
+      const height = (i: number): number => (section[i]![1] + section[i + 1]![1]) / 2;
+      const lookAt = (k: number, i: number): Look => look(height(i), (at[k]!.z + at[k + 1]!.z) / 2, side);
+      const straight = (k: number): boolean => at[k]!.wide === 1 && !at[k]!.lean && at[k + 1]!.wide === 1 && !at[k + 1]!.lean;
+      for (let i = 0; i < rows; i++) for (let k = 0; k < columns; k++) {
+        if (!flat[k * rows + i]) continue;
+        const what = lookAt(k, i);
+        let end = k;
+        while (this.far && straight(k) && end + 1 < columns && straight(end + 1) && same(lookAt(end + 1, i), what)) end++;
+        const [[a, , , d], [, b, c]] = [corners(k, i), corners(end, i)];
+        this.face([a, b, c, d], what, [0, Math.min(height(i), 1.8), (at[k]!.z + at[end + 1]!.z) / 2], [round(k, i, 0, 0), round(end, i, 1, 0), round(end, i, 1, 1), round(k, i, 0, 1)]);
+        k = end;
       }
     }
+  }
+
+  /** A piece on the leaning front from x0 to x1, `off` metres before it. */
+  pane(s: Station, waist: number, x0: number, x1: number, y0: number, y1: number, look: Look, off = 0.015): void {
+    const z = (y: number): number => s.z + s.lean * Math.max(0, y - waist) - off;
+    // seen from the front, +x is on the left
+    this.face([[x1, y0, z(y0)], [x0, y0, z(y0)], [x0, y1, z(y1)], [x1, y1, z(y1)]], look, [(x0 + x1) / 2, (y0 + y1) / 2, s.z + 3]);
+  }
+
+  /** A sign for line and destination on a side, readable from outside. */
+  board(side: number, x: number, z: number, long: number, y0: number, y1: number, surface: 'display' | 'rollsign'): void {
+    if (this.far) return;
+    const [a, b, w] = [z + (side * long) / 2, z - (side * long) / 2, side * (x + 0.008)];
+    this.face([[w, y0, a], [w, y0, b], [w, y1, b], [w, y1, a]], { colour: '#ffffff', surface }, [0, y0, z]);
   }
 
   /** Closes the body at a station. `into` = which way the body lies: 1 behind it, −1 before it. */
@@ -189,12 +274,14 @@ export class Maker {
 
   /** Letters on a side (1 = right), `long` metres, their middle at z. Upright for who stands there. */
   label(side: number, x: number, y: number, z: number, long: number, high: number, surface: 'name' | 'number', colour: string): void {
+    if (this.far) return;
     const [a, b, w] = [z + (side * long) / 2, z - (side * long) / 2, side * (x + 0.012)];
     this.face([[w, y - high / 2, a], [w, y - high / 2, b], [w, y + high / 2, b], [w, y + high / 2, a]], { colour, surface }, [0, y, z]);
   }
 
   /** The same on the front, its middle at x. */
   plate(x: number, y: number, z: number, long: number, high: number, surface: 'name' | 'number', colour: string): void {
+    if (this.far) return;
     const [a, b, w] = [x + long / 2, x - long / 2, z - 0.015];
     this.face([[a, y - high / 2, w], [b, y - high / 2, w], [b, y + high / 2, w], [a, y + high / 2, w]], { colour, surface }, [x, y, z + 3]);
   }

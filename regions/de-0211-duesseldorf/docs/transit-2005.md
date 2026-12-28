@@ -159,6 +159,27 @@ In `$GAME_DATA/transit/`, from `tools/bake/transit.py` (today) and `tools/bake/t
 5. The tram loop at Benrath Betriebshof before 2009: paving, ballast or grass? Where did people get on?
 6. Was the last stop in Urdenbach ("Südallee") on today's Josef-Kürten-Platz?
 
+## The underground stations in the game
+
+Built by `tools/traffic/underground.py`; platforms, stairs, lifts and tracks lie where OpenStreetMap has them, unless a line here says otherwise. Heights are concluded from the levels in the map and the ground. How they look: next section; exact shades are judged by eye **[?]**.
+
+- **Hauptbahnhof:** two platforms with four tracks, eight stairs up into the passage under the railway. The passage and its side ways follow the map; its shops are invented. The front hall is a plain room behind the real doors, as large as the building allows. From the passage 16 stairs lead up to the eight platforms of the railway, two to each; the map has more of them there, and some lie up to 3 m away from the mapped ones.
+- **Nordstraße, Klever Straße:** the map has no platform there. Each is placed by its two tracks, as one island between them, and is as long as its mapped stairs ask for (142 m and 118 m); at Klever Straße it ends at the foot of its stairs, because beside them it would be too narrow. Stairs, entrances and lifts are the mapped ones, two of the entrances at Nordstraße with a landing below the street.
+- **Oberbilk stretch:** Oberbilk S, Oberbilker Markt/Warschauer Straße and Ellerstraße have a platform on each side, Kettwiger Straße one between its tracks. At Handelszentrum/Moskauer Straße one track lies above the other, each with a platform of its own. Ellerstraße and Kettwiger Straße are 11 m longer than mapped, because their stairs begin where the platform ends. The sloping lifts at Moskauer Straße are left out.
+- **Steinstraße/Königsallee:** the two long escalators from the ends of the lower platform straight up to the hall are there as stairs. Inner stairs of 3.2 m and more have a moving escalator beside the steps, from 4.5 m on one on each side; which stairs really have one is not researched **[?]**. It does not carry whoever stands on it.
+- **Lifts:** they run between the floors the map gives them. Where the map has none, or it would come up inside a house, there is none.
+- **Signals:** one 3 m behind every platform and then every 220 m **[?]**, red while a train is in the piece of track behind it.
+- **U cars and tracks:** where the map draws the two tracks of a U line nearer than 2.92 m, each is moved aside by up to 0.22 m, so that cars pass with their mirrors.
+
+### How they look
+
+Described from photographs that were only looked at; none is in the game. The styles are in `content/underground/looks.json`.
+
+- **Stations of the 1980s** (S20): large enamelled plates between steel ribs behind the tracks, curved over at the top, a dark foot, and at eye height a white band between two dark red lines with the name in black; black studded rubber floor, a pale stone strip along the edge; dark slatted ceiling with a row of short lamps, nearly black over the tracks; round steel columns, dark square ones between the inner tracks at Heinrich-Heine-Allee; ballast with timber sleepers. Plates: Heinrich-Heine-Allee salmon, Hauptbahnhof pale beige, Oststraße cream with red granite, Steinstraße and Kettwiger Straße grey-white, Nordstraße ochre with bronze-coloured columns, Klever Straße olive yellow, Handelszentrum tan.
+- **Stations of 2002** (S21), Ellerstraße, Oberbilk S and Oberbilker Markt: grey granite below, white plates above, stone floor, white ceiling.
+- **Invented or not seen in the pictures [?]:** the white line and the ribbed strip behind the edge (most pictures show the pale stone alone), where columns, benches, cases and pillars stand, the posters, the look of the boards at that time.
+- **Tunnels:** a lining of concrete segments was first used in the town for the Oberbilk tunnel, begun in January 1997 (S12, Stadtbahn): only there the tube shows rings, one large tube for both tracks. Elsewhere single tracks far from their neighbours run in a round tube of cast concrete, tracks close together in a box, with a row of columns where there is room; which stretch is really which is concluded from the distance of the tracks **[?]**. Cables, pipes, refuges, plates and lamps are as such tunnels usually have them.
+
 ## 8. Sources
 
 `WA/<date>/` stands for `https://web.archive.org/web/<date>/`, `RB` for `http://www.rheinbahn.de/opencms/export/system/galleries/download/main/fahrplan`.
@@ -182,3 +203,5 @@ In `$GAME_DATA/transit/`, from `tools/bake/transit.py` (today) and `tools/bake/t
 - **S17** https://commons.wikimedia.org/wiki/File:Neanderthal_Bus_012.jpg (looked at only)
 - **S18** http://hans-maennel.de/rheinbahn/monatsfoto_26/monatsfoto_0826.htm (looked at only)
 - **S19** https://commons.wikimedia.org/wiki/File:Rbg3039fli080505.jpg (looked at only)
+- **S20** Wikimedia Commons, looked at only: `D-stadtbahn-hheineallee.jpg`, `-hbf`, `-handelszentrum`, `-kettwigerstr`, `-oststr`, `-steinstr` (2008), `-nordstr`, `-viktoriapl` (2006), `NRW, Düsseldorf - U-bahn (Düsseldorf Hbf).jpg` (2005), `NRW, Düsseldorf - U-bahn (Heinrich-Heine-Allee).jpg` (2009), all CC BY-SA 3.0; `U-Bahnhof Heinrich-Heine-Allee 1.jpg`, `3.jpg` (2016, CC BY-SA 4.0); `Düsseldorf Stadtbahn.JPG`, `Düsseldorf Hauptbahnhof U.JPG` (2012, CC0)
+- **S21** Wikimedia Commons, looked at only: `D-stadtbahn-ellerstr(neu).jpg`, `-oberbilk`, `-oberbilkermarkt` (2008, CC BY-SA 3.0); `U-Bahnhof Ellerstraße, 1.jpg` (2025, CC BY-SA 4.0)

@@ -186,7 +186,7 @@ export function partyBoat(name: Rect, home: Rect, seed: number): Built {
   const [m0, m1] = [bow + 10.5, stern - 3.6];
   const mid = (m0 + m1) / 2;
   // the lower deck: a dance floor behind panes, lit in colours
-  house(s, 0, deck, mid, beam - 0.9, 2.5, m1 - m0, C.full, PICTURE.saloon, PICTURE.saloon, 1.3, 3);
+  house(s, 0, deck, mid, beam - 0.9, 2.5, m1 - m0, C.full, PICTURE.saloon, PICTURE.saloon, 1.05, 3);
   s.box(0, deck + 0.26, mid, beam - 0.84, 0.52, m1 - m0 + 0.06, paint);
   for (const x of [-1, 1]) for (let i = 0; i < 9; i++) {
     const [z0, z1] = [m0 + ((m1 - m0) * i) / 9 + 0.35, m0 + ((m1 - m0) * (i + 1)) / 9 - 0.35];

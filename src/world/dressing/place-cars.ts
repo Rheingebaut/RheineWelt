@@ -26,6 +26,9 @@ export interface CarStats {
   models: Record<string, number>;
 }
 
+/** Why a car does not stand in front of a drive. */
+const KEPT = 'kept free';
+
 /** Benrath station: more cars the nearer. */
 const STATION: [number, number] = [676, -1001];
 /** Width of carriageway that stays free beside a parked car, up to the other kerb or the cars there (the traffic code asks for 3 m). */
@@ -109,7 +112,8 @@ export function placeCars(site: Site, rows: readonly ParkingRow[], catalogue: Ca
     if (site.taken.touches(q, 0.2)) return 'object or car';
     if (site.trunk(q, 0.15)) return 'tree';
     const reach = Math.hypot(q.hx, q.hz);
-    if (site.kept(q.x, q.z, reach * 0.8)) return 'kept free';
+    // at the kerb only the car itself counts: people park right up to the lowered stones of a drive
+    if (where === 'kerb' && site.hasDrives ? site.kept(q.x, q.z, reach + 0.2) && [...pts, ...rectCorners(q, 0.2)].some(([x, z]) => site.kept(x, z, 0)) : site.kept(q.x, q.z, reach * 0.8)) return KEPT;
     if (keep.some((k) => rectCorners(q).some(([x, z]) => Math.hypot(x - k.x, z - k.z) < k.r) || Math.hypot(q.x - k.x, q.z - k.z) < k.r)) return 'hydrant or stop';
     for (const { line, gap } of crossings) {
       for (let i = 0; i + 3 < line.length; i += 2) {
@@ -184,10 +188,13 @@ export function placeCars(site: Site, rows: readonly ParkingRow[], catalogue: Ca
     return least;
   };
 
+  /** What was in the way of the last car. */
+  let last: string | null = null;
   const put = (id: string, model: string, x: number, z: number, r: number, where: Where, row?: ParkingRow, half = false): boolean => {
     const m = catalogue.models[model]!;
     const q = cover(m, x, z, r);
     const why = fault(q, where, row, half, id.startsWith('taxi:'));
+    last = why;
     const s = why ? null : stand(m, x, z, r);
     if (!s) {
       const k = why ?? 'too steep';
@@ -244,6 +251,7 @@ export function placeCars(site: Site, rows: readonly ParkingRow[], catalogue: Ca
     };
     const dir = (-row.dir * Math.PI) / 180;
     let done = 0;
+    let behindDrive = false;
     let s = 0.3 + 1.2 * hash(L[0]!, L[1]!);
     while (done < most) {
       const start = at(s);
@@ -254,7 +262,8 @@ export function placeCars(site: Site, rows: readonly ParkingRow[], catalogue: Ca
       const mid = at(s + m.size[2] / 2);
       const end = at(s + m.size[2]);
       if (!mid || !end) break;
-      if (hash(start.z, start.x + 5) > share) {
+      // the first place behind a drive is always taken: the drives cost a street enough of its cars
+      if (!behindDrive && hash(start.z, start.x + 5) > share) {
         stats.gaps++;
         s += m.size[2] + 0.8;
         continue;
@@ -288,8 +297,12 @@ export function placeCars(site: Site, rows: readonly ParkingRow[], catalogue: Ca
       if (half) stats.pushed++;
       if (half || ((!push || taxi) && park([0, 0], false))) {
         done++;
+        behindDrive = false;
         s += m.size[2] + 0.55 + 0.9 * hash(mid.x, mid.z);
-      } else s += 1;
+      } else {
+        behindDrive = site.hasDrives && last === KEPT;
+        s += behindDrive ? 0.4 : 1;
+      }
     }
     return done;
   }
@@ -421,6 +434,18 @@ export function placeCars(site: Site, rows: readonly ParkingRow[], catalogue: Ca
       if (at - m.size[2] / 2 < out + 0.2) continue;
       const turn = hash(k.x, 47) < 0.35 ? -1 : 1;
       if (put(`drive:${place(k.x, k.z)}`, name, k.x + k.nx * at, k.z + k.nz * at, face(k.nx * turn, k.nz * turn), 'drive')) stats.drives++;
+    }
+  }
+  // cars that share a place with another: the plan itself stays as it is
+  for (const car of placed) {
+    let h = hash(car.z + 17, car.x);
+    for (const [id, m] of models) {
+      if (m.instead?.of !== car.model) continue;
+      if ((h -= m.instead.share) >= 0) continue;
+      stats.models[car.model]!--;
+      stats.models[id] = (stats.models[id] ?? 0) + 1;
+      car.model = id;
+      break;
     }
   }
   return { placed, stats };

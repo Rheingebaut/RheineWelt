@@ -2,6 +2,7 @@
 // world in, the same list out. Mapped things keep their place unless it lies on a carriageway or in a
 // house; then they move to the post line half a metre behind the kerb. Inside mapped parks, gardens and
 // nature reserves nothing is invented.
+import { BIN } from './shelter-fit';
 import type { PointObject, RoadLine } from '../../core/types';
 import type { Decal, KitModel, Placed, StreetCatalogue } from './catalogue';
 import { along, face, hash, rectPoint, rectSamples, type KerbPoint, type Rect } from './geometry';
@@ -28,7 +29,7 @@ export interface KitPlan {
   placed: Placed[];
   decals: Decal[];
   /** Invented hedges at plot borders, drawn and made solid by the vegetation like mapped ones. */
-  hedges: { line: number[]; height: number; tile: string }[];
+  hedges: { line: number[]; height: number; tile: string; own?: number }[];
   /** Where a bicycle may stand; `share` = chance that one does. */
   bikes: { id: string; x: number; z: number; r: number; share: number }[];
   stats: KitStats;
@@ -36,6 +37,13 @@ export interface KitPlan {
 
 /** Metres within which a shelter at a stop and a canopy of its size are the same thing: the two sources are of different years. */
 const SAME_STOP = 25;
+/** Stops the map says have a shelter, without one of its own on the map within `SAME_STOP`: one stands there all the same. */
+export function stopShelters(points: readonly PointObject[]): PointObject[] {
+  const known = points.filter((p) => p.kind === 'shelter');
+  return points
+    .filter((p) => p.kind === 'bus_stop' && p.shelter === 'yes' && !known.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < SAME_STOP))
+    .map((p): PointObject => ({ id: `${p.id}#shelter`, kind: 'shelter', type: 'public_transport', x: p.x, z: p.z }));
+}
 /** Outline of the state's building data that is really a bus shelter: function "canopy", at a mapped shelter. */
 export function shelterOutlines(site: { points: PointObject[]; buildings: { fn?: string; ring: number[] }[] }[]): Map<string, number[]> {
   const SQUARE = 8;
@@ -47,7 +55,8 @@ export function shelterOutlines(site: { points: PointObject[]; buildings: { fn?:
   }
   const out = new Map<string, number[]>();
   const used = new Set<number[]>();
-  const all = site.flatMap((t) => t.points.filter((p) => p.kind === 'shelter'));
+  const points = site.flatMap((t) => t.points);
+  const all = [...points.filter((p) => p.kind === 'shelter'), ...stopShelters(points)];
   const find = (p: PointObject, reach: number, fits: (o: { ring: number[]; length: number }) => boolean): void => {
     const n = Math.ceil(reach / SQUARE);
     let best: { ring: number[]; d: number } | null = null;
@@ -101,13 +110,17 @@ const FENCE: Record<string, { piece: string; length: number; post: string | null
   render: { piece: 'wall-render', length: 2.8, post: null },
 };
 
+/** Ways for walkers, and the metres beside their middle line that stay free for one person. */
+const WALKED = /^(footway|path|pedestrian|steps|cycleway|bridleway|track)/;
+const STEP = 0.6;
+
 /** Same-named or simple cases. */
 const DIRECT: Record<string, string> = {
   post_box: 'post-box', advertising_column: 'litfass', clock: 'clock', picnic_table: 'picnic-table', grit_bin: 'grit-bin',
   street_cabinet: 'cabinet-power', fountain: 'fountain', cycle_barrier: 'cycle-barrier', small_pitch: 'play-table-tennis',
 };
 
-export function placeKit(site: Site, kit: StreetCatalogue, shelters: Map<string, number[]>, options: { plots: boolean; wear: boolean; borders?: boolean; signs?: SignBook | null } = { plots: true, wear: true }): KitPlan {
+export function placeKit(site: Site, kit: StreetCatalogue, shelters: Map<string, number[]>, options: { plots: boolean; wear: boolean; borders?: boolean; stops?: boolean; signs?: SignBook | null; sharePosts?: boolean; shelters?: boolean } = { plots: true, wear: true }): KitPlan {
   const placed: Placed[] = [];
   const decals: Decal[] = [];
   const hedges: KitPlan['hedges'] = [];
@@ -165,6 +178,17 @@ export function placeKit(site: Site, kit: StreetCatalogue, shelters: Map<string,
   const ids = new Set<string>();
   const key = (x: number, z: number): string => `${Math.round(x * 10)}_${Math.round(z * 10)}`;
 
+  /** A litter bin at the open end of a shelter, where none is on record near it and there is room. */
+  const litter = (p: PointObject, x: number, z: number, r: number, scaleX = 1): void => {
+    if (!options.shelters || all.some((o) => o.kind === 'bin' && Math.hypot(o.x - x, o.z - z) < 10)) return;
+    for (const u of [-1, 1]) {
+      const [bx, bz] = rectPoint({ x, z, hx: 0, hz: 0, r }, u * (2 * scaleX + 0.55), 0.15);
+      if (!site.free(footprint(BIN, bx, bz, r), 0.1)) continue;
+      put(`${p.id}#litter`, BIN, bx, bz, r, true);
+      return;
+    }
+  };
+
   /** Direction from a point to the road (or path) it belongs to. */
   const toRoad = (x: number, z: number, paths = false): number => {
     const n = (paths ? site.ways : site.streets).nearest(x, z, 25) ?? site.ways.nearest(x, z, 40);
@@ -185,9 +209,12 @@ export function placeKit(site: Site, kit: StreetCatalogue, shelters: Map<string,
       const q = footprint(name, px, pz, r(px, pz));
       return site.free(q, 0.15, model(name).size[1]);
     };
-    // seats, bins and boards are often mapped on the middle of a path: they stand at its edge
-    const onPath = (px: number, pz: number): boolean => rectSamples(footprint(name, px, pz, r(px, pz)), 0.3).some(([a, b]) => site.surface.at(a, b) === Surface.path);
-    if (!wants && /^(bench|bin|info|guide|picnic|litfass|post-box)/.test(name) && fits(x, z, false) && onPath(x, z)) {
+    // seats, bins and boards are often mapped on the middle of a path: they stand at its edge, and off the middle line of a way that crosses a square
+    const wide = footprint(name, x, z, 0);
+    const inWay = (px: number, pz: number): boolean => WALKED.test(site.ways.nearest(px, pz, STEP + Math.min(wide.hx, wide.hz))?.road.class ?? '');
+    const onPath = (px: number, pz: number): boolean => inWay(px, pz) || rectSamples(footprint(name, px, pz, r(px, pz)), 0.3).some(([a, b]) => site.surface.at(a, b) === Surface.path);
+    const aside = !wants && /^(bench|bin|info|guide|picnic|litfass|post-box|recycling|cabinet)/.test(name);
+    if (aside && fits(x, z, false) && onPath(x, z)) {
       for (let d = 0.25; d <= 3; d += 0.25) {
         for (let a = 0; a < 16; a++) {
           const [px, pz] = [x + Math.cos((a * Math.PI) / 8) * d, z + Math.sin((a * Math.PI) / 8) * d];
@@ -201,7 +228,7 @@ export function placeKit(site: Site, kit: StreetCatalogue, shelters: Map<string,
       for (let d = 0.5; d <= 4; d += 0.5) {
         for (let a = 0; a < 16; a++) {
           const [px, pz] = [x + Math.cos((a * Math.PI) / 8) * d, z + Math.sin((a * Math.PI) / 8) * d];
-          if (fits(px, pz, false) && !(lane && site.onRoad(px, pz, lane))) return { x: px, z: pz, r: r(px, pz), moved: true };
+          if (fits(px, pz, false) && !(aside && inWay(px, pz)) && !(lane && site.onRoad(px, pz, lane))) return { x: px, z: pz, r: r(px, pz), moved: true };
         }
       }
       return null;
@@ -220,7 +247,8 @@ export function placeKit(site: Site, kit: StreetCatalogue, shelters: Map<string,
   };
 
   // ------------------------------------------------------------------ what the map has
-  const all = site.tiles.flatMap((t) => t.points);
+  const mapped = site.tiles.flatMap((t) => t.points);
+  const all = [...mapped, ...stopShelters(mapped)];
   const streetOf = (streets: RoadIndex, x: number, z: number): string | undefined => streets.nearest(x, z, 14)?.road.name;
   /** Kinds of gas light by street name, counted in one tile with that tile's own streets: what stands there depends on nothing far away. */
   const census = new Map<SiteTile, { streets: RoadIndex; lamps: Map<string, Map<string, number>> }>();
@@ -305,7 +333,8 @@ export function placeKit(site: Site, kit: StreetCatalogue, shelters: Map<string,
         const ring = shelters.get(p.id);
         if (!ring) {
           if (p.type !== 'public_transport') return count(stats.notDrawn, 'shelter (not at a stop)');
-          single('shelter', toRoad);
+          const s = single('shelter', toRoad);
+          if (s) litter(p, s.x, s.z, s.rotation);
           return;
         }
         const o = outline(ring);
@@ -330,7 +359,7 @@ export function placeKit(site: Site, kit: StreetCatalogue, shelters: Map<string,
             }
           }
         }
-        put(p.id, 'shelter', x, z, face(nx, nz), false, { scaleX });
+        if (put(p.id, 'shelter', x, z, face(nx, nz), false, { scaleX })) litter(p, x, z, face(nx, nz), scaleX);
         return;
       }
       case 'traffic_signal':
@@ -612,12 +641,30 @@ export function placeKit(site: Site, kit: StreetCatalogue, shelters: Map<string,
   }
 
   if (options.signs) {
-    const signs = placeSigns(site, options.signs, site.surface.bounds, travel);
+    const signs = placeSigns(site, options.signs, site.surface.bounds, travel, !!options.stops);
+    if (options.sharePosts) sharePosts(signs.placed);
     placed.push(...signs.placed);
     stats.signs = signs.stats;
     for (const o of signs.placed) stats[o.invented ? 'invented' : 'mapped']++;
     if (signs.placed.length) stats.placed['traffic signs'] = signs.placed.length;
   }
+  /** Where a traffic sign came to stand within a blade's length of a street-name post, the names go on top of the sign's post instead. */
+  function sharePosts(signs: readonly Placed[]): void {
+    for (const s of signs) {
+      if (s.model !== 'sign-mast' || !s.signs || s.signs.faces.some((f) => f.cell.startsWith('stop:'))) continue;
+      const n = placed.findIndex((o) => o.blades && Math.hypot(o.x - s.x, o.z - s.z) < 1.2);
+      if (n < 0) continue;
+      const [{ blades }] = placed.splice(n, 1) as [Placed & { blades: NonNullable<Placed['blades']> }];
+      const over = s.signs.height + 0.1;
+      s.blades = blades.map((b, i) => ({ ...b, y: over + 0.3 * (blades.length - 1 - i) }));
+      s.signs.height = over + 0.3 * (blades.length - 1) + 0.14;
+      // whoever sets a street-name post sets it upright
+      delete s.pitch;
+      delete s.roll;
+      stats.placed['sign-street-post'] = (stats.placed['sign-street-post'] ?? 1) - 1;
+    }
+  }
+
   if (options.plots) plots();
   if (options.wear) wear();
 
@@ -697,7 +744,7 @@ export function placeKit(site: Site, kit: StreetCatalogue, shelters: Map<string,
                 else if (line) {
                   const [ex, ez] = at(q / n);
                   const [sx, sz] = line as [number, number];
-                  hedges.push({ line: [sx, sz, ex, ez], height, tile: tileOf(sx, sz) });
+                  hedges.push({ line: [sx, sz, ex, ez], height, tile: tileOf(sx, sz), own: hash(house, 37) });
                   site.taken.add({ x: (sx + ex) / 2, z: (sz + ez) / 2, hx: Math.hypot(ex - sx, ez - sz) / 2, hz: 0.3, r });
                   line = null;
                 }
@@ -747,7 +794,7 @@ export function placeKit(site: Site, kit: StreetCatalogue, shelters: Map<string,
           const [ux, uz] = [(bx - ax) / l, (bz - az) / l];
           const set = (kind: string, s: number, o: number, rotation: number, scale: number, alpha: number): void => {
             const [x, z] = [ax + ux * s - uz * o, az + uz * s + ux * o];
-            if (onLane(x, z)) decals.push({ kind, x, z, rotation, scale, alpha });
+            if (onLane(x, z) && !site.tramBed(x, z)) decals.push({ kind, x, z, rotation, scale, alpha });
           };
           for (let m = Math.ceil((s0 - 14) / 45) * 45 + 14; m < s0 + l; m += 45) if (m >= s0) set('decal-manhole', m - s0, 0.6, m, 1, 1);
           for (let m = Math.ceil(s0 / 9) * 9; m < s0 + l; m += 9) {
@@ -764,6 +811,7 @@ export function placeKit(site: Site, kit: StreetCatalogue, shelters: Map<string,
       for (let i = 9; i < kerbRun.length; i++) {
         const k = kerbRun[i]!;
         const step = Math.round(k.at / 0.5);
+        if (site.gone(k)) continue;
         const [gx, gz] = [k.x - k.nx * 0.27, k.z - k.nz * 0.27];
         if (step % 54 === 20 && k.drop === null) decals.push({ kind: 'decal-drain', x: gx, z: gz, rotation: face(k.nx, k.nz), scale: 1, alpha: 1 });
         else if (step % 31 === 7 && hash(k.x, k.z) < 0.6 && site.trunk({ x: k.x, z: k.z, hx: 5, hz: 5, r: 0 })) decals.push({ kind: 'decal-leaves', x: gx - k.nx * 0.2, z: gz - k.nz * 0.2, rotation: k.at, scale: 0.7 + 0.5 * hash(k.z, 4), alpha: 0.85 });

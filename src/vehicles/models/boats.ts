@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { Car } from '../../player/car';
 import type { Boat } from '../boat';
 import { poseRider, type RiderPose } from '../rider';
+import { warmUp } from '../../world/night/dark';
 import { MAT, Sketch, paint, type V3 } from '../sketch';
 import { drawn, type VehicleView } from '../view';
 
@@ -60,6 +61,35 @@ function shell(l: Lines, floor: number): { outside: THREE.BufferGeometry; inside
 function rim(s: Sketch, l: Lines, mat: THREE.Material, r: number): void {
   for (const side of [-1, 1]) s.pipe(mat, Array.from({ length: 12 }, (_, i) => section(l, i / 11)).map((q): V3 => [side * (q.half - 0.01), q.top, q.z]), r, 6);
 }
+
+/** From [x, x at its end, half its width, half its width there, how long, how strong, where it begins]. */
+export type FoamArm = readonly [x0: number, x1: number, w0: number, w1: number, long: number, strong: number, z0: number];
+/** White water on the surface behind a hull, soft at its edges; the caller sets how much one sees of it. */
+export function foam(arms: readonly FoamArm[]): { mesh: THREE.Mesh; material: THREE.MeshBasicMaterial } {
+  const material = new THREE.MeshBasicMaterial({ color: 0xdfe8e6, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, vertexColors: true });
+  const mesh = new THREE.Mesh(new THREE.BufferGeometry(), material);
+  const [at, shade, faces]: [number[], number[], number[]] = [[], [], []];
+  const STEPS = 10;
+  for (const [x0, x1, w0, w1, long, strong, z0] of arms) {
+    const first = at.length / 3;
+    for (let i = 0; i <= STEPS; i++) {
+      const t = i / STEPS;
+      for (const side of [-1, 0, 1]) {
+        at.push(x0 + (x1 - x0) * t + side * (w0 + (w1 - w0) * t), 0, z0 + long * t);
+        shade.push(1, 1, 1, side ? 0 : strong * (1 - t) * Math.min(1, t * 6));
+      }
+      if (i) for (const k of [0, 1]) faces.push(...[-3, -2, 0, -2, 1, 0].map((o) => first + i * 3 + k + o));
+    }
+  }
+  mesh.geometry.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+  mesh.geometry.setAttribute('color', new THREE.Float32BufferAttribute(shade, 4));
+  mesh.geometry.setIndex(faces);
+  mesh.userData.shadow = 'none';
+  return { mesh, material };
+}
+
+/** Drawn once, unseen, while the game loads: or the picture stops when the first boat gets under way. */
+export const firstFoam = (): THREE.Mesh => warmUp(foam([[0, 0, 0.01, 0.01, 0.01, 1, 0]]).mesh);
 
 const v = (p: V3): THREE.Vector3 => new THREE.Vector3(...p);
 
@@ -135,27 +165,9 @@ export function motorboatView(): VehicleView {
   const engine = new Sketch().box(MAT.black, [0.32, 0.36, 0.42], [0, 0.42, 0.16], undefined, 0.09).box(MAT.dullSteel, [0.13, 0.75, 0.18], [0, -0.05, 0.16], undefined, 0.03).box(MAT.red, [0.325, 0.04, 0.4], [0, 0.4, 0.16], undefined, 0.01).build('engine');
   engine.position.set(0, 0.3, 2.47);
   body.add(engine);
-  // wake: two arms and the churned water between them, soft at their edges, that widen with the speed
-  const foam = new THREE.MeshBasicMaterial({ color: 0xdfe8e6, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, vertexColors: true });
-  const wake = new THREE.Mesh(new THREE.BufferGeometry(), foam);
-  const [at, shade, faces]: [number[], number[], number[]] = [[], [], []];
-  const STEPS = 10;
-  for (const [x0, x1, w0, w1, long, strong] of [[-0.7, -2.6, 0.22, 0.7, 11, 0.8], [0.7, 2.6, 0.22, 0.7, 11, 0.8], [0, 0, 0.5, 0.9, 8, 0.6]] as const) {
-    const first = at.length / 3;
-    for (let i = 0; i <= STEPS; i++) {
-      const t = i / STEPS;
-      for (const side of [-1, 0, 1]) {
-        at.push(x0 + (x1 - x0) * t + side * (w0 + (w1 - w0) * t), 0, long * t);
-        shade.push(1, 1, 1, side ? 0 : strong * (1 - t) * Math.min(1, t * 6));
-      }
-      if (i) for (const k of [0, 1]) faces.push(...[-3, -2, 0, -2, 1, 0].map((o) => first + i * 3 + k + o));
-    }
-  }
-  wake.geometry.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
-  wake.geometry.setAttribute('color', new THREE.Float32BufferAttribute(shade, 4));
-  wake.geometry.setIndex(faces);
+  // wake: two arms and the churned water between them
+  const { mesh: wake, material: water } = foam([[-0.7, -2.6, 0.22, 0.7, 11, 0.8, 0], [0.7, 2.6, 0.22, 0.7, 11, 0.8, 0], [0, 0, 0.5, 0.9, 8, 0.6, 0]]);
   wake.position.set(0, 0.07, 2);
-  wake.userData.shadow = 'none';
   return drawn(
     { body, shadow: wake },
     {
@@ -163,7 +175,7 @@ export function motorboatView(): VehicleView {
       animate(car: Car) {
         engine.rotation.y = -car.steer;
         const v01 = THREE.MathUtils.clamp((car as Boat).wash / 7, 0, 1);
-        foam.opacity = v01 * 0.6;
+        water.opacity = v01 * 0.6;
         wake.scale.set(1, 1, 0.5 + v01);
       },
       rider(person) {

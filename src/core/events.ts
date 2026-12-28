@@ -2,6 +2,7 @@
 // docs/contracts/runtime.md). Parts talk through these, never by reaching into each other.
 import type { ControllerSettings, InputDevice, PadAction, PadContext, RawBinding } from './controller';
 import type { Season } from '../world/weather/states';
+import type { PhotoPlan } from '../photo/plan';
 import type { RouteTrack } from '../world/routing/track';
 import type { Bounds, DriveInput, Movement, PlayerMode, RouteResult, VehicleGauge } from './types';
 
@@ -50,8 +51,8 @@ export interface PursuitView {
   progress: number | null;
   /** The note: what they are looking for. */
   note: string[];
-  /** Everybody who is out, with the direction they look in; `sees` = has eyes on the player. */
-  units: { kind: 'car' | 'foot' | 'bike' | 'sky' | 'block'; x: number; z: number; heading: number; sees: boolean; blue: boolean }[];
+  /** Everybody who is out, with the direction they look in and how many metres they see him from now (weather, light); `sees` = has eyes on the player. */
+  units: { kind: 'car' | 'foot' | 'bike' | 'sky' | 'block'; x: number; z: number; heading: number; reach: number; sees: boolean; blue: boolean }[];
   search: { x: number; z: number; radius: number } | null;
   /** Where they saw the player last. */
   last: { x: number; z: number } | null;
@@ -64,13 +65,17 @@ export interface GameEvents {
   'load.error': { message: string };
   /** World: everything is loaded and its collision is in the physics world. */
   'area.ready': { bounds: Bounds };
+  /** main.ts, after `area.ready`: how far the shaders are that are built at the end of loading, 0 to 1 (switch `warmUp`). */
+  'load.shaders': { share: number };
+  /** main.ts: everything is there, the start screen can open. */
+  'game.ready': Record<string, never>;
   /** Interface: the Play button was pressed. `fresh` = start a new game and forget the save. */
   'game.start': { fresh: boolean };
   /** Interface: pause menu opened or closed. main.ts stops the simulation while paused. */
   'game.paused': { paused: boolean };
-  /** Open or close the map, as the M key does. `jump` = opened to pick a place to jump to: a click jumps at once. */
-  'map.toggle': { jump?: boolean };
-  /** Map screen: jump to this point (it has closed itself). Done by src/cheats/. */
+  /** Open or close the map, as the M key does. */
+  'map.toggle': Record<string, never>;
+  /** Map screen with the tool `mapJump`, and tests: jump to this point (the map has closed itself). Done by src/cheats/. */
   'map.jump': { x: number; z: number };
   /** Interface (pause menu): the player picked a picture quality; 'auto' = measure and choose. */
   'quality.set': { level: 'low' | 'medium' | 'high' | 'auto' };
@@ -163,11 +168,11 @@ export interface GameEvents {
   /** Short message at the top of the screen. */
   /** `context` = whose buttons the {action} marks mean; default: on foot. */
   /** `onFoot`: only for somebody on foot; it goes when he gets into a vehicle. */
-  toast: { text: string; seconds?: number; context?: PadContext; onFoot?: boolean };
+  toast: { text: string; seconds?: number; context?: PadContext; onFoot?: boolean; /** The screen on a train's desk says it too: not shown to who sits before it. */ desk?: boolean };
 
   // ---- maps
   /** Game: people and shops the maps show; raised again when that changes. `type` = kind of business (src/core/names.ts). */
-  'map.marks': { marks: { id: string; kind: 'shop' | 'garage' | 'dealer' | 'tuner' | 'race' | 'delivery' | 'taxi' | 'ambulance' | 'line' | 'flucht' | 'air' | 'camp' | 'jump' | 'trail' | 'event'; name: string; type?: string; /** A race that carries a ★. */ star?: boolean; x: number; z: number }[] };
+  'map.marks': { marks: { id: string; kind: 'shop' | 'garage' | 'dealer' | 'tuner' | 'race' | 'delivery' | 'taxi' | 'ambulance' | 'fire' | 'line' | 'flucht' | 'air' | 'camp' | 'amphibian' | 'jump' | 'trail' | 'event' | 'history'; name: string; type?: string; /** A race that carries a ★. */ star?: boolean; x: number; z: number }[] };
   /** Any part: set the way-point here, as if the player had done it on the map. */
   'waypoint.ask': { x: number; z: number };
   /** Interface: the player set a way-point, or cleared or reached it (null). Without a goal the arrows on the road lead there. */
@@ -190,7 +195,7 @@ export interface GameEvents {
   /** A short dip to black that hides a change of place. */
   'screen.dip': Record<string, never>;
   /** Black until told otherwise, with a word or a time in the middle (a night in the tent). */
-  'screen.black': { on: boolean; text?: string };
+  'screen.black': { on: boolean; text?: string; /** Smaller lines under the text, on the card before an event. */ lines?: string[] };
   /** Everything that lies over the picture goes, only lists, messages and a mini-game's panel stay (sitting by the fire). */
   'hud.quiet': { on: boolean };
   /** Free-roam game: state of the vehicle in use (0..1), null on foot. */
@@ -232,6 +237,17 @@ export interface GameEvents {
   /** Thunder is heard now, the lightning was `distance` metres away. */
   'weather.thunder': { distance: number; bearing: number };
 
+  // ---- photo mode (src/photo/, docs/dev/photo-mode.md)
+  /** A photo is about to be taken: a part may now show more than the game can afford. `wait`: the first picture waits for this
+   *  promise (at most `plan.patience` seconds). */
+  'photo.begin': { plan: PhotoPlan; wait: (ready: Promise<unknown>) => void };
+  /** It is taken, or given up: everything shown for it has to go before this handler returns. */
+  'photo.end': Record<string, never>;
+  /** The pause menu asks for the camera (the key K does it directly). Nothing happens while it may not come out. */
+  'photo.open': Record<string, never>;
+  /** The player has the camera in his hand, or has put it away. The game stands still meanwhile (`game.paused`). */
+  'photo.camera': { on: boolean };
+
   // ---- more input (Player)
   /** Up / down in a list, only while frozen. */
   'input.menu': { dir: -1 | 1 };
@@ -245,7 +261,7 @@ export interface GameEvents {
    * pressed since the last frame, `primaryHeld` = it is down, `hold` = the breath is held, `assist` = 0..1 help with aiming
    * (always 0 with the mouse), `drive` = pedals and wheel in the layout of the car.
    */
-  'input.aim': { dx: number; dy: number; primary: boolean; primaryHeld: boolean; hold: boolean; assist: number; move: { x: number; y: number }; drive: DriveInput };
+  'input.aim': { dx: number; dy: number; primary: boolean; primaryHeld: boolean; hold: boolean; assist: number; move: { x: number; y: number }; drive: DriveInput; /** Keys for left and right, each by itself: with `move` two pressed at once are none. */ legs?: { left: boolean; right: boolean } };
   /** Traffic (src/traffic/taken.ts): a car that is not the player's was taken. `by` = who saw it; out of the traffic always its driver. */
   'street.taken': { x: number; z: number; by: 'driver' | 'walker' | 'officer' | null };
   /** Career (src/game/street/career/): a message has come to the phone; one was read or the save was loaded. `unread` = how many wait. */

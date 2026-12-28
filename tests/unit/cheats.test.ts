@@ -1,16 +1,13 @@
 // Cheats without the browser: words, button combinations, free spots for vehicles on the real terrain.
 import { beforeAll, describe, expect, it } from 'vitest';
 import { ComboReader, DISTURBING, MEANT, PATIENCE, WordReader, type Code } from '../../src/cheats/codes';
-import { FLIGHT, Flight, type FlightWish } from '../../src/cheats/flight';
-import { standHeight, standSpot, vehicleFits, vehicleSpot, type Land } from '../../src/cheats/spots';
+import { standSpot, vehicleFits, vehicleSpot, type Land } from '../../src/cheats/spots';
 import { readFileSync } from 'node:fs';
 import { nextWeather } from '../../src/cheats/weather';
 import { VEHICLE_CODES, roomOf, vehicleKinds } from '../../src/cheats/vehicles';
 import { PAD_BUTTONS, type PadButton } from '../../src/core/controller';
 import { Car, yawQuat } from '../../src/player/car';
-import { FIXED_DT, G_BUILDING, Physics, RAPIER, initPhysics } from '../../src/player/physics';
-import { PROFILES } from '../../src/player/profiles';
-import { Walker } from '../../src/player/walker';
+import { G_BUILDING, Physics, initPhysics } from '../../src/player/physics';
 import { loadWorld } from './helpers';
 
 // the other cheats need the browser: read their words where they are written
@@ -19,20 +16,20 @@ const WORDS = [...source.matchAll(/word: '([^']+)'/g)].map((m) => m[1]!).concat(
 const COMBOS = [...source.matchAll(/pad: (\[[^\]]+\])/g)].map((m) => (JSON.parse(m[1]!.replaceAll("'", '"')) as string[]).join(' ')).concat(Object.values(VEHICLE_CODES).map((v) => v.pad.join(' ')));
 
 const CODES: Code[] = [
-  { id: 'fly', word: 'hochhaus', pad: ['up', 'up', 'triangle'] },
-  { id: 'speed', word: 'zackzack', pad: ['right', 'up', 'circle'] },
-  { id: 'jump', word: 'huschhusch' },
+  { id: 'one', word: 'hochhaus', pad: ['up', 'up', 'triangle'] },
+  { id: 'two', word: 'zackzack', pad: ['right', 'up', 'circle'] },
+  { id: 'three', word: 'huschhusch' },
 ];
 const type = (r: WordReader, text: string, at = 0, step = 0.2) => [...text].map((c, i) => r.key(c, at + i * step));
 
 describe('typed words', () => {
   it('hits on the last letter, in capitals too, and after other letters', () => {
     const r = new WordReader(() => CODES);
-    expect(type(r, 'hochhaus').at(-1)!.hit).toBe('fly');
-    expect(type(r, 'wasdHOCHHAUS', 100).at(-1)!.hit).toBe('fly');
+    expect(type(r, 'hochhaus').at(-1)!.hit).toBe('one');
+    expect(type(r, 'wasdHOCHHAUS', 100).at(-1)!.hit).toBe('one');
     expect(type(r, 'zackzackzack', 200).filter((k) => k.hit)).toHaveLength(1);
     expect(type(r, 'huschhuschhusch', 300).filter((k) => k.hit)).toHaveLength(1);
-    expect(type(r, 'hhochhaus', 400).at(-1)!.hit).toBe('fly');
+    expect(type(r, 'hhochhaus', 400).at(-1)!.hit).toBe('one');
   });
 
   it('forgets after a pause and after another key', () => {
@@ -48,6 +45,24 @@ describe('typed words', () => {
     const r = new WordReader(() => CODES);
     expect(type(r, 'hochhaus').map((k) => k.take)).toEqual([false, false, true, true, true, true, true, true]);
     expect(type(r, 'wasdwasdewasd', 50).some((k) => k.take)).toBe(false);
+  });
+
+  it('the key of the camera waits: a word that goes on keeps it, anything else lets the camera out', () => {
+    const r = new WordReader(() => [{ id: 'saloon', word: 'kurzheck' }, { id: 'hybrid', word: 'akkuladung' }]);
+    for (const [word, id] of [['kurzheck', 'saloon'], ['akkuladung', 'hybrid']] as const) {
+      const keys = type(r, word, word.length * 100);
+      expect(keys.at(-1)!.hit).toBe(id);
+      const first = keys[word.indexOf('k')]!;
+      expect([first.take, first.late]).toEqual([true, true]);
+      expect(keys.some((k) => k.due)).toBe(false);
+      expect(r.release(), 'nothing left waiting').toBe(false);
+    }
+    expect(r.key('k', 5000)).toMatchObject({ take: true, late: true });
+    expect(r.release(), 'no letter came: the camera').toBe(true);
+    r.key('k', 6000);
+    expect(r.key('w', 6000.2)).toMatchObject({ take: false, due: true });
+    r.key('k', 7000);
+    expect(r.key('k', 7000.2), 'twice: the first one counts').toMatchObject({ due: true });
   });
 
   it('the words of the game: unique, none inside another, harmless first letters, not typed by walking', () => {
@@ -84,8 +99,8 @@ describe('button combinations', () => {
 
   it('hits with L1 and R1 held, and the game sees none of it', () => {
     const r = new ComboReader(() => CODES);
-    expect(enter(r, ['up', 'up', 'triangle'])).toMatchObject({ hit: 'fly', seen: [] });
-    expect(enter(r, ['up', 'up', 'triangle']).hit, 'and again').toBe('fly');
+    expect(enter(r, ['up', 'up', 'triangle'])).toMatchObject({ hit: 'one', seen: [] });
+    expect(enter(r, ['up', 'up', 'triangle']).hit, 'and again').toBe('one');
     expect(enter(r, ['up', 'up', 'circle']).hit).toBeNull();
   });
 
@@ -104,6 +119,12 @@ describe('button combinations', () => {
     r.read(pad());
     expect(r.read(pad('triangle')).state.buttons[PAD_BUTTONS.indexOf('triangle')]).toBe(1);
   });
+});
+
+it('repairs, jumps to the mark, and has none of the three that were taken out', () => {
+  const ids = [...source.matchAll(/\bid: '([^']+)', name:/g)].map((m) => m[1]);
+  expect(ids).toEqual(expect.arrayContaining(['mend', 'jump']));
+  for (const gone of ['fly', 'map', 'tent', 'speed']) expect(ids).not.toContain(gone);
 });
 
 it('every kind of vehicle has a word and a combination, and knows how much room it needs', () => {
@@ -188,140 +209,4 @@ it('the weather goes round, also from an unknown one', () => {
   expect(nextWeather(w).id).toBe('klar');
   w.set('nie gehört');
   expect(nextWeather(w).id).toBe('klar');
-});
-
-describe('flying', () => {
-  const wish: FlightWish = { ahead: 0, right: 0, up: 0, fast: false, view: 0 };
-  const start = (x: number, z: number) => {
-    Object.assign(wish, { ahead: 0, right: 0, up: 0, fast: false, view: 0 });
-    const walker = new Walker(physics, world.standAt, bounds, x, z, 0);
-    const out = { walker, over: false, flight: null as unknown as Flight };
-    out.flight = new Flight(land, walker, () => wish, () => (out.over = true));
-    return out;
-  };
-  const run = (f: ReturnType<typeof start>, seconds: number, each?: () => void) => {
-    for (let i = 0; i < seconds / FIXED_DT && !f.over; i++) {
-      f.flight.fixedUpdate(false, FIXED_DT);
-      physics.step();
-      each?.();
-    }
-  };
-  const down = (f: ReturnType<typeof start>) => {
-    f.flight.land();
-    run(f, 5);
-    expect(f.over).toBe(true);
-    const p = f.walker.curr;
-    expect(roofed(p), 'open sky').toBe(false);
-    expect(standHeight(land, p.x, p.z, p.y), 'free to stand').not.toBeNull();
-    return p;
-  };
-
-  it('rises, hovers, goes fast and comes down on the spot', () => {
-    const f = start(200, -905);
-    wish.up = 1;
-    run(f, 4);
-    wish.up = 0;
-    run(f, 2);
-    const y = f.walker.curr.y;
-    expect(y - at(200, -905).y).toBeGreaterThan(30);
-    run(f, 3);
-    expect(Math.abs(f.walker.curr.y - y), 'hovers').toBeLessThan(0.1);
-    Object.assign(wish, { ahead: 1, fast: true, view: -Math.PI / 2 }); // east
-    run(f, 4);
-    expect(f.flight.speed()).toBeGreaterThan(FLIGHT.fast * 0.95);
-    expect(f.walker.curr.x).toBeGreaterThan(330);
-    Object.assign(wish, { ahead: 0 });
-    run(f, 3);
-    const over = { ...f.walker.curr };
-    const p = down(f);
-    expect(Math.hypot(p.x - over.x, p.z - over.z)).toBeLessThan(40);
-    expect(f.walker.grounded).toBe(true);
-  });
-
-  it('walls stop it at full speed, the ground too', () => {
-    const f = start(98, -925);
-    Object.assign(wish, { ahead: 1, fast: true, view: Math.PI, up: 0 }); // south, into the palace
-    run(f, 3);
-    expect(f.walker.curr.z, 'still in front of the north face').toBeLessThan(-900);
-    Object.assign(wish, { ahead: 0, up: -1 });
-    run(f, 3, () => expect(f.walker.curr.y).toBeGreaterThan(world.standAt(f.walker.curr.x, f.walker.curr.z)! - 0.01));
-    down(f);
-  });
-
-  it('switched off above houses it lands beside them, all over the area', () => {
-    let roofs = 0;
-    for (let x = 40; x < 1000; x += 48) {
-      for (let z = -960; z < 0; z += 160) {
-        const f = start(x, z);
-        f.walker.curr = { x, y: world.standAt(x, z)! + 60, z };
-        const above = physics.castRay(x, f.walker.curr.y, z, 0, -1, 0, 58, G_BUILDING) !== null;
-        roofs += above ? 1 : 0;
-        const p = down(f);
-        if (above) expect(Math.hypot(p.x - x, p.z - z), `${x} ${z}`).toBeGreaterThan(0.2);
-      }
-    }
-    expect(roofs).toBeGreaterThan(3);
-  });
-
-  it('somebody parks where it is about to land: down beside him', () => {
-    const f = start(200, -905);
-    f.walker.curr.y += 30;
-    f.flight.land();
-    run(f, 0.5);
-    const way = physics.world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(200, at(200, -905).y + 1, -905));
-    physics.world.createCollider(RAPIER.ColliderDesc.cuboid(1, 1, 1), way);
-    run(f, 5);
-    expect(f.over).toBe(true);
-    expect(Math.hypot(f.walker.curr.x - 200, f.walker.curr.z + 905)).toBeGreaterThan(1);
-    expect(f.walker.grounded).toBe(true);
-    physics.world.removeRigidBody(way);
-    physics.step();
-  });
-
-  it('stays inside the area', () => {
-    const f = start(200, -905);
-    Object.assign(wish, { ahead: 1, up: 1, fast: true, view: Math.PI / 2 }); // west, over the edge
-    run(f, 12);
-    expect(f.walker.curr.x).toBeGreaterThanOrEqual(bounds().x0 + 1.9);
-    expect(f.walker.curr.y).toBeLessThan(world.standAt(f.walker.curr.x, f.walker.curr.z)! + FLIGHT.ceiling + 0.1);
-    down(f);
-  });
-
-  it('waits where the ground is not loaded yet, and goes on when it is', () => {
-    let edge = 230;
-    const all = land;
-    land = { ...all, groundAt: (x, z) => (x > edge ? null : all.groundAt(x, z)) };
-    const f = start(200, -905);
-    land = all;
-    f.walker.curr.y += 40;
-    Object.assign(wish, { ahead: 1, fast: true, view: -Math.PI / 2 });
-    run(f, 3);
-    expect(f.walker.curr.x).toBeLessThanOrEqual(230);
-    edge = Infinity;
-    run(f, 3);
-    expect(f.walker.curr.x).toBeGreaterThan(270);
-    f.flight.stop();
-  });
-});
-
-it('without a limit a car gets faster than its top speed', () => {
-  const flat = new Physics();
-  const n = 3;
-  flat.addTile({ id: 'flat', x0: -20000, z0: -20000, size: 40000, samples: n, heights: new Float32Array(n * n), buildingVertices: null, buildingIndices: null });
-  const top = (unlimited: boolean) => {
-    const car = new Car(flat, () => 0, 0, 0, 0, PROFILES.hatch);
-    car.unlimited = unlimited;
-    for (let i = 0; i < 60 * 45; i++) {
-      car.fixedUpdate({ throttle: 1, steer: 0, handbrake: false }, FIXED_DT);
-      flat.step();
-      car.afterStep(FIXED_DT);
-    }
-    const v = car.forwardSpeed() * 3.6;
-    car.dispose();
-    return v;
-  };
-  const [normal, free] = [top(false), top(true)];
-  console.log(`hatch after 45 s: ${normal.toFixed(0)} km/h, without a limit ${free.toFixed(0)} km/h`);
-  expect(normal).toBeLessThan(157);
-  expect(free).toBeGreaterThan(300);
 });

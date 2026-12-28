@@ -13,6 +13,10 @@ export interface ClosedStreets {
   trams?: boolean;
   /** Parked cars may stay. Without it they are away for as long as it lasts. */
   parked?: boolean;
+  /** Only from code: whole roads by their number on the map, also under the ground. */
+  ways?: string[];
+  /** Only from code: closed as long as the game runs, so no vehicle has to be stopped at its edge; none is there and none turns in. */
+  forGood?: boolean;
   /** Only from code: every road at a place for which this is true (what the river covers). */
   where?: (x: number, z: number) => boolean;
 }
@@ -29,6 +33,10 @@ interface Strip {
 const BESIDE = 2.5;
 /** Metres either side of the line from → to in which a street's carriageways are looked for. */
 const WIDE = 25;
+/** From so many areas on they are found by squares of so many metres. */
+const MANY = 8;
+const SQUARE = 64;
+const squareOf = (i: number, j: number): number => i * 100003 + j;
 /** Metres between two looks along a line. */
 const STEP = 2;
 
@@ -42,6 +50,10 @@ export function someOn(ax: number, az: number, bx: number, bz: number, test: (x:
 export class Closure {
   readonly trams: boolean;
   readonly parked: boolean;
+  readonly forGood: boolean;
+  private ways: ReadonlySet<string>;
+  /** Squares its areas reach into: with many of them only these are looked at closely. */
+  private squares = new Set<number>();
   private strips: Strip[] = [];
   private areas: number[][];
   private where: ((x: number, z: number) => boolean) | null;
@@ -50,6 +62,8 @@ export class Closure {
   constructor(readonly id: string, spec: ClosedStreets, roads: Iterable<RoadLine> = []) {
     this.trams = spec.trams === true;
     this.parked = spec.parked === true;
+    this.forGood = spec.forGood === true;
+    this.ways = new Set(spec.ways);
     this.areas = spec.areas ?? [];
     this.where = spec.where ?? null;
     if (this.where) this.box = { x0: -Infinity, x1: Infinity, z0: -Infinity, z1: Infinity };
@@ -61,11 +75,15 @@ export class Closure {
     };
     for (const s of this.strips) (grow(s.ax, s.az, s.half), grow(s.bx, s.bz, s.half));
     for (const a of this.areas) for (let i = 0; i + 1 < a.length; i += 2) grow(a[i]!, a[i + 1]!, 0);
+    if (this.areas.length > MANY && !this.strips.length && !this.where) for (const a of this.areas) {
+      const [xs, zs] = [a.filter((_, i) => !(i & 1)), a.filter((_, i) => i & 1)];
+      for (let i = Math.floor(Math.min(...xs) / SQUARE); i <= Math.floor(Math.max(...xs) / SQUARE); i++) for (let j = Math.floor(Math.min(...zs) / SQUARE); j <= Math.floor(Math.max(...zs) / SQUARE); j++) this.squares.add(squareOf(i, j));
+    }
   }
 
   /** Nothing of it was found on the map. */
   get empty(): boolean {
-    return !this.strips.length && !this.areas.length && !this.where;
+    return !this.strips.length && !this.areas.length && !this.ways.size && !this.where;
   }
 
   private take(r: RoadLine, s: NonNullable<ClosedStreets['streets']>[number]): void {
@@ -89,11 +107,17 @@ export class Closure {
   inside(x: number, z: number): boolean {
     const b = this.box;
     if (x < b.x0 || x > b.x1 || z < b.z0 || z > b.z1) return false;
+    if (this.squares.size && !this.squares.has(squareOf(Math.floor(x / SQUARE), Math.floor(z / SQUARE)))) return false;
     return !!this.where?.(x, z) || this.areas.some((a) => within(a, x, z)) || this.strips.some((s) => {
       const [dx, dz] = [s.bx - s.ax, s.bz - s.az];
       const t = Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / (dx * dx + dz * dz || 1)));
       return Math.hypot(s.ax + dx * t - x, s.az + dz * t - z) < s.half;
     });
+  }
+
+  /** Is this piece of a road closed by it? A road below the ground only by its number. */
+  closes(s: { road: { id: string; tunnel?: true; layer?: number }; ax: number; az: number; bx: number; bz: number }): boolean {
+    return this.ways.has(s.road.id) || (!under(s.road) && this.crosses(s.ax, s.az, s.bx, s.bz));
   }
 
   /** Does this straight piece of road lead through it? */

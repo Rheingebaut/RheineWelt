@@ -10,7 +10,7 @@ Usage: rails.py <transit folder> <full world> <out.json> <bridge folder> [<bridg
        REFS=704,705,… rails.py …   today's trams of the city instead, from that folder's lines.json
        (tools/bake/transit.py for the whole city), into regions/de-0211-duesseldorf/content/traffic/tram-lines.json
        SHORT=705,707,709 …   these lines end at the last stop that has ground; `to` stays what the tram has on its sign
-       RAILWAYS=S6 rails.py …      these railway lines over the whole built area, from the folder of
+       RAILWAYS='S6,RE 1 (RRX)' rails.py …      these railway lines over the whole built area, from the folder of
        `tools/bake/transit.py --area … --rails-only`; in <out.json> they take the place of the same lines, the others stay
 """
 import json
@@ -29,7 +29,11 @@ RAILWAYS = [r for r in os.environ.get("RAILWAYS", "").split(",") if r]
 if RAILWAYS:
     WANTED = {r: "sbahn" for r in RAILWAYS}
 # where the line went in 2005, by its end today
-ENDS_2005 = {"S6": {"Köln Worringen": "Köln", "Essen Hbf": "Essen", "Essen Hbf.": "Essen"}}
+ENDS_2005 = {"S6": {"Köln Worringen": "Köln", "Essen Hbf": "Essen", "Essen Hbf.": "Essen"},
+             "RE 1 (RRX)": {"Aachen Hbf": "Aachen", "Hamm (Westf) Hbf": "Hamm"}}
+# what a line is called today, and what it was called then; trains of it every so many seconds, if not as the S-Bahn
+REFS_2005 = {"RE 1 (RRX)": "RE1"}
+EVERY = {"RE1": 480}
 BESIDE = 2.7  # a platform is looked for so many metres from the middle of the track
 NO_GROUND = 600.0  # a railway goes on over a hole in the built ground up to so many metres
 SHORT = os.environ.get("SHORT", "").split(",")
@@ -394,10 +398,11 @@ for l in data["lines"]:
             side = platform_side(line, s - cut) if RAILWAYS else None
             if side:
                 stops[-1]["side"] = side
-        lines.append({"ref": l["ref"], "kind": kind, "to": d["to"].removeprefix("Düsseldorf "), "stops": stops, "line": xyz, "speed": speed})
+        ref = REFS_2005.get(l["ref"], l["ref"])
+        lines.append({"ref": ref, "kind": kind, **({"every": EVERY[ref]} if ref in EVERY else {}), "to": d["to"].removeprefix("Düsseldorf "), "stops": stops, "line": xyz, "speed": speed})
 if RAILWAYS:
     old = json.load(open(out))["lines"]
     order = [(l["ref"], l["to"]) for l in old]
-    lines = [l for l in old if l["ref"] not in RAILWAYS] + lines
+    lines = [l for l in old if l["ref"] not in [REFS_2005.get(r, r) for r in RAILWAYS]] + lines
     lines.sort(key=lambda l: order.index((l["ref"], l["to"])) if (l["ref"], l["to"]) in order else len(order))
 json.dump({"credit": data["credit"] + "; heights: Geobasis NRW, dl-de/zero-2-0", "lines": lines}, open(out, "w"), ensure_ascii=False, separators=(",", ":"))

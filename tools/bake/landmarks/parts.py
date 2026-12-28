@@ -390,3 +390,138 @@ def spike(m, p, h, r=0.03, col=GREEN, ball=0.09):
 
 __all__ = [k for k in globals() if not k.startswith("_")]
 _ = Frame, flat, rustic, wall
+
+
+# ------------------------------------------------------------------ bronze riders
+def cast(m, f, y, clay, col, step):
+    """A clay figure as a bronze in frame `f` (x = ahead, z = out of the frame), feet at height y."""
+    P, N, soft = clay.mesh(step)
+    N = N[..., 0, None] * f.t + N[..., 1, None] * np.array([0, 1.0, 0]) + N[..., 2, None] * f.n
+    m.add("trim", f(P[..., 0], P[..., 1] + y, P[..., 2]), soft[..., None] * np.array(col), N=N)
+
+
+def horseman(m, frame, y, col, step, who, size=1.0):
+    """Pacing horse with its rider, 3.9 m high. who: "elector" (long wig, crown, staff) or "emperor" (spiked helmet, cape).
+    Horse, cloth and rider are separate casts, so that the edges between them stay sharp. size: factor on the whole figure."""
+    f = lambda t, h, n: frame(np.asarray(t) * size, y + (np.asarray(h) - y) * size, np.asarray(n) * size)  # noqa: E731
+    f.t, f.n = frame.t, frame.n
+    p = lambda x, y, z=0.0: np.array([x, y, z], float)  # noqa: E731
+    c = Clay(.05)
+    c.limb(p(-.85, 1.8), p(.55, 1.72), .46, .44)  # barrel
+    c.ball(p(-1.0, 1.86), (.5, .48, .45)).ball(p(.76, 1.82), (.42, .5, .41))  # rump and chest
+    c.limb(p(.8, 1.95), p(1.12, 2.5), .4, .29).limb(p(1.12, 2.5), p(1.36, 2.92), .29, .2).limb(p(1.0, 2.62), p(1.28, 3.0), .17, .12)  # arched neck and crest
+    c.ball(p(1.46, 2.82), (.2, .21, .135)).limb(p(1.5, 2.86), p(1.72, 2.42), .145, .105).ball(p(1.76, 2.33), (.1, .09, .085))  # head and muzzle
+    for s in (-1, 1):
+        c.limb(p(1.36, 3.0, s * .085), p(1.42, 3.24, s * .12), .07, .035)
+        z, up = s * .25, s < 0  # the right foreleg is raised
+        knee, hoof = (p(1.36, 1.32, z), p(1.2, .78, z)) if up else (p(.88, .88, z), p(.88, .2, z))
+        c.limb(p(.8, 1.5, z), knee, .2, .1).limb(knee, hoof, .088, .058).ball(knee, .1)
+        c.limb(hoof, hoof + p(.05, -.1), .07, .085).limb(hoof + p(.05, -.1), hoof + p(.07, -.19), .085, .115)
+        b = -.24 if up else .2
+        hock, hoof = p(-1.44 + b, .9, z), p(-1.26 + b, .2, z)
+        c.limb(p(-1.08, 1.65, z), p(-.98 + b, 1.22, z), .31, .17).limb(p(-.98 + b, 1.22, z), hock, .15, .092).limb(hock, hoof, .085, .06)
+        c.limb(hoof, hoof + p(.05, -.1), .07, .085).limb(hoof + p(.05, -.1), hoof + p(.07, -.19), .085, .115)
+    for i in range(7):  # locks of the mane on the near side
+        c.limb(p(.72 + .1 * i, 2.42 + .1 * i, -.16), p(.66 + .11 * i, 2.12 + .115 * i, -.27), .075, .035)
+    if who == "elector":  # the tail hangs down to the plinth
+        c.limb(p(-1.4, 2.08), p(-1.72, 1.75), .11, .16).limb(p(-1.72, 1.75), p(-1.82, .95), .18, .19).limb(p(-1.82, .95), p(-2.0, .12), .19, .1)
+    else:
+        c.limb(p(-1.4, 2.08), p(-1.68, 1.75), .11, .15).limb(p(-1.68, 1.75), p(-1.74, .7), .16, .05)
+    c.fold(.025, (9, 5, 9), lambda G: (G[..., 0] < -1.55) * 1.0)
+    cast(m, f, y, c, col, step)
+    fine = step * .62
+    c = Clay(.02)  # saddle cloth with its hem, belt over the chest
+    c.ball(p(-.22, 1.9), (.52, .5, .5))
+    for s in (-1, 1):
+        q = [p(-.72, 2.12, s * .42), p(-.74, 1.62, s * .5), p(.22, 1.5, s * .5), p(.26, 2.0, s * .44)]
+        for a, b in zip(q, q[1:]):
+            c.limb(a, b, .045)
+    cast(m, f, y, c, col, fine * 1.2)
+    big = 1.1  # the man is a little larger than life beside his horse
+    p = lambda x, y, z=0.0: np.array([-.05 + (x + .05) * big, 2.3 + (y - 2.3) * big, z * (1.06 if y < 2.45 else big)], float)  # noqa: E731
+    c = Clay(.022)
+    c.ball(p(-.05, 2.42), (.27, .2, .3)).ball(p(-.02, 2.68), (.2, .24, .235)).ball(p(0, 2.95), (.225, .25, .29))  # hips, waist, cuirass
+    c.limb(p(0, 3.1), p(.02, 3.32), .1, .085).ball(p(.05, 3.45), (.125, .165, .115)).ball(p(.17, 3.43), (.035, .04, .03))
+    for s in (-1, 1):
+        c.ball(p(-.01, 3.08, s * .31), (.14, .13, .12))
+        c.limb(p(-.03, 2.38, s * .2), p(.36, 2.0, s * .5), .17, .125).ball(p(.38, 1.98, s * .5), (.135, .12, .12))
+        c.limb(p(.38, 1.94, s * .52), p(.26, 1.36, s * .57), .115, .075).limb(p(.26, 1.32, s * .57), p(.52, 1.27, s * .6), .072, .05)
+        for k in range(3):  # skirt of the armour
+            c.limb(p(-.16 + .13 * k, 2.42, s * .27), p(-.12 + .19 * k, 2.16, s * .42), .085, .07)
+    if who == "elector":
+        c.limb(p(-.02, 3.04, -.34), p(-.16, 2.74, -.52), .105, .09).limb(p(-.16, 2.74, -.52), p(.2, 2.8, -.5), .09, .06).ball(p(.24, 2.81, -.5), .075)
+        c.limb(p(-.14, 2.6, -.53), p(.78, 3.12, -.47), .055, .055)  # the staff
+        c.limb(p(-.02, 3.04, .34), p(-.02, 2.7, .48), .105, .09).limb(p(-.02, 2.7, .48), p(.42, 2.62, .16), .09, .06).ball(p(.46, 2.62, .14), .08)
+        for s in (-1, 1):  # curls of the wig, down to the chest
+            for k, (x, z) in enumerate(((-.01, .15), (-.1, .13), (.07, .15))):
+                for j in range(5):
+                    c.ball(p(x - .012 * j + .03 * (j % 2), 3.54 - .12 * j, s * (z + .034 * j + .02 * (j % 2))), (.09, .078, .085))
+        for j in range(5):
+            c.ball(p(-.12 - .02 * (j % 2), 3.55 - .13 * j, .05 * (-1) ** j), (.11, .095, .14))
+    else:
+        for s in (-1, 1):
+            c.limb(p(-.02, 3.04, s * .34), p(-.04, 2.7, s * .48), .105, .09).limb(p(-.04, 2.7, s * .48), p(.42, 2.62, s * .17), .09, .06)
+        c.ball(p(.03, 3.58), (.16, .1, .145)).limb(p(.03, 3.66), p(.03, 3.92), .035, .01).ball(p(.12, 3.36), (.07, .09, .1))
+        for z in (-.3, -.1, .1, .3):  # cape down to the horse's back
+            c.limb(p(-.18, 3.05, z * .8), p(-.62, 2.25, z * 1.4), .1, .13)
+    cast(m, f, y, c, col, fine)
+    if who == "elector":  # crown: band, cap and cross
+        top = f(.05, y + 3.67, 0)
+        lathe(m, "trim", top, [(a * size, b * size) for a, b in ((.17, -.03), (.2, .02), (.185, .06), (.23, .14), (.21, .22), (.1, .27), (.02, .28))], col, 10 if not m.far else 6)
+        tube(m, "trim", [top + (0, .27, 0), top + (0, .42, 0)], .018, col, 4)
+        tube(m, "trim", [top + (0, .35, 0) - f.t * .055, top + (0, .35, 0) + f.t * .055], .018, col, 4)
+    if not m.far:  # reins
+        for s in (-1, 1):
+            tube(m, "trim", [f(1.72, y + 2.42, s * .11), f(1.2, y + 2.3, s * .3), f(.5, y + 2.66, s * .16)], .02, col, 4, caps=False)
+
+
+def winged(m, f, y, col, step):
+    """Standing figure of a woman with raised wings, 2.6 m to the tips."""
+    c = Clay(.035)
+    p = lambda x, y, z=0.0: np.array([x, y, z], float)  # noqa: E731
+    c.limb(p(0, .1), p(0, 1.0), .36, .2).limb(p(0, 1.0), p(.03, 1.42), .17, .2).limb(p(.03, 1.5), p(.05, 1.68), .075, .075).ball(p(.07, 1.8), (.13, .16, .12))
+    c.fold(.05, (9, 1.5, 9), lambda G: (G[..., 1] < .95) * 1.0)
+    for s in (-1, 1):
+        c.limb(p(0, 1.48, s * .2), p(.2, 1.2, s * .4), .075, .065).limb(p(.2, 1.2, s * .4), p(.52, 1.32, s * .38), .06, .045)
+        c.ball(p(-.3, 1.72, s * .3), (.09, .5, .24)).ball(p(-.42, 2.15, s * .42), (.07, .5, .17))
+    cast(m, f, y, c, col, step)
+
+
+def inscription(m, f, t, y, size, pitch, lines, wide, col):
+    """Rows of capital letters centred on t, first row with its top at y; strokes as flat strips."""
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    from old_town import GLYPHS
+    n = f.n
+    for i, line in enumerate(lines):
+        k = size * (1.25 if i == 0 else .8)
+        w = sum((GLYPHS[c][1] if c != " " else .3) + .34 for c in line) * k
+        k *= min(1, 2.75 / w)
+        w = min(w, 2.75)
+        x = t - w / 2
+        for c in line:
+            if c == " ":
+                x += .64 * k
+                continue
+            for q in GLYPHS[c][0]:
+                for a, b in zip(q, q[1:]):
+                    a, b = np.array(a, float) * k + (x, y - i * pitch - k), np.array(b, float) * k + (x, y - i * pitch - k)
+                    d = (b - a) / max(np.hypot(*(b - a)), 1e-6)
+                    o = np.array([-d[1], d[0]]) * size * .06
+                    P = f(np.array([a - o, b - o, b + o, a - o, b + o, a + o])[:, 0], np.array([a - o, b - o, b + o, a - o, b + o, a + o])[:, 1], wide)
+                    m.add("trim", P, col, N=np.tile(n, (6, 1)))
+            x += (GLYPHS[c][1] + .34) * k
+
+
+def planter(m, f, t, y, w):
+    """Flower box on a window sill as it looks out of season: dark box with hanging green."""
+    r = np.random.default_rng(int(abs(t * 97 + y * 31)))
+    box(m, "trim", f, t - w / 2, t + w / 2, y - .02, y + .16, .08, .3, lin("#2C2A24"), "flrt")
+    for row in range(3):
+        n = 9
+        x = np.linspace(-w / 2 - .06, w / 2 + .06, n + 1)
+        for i in range(n):
+            h, d, g = r.uniform(.2, .46) - .08 * row, .32 + .035 * row, shade(lin("#3F5A2C"), r.uniform(.6, 1.35))
+            top = y + .3 - .1 * row + r.uniform(-.05, .08)
+            m.add("trim", [f(t + x[i], top, d - .12), f(t + (x[i] + x[i + 1]) / 2 + r.uniform(-.04, .04), top - h - .12, d + .03), f(t + x[i + 1], top + r.uniform(-.06, .06), d - .12)], g)

@@ -29,8 +29,8 @@ describe('the rivals of a race', () => {
       if (new Set(kinds).size < kinds.length) twins.add(kinds.join(' '));
     }
     expect(fields).toBeGreaterThan(20);
-    // only the slowest class has two of one model: nothing else is as slow as its hatchback
-    expect([...twins]).toEqual(['saloon_diesel hatch hatch']);
+    // no field has two of one model any more: the small car stands beside the slowest hatchback
+    expect([...twins]).toEqual([]);
   });
   it('two of one model get two paints, one made in code keeps its own when it is alone', () => {
     const [a, b, c] = looksOf(['roadster', 'hatch', 'hatch']);

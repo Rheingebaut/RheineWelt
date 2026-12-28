@@ -3,8 +3,8 @@
 // which weather, place, hour, season and speed. ambient.ts plays what these rules say.
 import type { Season } from '../../world/weather/states';
 
-/** Where the ears are: in the open, on something without a roof (bicycle, moped, boat), or inside a car. */
-export type Seat = 'foot' | 'open' | 'closed';
+/** Where the ears are: in the open, on something without a roof (bicycle, moped, boat), inside a car (or at the front of a train), or in the coach of a train. */
+export type Seat = 'foot' | 'open' | 'closed' | 'coach';
 
 /** The place, from places.ts. Distances in metres, `Infinity` = none near. */
 export interface Place {
@@ -38,6 +38,8 @@ export interface Scene extends Place {
   wind: number;
   /** Under a roof or a bridge. */
   roof: boolean;
+  /** Below the ground, in a station or a tube: nothing of the world above gets there. */
+  below?: boolean;
   seat: Seat;
   /** m/s over ground. */
   speed: number;
@@ -100,6 +102,7 @@ export const birdsInWeather = (rain: number, wind: number, snowCover: number): n
 
 /** Share of the outside that gets through, and the frequency above which it is cut (Hz). */
 export function muffle(s: Pick<Scene, 'seat' | 'speed'>): { gain: number; lowpass: number } {
+  if (s.seat === 'coach') return { gain: 0.35, lowpass: 1100 };
   return s.seat === 'closed' ? { gain: 0.5, lowpass: 1500 } : { gain: 1, lowpass: 20000 };
 }
 
@@ -112,6 +115,7 @@ const LEAST = 0.03;
 const LOOPS = new Set(['wipers', 'playground_far']);
 
 export function bedsFor(s: Scene): Bed[] {
+  if (s.below) return [];
   const beds: Bed[] = [];
   const add = (id: string, gain: number, rate = 1, inside = false): void => {
     if (gain > LEAST) beds.push({ id, gain, rate, inside });
@@ -134,9 +138,9 @@ export function bedsFor(s: Scene): Bed[] {
     add('bed_rain_street', db(10) * pour * Math.sqrt(middle) * stone * roof);
     add('bed_rain_heavy', db(12) * pour * Math.sqrt(heavy) * Math.sqrt(1 - 0.35 * trees) * roof);
     add('bed_rain_trees', db(10) * pour * Math.sqrt(trees) * roof);
-    if (s.seat === 'closed' && !s.roof) {
-      add('bed_rain_car', db(6) * s.rain ** 0.7, 1, true);
-      if (s.rain > 0.08) add('wipers', db(-13), 0.9 + 0.35 * ramp(0.4, 0.9, s.rain), true);
+    if ((s.seat === 'closed' || s.seat === 'coach') && !s.roof) {
+      add('bed_rain_car', db(s.seat === 'coach' ? 1 : 6) * s.rain ** 0.7, 1, true);
+      if (s.rain > 0.08 && s.seat === 'closed') add('wipers', db(-13), 0.9 + 0.35 * ramp(0.4, 0.9, s.rain), true);
     }
   }
   // it goes on dripping from trees and gutters after the rain
@@ -150,6 +154,7 @@ export function bedsFor(s: Scene): Bed[] {
   // the wind of one's own speed: in the face on two wheels, round the pillars of a car
   if (s.seat === 'open') add('wind_rush', db(10) * Math.min(1.2, (s.speed / 28) ** 0.85), 0.75 + Math.min(0.7, s.speed / 60), true);
   else if (s.seat === 'closed') add('wind_rush', db(8) * Math.min(1.15, (s.speed / 50) ** 1.6), 0.6 + Math.min(0.5, s.speed / 110), true);
+  else if (s.seat === 'coach') add('wind_rush', db(0) * Math.min(1, (s.speed / 50) ** 1.6), 0.6, true);
   else add('wind_rush', db(-3) * Math.min(1, s.speed / 28) ** 1.25, 0.8, true);
 
   // ---- birds, as one chorus; single ones are shots
@@ -191,7 +196,7 @@ export function shotsFor(s: Scene): Shot[] {
   const add = (id: string, every: number, near: number, far: number, gain: number): void => {
     if (every < 1200) shots.push({ id, every, near, far, gain });
   };
-  if (s.speed > 14) return shots; // too fast to hear any of it
+  if (s.speed > 14 || s.below) return shots; // too fast to hear any of it
   const day = s.hour >= 6 && s.hour < 21;
   const trees = Math.max(s.forest, 0.7 * s.green);
   const dark = night(s.hour);

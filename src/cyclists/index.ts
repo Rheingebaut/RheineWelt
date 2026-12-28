@@ -28,11 +28,11 @@ const HEARD = 35;
 const FIXED = RAPIER.QueryFilterFlags.EXCLUDE_KINEMATIC;
 
 /** Can somebody stand there: free of walls, posts and hedges? */
-export function standingRoom(physics: Physics, groundAt: GroundAt, forbidden: (x: number, z: number) => boolean = () => false): (x: number, z: number) => boolean {
+export function standingRoom(physics: Physics, groundAt: GroundAt, forbidden: (x: number, z: number, y: number) => boolean = () => false): (x: number, z: number) => boolean {
   const free = standing(physics, FIXED);
   return (x, z) => {
     const y = groundAt(x, z);
-    return y !== null && !forbidden(x, z) && free(x, z, y);
+    return y !== null && !forbidden(x, z, y) && free(x, z, y);
   };
 }
 
@@ -92,9 +92,10 @@ export function createCyclists(o: { scene: THREE.Scene; camera: THREE.Perspectiv
     near: (x: number, z: number, radius: number) => crowd.near(x, z, radius),
     rider: (id: number) => crowd.rider(id),
     lose: (id: number): void => crowd.lose(id),
-    /** `hour` of the day, 0 to 24. */
-    setHour(hour: number): void {
+    /** `hour` of the day, 0 to 24; `share` of the usual cyclists the weather lets out, 0 to 1. */
+    setDay(hour: number, share: number): void {
       crowd.hour = hour;
+      crowd.share = share;
     },
     /** After the traffic's own update. */
     update(dt: number): void {

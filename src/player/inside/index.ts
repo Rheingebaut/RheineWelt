@@ -2,8 +2,9 @@
 // feels, and puts the camera to his eyes. `Player` asks it once per physics step and once per picture.
 import * as THREE from 'three';
 import { isOn } from '../../core/switches';
+import { fromSeat } from '../../vehicles/paint';
 import { bakeLight } from '../../vehicles/cabin-look/light';
-import { dialGlow, dialsAt, roomIn } from '../../vehicles/cabin-look/surface';
+import { dialGlow, dialsAt, liftAt, roomIn, roomLift } from '../../vehicles/cabin-look/surface';
 import { lampOn } from '../../world/night/dark';
 import type { VehicleGauge } from '../../core/types';
 import type { VehicleKind } from '../../vehicles/kinds';
@@ -14,6 +15,8 @@ import { FlightDeck } from './flight';
 import { Head, type LookInput } from './head';
 import type { Place } from './place';
 import { blindBehind, classOf } from './styles';
+
+const BRIGHT = isOn('brightCabins');
 
 export const hasSeat = (k: VehicleKind): boolean => (k.group === 'air' && isOn('airCockpits')) || classOf(k.profile, k.group) !== null;
 
@@ -57,6 +60,7 @@ export class Inside {
       }
     }
     c.show(true);
+    fromSeat.value = 1;
     return c;
   }
 
@@ -65,10 +69,17 @@ export class Inside {
     if (!this.now) return;
     this.now.show(false);
     this.now = null;
+    fromSeat.value = 0;
+    roomLift.value = 1;
     this.light = null;
     dialGlow.value.setScalar(0);
     this.head.reset();
     this.last = null;
+  }
+
+  /** The place he looks from now. */
+  get place(): Place | null {
+    return this.now;
   }
 
   get active(): boolean {
@@ -101,6 +112,7 @@ export class Inside {
     c.update(car, gauge, dt, atOnce);
     const fine = c instanceof Cockpit && isOn('cabinLook') ? c : null;
     if (fine) this.work(fine, dt);
+    if (BRIGHT) roomLift.value = liftAt(lampOn(0.2));
 
     view.root.updateMatrixWorld(true);
     // turned round he leans to the middle and sees out between the seats
@@ -111,7 +123,7 @@ export class Inside {
     view.body.localToWorld(camera.position);
     camera.quaternion.copy(view.root.quaternion).multiply(view.body.quaternion).multiply(this.turn.setFromEuler(this.euler.set(head.pitch - c.down * (1 - Math.max(round, under)) - (c.over?.down ?? 0) * over, head.yaw, head.roll)));
     if (fine) {
-      dialGlow.value.set(fine.style.look.night).multiplyScalar(0.0026 * lampOn(0.2));
+      dialGlow.value.set(fine.glow).multiplyScalar(0.0026 * lampOn(0.2));
       camera.updateMatrixWorld();
       fine.hood.localToWorld(dialsAt.value.set(0, 0, 0.05)).applyMatrix4(camera.matrixWorldInverse);
     }

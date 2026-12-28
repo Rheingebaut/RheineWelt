@@ -1,22 +1,21 @@
-// The map screen (M, touchpad or Share): the whole area, north up. The ground is painted once
-// into an off-screen picture; names, routes and symbols are drawn on top of it. When the view
-// rests, the visible part is painted again in full sharpness. Names of businesses come from
-// src/core/names.ts only.
+// The map screen (M, touchpad or Share): the whole area, north up. The ground with its names
+// comes as squares painted beside the game (pictures.ts, docs/dev/map.md); routes and symbols are drawn on
+// top of it in every picture. Names of businesses come from src/core/names.ts only.
 import type { PadSymbol } from '../../core/controller';
 import { explored, uncovered } from '../../core/explored';
 import { isOn } from '../../core/switches';
 import type { Events } from '../../core/events';
-import type { Bounds, WorldApi } from '../../core/types';
+import type { WorldApi } from '../../core/types';
 import { h, show } from '../dom';
 import type { Prompts } from '../prompts';
 import { symbol } from '../symbols';
 import { Cover } from './cover';
-import type { MapData, MapMark } from './data';
+import type { MapMark } from './data';
 import { toGround, toPicture, type Ground, type MapView, type Point } from './geometry';
 import { FONT, INK, SHEET, ink, land } from '../look';
-import { joinStreets, layoutLabels, PLACE_FONT, STREET_FONT, wrapPlaces, type Labels, type PlaceLabel, type Street } from './labels';
-import { Painter } from './paint';
-import { inTheOpen, Pieces } from './pieces';
+import { MAX_ZOOM, START_ZOOM } from './levels';
+import { LAND, Painter } from './paint';
+import type { ScreenView } from './pictures';
 import { createRadar, type Radar } from './radar';
 import { MapState, metres, strokeRoute } from './state';
 import { COURSE, MANY_KINDS, RACE_KINDS, TOWN_KINDS, drawPlayer, drawStar, drawSymbol, KINDS, spread, sprite, SYMBOLS, type SymbolKind } from './symbols';
@@ -26,7 +25,7 @@ export interface MapScreen {
   radar: Radar;
   readonly isOpen: boolean;
   /** `jump` = opened to pick a place to jump to: click, Space or cross jump instead of setting the way-point. */
-  open(jump?: boolean): void;
+  open(): void;
   close(): void;
   /** Controller: moves the view by screen pixels, zooms around the middle. */
   pan(right: number, down: number): void;
@@ -41,11 +40,6 @@ export interface MapScreen {
   debugState(): Record<string, unknown>;
 }
 
-const BASE_SCALE = 3; // pixels per metre of the prepared picture …
-const BASE_SIDE = 4096; // … and its longest side at most
-const MAX_ZOOM = 8;
-const START_ZOOM = 1.6;
-const PIECE = 500; // metres of it painted at a time
 const JUMP_ZOOM = 2.4;
 /** Hatched land shown around the area when zoomed out, metres. */
 const BORDER = 130;
@@ -55,7 +49,7 @@ const SNAP = 15;
 const BUSINESS_ZOOM = 1.25;
 /** … and the many places of jobs from here on. */
 const JOBS_ZOOM = 0.35;
-const ALWAYS: SymbolKind[] = ['way', 'goal', 'car', 'race', 'circuit', 'checkpoint', 'speedtrap', 'duel', 'drift', 'garage', 'dealer', 'tuner', 'delivery', 'taxi', 'ambulance', 'line', 'flucht', 'air', 'camp', 'jump', 'trail', 'event', 'shop', 'stop'];
+const ALWAYS: SymbolKind[] = ['way', 'goal', 'car', 'race', 'circuit', 'checkpoint', 'speedtrap', 'duel', 'drift', 'garage', 'dealer', 'tuner', 'delivery', 'taxi', 'ambulance', 'fire', 'line', 'flucht', 'air', 'camp', 'amphibian', 'jump', 'trail', 'event', 'history', 'shop', 'stop'];
 /** Beyond the world. With the cover "not explored" would promise that one can go there. */
 const BEYOND = isOn('mapFog') ? { edge: 'hier endet die Karte', click: 'Hier endet die Karte.' } : { edge: 'noch nicht erkundet', click: 'Dieses Gebiet ist noch nicht erkundet.' };
 
@@ -79,28 +73,19 @@ export function createMap(events: Events, world: WorldApi, onClose: () => void, 
   show(note, false);
   const g = canvas.getContext('2d')!;
 
+  /** For the hatching beyond the world. */
   let painter: Painter | null = null;
-  let base: HTMLCanvasElement | null = null;
-  /** What is still to paint of `base`. */
-  let pieces: Pieces | null = null;
-  let painting = false;
-  let sharp: { canvas: HTMLCanvasElement; cx: number; cz: number; zoom: number } | null = null;
-  let streets: Street[] = [];
-  let places: PlaceLabel[] = [];
-  let labels: Labels | null = null;
-  /** The names of places the player knows, and what they were picked from. */
-  let shownLabels: (Labels & { from: Labels; version: number }) | null = null;
+  /** What the last picture showed of the ground. */
+  let ground = { level: 0, missing: 0 };
   /** Over what he has not seen yet; null = the whole map is known. */
   let cover: Cover | null = null;
   let drawMs = 0;
 
   let isOpen = false;
-  let jumping = false;
   let cx = 0;
   let cz = 0;
   let zoom = START_ZOOM;
   let frame = 0;
-  let settle = 0;
   let noteTimer = 0;
   let last = 0;
   const held = new Set<string>();
@@ -117,7 +102,8 @@ export function createMap(events: Events, world: WorldApi, onClose: () => void, 
     help.replaceChildren(
       ...(prompts.device === 'pad'
         ? [
-            ...(jumping ? [item(...s('cross'), 'hierhin springen')] : [item(...s('cross'), 'Wegpunkt setzen / löschen'), ...(isOn('mapJump') ? [item(...s('square'), 'hierhin springen')] : [])]),
+            item(...s('cross'), 'Wegpunkt setzen / löschen'),
+            ...(isOn('mapJump') ? [item(...s('square'), 'hierhin springen')] : []),
             item(...s('LS'), 'verschieben'),
             item(...s('L2', 'R2'), 'Zoom'),
             item(...s('up', 'down'), 'Legende'),
@@ -125,7 +111,8 @@ export function createMap(events: Events, world: WorldApi, onClose: () => void, 
             item(...s('circle'), 'schließen'),
           ]
         : [
-            ...(jumping ? [item('Klick oder Leertaste: hierhin springen')] : [item('Klick oder Leertaste: Wegpunkt setzen / löschen'), ...(isOn('mapJump') ? [item('J: hierhin springen')] : [])]),
+            item('Klick oder Leertaste: Wegpunkt setzen / löschen'),
+            ...(isOn('mapJump') ? [item('J: hierhin springen')] : []),
             item('Ziehen oder W A S D: verschieben'),
             item('Mausrad oder + / −: Zoom'),
             item('Tab: Legende, Q / E: voriges / nächstes'),
@@ -137,70 +124,34 @@ export function createMap(events: Events, world: WorldApi, onClose: () => void, 
   }
 
   events.on('area.ready', () => {
-    const data = state.data!;
-    const b = data.bounds;
-    painter = new Painter(data);
-    if (isOn('mapFog')) cover = new Cover(b, redraw);
-    const scale = Math.min(BASE_SCALE, BASE_SIDE / Math.max(b.x1 - b.x0, b.z1 - b.z0));
-    const picture = document.createElement('canvas');
-    picture.width = (b.x1 - b.x0) * scale;
-    picture.height = (b.z1 - b.z0) * scale;
-    const c = picture.getContext('2d')!;
-    c.scale(scale, scale);
-    c.translate(-b.x0, -b.z0);
-    base = picture;
-    // a whole city takes seconds: painted piece by piece while the machine has time, the rest when the map is opened
-    const parts: Bounds[] = [];
-    const step = Math.ceil(PIECE * scale);
-    for (let i = 0; i < picture.width; i += step) {
-      for (let j = 0; j < picture.height; j += step) {
-        // whole pixels, so that no seam is seen
-        parts.push({ x0: b.x0 + i / scale, z0: b.z0 + j / scale, x1: b.x0 + (i + step) / scale, z1: b.z0 + (j + step) / scale });
-      }
-    }
-    pieces = new Pieces(parts, (part) => {
-      c.save();
-      c.beginPath();
-      c.rect(part.x0, part.z0, part.x1 - part.x0, part.z1 - part.z0);
-      c.clip();
-      painter!.paint(c, scale, part, { lit });
-      c.restore();
-      sharp = null; // painted before this came to light
-    }, explored);
-    // with the cover it is only known after the save is read what lies in the open
-    if (!isOn('mapFog')) paintOn();
+    const { data } = state;
+    painter = new Painter({ ...data!, streets: [], tunnels: [], rails: [], water: [], areas: [], blocks: [] });
+    if (isOn('mapFog')) cover = new Cover(data!.bounds, redraw);
   });
-  const lit = (part: Bounds): boolean => inTheOpen(explored(), part);
-  /** Paints what is due while the machine has time. */
-  function paintOn(): void {
-    if (painting || !pieces?.waiting) return;
-    painting = true;
-    requestIdleCallback((idle) => {
-      while (idle.timeRemaining() > 8 && pieces!.next());
-      painting = false;
-      paintOn();
-    });
-  }
-  if (isOn('mapFog')) {
-    let started = false;
-    events.on('game.start', () => {
-      started = true;
-      paintOn();
-    });
-    events.on('player.moved', () => started && paintOn());
-  }
-  /** What is still missing for the first look at the map. */
-  function complete(data: MapData): void {
-    while (pieces?.next());
-    if (streets.length || places.length) return;
-    streets = joinStreets(data.streets);
-    places = wrapPlaces(data.places);
-  }
+  state.onPicture = redraw;
+
+  // ---- while he plays: what the map will show when it is opened here
+  /** Metres to go before the squares ahead are looked at again. */
+  const STEP = 60;
+  let started = false;
+  let looked: (Ground & { version: number }) | null = null;
+  events.on('game.start', () => {
+    started = true;
+    looked = null;
+  });
+  events.on('player.moved', ({ x, z }) => {
+    const version = explored()?.version ?? 0;
+    if (!started || isOpen || !state.pictures || (looked?.version === version && Math.hypot(looked.x - x, looked.z - z) < STEP)) return;
+    looked = { x, z, version };
+    state.pictures.ahead({ cx: x, cz: z, zoom: START_ZOOM, width: window.innerWidth, height: window.innerHeight, dpr: window.devicePixelRatio || 1 });
+    state.pictures.feedAhead();
+  });
 
   // ---------------------------------------------------------------- view
   const width = (): number => canvas.clientWidth;
   const height = (): number => canvas.clientHeight;
   const view = (): MapView => ({ cx, cz, scale: zoom, up: 0, ox: width() / 2, oy: height() / 2 });
+  const screen = (): ScreenView => ({ cx, cz, zoom, width: width(), height: height(), dpr: window.devicePixelRatio || 1 });
 
   function clampView(): void {
     const b = state.data?.bounds ?? world.bounds;
@@ -223,11 +174,8 @@ export function createMap(events: Events, world: WorldApi, onClose: () => void, 
     if (isOpen && !frame) frame = requestAnimationFrame(tick);
   }
 
-  /** The view moved: draw now, sharpen when it rests. */
   function moved(): void {
     clampView();
-    clearTimeout(settle);
-    settle = window.setTimeout(sharpen, 120);
     redraw();
   }
 
@@ -255,34 +203,12 @@ export function createMap(events: Events, world: WorldApi, onClose: () => void, 
     draw();
   }
 
-  /** Paints the visible part once more with the exact number of pixels. */
-  function sharpen(): void {
-    if (!isOpen || !painter) return;
-    const dpr = window.devicePixelRatio || 1;
-    const c = sharp?.canvas ?? document.createElement('canvas');
-    c.width = canvas.width;
-    c.height = canvas.height;
-    const s = c.getContext('2d')!;
-    s.scale(dpr, dpr);
-    s.translate(width() / 2, height() / 2);
-    s.scale(zoom, zoom);
-    s.translate(-cx, -cz);
-    const from = toGround(view(), 0, 0);
-    const to = toGround(view(), width(), height());
-    painter.paint(s, zoom, { x0: from.x, z0: from.z, x1: to.x, z1: to.z }, { lit });
-    sharp = { canvas: c, cx, cz, zoom };
-    redraw();
-  }
-
   // ---------------------------------------------------------------- symbols
-  /** Stops, shops and the like of the map data, where the player has been. */
-  const town = (): MapMark[] => (state.data?.marks ?? []).filter((m) => uncovered(m.x, m.z));
-
   /** All symbols of a kind, the nearest to the player first. */
   function all(kind: LegendKind): (Ground & { id: string })[] {
     const me = state.me;
     if (kind === 'me') return me ? [{ id: 'me', x: me.x, z: me.z }] : [];
-    const list = [...state.marks(), ...town()].filter((m) => m.kind === kind);
+    const list = [...state.marks(), ...state.townMarks()].filter((m) => m.kind === kind);
     return me ? list.sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z)) : list;
   }
 
@@ -290,10 +216,11 @@ export function createMap(events: Events, world: WorldApi, onClose: () => void, 
   function visible(): Shown[] {
     const v = view();
     const put = (m: MapMark): Shown => ({ id: m.id, kind: m.kind, label: m.label, ...(m.star && { star: true }), ...toPicture(v, m.x, m.z), ground: { x: m.x, z: m.z } });
-    const inside = (m: Shown): boolean => m.x > -20 && m.y > -20 && m.x < width() + 20 && m.y < height() + 20;
-    const list = spread(state.marks().filter((m) => zoom >= JOBS_ZOOM || !MANY_KINDS.includes(m.kind) || m.kind === selected).map(put).filter(inside), 22);
-    const others = town().filter((m) => zoom >= BUSINESS_ZOOM || ALWAYS.includes(m.kind) || m.kind === selected);
-    return [...list, ...others.map(put).filter(inside)];
+    const [reachX, reachZ] = [(width() / 2 + 20) / zoom, (height() / 2 + 20) / zoom];
+    const inside = (m: MapMark): boolean => Math.abs(m.x - cx) < reachX && Math.abs(m.z - cz) < reachZ;
+    const list = spread(state.marks().filter((m) => zoom >= JOBS_ZOOM || !MANY_KINDS.includes(m.kind) || m.kind === selected).filter(inside).map(put), 22);
+    const others = state.townMarks().filter((m) => inside(m) && (zoom >= BUSINESS_ZOOM || ALWAYS.includes(m.kind) || m.kind === selected));
+    return [...list, ...others.map(put)];
   }
 
   const pointer = (): Point => mouse ?? { x: width() / 2, y: height() / 2 };
@@ -317,11 +244,11 @@ export function createMap(events: Events, world: WorldApi, onClose: () => void, 
     noteTimer = window.setTimeout(() => show(note, false), 2600);
   }
 
-  /** The symbol or the spot there; outside the area, and where the player has not been (`anywhere`: also there), it says so and returns null. */
-  function placeAt(p: Point, anywhere = false): Ground | null {
+  /** The symbol or the spot there; outside the area, and where the player has not been, it says so and returns null. */
+  function placeAt(p: Point): Ground | null {
     const to = symbolAt(p)?.ground ?? toGround(view(), p.x, p.y);
     if ((state.data?.explored ?? []).some((r) => to.x >= r.x0 && to.x <= r.x1 && to.z >= r.z0 && to.z <= r.z1)) {
-      if (anywhere || uncovered(to.x, to.z)) return to;
+      if (uncovered(to.x, to.z)) return to;
       say('Hier warst du noch nicht. Fahr hin, dann kennt es die Karte.');
       return null;
     }
@@ -330,7 +257,7 @@ export function createMap(events: Events, world: WorldApi, onClose: () => void, 
   }
 
   function jumpTo(p: Point): void {
-    const to = placeAt(p, jumping); // the cheat goes everywhere
+    const to = placeAt(p);
     if (!to) return;
     onClose();
     events.emit('map.jump', { x: to.x, z: to.z });
@@ -338,7 +265,6 @@ export function createMap(events: Events, world: WorldApi, onClose: () => void, 
 
   /** One button: sets the way-point, moves it, or clears it when it lies there already. */
   function markAt(p: Point): void {
-    if (jumping) return jumpTo(p);
     const way = state.waypoint && toPicture(view(), state.waypoint.x, state.waypoint.z);
     if (way && Math.hypot(way.x - p.x, way.y - p.y) < SNAP) return clearWay();
     const to = placeAt(p);
@@ -364,13 +290,16 @@ export function createMap(events: Events, world: WorldApi, onClose: () => void, 
   // ---------------------------------------------------------------- legend
   let shownKinds: LegendKind[] = [];
   function drawLegend(): void {
-    const racing = RACE_KINDS.some((k) => all(k).length > 0);
-    shownKinds = (['me', ...KINDS] as LegendKind[]).filter((k) => all(k).length > 0 && !(racing && k !== 'me' && TOWN_KINDS.includes(k)));
+    const marks = state.marks();
+    const count = new Map<LegendKind, number>(state.me ? [['me', 1]] : []);
+    for (const list of [marks, state.townMarks()]) for (const m of list) count.set(m.kind, (count.get(m.kind) ?? 0) + 1);
+    const racing = RACE_KINDS.some((k) => count.has(k));
+    shownKinds = (['me', ...KINDS] as LegendKind[]).filter((k) => count.has(k) && !(racing && k !== 'me' && TOWN_KINDS.includes(k)));
     if (!shownKinds.includes(selected)) selected = 'me';
     const lastRace = shownKinds.filter((k) => (RACE_KINDS as readonly LegendKind[]).includes(k)).pop();
     legendRows.replaceChildren(
       ...shownKinds.flatMap((k) => {
-        const n = all(k).length;
+        const n = count.get(k)!;
         const row = h('div', { class: `row${k === selected ? ' on' : ''}` }, legendPicture(k), h('span', { class: 'label' }, k === 'me' ? 'Du' : SYMBOLS[k].title), h('span', { class: 'count' }, n > 1 ? String(n) : ''));
         row.dataset.kind = k;
         row.addEventListener('click', () => {
@@ -378,7 +307,7 @@ export function createMap(events: Events, world: WorldApi, onClose: () => void, 
           jump(1);
         });
         // what the star means, right below the races; nothing to choose
-        return k === lastRace && state.marks().some((m) => m.star) ? [row, h('div', { class: 'row star' }, starPicture(), h('span', { class: 'label' }, 'Besondere Strecke'))] : [row];
+        return k === lastRace && marks.some((m) => m.star) ? [row, h('div', { class: 'row star' }, starPicture(), h('span', { class: 'label' }, 'Besondere Strecke'))] : [row];
       }),
     );
     legendRows.querySelector('.on')?.scrollIntoView({ block: 'nearest' });
@@ -426,28 +355,22 @@ export function createMap(events: Events, world: WorldApi, onClose: () => void, 
       canvas.height = Math.round(hgt * dpr);
     }
     const { data } = state;
-    if (!base || !data || !painter) return;
-    complete(data);
+    if (!data || !painter || !state.pictures) return;
     const v = view();
     const at = (p: Ground): Point => toPicture(v, p.x, p.z);
     const b = data.bounds;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     painter.paintHatch(g, w, hgt, -cx * zoom, -cz * zoom);
     const corner = toPicture(v, b.x0, b.z0);
-    if (sharp && sharp.cx === cx && sharp.cz === cz && sharp.zoom === zoom && sharp.canvas.width === canvas.width) {
-      g.setTransform(1, 0, 0, 1, 0, 0);
-      g.drawImage(sharp.canvas, 0, 0);
-      g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    } else {
-      g.imageSmoothingQuality = 'high';
-      g.drawImage(base, corner.x, corner.y, (b.x1 - b.x0) * zoom, (b.z1 - b.z0) * zoom);
-    }
+    g.fillStyle = LAND;
+    g.fillRect(corner.x, corner.y, (b.x1 - b.x0) * zoom, (b.z1 - b.z0) * zoom);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    ground = state.pictures.draw(g, screen());
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
     const grid = explored();
     if (cover && grid && !grid.all) g.drawImage(cover.get(grid), corner.x, corner.y, (b.x1 - b.x0) * zoom, (b.z1 - b.z0) * zoom);
     drawBorder(v, w, hgt);
 
-    if (labels?.zoom !== zoom) labels = layoutLabels(g, zoom, places, streets);
-    drawNames(at, w, hgt, known(labels));
     if (state.course) strokeRoute(g, [{ dashed: false, points: state.course.map(at) }], COURSE, 10);
     for (const r of state.routes()) {
       strokeRoute(g, r.track.pieces().map((c) => ({ dashed: c.dashed, points: c.points.map(at) })), r.color, 6);
@@ -496,48 +419,6 @@ export function createMap(events: Events, world: WorldApi, onClose: () => void, 
     if (hgt - c.y > 110) g.fillText(BEYOND.edge, midX, c.y + 26); // above the help line
     if (a.x > 190) g.fillText(BEYOND.edge, Math.max(a.x / 2, a.x - 78), midY);
     if (w - c.x > 190) g.fillText(BEYOND.edge, Math.min((w + c.x) / 2, c.x + 78), midY);
-  }
-
-  /** The names where the player has been; picked again only when the grid or the zoom has changed. */
-  function known(all: Labels): Labels {
-    const version = explored()?.version ?? 0;
-    if (!cover) return all;
-    if (shownLabels?.from !== all || shownLabels.version !== version) {
-      const { zoom } = all;
-      shownLabels = { from: all, version, zoom, streets: all.streets.filter((l) => l.glyphs.every((c) => uncovered(c.x, c.z))), places: all.places.filter((l) => uncovered(l.x, l.z)) };
-    }
-    return shownLabels;
-  }
-
-  function drawNames(at: (p: Ground) => Point, w: number, hgt: number, { streets, places }: Labels): void {
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.lineJoin = 'round';
-    // all outlines first, so that no letter is cut by the outline of the next
-    for (const pass of ['strokeText', 'fillText'] as const) {
-      g.font = `600 ${STREET_FONT}px ${FONT}`;
-      g.strokeStyle = ink(0.94);
-      g.fillStyle = '#ffffff';
-      g.lineWidth = 3.4;
-      for (const l of streets) {
-        for (const c of l.glyphs) {
-          const p = at(c);
-          if (p.x < -20 || p.y < -20 || p.x > w + 20 || p.y > hgt + 20) continue;
-          g.save();
-          g.translate(p.x, p.y);
-          g.rotate(c.angle);
-          g[pass](c.ch, 0, 0);
-          g.restore();
-        }
-      }
-      for (const l of places) {
-        const size = l.look === 'district' ? 21 : PLACE_FONT;
-        g.font = `600 ${size}px ${FONT}`;
-        g.fillStyle = l.look === 'water' ? '#a8dcff' : l.look === 'green' ? '#a9dcae' : '#ffe2a3';
-        const p = at(l);
-        l.lines.forEach((t, i) => g[pass](t, p.x, p.y + (l.below ?? 0) + (i - (l.lines.length - 1) / 2) * size * 1.15));
-      }
-    }
   }
 
   function drawCrosshair(x: number, y: number): void {
@@ -657,7 +538,7 @@ export function createMap(events: Events, world: WorldApi, onClose: () => void, 
         e.preventDefault();
         markAt(pointer());
       } else if (e.code === 'KeyJ') {
-        if (jumping || isOn('mapJump')) jumpTo(pointer()); // a tool, see the switch mapJump
+        if (isOn('mapJump')) jumpTo(pointer()); // a tool, see the switch mapJump
       }
       else if (e.code === 'Backspace' || e.code === 'Delete') clearWay();
       else if (e.code === 'KeyM' || e.code === 'Escape') onClose();
@@ -673,10 +554,9 @@ export function createMap(events: Events, world: WorldApi, onClose: () => void, 
     get isOpen() {
       return isOpen;
     },
-    open(jump = false) {
+    open() {
       if (isOpen) return;
       isOpen = true;
-      jumping = jump;
       drawHelp();
       show(el, true);
       show(note, false);
@@ -695,6 +575,8 @@ export function createMap(events: Events, world: WorldApi, onClose: () => void, 
       held.clear();
       drag = null;
       show(el, false);
+      state.pictures?.close();
+      looked = null;
     },
     pan(right, down) {
       if (!right && !down) return;
@@ -712,19 +594,19 @@ export function createMap(events: Events, world: WorldApi, onClose: () => void, 
       markAt(pointer());
     },
     jumpHere: () => {
-      // the map's own jump is a tool (switch mapJump); opened to pick a place (a cheat) it always jumps
-      if (!jumping && !isOn('mapJump')) return;
+      if (!isOn('mapJump')) return;
       mouse = null;
       jumpTo(pointer());
     },
     debugState: () => ({
       open: isOpen,
-      jumping,
       cx,
       cz,
       zoom,
       /** Script milliseconds of the last picture. */
       drawMs,
+      /** The zoom step of the ground, how many of its squares in view are not painted yet, and what is kept. */
+      ground: { ...ground, ...state.pictures?.debugState() },
       legend: shownKinds,
       selected,
       waypoint: state.waypoint,
@@ -745,12 +627,16 @@ function starPicture(): HTMLCanvasElement {
   return c;
 }
 
+const legendPictures = new Map<LegendKind, HTMLCanvasElement>();
 function legendPicture(k: LegendKind): HTMLCanvasElement {
+  const known = legendPictures.get(k);
+  if (known) return known;
   const c = document.createElement('canvas');
   const size = 24;
   c.width = c.height = size * 2;
   const g = c.getContext('2d')!;
   if (k === 'me') drawPlayer(g, size, size, 0, 38);
   else g.drawImage(sprite(k, size, 2), 0, 0);
+  legendPictures.set(k, c);
   return c;
 }

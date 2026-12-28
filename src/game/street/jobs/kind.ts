@@ -13,6 +13,10 @@ export interface JobPlace {
   z: number;
   /** The street its mark belongs to; without it (or none of that name near) the nearest named street. */
   street?: string;
+  /** [x, z] on a way one can drive, where its mark belongs instead (addresses.ts, `atStreet`). */
+  gate?: readonly number[];
+  /** [x, z, compass degrees]: its mark stands exactly there and that way, without a search along the kerb. */
+  stand?: readonly number[];
 }
 
 /** What is kept of a place. */
@@ -70,6 +74,8 @@ export interface JobKind {
   excuses?: readonly string[];
   /** Somebody else's vehicle of this sort may be taken for this job: no theft while the job runs in it, nor for a short way or a minute without (duty.ts). */
   duty?(vehicle: { kind: string; line?: string }): boolean;
+  /** Its vehicle drives with the blue light on. */
+  siren?: boolean;
   /** The row that offers the next round on the plate at the end. */
   again: string;
   /** A sentence for that plate when these good rounds have opened something. */

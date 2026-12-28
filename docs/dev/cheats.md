@@ -7,17 +7,14 @@ The cars stand here under their invented names (`src/core/names.ts` decides whic
 
 | Cheat (id) | Word | L1 + R1 and … |
 |---|---|---|
-| Fliegen (`fly`) | hochhaus | up, up, triangle |
 | 100 € (`money`) | zuschuss | down, right, circle |
 | Ärger weg (`calm`) | schuldlos | down, down, circle |
 | Tag und Nacht (`time`) | schlafsack | left, down, triangle |
 | Anderes Wetter (`weather`) | wischiwaschi | right, down, triangle |
-| Hinspringen (`jump`): to the mark on the map, else one place after the other | huschhusch | up, right, triangle |
-| Auf der Karte springen (`map`) | zauberfinger | right, right, triangle |
 | Karte aufdecken (`uncover`, only with the switch `mapFog`); again: covered as before | landkarte | left, up, cross |
-| Fahrzeug heil und auf die Räder (`mend`) | flickflack | up, down, square |
-| Dachzelt (`tent`): on the big off-roader beside or under the player: closed, open, off | dachzelt | down, up, square |
-| Motor ohne Grenze (`speed`) | zackzack | right, up, circle |
+| Fahrzeug reparieren (`mend`): the one he sits in, else his nearest: body, tyres, engine, and back on its wheels | flickflack | up, down, square |
+| Zur Markierung springen (`jump`): to the way-point set on the map, with the vehicle he sits in; without one it says so | huschhusch | up, right, triangle |
+| Karriere: ein Level weiter (`career`) | aufstieg | up, right, circle |
 | Bildzeit (`frames`) | guckuck | down, up, cross |
 | Kombi (`vehicle:estate`) | schulausflug | left, left, square |
 | Kombi mit Dachzelt (`vehicle:estate_camper`) | dachterrasse | down, up, triangle |
@@ -41,8 +38,20 @@ The cars stand here under their invented names (`src/core/names.ts` decides whic
 | Donau Achter Langstrecke, offener Rennwagen (`vehicle:proto_silver`) | silberpfeil | up, left, triangle |
 | Falkner Zwölf Kurzheck, Rennwagen von 1970 (`vehicle:flat_twelve`) | kurzheck | up, down, triangle |
 | Harlan Vierzig, Rennwagen der Sechziger (`vehicle:gt_sixties`) | flachmann | down, down, triangle |
+| Falkner Neun Hybrid, Rennwagen von 2015 (`vehicle:proto_hybrid_v4`) | zukunftsmusik | left, left, cross |
+| Aokawa Raijin Hybrid, Rennwagen von 2016 (`vehicle:proto_hybrid_v6`) | donnerwetter | left, right, cross |
+| Ammer Acht Hybrid, Rennwagen von 2023 (`vehicle:proto_hybrid_v8`) | akkuladung | left, down, cross |
 | Donau Drei, der Kompakte von 2000 (`vehicle:hatch_2000`) | schlipstraeger | down, left, triangle |
 | Donau Sechs, die große Limousine von 1997 (`vehicle:saloon_1997`) | dienstwagen | down, right, triangle |
+| Karo Dreikant, der kleine erste Wagen (`vehicle:hatch_small`) | fahranfaenger | up, up, circle |
+| Karo Wabe Sechzehn, der Eckige der Achtziger (`vehicle:hatch_gti`) | kurvenkarussell | right, right, circle |
+| Rautal Sechs, Limousine mit sechs Zylindern (`vehicle:saloon_90s`) | linkespur | right, down, circle |
+| Karo Kontor Acht, Kombi mit acht Zylindern (`vehicle:estate_w8`) | wolfimpelz | right, left, circle |
+| Rautal Rochen, flaches Coupé von 1972 (`vehicle:coupe_70s`) | fuchsschwanz | up, left, circle |
+| Fulvani Rondine, der rote Mittelmotorwagen (`vehicle:sport_italian`) | dolcevita | right, right, cross |
+| Filder Silberschwinge, der mit den Türen im Dach (`vehicle:gullwing`) | fluegeltuer | up, down, cross |
+| Karo Kugel, rund und cremefarben (`vehicle:small_sixties`) | kugelblitz | down, left, circle |
+| Harlan Sheriff, alter Streifenwagen aus Amerika (`vehicle:patrol_70s`) | sheriffstern | right, down, cross |
 | Fahrrad (`vehicle:bicycle`) | klapprad | down, left, cross |
 | BMX (`vehicle:bmx`) | hopsassa | down, right, cross |
 | Moped (`vehicle:moped`) | fuffziger | up, left, cross |
@@ -59,14 +68,13 @@ The cars stand here under their invented names (`src/core/names.ts` decides whic
 
 A boat is put into the nearest open water within 60 m, everything else on free level ground in front of the player.
 
-Flying: W A S D / left stick, up Space / R2, down Q / L2, fast Shift / cross, land R / touchpad held. House walls,
-bridges and ground stop the figure; lamp posts, fences, trees and vehicles do not. Landing goes to the nearest free
-ground under the open sky; whoever has sunk onto a roof or a bridge deck stays there.
-
-Jumping anywhere: on the map (M) point somewhere and press **J** (controller: square at the crosshair). The cheat *Auf der
-Karte springen* opens the map so that a plain click, Space or cross jumps. On a bridge one lands on its deck; on foot
+There is no cheat for flying, for an engine without limit or for the roof tent (the owner took them out in version 146).
+The jump goes to the way-point only. Tests and looks can also jump from the map itself: with `?on=mapJump` point somewhere on the map (M) and press
+**J** (controller: square at the crosshair), or raise `map.jump`. All of them land alike: on a bridge one lands on its deck, over a tunnel on the street above it; on foot
 right at the point, from water on the bank, from a house on the nearest street or path; a vehicle on the nearest street
 and along it, a boat in open water. The rule is `jumpSpot` in `src/cheats/spots.ts`.
+
+The key of the camera (K) begins many words: in the open it waits 0.45 s for the next letter (`LATE` in `codes.ts`), then the camera comes out.
 
 ## In a play-through test
 
@@ -84,11 +92,9 @@ g.player.enterVehicle();
 |---|---|
 | `spawn(kind, where?)` | `where`: a place id (`regions/de-0211-duesseldorf/content/places`) or `{ x, z, y?, compassDeg? }`; without it in front of the player. `y` = on the floor nearest to that height (bridge deck). Takes the exact spot if it is free, else the nearest free one |
 | `run(id)` | uses a cheat as the player would, with message and mark in the save; false = did not work here |
-| `extras.fly(true / false)` | take off / glide down (up to 3.5 s; wait until `extras.flying` is false) |
-| `extras.jumpTo(id)` | player, with his car, on free ground there; ids: `extras.state().places` |
-| `extras.jumpAnywhere({ x, z })` | what the map does; false = no room within 200 m |
-| `extras.setNight(on)`, `extras.setUnlimited(on)` | |
-| `extras.state()` | `flying, landing, height, unlimited, night, frames, weather, places` |
+| `extras.jumpAnywhere({ x, z })` | the jump at once, without making the place ready first; false = no room within 200 m |
+| `extras.setNight(on)` | |
+| `extras.state()` | `night, frames, weather` |
 | `open()` | the list, as from the bag |
 | `state()` | `used, cheats, vehicles` |
 

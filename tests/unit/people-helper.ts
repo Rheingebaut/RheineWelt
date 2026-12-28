@@ -59,7 +59,7 @@ export function makeLibrary(): FigureLibrary {
 }
 
 /** Grey picture with 8 bits: the ground classes. */
-function readGrey(path: string): { n: number; data: Uint8Array } {
+export function readGrey(path: string): { n: number; data: Uint8Array } {
   const b = readFileSync(path);
   const n = b.readUInt32BE(16);
   const parts: Buffer[] = [];

@@ -1,0 +1,61 @@
+{
+  "event": "promenade-ski",
+  "title": "Ski und Schießen am Schlossturm",
+  "intro": "Oktober 2005, Schnee aus der Halle auf der Rheinpromenade. Links und rechts im Takt abstoßen, fünf Scheiben treffen. Jeder Fehler kostet eine Runde um den Schlossturm.",
+  "about": "Snow track on the upper Rhine promenade and the castle square. Course, start and finish here are after the real sprint of October 2005; the range and the penalty loop round the castle tower are invented (docs/boulevard-ski.md). x, z in world metres, laid out between mapped trees, buildings and the river wall (OpenStreetMap, ODbL; official trees of the baked world).",
+  "track": [-6682, -8243.9, -6676.6, -8258.6, -6671.7, -8272.9, -6667.1, -8287.5, -6662.8, -8301.8, -6658.8, -8316.1, -6655, -8330.5, -6651.5, -8344.7, -6642.9, -8373.8, -6646.5, -8391, -6650.2, -8399, -6650.2, -8407, -6645.5, -8412.6, -6636.5, -8415.4, -6624.5, -8418.2, -6612, -8421.6, -6603.6, -8425.8, -6600.6, -8432.5, -6601, -8442, -6604.5, -8448.8, -6611, -8451.3, -6626, -8451.5, -6643, -8451.8, -6655.46, -8449.73, -6662.03, -8442.6, -6665, -8433.95, -6664, -8421, -6660.9, -8408.3, -6655.55, -8396, -6655.56, -8389.35, -6658.31, -8376.6, -6661.41, -8362.9, -6664.64, -8349.17, -6668.03, -8335.48, -6671.59, -8321.86, -6675.37, -8308.19, -6679.37, -8294.65, -6683.59, -8281.18, -6688.12, -8267.67, -6692.92, -8254.37, -6698, -8241.16, -6700.95, -8233.89, -6701.18, -8228.04, -6697.54, -8224.13, -6692.16, -8224.22, -6688.34, -8228.14],
+  "width": 6,
+  "start": [-6644.9, -8366.7],
+  "hills": [
+    {
+      "at": [-6665.5, -8292.6],
+      "height": 1.8,
+      "up": 24,
+      "top": 4,
+      "down": 32
+    }
+  ],
+  "range": {
+    "mats": -6606.3,
+    "targets": -6656,
+    "wall": -6657,
+    "lanes": [-8429.6, -8431.35, -8433.1, -8434.85, -8436.6, -8438.35, -8440.1, -8441.85],
+    "in": [-6602.6, -8426.5],
+    "out": [-6602.4, -8445]
+  },
+  "penalty": {
+    "x": -6627.5,
+    "z": -8472.5,
+    "straight": 0,
+    "radius": 12.8,
+    "gate": [-6627, -8451.5]
+  },
+  "arches": [
+    {
+      "at": [-6644.9, -8366.7],
+      "text": "START  ZIEL",
+      "colour": "#c4171f"
+    },
+    {
+      "at": [-6678.5, -8253.4],
+      "text": "0211 AM RHEIN",
+      "colour": "#1c4f96"
+    }
+  ],
+  "stands": [
+    {
+      "from": [-6596.6, -8428],
+      "to": [-6596.6, -8448],
+      "rows": 4,
+      "faces": "track"
+    }
+  ],
+  "banners": [
+    "0211 AM RHEIN",
+    "SKI AM SCHLOSSTURM",
+    "SCHNEE AUS DER HALLE",
+    "PRÜTTKES KIOSK",
+    "STRAFRUNDE",
+    "GLÜHWEIN HIER"
+  ]
+}

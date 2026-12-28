@@ -14,9 +14,13 @@ const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, dev
 setTimeout(() => (console.log('time is up'), process.exit(1)), 570_000).unref(); // a slot is ten minutes
 page.on('pageerror', (e) => console.log('page error:', e.message));
 await page.routeWebSocket(/.*/, () => {});
-await page.goto(`http://127.0.0.1:${process.env.PORT || 5183}/?start=schloss&as=player&off=clock,blaulicht,traffic,parkedCars`);
+await page.goto(`http://127.0.0.1:${process.env.PORT || 5183}/?start=schloss&as=player&on=fullWorld&off=clock,blaulicht,traffic,parkedCars`);
 await page.waitForFunction(() => window.__game?.isReady(), null, { timeout: 240_000 });
 await page.evaluate(() => { const g = window.__game; g.start(true); g.holdTime(true); g.setQuality('low'); g.setPreset('day'); g.weather?.setWeather('fair', { now: true }); });
+// a new game first puts the player beside his own car: let it, or it does so in the middle of the first drive
+await page.evaluate(() => window.__game.holdTime(false));
+await page.waitForTimeout(6000);
+await page.evaluate(() => window.__game.holdTime(true));
 for (const course of courses) {
   const [, id, from = '0', to = '1e9', top = '400', swing] = course.match(/^([\w-]+?)(?:@(\d+)-(\d+))?(?::(\d+))?(~)?$/);
   // the part of the course, metres from its start
@@ -48,6 +52,7 @@ for (const course of courses) {
         const letGo = await g.world.prepare([start, at(200)]);
         g.teleport(start.x, start.z);
         letGo();
+        g.advance(0.2); // the camera goes along, and the world loads around the camera
         await sleep(1000);
         const w = g.player.walkerPosition?.() ?? g.state().player.walker ?? g.state().player.car;
         const near = g.player.mode === 'car' ? g.state().player.car : w;
@@ -74,7 +79,7 @@ for (const course of courses) {
         for (let k = 0; k < 40; k++) { const [a, b] = [at(d), at(d + 0.5)]; if (Math.hypot(b.x - p.x, b.z - p.z) < Math.hypot(a.x - p.x, a.z - p.z)) d += 0.5; else break; }
         const v = Math.max(0, car.forwardSpeed());
         const far = at(d + 60 + v * 1.5);
-        if (g.world.standAt(far.x, far.z) === null) { if (++waits > 900) { events.push('the world does not come'); break; } await sleep(100); continue; }
+        if (g.world.standAt(far.x, far.z) === null) { if (++waits > 900) { events.push(`the world does not come: ${JSON.stringify({ far, car: p, camera: g.camera?.position })}`); break; } g.setInput({ forward: 0, right: 0, handbrake: true }); g.advance(0.05); await sleep(100); continue; }
         // how fast may it be: every bend ahead, with the way to brake for it
         let want = top / 3.6;
         for (let q = 0; q < 20 + (v * v) / 14; q += 5) {

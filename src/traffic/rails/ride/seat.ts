@@ -1,14 +1,17 @@
-// The rules of riding along as a passenger: which train takes him, what comes next, when he may get out and where.
-// The train knows nothing of him: it keeps to its timetable. No three.js in here.
+// The rules of riding along as a passenger: which train, tram or bus takes him, what comes next, when he may get out and where.
+// It knows nothing of him: it keeps to its timetable. No three.js in here.
 import type { Vec3 } from '../../../core/types';
-import { boxDistance } from '../../sim';
-import type { Train } from '../train';
+import type { Bus } from '../../bus';
+import { boxDistance, type Box } from '../../sim';
+import { Train } from '../train';
 import { samePlatform } from '../../../world/stations/plan';
 
 /** Metres from the side of any coach at which one can get in, and metres the rail may be above or below him: most platforms are not raised, some track lies on a bank. Less than from a street under the bridge. */
 const REACH = 6;
 /** … and from anywhere on the platform it stands at: some are 12 m wide. */
 const ACROSS = 14;
+/** … and from a bus on the road. */
+const AT_BUS = 3.4;
 const LEVEL = 4;
 const STILL = 0.3;
 /** Seconds before it leaves the last stop at which everybody has to be out. */
@@ -18,9 +21,11 @@ const MARK = 8;
 /** Metres beside the train where he gets out. */
 const ASIDE = 1.1;
 
+export type Carrier = Train | Bus;
+
 export interface SeatWorld {
-  /** Trains near the player that are vehicles now. */
-  trains(): readonly Train[];
+  /** Trains, trams and buses near the player that are vehicles now. */
+  vehicles(): readonly Carrier[];
   /** Height of what one stands on, null where there is nothing. */
   ground(x: number, z: number, nearY?: number): number | null;
 }
@@ -36,31 +41,31 @@ export interface Halt {
 }
 
 export class Seat {
-  train: Train | null = null;
+  train: Carrier | null = null;
   /** The body he sits in. */
   body = 0;
 
   constructor(private world: SeatWorld) {}
 
-  /** The train at a stop beside him, and the body nearest to him. At the front of a tram the driver's cab comes first (cab.ts). */
-  offer(at: Vec3): { train: Train; body: number } | null {
+  /** What stands at a stop beside him, and the body nearest to him. */
+  offer(at: Vec3): { train: Carrier; body: number } | null {
     if (this.train) return null;
-    let best: { train: Train; body: number } | null = null;
+    let best: { train: Carrier; body: number } | null = null;
     let least = ACROSS;
-    for (const train of this.world.trains()) {
-      if (train.hand || train.v > STILL || train.staying <= 0 || this.haltOf(train)?.last) continue;
+    for (const train of this.world.vehicles()) {
+      const rail = train.kind.rail;
+      if (train.hand || train.loose || train.v > STILL || train.staying <= 0 || this.haltOf(train)?.last) continue;
       train.boxes().forEach((b, body) => {
         const d = boxDistance(b, at.x, at.z);
-        if (d >= least || !b.solid || Math.abs((b.y ?? at.y) - at.y) > LEVEL || (d >= REACH && !this.across(at, b))) return;
+        if (d >= least || !b.solid || Math.abs((b.y ?? at.y) - at.y) > LEVEL || (rail ? d >= REACH && !this.across(at, b) : d >= AT_BUS)) return;
         [best, least] = [{ train, body }, d];
       });
     }
-    const found = best as { train: Train; body: number } | null;
-    return found && found.body === 0 && found.train.line.kind === 'tram' ? null : found;
+    return best;
   }
 
   /** Does the coach stand at the platform he is on? */
-  private across(at: Vec3, b: ReturnType<Train['boxes']>[number]): boolean {
+  private across(at: Vec3, b: Box): boolean {
     for (let f = 0.02; f < 1; f += 0.02) {
       const [x, z] = [at.x + (b.x - at.x) * f, at.z + (b.z - at.z) * f];
       // the first place beside the coach
@@ -69,14 +74,20 @@ export class Seat {
     return false;
   }
 
-  board(train: Train, body: number): void {
+  board(train: Carrier, body: number): void {
     this.train = train;
     // nobody rides in the engine: he takes the coach next to it
     this.body = train.parts[body]!.id === 'loco' ? body + (body ? -1 : 1) : body;
     train.carries = true;
   }
 
-  private haltOf(t: Train): Halt | null {
+  private haltOf(t: Carrier): Halt | null {
+    if (!(t instanceof Train)) {
+      const [next, ...more] = t.service!.stops;
+      if (!next) return null;
+      const here = t.v <= STILL && t.staying > 0;
+      return { name: next.name ?? '', metres: here ? 0 : Math.max(0, next.s - t.s - t.nose), here, last: !more.length && next.name === t.service!.last, side: 'right' };
+    }
     const marks = t.path.marks(t.kind.length);
     const stands = t.v <= STILL && t.staying > 0;
     // a stop is struck off its list when it leaves there, not when its front comes to the mark
@@ -100,8 +111,11 @@ export class Seat {
   /** At the last stop everybody gets out, before the train goes on to turn; also when it is gone from the street. */
   mustLeave(): boolean {
     if (!this.train) return false;
-    if (!this.world.trains().includes(this.train)) return true;
+    const { train } = this;
+    if (!this.world.vehicles().includes(train) || train.loose) return true;
     const h = this.halt();
+    // a bus gets the rest of its line only when the roads there are read
+    if (!h && !(train instanceof Train)) return train.path.length - train.s - train.nose < 8 && train.v < STILL;
     return !h || (h.here && h.last && this.train.staying <= SHUTS);
   }
 

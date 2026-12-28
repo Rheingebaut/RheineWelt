@@ -25,7 +25,7 @@ interface Options {
   save: SaveService;
   world: { isSolid(x: number, z: number): boolean; standAt(x: number, z: number, nearY?: number): number | null };
   /** Name of the ground (src/world/surfaces). */
-  ground(x: number, z: number): string;
+  ground(x: number, z: number, y?: number): string;
   people(x: number, z: number, r: number): number;
 }
 
@@ -69,10 +69,10 @@ export class Hoist {
       setHinted: () => this.keep({ hinted: true }),
     });
     for (const z of data.zones as { id: string; x: number; z: number; r: number }[]) this.winch.place(z.id, z);
-    events.on('winch.set_down', ({ load, x, z }) => {
+    events.on('winch.set_down', ({ load, x, y, z }) => {
       const b = this.boxes.get(load)?.box;
       if (!b) return;
-      if (o.ground(x, z) === 'water') {
+      if (o.ground(x, z, y) === 'water') {
         events.emit('toast', { text: 'Blubb. Der Container steht wieder da, wo du ihn herhattest.', seconds: 4, context: 'air' });
         b.back();
       } else this.keep({ boxes: { ...this.saved.boxes, [load]: b.resting() } });

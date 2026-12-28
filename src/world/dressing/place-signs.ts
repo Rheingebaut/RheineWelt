@@ -45,6 +45,7 @@ export function withSignModels(kit: StreetCatalogue): StreetCatalogue {
     models: {
       ...kit.models,
       'sign-mast': { ...shared, min: [...shared.min], size: [0.6, 3, 0.1], collision: { shape: 'cylinder', radius: 0.04, height: 2.8 }, knock: 'breaks', mass: 16, breakSpeed: 5 },
+      'sign-stop-post': { ...shared, min: [...shared.min], size: [0.7, 3.6, 0.7], collision: { shape: 'cylinder', radius: 0.05, height: 3.4 }, knock: 'breaks', mass: 45, breakSpeed: 7 },
       // on two posts; its width is `scaleX`
       'board-sign': { ...shared, min: [...shared.min], size: [1, 3.4, 0.1], collision: { shape: 'box', size: [1, 2.6, 0.1], center: [0, 1.3, 0] }, knock: 'solid', mass: 60 },
       'arm-sign': { ...shared, min: [...shared.min], size: [0.3, 7, 0.3], collision: { shape: 'cylinder', radius: 0.11, height: 6.5 }, knock: 'solid', mass: 300 },
@@ -99,12 +100,17 @@ interface Ask {
   path?: boolean;
 }
 
+/** Metres from the edge of a pavement to the outside of a post: where one goes, and what is left as it is. Where it would have to go further than `step`, people get round it, and at a corner it would end up in the next street. */
+const EDGE = { at: 0.4, most: 0.55, step: 2.5 };
+/** One thin post in five is not quite upright, by 1.5° at most. */
+const LEANS = { share: 0.2, most: 0.036 };
+
 const ROAD = /^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street)/;
 const right = (go: Two): Two => [-go[1], go[0]];
 const rev = (go: Two): Two => [-go[0], -go[1]];
 const dot = (a: Two, b: Two): number => a[0] * b[0] + a[1] * b[1];
 
-export function placeSigns(site: Site, book: SignBook, bounds: { x0: number; x1: number; z0: number; z1: number }, travel: (p: PointObject) => { ux: number; uz: number } | null): { placed: Placed[]; stats: SignStats } {
+export function placeSigns(site: Site, book: SignBook, bounds: { x0: number; x1: number; z0: number; z1: number }, travel: (p: PointObject) => { ux: number; uz: number } | null, stops = false): { placed: Placed[]; stats: SignStats } {
   const { facts } = book;
   const stats: SignStats = { posts: 0, faces: {}, noPlace: {}, full: 0 };
   const posts: Post[] = [];
@@ -216,7 +222,7 @@ export function placeSigns(site: Site, book: SignBook, bounds: { x0: number; x1:
       stats.noPlace[main] = (stats.noPlace[main] ?? 0) + 1;
       return null;
     }
-    [p.x, p.z] = [at.x, at.z];
+    [p.x, p.z] = toEdge(p, at.x, at.z);
     const tile = tileOf(p.x, p.z);
     const n = perTile.get(tile) ?? 0;
     if (n >= MOST_POSTS) {
@@ -229,6 +235,27 @@ export function placeSigns(site: Site, book: SignBook, bounds: { x0: number; x1:
     cells.set(key, [...(cells.get(key) ?? []), p]);
     site.taken.add(footprint(p));
     return p;
+  }
+  /**
+   * Nobody puts a post where people walk: one that would stand in a pavement goes to its nearer edge, at the kerb or at the back, `EDGE`
+   * metres in; to the other one where that is taken. With no edge near it stays.
+   */
+  function toEdge(p: Post, x: number, z: number): Two {
+    if (p.kind === 'arm' || site.surface.at(x, z) !== Surface.pavement) return [x, z];
+    const half = footprint(p).hx;
+    const across = right(p.go);
+    const room = [1, -1].map((s) => {
+      for (let d = 0.1; d <= 6; d += 0.1) if (site.surface.at(x + across[0] * d * s, z + across[1] * d * s) !== Surface.pavement) return { s, d: d - 0.1 };
+      return { s, d: Infinity };
+    }).sort((a, b) => a.d - b.d);
+    if (room[0]!.d <= EDGE.most + half) return [x, z];
+    for (const { s, d } of room) {
+      const step = (d - EDGE.at - half) * s;
+      if (Math.abs(step) > EDGE.step) continue;
+      const [px, pz] = [x + across[0] * step, z + across[1] * step];
+      if (!site.onRoad(px, pz, FROM_LANE) && free(px, pz, p.go, half, 3.4) && !site.kerbs.near(px, pz, 4)[0]?.p.drop) return [px, pz];
+    }
+    return [x, z];
   }
   const footprint = (p: Post): Rect => ({ x: p.x, z: p.z, hx: p.kind === 'board' ? sizeOf(p.signs[0]!.cell)[0]! * 0.32 + 0.05 : p.kind === 'arm' ? 0.11 : 0.04, hz: 0.06, r: face(-p.go[0], -p.go[1]) });
 
@@ -358,17 +385,45 @@ export function placeSigns(site: Site, book: SignBook, bounds: { x0: number; x1:
       for (const go of r ? ways(r) : []) put(['201'], p.x - go[0] * 4, p.z - go[1] * 4, go, { id: `${p.id}#${go[0] > 0 ? 'a' : 'b'}`, invented: false, apart: 10, range: [-8, 0] });
     }
   }
+  // a tram stop away from every road: at the first free place beside its track, right of the way it is drawn (the way trams run
+  // where there are two), else left
+  const running = stops ? site.tiles.flatMap((t) => t.rails ?? []).filter((l) => /^(tram|light_rail)$/.test(l.class) && !l.service && l.line.length >= 4) : [];
+  const besideTrack = (p: { id: string; x: number; z: number }): void => {
+    let near: { d: number; x: number; z: number; u: Two } | null = null;
+    for (const { line } of running) for (let i = 0; i + 3 < line.length; i += 2) {
+      const [ax, az, bx, bz] = [line[i]!, line[i + 1]!, line[i + 2]!, line[i + 3]!];
+      const l = Math.hypot(bx - ax, bz - az);
+      if (l < 0.1) continue;
+      const u: Two = [(bx - ax) / l, (bz - az) / l];
+      const s = Math.max(0, Math.min(l, dot([p.x - ax, p.z - az], u)));
+      const [x, z] = [ax + u[0] * s, az + u[1] * s];
+      const d = Math.hypot(p.x - x, p.z - z);
+      if (d < 8 && (!near || d < near.d)) near = { d, x, z, u };
+    }
+    if (!near) return;
+    const { x, z, u } = near;
+    for (const go of [u, rev(u)]) for (const along of [0, 2, -2, 4, -4, 6, -6]) for (let out = 1.8; out < 6; out += 0.4) {
+      const n = right(go);
+      const [px, pz] = [x + go[0] * along + n[0] * out, z + go[1] * along + n[1] * out];
+      if (site.standAt(px, pz) === null || site.onRoad(px, pz, 0.35) || !site.free({ x: px, z: pz, hx: 0.35, hz: 0.35, r: 0 }, 0.3, 3.5)) continue;
+      raise({ x: px, z: pz, go, signs: [{ cell: '224', go }], kind: 'post', id: p.id, invented: false, reach: 0 });
+      return;
+    }
+  };
   // stops: the mapped poles, and platforms that have none
   const poles = points.filter((p) => p.kind === 'bus_stop' || p.kind === 'tram_stop').map((p) => ({ id: p.id, x: p.x, z: p.z }));
   for (const s of facts.stops) if (!poles.some((p) => Math.hypot(p.x - s.x, p.z - s.z) < 25)) poles.push({ id: `stop:${Math.round(s.x)}_${Math.round(s.z)}`, x: s.x, z: s.z });
   for (const p of poles) {
     if (!here(p.x, p.z)) continue;
     const r = roadAt(p.x, p.z, 20);
-    if (!r) continue;
+    if (!r) {
+      if (stops) besideTrack(p);
+      continue;
+    }
     // the traffic that has the stop on its right
     const go = dot([p.x - r.x, p.z - r.z], right(r.u)) >= 0 ? r.u : rev(r.u);
     const plate = facts.stops.map((s) => ({ s, d: Math.hypot(s.x - p.x, s.z - p.z) })).sort((a, b) => a.d - b.d)[0];
-    put(['224', ...(plate && plate.d < 60 ? [plate.s.cell] : [])], r.x + go[0] * dot([p.x - r.x, p.z - r.z], go), r.z + go[1] * dot([p.x - r.x, p.z - r.z], go), go, { id: p.id, invented: false, range: [-6, 6], apart: 12 });
+    put(['224', ...(!stops && plate && plate.d < 60 ? [plate.s.cell] : [])], r.x + go[0] * dot([p.x - r.x, p.z - r.z], go), r.z + go[1] * dot([p.x - r.x, p.z - r.z], go), go, { id: p.id, invented: false, range: [-6, 6], apart: 12 });
   }
 
   // ------------------------------------------------------------------ junctions
@@ -622,7 +677,7 @@ export function placeSigns(site: Site, book: SignBook, bounds: { x0: number; x1:
     const y = site.standAt(p.x, p.z);
     if (y === null) continue;
     const j = (n: number): number => hash(p.x * 3.1 + n, p.z) - 0.5;
-    // everyday crookedness: up to 2.5° turned, 1° leaning
+    // everyday crookedness: up to 2.5° turned, and few lean
     const rotation = face(-p.go[0], -p.go[1]) + 0.085 * j(1);
     const low = p.kind === 'arm' ? OVER_LANE : p.kind === 'board' ? 1.7 : UNDER;
     let high = 0;
@@ -644,12 +699,17 @@ export function placeSigns(site: Site, book: SignBook, bounds: { x0: number; x1:
       high = Math.max(high, at);
     }
     const wide = sizeOf(p.signs[0]!.cell)[0]!;
+    const stop = stops && p.signs[0]!.cell === '224';
     let id = p.id.startsWith('sign:') ? `${p.id}:${Math.round(p.x * 10)}_${Math.round(p.z * 10)}` : p.id;
     if (ids.has(id)) id = `${id}@${Math.round(p.x * 10)}_${Math.round(p.z * 10)}`;
     ids.add(id);
+    if (stop) {
+      placed.push({ id, model: 'sign-stop-post', x: p.x, y, z: p.z, rotation, pitch: 0.02 * j(2), roll: 0.02 * j(3), stop: true });
+      continue;
+    }
     placed.push({
       id, model: p.kind === 'arm' ? 'arm-sign' : p.kind === 'board' ? 'board-sign' : 'sign-mast', x: p.x, y, z: p.z, rotation,
-      ...(p.kind === 'post' ? { pitch: 0.035 * j(2), roll: 0.035 * j(3) } : {}),
+      ...(p.kind === 'post' && j(4) + 0.5 < LEANS.share ? { pitch: LEANS.most * j(2), roll: LEANS.most * j(3) } : {}),
       ...(p.kind === 'board' ? { scaleX: wide * 0.64 + 0.1 } : {}), ...(p.invented ? { invented: true as const } : {}),
       signs: { faces, posts: p.kind === 'board' ? [-wide * 0.32, wide * 0.32] : [0], height: p.kind === 'arm' ? high + 0.3 : high, radius: p.kind === 'arm' ? 0.09 : p.kind === 'board' ? 0.038 : POST, ...(p.kind === 'arm' ? { arm: p.reach + wide * 0.4 } : {}) },
     });

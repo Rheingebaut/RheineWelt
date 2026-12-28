@@ -34,6 +34,12 @@ function seenBent([u, f]: readonly [V, V]): number {
   }
   return least;
 }
+/** From the wrist to the finger tips, and from the shoulder joint up to the chin and down to where an elbow may be; metres. */
+const [FINGERS, CHIN, ELBOW] = [0.17, 0.08, -0.2];
+const tooHigh = ([u, f]: readonly [V, V]): boolean => {
+  const elbow = UPPER * unit(u)[1];
+  return elbow > ELBOW || elbow + (FORE + FINGERS) * unit(f)[1] > CHIN;
+};
 /** Of both arms of a movement at one moment; an arm that is not posed hangs down. */
 function pairs(move: Move, t: number): [V, V][] {
   const at = new Map<string, V>();
@@ -56,6 +62,14 @@ describe('no visitor lifts a straight arm', () => {
   it('the poses of before, with the elbow as high as the shoulder, would fail', () => {
     const before: Record<string, [V, V]> = { phone: [[0.5, 0.02, -0.8], [-0.5, 0.95, -0.05]], camera: [[0.42, -0.28, -0.82], [-0.62, 0.78, -0.4]], joy: [[0.85, -0.12, -0.3], [-0.12, 1, -0.05]] };
     for (const [name, arm] of Object.entries(before)) expect(seenBent(arm), name).toBeLessThan(10);
+  });
+  it.each([...VISITORS, 'clap', 'sitClap', 'guard'])('%s: the elbow stays well under the shoulder and the finger tips under the chin', (name) => {
+    const move = MOVES[name] ?? SHARED[name as keyof typeof SHARED];
+    for (let i = 0; i < 600; i++) for (const arm of pairs(move, i / 600)) expect(tooHigh(arm), `at ${i / 600}`).toBe(false);
+  });
+  it('hands at head height, one of which is hidden from behind, would fail', () => {
+    const before: Record<string, [V, V]> = { phone: [[0.3, -0.5, -0.74], [-0.32, 1, 0]], camera: [[0.32, -0.56, -0.7], [-0.5, 0.95, -0.1]], joy: [[0.66, -0.62, -0.32], [-0.08, 1, -0.08]], gasp: [[0.3, -0.55, -0.75], [-0.5, 0.8, -0.1]], wave: [[0.72, -0.55, -0.35], [0.02, 1, -0.22]] };
+    for (const [name, arm] of Object.entries(before)) expect(tooHigh(arm), name).toBe(true);
   });
   it.each(VISITORS)('%s keeps the rule of the shared crowd', (move) => expect(wrongMoments(MOVES[move]!, 600)).toEqual([]));
   it('and one hand over the shoulder is never there with the other one hanging down', () => {

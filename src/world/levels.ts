@@ -1,0 +1,407 @@
+// Level streets (switch `levelStreets`). The terrain grid of 2 m carries the noise of the survey, and roads, kerbs and
+// pavements were laid on it: they ripple. Here the ground of every street is put on the plane that fits the street round it
+// (some 25 m along it), so that small bumps go and real slopes stay. Only the carriageway is asked: the banks and front gardens
+// behind a pavement say nothing about its height. The pavement goes on from the same plane and rises evenly behind the kerb, so
+// that it falls towards the gutter by 2 %; beyond its back edge it runs out into the old ground. The same numbers go into the picture, the
+// solid ground, the raised pavements and the plan of the street kit. Pure; needs nothing but the tile itself: at the border of a
+// tile the old ground stays, because there two tiles must agree.
+import type { KerbLine, RoadLine } from '../core/types';
+import { boxOf, type Outline } from './openings';
+
+const STEP = 2;
+/** Diagonal of a cell and a little: so far from a street its triangles still reach. */
+const CELL = 2.3;
+/** Width of the bell that weighs the ground round a point, and how far it is asked, metres. */
+const BELL = 8;
+const REACH = 14;
+/** A difference up to the first is noise and goes; from the second on it is a ramp, a dam or an underpass and stays … */
+const NOISE = 0.2;
+const SHAPE = 0.45;
+/** … unless this share of the carriageway round it agrees on the plane: then a single corner is wrong, not the plane. */
+const AGREED = [0.2, 0.4] as const;
+/** Corners of the carriageway so far from the plane count for a quarter, metres. */
+const FAR_OFF = 0.12;
+/** Highest that a kerb, a crown or a pavement lies above the ground it was baked on (LIFT + KERB of tools/bake/roads_geom.py), metres. */
+const HIGHEST = 0.14;
+/** A pinch of flatness keeps thin pieces of street from tipping over. */
+const PINCH = 0.4;
+/** Carriageway that is off its plane by more than this, or a corner that would move by more: looked at closely, metres. */
+const ODD = 0.12;
+/** Ground so far above or below belongs to another street, metres. */
+const LEVEL = 1;
+/** Bridges and tunnels were set by hand: from their edge, metres: nothing moves, all moves. */
+const BY_HAND = [12, 20] as const;
+/** Where the ground behind a kerb lies so far off the street's plane it is a bank: level only near the kerb, metres off, metres behind. */
+const BANK = [0.5, 1] as const;
+const FOOT = [5.5, 3] as const;
+/** Deeper paving is a square: only so much of it goes with the street. */
+const DEEPEST = 7;
+/** From the edge of the tile, metres: nothing changes, all changes. */
+const RIM = [0, 6] as const;
+/** From a stair that goes down, metres: the same. Its steps end on the old ground. */
+const STAIR = [3, 11] as const;
+/** Open ground that is drawn beside a street goes so far under carriageway and paving, metres: more than the two ever differ. */
+const UNDER = 0.06;
+const ON_WHEELS = /^(primary|secondary|tertiary|unclassified|residential|living_street|service)/;
+
+/** Where the old ground stays: whole tiles whose banks are shaped by hand (riverside/tile.ts), and round openings in the ground. */
+export interface Still {
+  tiles: readonly string[];
+  round: readonly Outline[];
+}
+
+export interface LevelsInput {
+  x0: number;
+  z0: number;
+  size: number;
+  /** As in height.bin. */
+  heights: Float32Array;
+  roads: readonly RoadLine[];
+  kerbs: readonly KerbLine[];
+  /** Openings in the ground (openings.ts). */
+  still?: readonly Outline[];
+}
+const smooth = (a: number, b: number, v: number): number => {
+  const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
+interface Side {
+  ax: number;
+  az: number;
+  ux: number;
+  uz: number;
+  l: number;
+  d0: number;
+  d1: number;
+}
+
+export class Levels {
+  /** The new ground. */
+  readonly heights: Float32Array;
+  /** Metres by which the ground was moved at most, and at how many corners of the grid. */
+  readonly stats = { most: 0, moved: 0, mean: 0 };
+  /** What the plane changes, without the rise behind kerbs. */
+  private plane: Float32Array;
+  /** How far a corner may move (0 … 1): not beside bridges and tunnels. */
+  private free: Float32Array;
+  private n: number;
+  private road: Uint8Array;
+  private street: Uint8Array;
+  private sides = new Map<number, Side[]>();
+  private still: ReturnType<typeof boxOf>[];
+
+  constructor(private q: LevelsInput) {
+    const { x0, z0, size, heights } = q;
+    const n = (this.n = size / STEP + 1);
+    this.plane = new Float32Array(n * n);
+    this.heights = heights.slice();
+    const far = STAIR[1];
+    this.still = (q.still ?? []).map(boxOf).filter((b) => b.x1 > x0 - far && b.x0 < x0 + size + far && b.z1 > z0 - far && b.z0 < z0 + size + far);
+    for (const k of q.kerbs) {
+      if (k.behind !== 'pavement') continue;
+      for (let i = 0; i * 2 + 3 < k.line.length; i++) {
+        const [ax, az, bx, bz] = [k.line[i * 2]!, k.line[i * 2 + 1]!, k.line[i * 2 + 2]!, k.line[i * 2 + 3]!];
+        const l = Math.hypot(bx - ax, bz - az);
+        if (l < 0.01) continue;
+        const s: Side = { ax, az, ux: (bx - ax) / l, uz: (bz - az) / l, l, d0: k.depth[i]!, d1: k.depth[i + 1]! };
+        for (let a = Math.floor((Math.min(ax, bx) - 12) / 8); a <= Math.floor((Math.max(ax, bx) + 12) / 8); a++) {
+          for (let b = Math.floor((Math.min(az, bz) - 12) / 8); b <= Math.floor((Math.max(az, bz) + 12) / 8); b++) {
+            const key = a * 100003 + b;
+            const list = this.sides.get(key);
+            if (list) list.push(s);
+            else this.sides.set(key, [s]);
+          }
+        }
+      }
+    }
+    const [road, street, free] = this.streets();
+    this.free = free;
+    [this.road, this.street] = [road, street];
+    this.fit(road, street);
+    let sum = 0;
+    for (let j = 0; j < n; j++) {
+      for (let i = 0; i < n; i++) {
+        const o = j * n + i;
+        const by = this.plane[o]! + this.rise(x0 + i * STEP, z0 + j * STEP);
+        if (Math.abs(by) < 1e-4) continue;
+        this.heights[o] = heights[o]! + by;
+        this.stats.most = Math.max(this.stats.most, Math.abs(by));
+        this.stats.moved++;
+        sum += Math.abs(by);
+      }
+    }
+    this.stats.mean = this.stats.moved ? sum / this.stats.moved : 0;
+  }
+
+  /** Corners of the grid on carriageways; those on streets as a whole and a cell round them; and how far each may move (0 … 1). */
+  private streets(): [road: Uint8Array, street: Uint8Array, free: Float32Array] {
+    const { q, n } = this;
+    const [road, street, free] = [new Uint8Array(n * n), new Uint8Array(n * n), new Float32Array(n * n).fill(1)];
+    const near = (ax: number, az: number, bx: number, bz: number, r: number, then: (o: number, d: number) => void): void => {
+      const [dx, dz] = [bx - ax, bz - az];
+      const [i0, i1] = [Math.max(0, Math.ceil((Math.min(ax, bx) - r - q.x0) / STEP)), Math.min(n - 1, Math.floor((Math.max(ax, bx) + r - q.x0) / STEP))];
+      const [j0, j1] = [Math.max(0, Math.ceil((Math.min(az, bz) - r - q.z0) / STEP)), Math.min(n - 1, Math.floor((Math.max(az, bz) + r - q.z0) / STEP))];
+      for (let j = j0; j <= j1; j++) {
+        for (let i = i0; i <= i1; i++) {
+          const [x, z] = [q.x0 + i * STEP, q.z0 + j * STEP];
+          const t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+          const d = Math.hypot(ax + dx * t - x, az + dz * t - z);
+          if (d <= r) then(j * n + i, d);
+        }
+      }
+    };
+    const each = (line: readonly number[], r: number, then: (o: number, d: number) => void): void => {
+      for (let i = 0; i + 3 < line.length; i += 2) near(line[i]!, line[i + 1]!, line[i + 2]!, line[i + 3]!, r, then);
+    };
+    for (const r of q.roads) {
+      if (!ON_WHEELS.test(r.class) || r.bridge || r.tunnel) continue;
+      const half = (r.width ?? 5) / 2;
+      each(r.line, half + CELL, (o, d) => {
+        street[o] = 1;
+        if (d < half) road[o] = 1;
+      });
+    }
+    for (const k of q.kerbs) {
+      for (let i = 0; i * 2 + 3 < k.line.length; i++) {
+        const [ax, az, bx, bz] = [k.line[i * 2]!, k.line[i * 2 + 1]!, k.line[i * 2 + 2]!, k.line[i * 2 + 3]!];
+        near(ax, az, bx, bz, Math.min(DEEPEST, Math.max(k.depth[i]!, k.depth[i + 1]!)) + CELL, (o, d) => {
+          const [dx, dz] = [q.x0 + (o % n) * STEP - ax, q.z0 + Math.floor(o / n) * STEP - az];
+          if (d < CELL || dx * -(bz - az) + dz * (bx - ax) >= 0) street[o] = 1;
+        });
+      }
+    }
+    // the kerb knows better than the width on the map what is carriageway
+    for (let o = 0; o < n * n; o++) {
+      const d = street[o] ? this.behind(q.x0 + (o % n) * STEP, q.z0 + Math.floor(o / n) * STEP)?.d : undefined;
+      if (d !== undefined && d > -3) road[o] = d < -0.2 ? 1 : 0;
+    }
+    // bridges and tunnels were set by hand: nothing moves at their ends
+    for (const r of q.roads) if (r.bridge || r.tunnel) each(r.line, (r.width ?? 5) / 2 + BY_HAND[1], (o, d) => (free[o] = Math.min(free[o]!, smooth(...BY_HAND, d - (r.width ?? 5) / 2))));
+    return [road, street, free];
+  }
+
+  /** Height of the carriageway next to a corner: the middle one of the nearest few. None on the slope between two streets on different levels: it stays. */
+  private beside(road: Uint8Array, i: number, j: number): number | null {
+    const { n, q: { heights } } = this;
+    const near: [d: number, h: number][] = [];
+    for (let r = 1; r <= 5 && (r <= 3 || near.length < 5); r++) {
+      for (let b = Math.max(0, j - r); b <= Math.min(n - 1, j + r); b++) {
+        for (let a = Math.max(0, i - r); a <= Math.min(n - 1, i + r); a++) if (road[b * n + a] && (r === 1 || Math.max(Math.abs(a - i), Math.abs(b - j)) === r)) near.push([(a - i) ** 2 + (b - j) ** 2, heights[b * n + a]!]);
+      }
+    }
+    if (!near.length) return null;
+    const few = near.sort((a, b) => a[0] - b[0]).slice(0, 5).map((v) => v[1]).sort((a, b) => a - b);
+    const own = few[few.length >> 1]!;
+    return !road[j * n + i] && near.filter((v) => Math.abs(v[1] - own) > LEVEL).length > 2 ? null : own;
+  }
+
+  /** The planes with every corner of the carriageway counting in full: by how much each lies above the ground, and how far the carriageway round it is off (metres, middle). */
+  private quick(road: Uint8Array, street: Uint8Array, bell: readonly number[], R: number): { by: Float64Array; odd: Float64Array } {
+    const { n, q: { heights } } = this;
+    const [ramp, bowl] = [bell.map((w, d) => w * (d - R)), bell.map((w, d) => w * (d - R) ** 2)];
+    const middle = heights[(n * n - 1) / 2]!;
+    // all sums over the square are made row by row first, then column by column
+    const along = (from: Float64Array, bells: readonly number[], step: number, where: Uint8Array | null): Float64Array => {
+      const out = new Float64Array(n * n);
+      for (let j = 0; j < n; j++) {
+        for (let i = 0; i < n; i++) {
+          const o = j * n + i;
+          if (where && !where[o]) continue;
+          const at = step === 1 ? i : j;
+          let sum = 0;
+          for (let d = Math.max(-R, -at); d <= Math.min(R, n - 1 - at); d++) sum += from[o + d * step]! * bells[d + R]!;
+          out[o] = sum;
+        }
+      }
+      return out;
+    };
+    const down = (from: Float64Array, bells: readonly number[]): Float64Array => along(from, bells, n, street);
+    const on = Float64Array.from(road);
+    const high = Float64Array.from(heights, (h, k) => (road[k] ? h - middle : 0));
+    const [m0, m1, m2, h0, h1] = [along(on, bell, 1, null), along(on, ramp, 1, null), along(on, bowl, 1, null), along(high, bell, 1, null), along(high, ramp, 1, null)];
+    const S = { s: down(m0, bell), x: down(m1, bell), z: down(m0, ramp), xx: down(m2, bell), zz: down(m0, bowl), xz: down(m1, ramp), h: down(h0, bell), hx: down(h1, bell), hz: down(h0, ramp) };
+    const by = new Float64Array(n * n);
+    for (let o = 0; o < n * n; o++) {
+      const s = S.s[o]!;
+      if (!street[o] || s < 0.05) continue;
+      const [mx, mz, mh] = [S.x[o]! / s, S.z[o]! / s, S.h[o]! / s];
+      const [vxx, vzz, vxz] = [S.xx[o]! / s - mx * mx + PINCH, S.zz[o]! / s - mz * mz + PINCH, S.xz[o]! / s - mx * mz];
+      const [chx, chz] = [S.hx[o]! / s - mx * mh, S.hz[o]! / s - mz * mh];
+      const det = vxx * vzz - vxz * vxz;
+      by[o] = middle + mh - ((chx * vzz - chz * vxz) / det) * mx - ((chz * vxx - chx * vxz) / det) * mz - heights[o]!;
+    }
+    const odd = down(along(by.map((v, o) => (road[o] ? Math.abs(v) : 0)), bell, 1, null), bell);
+    for (let o = 0; o < n * n; o++) odd[o] = S.s[o]! < 0.05 ? 1 : odd[o]! / S.s[o]!;
+    return { by, odd };
+  }
+
+  /**
+   * The plane that fits the carriageway round every corner of the street best, by weighed least squares. Where the ground does
+   * not agree with it (a bank that reaches into the road, a street beside it on another level), once more corner by corner:
+   * what lies far off hardly counts then.
+   */
+  private fit(road: Uint8Array, street: Uint8Array): void {
+    const { q: { heights, x0, z0 }, n, plane, free } = this;
+    const R = REACH / STEP;
+    const bell = Array.from({ length: 2 * R + 1 }, (_, d) => Math.exp(-(((d - R) * STEP) ** 2) / (2 * BELL * BELL)));
+    const { by: first, odd } = this.quick(road, street, bell, R);
+    const found: number[] = [];
+    for (let j = 0; j < n; j++) {
+      for (let i = 0; i < n; i++) {
+        const o = j * n + i;
+        const rim = smooth(RIM[0], RIM[1], Math.min(i, j, n - 1 - i, n - 1 - j) * STEP) * this.openings(x0 + i * STEP, z0 + j * STEP);
+        if (!street[o] || !free[o] || !rim) continue;
+        if (odd[o]! < ODD && Math.abs(first[o]!) < ODD) {
+          plane[o] = first[o]! * rim * free[o]!;
+          continue;
+        }
+        const own = this.beside(road, i, j);
+        if (own === null) continue;
+        found.length = 0;
+        for (let b = Math.max(-R, -j); b <= Math.min(R, n - 1 - j); b++) {
+          for (let a = Math.max(-R, -i), k = o + b * n + a; a <= Math.min(R, n - 1 - i); a++, k++) if (road[k]) found.push(a, b, heights[k]! - own, bell[a + R]! * bell[b + R]!);
+        }
+        let [h, gx, gz, near, agree] = [0, 0, 0, 0, 0];
+        for (const wide of [LEVEL, FAR_OFF]) {
+          let [s, sx, sz, sxx, szz, sxz, sh, shx, shz] = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+          [near, agree] = [0, 0];
+          for (let k = 0; k < found.length; k += 4) {
+            const [a, b, v, bellHere] = [found[k]!, found[k + 1]!, found[k + 2]!, found[k + 3]!];
+            const off = (v - h - gx * a - gz * b) / wide;
+            const fits = 1 / (1 + off * off) ** 2;
+            // what lies on another level altogether is another street
+            if (Math.abs(v) < LEVEL) [near, agree] = [near + bellHere, agree + bellHere * fits];
+            const w = bellHere * fits;
+            s += w; sx += w * a; sz += w * b; sxx += w * a * a; szz += w * b * b; sxz += w * a * b; sh += w * v; shx += w * a * v; shz += w * b * v;
+          }
+          if (s < 0.05) break;
+          const [mx, mz, mh] = [sx / s, sz / s, sh / s];
+          const [vxx, vzz, vxz] = [sxx / s - mx * mx + PINCH, szz / s - mz * mz + PINCH, sxz / s - mx * mz];
+          const [chx, chz] = [shx / s - mx * mh, shz / s - mz * mh];
+          const det = vxx * vzz - vxz * vxz;
+          [gx, gz] = [(chx * vzz - chz * vxz) / det, (chz * vxx - chx * vxz) / det];
+          h = mh - gx * mx - gz * mz;
+        }
+        if (!near) continue;
+        const by = own + h - heights[o]!;
+        const off = Math.abs(by);
+        const bank = off > BANK[0] && !road[o] ? smooth(...BANK, off) * (1 - smooth(...FOOT, this.behind(x0 + i * STEP, z0 + j * STEP)?.d ?? 0)) : 0;
+        plane[o] = by * Math.max(smooth(...AGREED, agree / near), 1 - smooth(NOISE, SHAPE, off)) * (1 - bank) * rim * free[o]!;
+      }
+    }
+    // beyond the street it runs out within three corners: a slope, no step
+    let edge = street.slice();
+    for (const part of [0.66, 0.5]) {
+      const [own, was] = [plane.slice(), edge];
+      edge = was.slice();
+      for (let j = 1; j < n - 1; j++) {
+        for (let i = 1; i < n - 1; i++) {
+          const o = j * n + i;
+          if (was[o]) continue;
+          let [sum, count] = [0, 0];
+          for (const k of [o - 1, o + 1, o - n, o + n, o - n - 1, o - n + 1, o + n - 1, o + n + 1]) if (was[k]) [sum, count] = [sum + own[k]!, count + 1];
+          if (!count) continue;
+          plane[o] = (sum / count) * part;
+          edge[o] = 1;
+        }
+      }
+    }
+  }
+
+  /** Metres behind the nearest kerb (below 0: in front) and how deep the pavement is there. */
+  private behind(x: number, z: number): { d: number; deep: number } | null {
+    let best = 144;
+    let out: { d: number; deep: number } | null = null;
+    for (const s of this.sides.get(Math.floor(x / 8) * 100003 + Math.floor(z / 8)) ?? []) {
+      const [dx, dz] = [x - s.ax, z - s.az];
+      const t = Math.min(s.l, Math.max(0, dx * s.ux + dz * s.uz));
+      const [px, pz] = [dx - s.ux * t, dz - s.uz * t];
+      const d2 = px * px + pz * pz;
+      if (d2 >= best) continue;
+      best = d2;
+      out = { d: Math.sqrt(d2) * (px * -s.uz + pz * s.ux >= 0 ? 1 : -1), deep: s.d0 + (s.d1 - s.d0) * (t / s.l) };
+    }
+    return out;
+  }
+
+  /** Rise of the ground behind a kerb. The baked pavement lies 12 cm above it at the kerb and less behind: together they fall by 2 %. */
+  private rise(x: number, z: number): number {
+    const k = this.behind(x, z);
+    if (!k || k.d <= 0 || k.deep < 0.5) return 0;
+    const d = Math.min(k.d, 5);
+    const rim = smooth(RIM[0], RIM[1], Math.min(x - this.q.x0, z - this.q.z0, this.q.x0 + this.q.size - x, this.q.z0 + this.q.size - z));
+    return Math.min(0.045 * d, 0.075 + 0.02 * d) * smooth(4, 1, k.d - k.deep) * rim * this.openings(x, z);
+  }
+
+  /** 0 at an opening in the ground, 1 away from all of them. */
+  private openings(x: number, z: number): number {
+    let least = Infinity;
+    for (const b of this.still) least = Math.min(least, Math.hypot(Math.max(b.x0 - x, 0, x - b.x1), Math.max(b.z0 - z, 0, z - b.z1)));
+    return least < STAIR[1] ? smooth(STAIR[0], STAIR[1], least) : 1;
+  }
+
+  private at(grid: Float32Array, x: number, z: number): number {
+    const { n, q } = this;
+    const [gx, gz] = [(x - q.x0) / STEP, (z - q.z0) / STEP];
+    const [i, j] = [Math.min(n - 2, Math.max(0, Math.floor(gx))), Math.min(n - 2, Math.max(0, Math.floor(gz)))];
+    const [a, b] = [Math.min(1, Math.max(0, gx - i)), Math.min(1, Math.max(0, gz - j))];
+    const o = j * n + i;
+    // the diagonal of the ground (docs/contracts/world.md)
+    return a + b <= 1 ? grid[o]! * (1 - a - b) + grid[o + 1]! * a + grid[o + n]! * b : grid[o + n + 1]! * (a + b - 1) + grid[o + 1]! * (1 - b) + grid[o + n]! * (1 - a);
+  }
+
+  /** Metres by which paving and carriageway go up at a point: the exact rise, not that of the grid. */
+  readonly paving = (x: number, z: number): number => this.at(this.plane, x, z) + this.rise(x, z);
+  /** … and what lies on the open ground. */
+  readonly open = (x: number, z: number): number => this.at(this.heights, x, z) - this.at(this.q.heights, x, z);
+  /** Height of the gutter line, without the rise behind the kerb: for the stones of the kerb. */
+  readonly gutter = (x: number, z: number): number => this.at(this.q.heights, x, z) + this.at(this.plane, x, z);
+
+  /**
+   * New height of a point of a carriageway or pavement baked at `y`. Where the ground was changed after the streets had been
+   * baked, they stand too high in the air: they come down to it.
+   */
+  readonly laid = (x: number, y: number, z: number): number => {
+    const over = y - this.at(this.q.heights, x, z) - HIGHEST;
+    return y + this.paving(x, z) - (over > 0 ? over * this.at(this.free, x, z) : 0);
+  };
+
+  /**
+   * How far the corners of the open ground go down in the picture, metres. A triangle of 2 m that the street covers only in part is drawn
+   * whole: from a corner on the carriageway to one that rises behind the kerb it came up through the asphalt as a sharp shard of
+   * lawn. `hide` as in terrain_hide.bin. Only for the eye: one drives on `heights`.
+   */
+  sunk(hide: Uint8Array): Float32Array {
+    const { n, road, q: { x0, z0 } } = this;
+    const out = new Float32Array(n * n);
+    /** What a corner that lies on the street goes down, on the carriageway itself or beside it; below 0: not asked yet. */
+    const known = new Float32Array(n * n).fill(-1);
+    const paved = (o: number): number => {
+      if (known[o]! >= 0) return known[o]!;
+      const k = this.street[o] ? this.behind(x0 + (o % n) * STEP, z0 + Math.floor(o / n) * STEP) : null;
+      return (known[o] = k && k.d >= 0 && k.deep > 0.5 && k.d < Math.min(k.deep, DEEPEST) ? UNDER : 0);
+    };
+    for (let j = 0; j < n - 1; j++) {
+      for (let i = 0; i < n - 1; i++) {
+        const [o, k] = [j * n + i, (j * (n - 1) + i) * 2];
+        for (const far of [0, 1]) {
+          if ((hide[(k + far) >> 3]! >> ((k + far) & 7)) & 1) continue;
+          const t = far ? [o + 1, o + n, o + n + 1] : [o, o + 1, o + n];
+          const lane = t.some((c) => road[c]);
+          if (!t.some((c) => this.street[c])) continue;
+          // the border of the tile stays: the next one meets it there
+          for (const c of t) if (c % n && c % n < n - 1 && c >= n && c < n * (n - 1)) out[c] = Math.max(out[c]!, road[c] ? UNDER : paved(c) || (this.street[c] ? UNDER / 2 : 0), lane && !road[c] ? this.rise(x0 + (c % n) * STEP, z0 + Math.floor(c / n) * STEP) : 0);
+        }
+      }
+    }
+    return out;
+  }
+
+  /** Moves the solid pavements ([x, y, z, …]) with the ground. */
+  lift(vertices: Float32Array): Float32Array {
+    const out = vertices.slice();
+    for (let k = 0; k < out.length; k += 3) out[k + 1] = this.laid(out[k]!, out[k + 1]!, out[k + 2]!);
+    return out;
+  }
+}

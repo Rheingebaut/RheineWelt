@@ -61,6 +61,7 @@ export class WorldSounds {
   /** Engine and tyres go through this: open, or as one hears them from inside the car. */
   private cabin: BiquadFilterNode | null = null;
   private whistle: Whistle | null = null;
+  private motor: Whistle | null = null;
   private tyres = new Map<string, LoopVoice>();
   private skid: LoopVoice | null = null;
   private sliding = 0;
@@ -81,7 +82,7 @@ export class WorldSounds {
     private desk: () => Mixer | null,
     events: Events,
     /** Name of the ground class at a point. */
-    private groundAt: (x: number, z: number) => string,
+    private groundAt: (x: number, z: number, y?: number) => string,
   ) {
     const ui = (family: string, gain = 1) => (): void => void this.play(family, gain);
     events.on('input.menu', ui('ui_click', 0.7));
@@ -130,17 +131,18 @@ export class WorldSounds {
     if (!this.bank) return this.open();
     const moved = this.lastAt ? Math.hypot(p.x - this.lastAt.x, p.z - this.lastAt.z) : 0;
     this.lastAt = { x: p.x, z: p.z };
-    const ground = this.groundAt(p.x, p.z);
+    const ground = this.groundAt(p.x, p.z, p.y);
     if (!this.ambient && this.around) this.ambient = new Ambient(this.bank, this.around);
     if (this.ambient) {
-      const seat: Seat = p.mode === 'foot' || !p.car ? 'foot' : OPEN.has(kindOf(p.car.profile).group) ? 'open' : 'closed';
+      const seat: Seat = p.rides ? (p.rides.cab ? 'closed' : 'coach') : p.mode === 'foot' || !p.car ? 'foot' : OPEN.has(kindOf(p.car.profile).group) ? 'open' : 'closed';
       this.ambient.update(dt, { x: p.x, z: p.z, speed: p.speed, seat });
-      if (squeals(ground) && moved < 8 && (p.car ? !p.car.airborne && p.car.sound?.rolls !== false : p.grounded)) this.ambient.overGround(moved, !!p.car, p.speed);
+      if (squeals(ground) && moved < 8 && (p.car ? !p.car.airborne && p.car.sound?.rolls !== false : p.grounded && !p.rides)) this.ambient.overGround(moved, !!p.car, p.speed);
     }
     if (!this.passing && this.around?.cars) this.passing = new Passing(this.bank, this.around.cars);
-    this.passing?.update(dt, { x: p.x, z: p.z, closed: p.mode !== 'foot' && !!p.car && !OPEN.has(kindOf(p.car.profile).group) }, this.around!.yaw());
+    this.passing?.update(dt, { x: p.x, z: p.z, closed: !!p.rides || (p.mode !== 'foot' && !!p.car && !OPEN.has(kindOf(p.car.profile).group)) }, this.around!.yaw());
     if (p.mode !== this.lastMode) this.changeMode(p);
-    if (p.mode === 'foot') this.onFoot(dt, p, moved > 3 ? 0 : moved, ground);
+    if (p.rides) this.stride = new Stride(); // the train moves him, not his feet
+    else if (p.mode === 'foot') this.onFoot(dt, p, moved > 3 ? 0 : moved, ground);
     else if (p.car) this.inCar(dt, p, p.car, ground);
     this.lastSpeed = p.speed;
   }
@@ -232,6 +234,8 @@ export class WorldSounds {
   private hush(): void {
     this.whistle?.stop();
     this.whistle = null;
+    this.motor?.stop();
+    this.motor = null;
   }
 
   private playExtras(sound: VehicleSound | undefined): void {
@@ -276,7 +280,16 @@ export class WorldSounds {
 
     const loud = car.dead ? 0 : (car.sound?.whistle ?? 0);
     if (e && loud) (this.whistle ??= new Whistle(bank.mixer)).set(loud, (e.box.rpm - e.box.idle) / (e.box.top - e.box.idle), Math.abs(car.throttle));
-    else this.hush();
+    else if (this.whistle) {
+      this.whistle.stop();
+      this.whistle = null;
+    }
+    // a hybrid's electric motor sings while it pushes or recovers, higher the faster the wheels turn
+    if (car.sound?.motor !== undefined && !car.dead) (this.motor ??= new Whistle(bank.mixer, 500, 2600)).set(0.09 * car.sound.motor, Math.min(1, p.speed / car.maxSpeed), 1);
+    else if (this.motor) {
+      this.motor.stop();
+      this.motor = null;
+    }
 
     // tyres: one loop per kind of ground, only the one under the car audible
     const weather = this.ambient?.wish?.tyres;

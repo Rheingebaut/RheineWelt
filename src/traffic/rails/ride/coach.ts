@@ -5,7 +5,9 @@ import { placesIn } from '../../../game/street/passengers/crowd';
 import { rgb, Shape } from '../../../world/market/shape';
 import { PICTURE, stationMaterials } from '../../../world/stations/look';
 import { LENGTH, type Part, type PartId } from '../../stock/parts';
+import { farBuses } from '../../stock/buses';
 import { SHAPES } from '../../stock/view';
+import { CAB, CABS } from '../cabin/plan';
 
 const WALL = rgb(0xcfcabb);
 const LOW = rgb(0x8f8c84);
@@ -26,8 +28,6 @@ const SILL = 1;
 const LOOK_OUT = 0.28;
 /** Ceiling above the panes. */
 const OVER = 0.32;
-/** Metres at the front that belong to the driver. */
-const CAB: Partial<Record<PartId, number>> = { control: 3, low_head: 1.9, new_head: 1.9, old_front: 1.9 };
 const END = 0.35;
 
 /** Somebody's place: the feet, in the frame of the body as it is drawn. All look to its front (−z). */
@@ -69,9 +69,10 @@ function panesOf(glass: THREE.BufferGeometry): { panes: Pane[]; half: number } {
 
 const cuts = (v: number[]): number[] => v.sort((a, b) => a - b).filter((x, i, l) => !i || x - l[i - 1]! > 0.004);
 
-export function roomOf(id: PartId): Room | null {
-  // nobody rides in the engine
-  const glass = id === 'loco' ? null : SHAPES[id]().glass;
+/** `driven`: he sits at the front of it, and sees the passengers through the openings in the wall behind him. */
+export function roomOf(id: PartId, driven = false): Room | null {
+  // nobody rides in the engine; the windows of a bus are those of its simple shape: the full one takes too long to make
+  const glass = id === 'loco' ? null : (farBuses[id] ?? SHAPES[id])().glass;
   if (!glass) return null;
   const places = placesIn(glass, LENGTH[id]);
   const { panes, half } = panesOf(glass);
@@ -136,6 +137,15 @@ export function roomOf(id: PartId): Room | null {
       const q: [number, number, number][] = [[xa * to, ya, z + out * to], [xb * to, ya, z + out * to], [xb * to, yb, z + out * to], [xa * to, yb, z + out * to]];
       s.quad(q[0]!, q[1]!, q[2]!, q[3]!, colour, LIT);
     };
+    const holes = driven && to > 0 ? (CABS[id]?.holes ?? []) : [];
+    if (holes.length) {
+      const [us, ys] = [cuts([-x, x, ...holes.flatMap((h) => [h[0], h[1]])]), cuts([floor, top, ...holes.flatMap((h) => [h[2], h[3]])])];
+      for (let i = 0; i + 1 < us.length; i++) for (let k = 0; k + 1 < ys.length; k++) {
+        const [u, y] = [(us[i]! + us[i + 1]!) / 2, (ys[k]! + ys[k + 1]!) / 2];
+        if (!holes.some((h) => u > h[0] && u < h[1] && y > h[2] && y < h[3])) wall(us[i]!, us[i + 1]!, ys[k]!, ys[k + 1]!, 0, WALL);
+      }
+      continue;
+    }
     wall(-x, x, floor, top, 0, WALL);
     wall(-0.42, 0.42, floor, floor + 2, 0.02, DOOR);
     wall(-0.22, 0.22, floor + 1, floor + 1.8, 0.03, FRAME);
@@ -174,7 +184,7 @@ export function roomOf(id: PartId): Room | null {
 
 /** The pictures of the rooms, each made when he first looks out of one. */
 export class Coach {
-  private made = new Map<PartId, { room: Room; mesh: THREE.Mesh } | null>();
+  private made = new Map<string, { room: Room; mesh: THREE.Mesh } | null>();
   private shown: THREE.Mesh | null = null;
   private at = new THREE.Vector3();
   /** The body he is in and who may sit there, for the people's part. */
@@ -182,11 +192,12 @@ export class Coach {
 
   constructor(private scene: THREE.Scene, private night: { value: number }, private anisotropy: number) {}
 
-  /** Puts the room round him, the body being (dx, dz) farther than its place says; gives the place of his eyes, null = there is no such room. */
-  show(part: Part, dx: number, dz: number): THREE.Vector3 | null {
-    let it = this.made.get(part.id);
+  /** Puts the room round him; gives the place of his eyes, null = there is no such room. */
+  show(part: Part, driven = false): THREE.Vector3 | null {
+    const key = driven ? `${part.id} driven` : part.id;
+    let it = this.made.get(key);
     if (it === undefined) {
-      const room = roomOf(part.id);
+      const room = roomOf(part.id, driven);
       const mesh = room && new THREE.Mesh(room.geometry, stationMaterials(this.night, this.anisotropy).kit);
       if (mesh) {
         mesh.name = `inside ${part.id}`;
@@ -194,22 +205,24 @@ export class Coach {
         mesh.rotation.order = 'YXZ';
         this.scene.add(mesh);
       }
-      this.made.set(part.id, (it = room && mesh && { room, mesh }));
+      this.made.set(key, (it = room && mesh && { room, mesh }));
     }
-    if (it?.mesh !== this.shown) this.hide();
+    if (it?.mesh !== this.shown || this.now?.part !== part) this.hide();
     if (!it) return null;
     const { mesh, room } = it;
     mesh.visible = true;
     this.shown = mesh;
-    mesh.position.set(part.x + dx, part.y, part.z + dz);
+    mesh.position.set(part.x, part.y, part.z);
     mesh.rotation.set(part.back ? -part.pitch : part.pitch, part.heading + (part.back ? Math.PI : 0), 0);
     mesh.updateMatrixWorld();
+    part.within = true;
     this.now = { part, seats: room.seats, at: mesh.matrixWorld };
     return this.at.set(room.eye.x, room.eye.y, room.eye.z).applyMatrix4(mesh.matrixWorld);
   }
 
   hide(): void {
     if (this.shown) this.shown.visible = false;
+    if (this.now) this.now.part.within = false;
     this.shown = this.now = null;
   }
 }

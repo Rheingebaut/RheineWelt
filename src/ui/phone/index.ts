@@ -26,6 +26,8 @@ export interface PhoneContext {
   busy(): boolean;
   /** The date and the way to an event's day; null while they are off. */
   calendar(): Calendar | null;
+  /** Rows of other parts below the messages; `list` shows a list of theirs in the phone's case. */
+  more?(list: (spec: MenuSpec) => void): MenuItem[];
 }
 
 export interface Phone {
@@ -104,8 +106,10 @@ export function createPhone(c: PhoneContext): Phone {
   };
 
   function all(): void {
-    const rows = (): MenuItem[] =>
-      inbox.all().map((m) => ({ id: m.id, label: `${m.read ? '' : '● '}${m.from}`, detail: m.text.length > 34 ? `${m.text.slice(0, 32).trimEnd()} …` : m.text, enabled: true, run: () => read(m.id) }));
+    const rows = (): MenuItem[] => [
+      ...inbox.all().map((m) => ({ id: m.id, label: `${m.read ? '' : '● '}${m.from}`, detail: m.text.length > 34 ? `${m.text.slice(0, 32).trimEnd()} …` : m.text, enabled: true, run: () => read(m.id) })),
+      ...(c.more?.(list) ?? []),
+    ];
     list({ id: 'phone', title: 'Eingang', ...note(), verb: 'lesen', back: 'weglegen', rows });
   }
 

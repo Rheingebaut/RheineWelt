@@ -201,9 +201,10 @@ const THINGS: Record<string, { make: Make; solid?: [number, number, number] }> =
 
 const turned = (t: Thing): number => compassToHeading(t[3] ?? 0);
 
-/** `back` = from the world into the frame of the mesh. */
-export function buildThings(m: Shape, list: readonly Thing[], groundAt: (x: number, z: number) => number | null, back: (v: V) => V, halos: number[]): void {
-  list.forEach((t, n) => {
+/** `back` = from the world into the frame of the mesh; `all` = the full list, whose places give the colours: they stay when some are left out. */
+export function buildThings(m: Shape, list: readonly Thing[], groundAt: (x: number, z: number) => number | null, back: (v: V) => V, halos: number[], all = list): void {
+  list.forEach((t) => {
+    const n = all.indexOf(t);
     const [kind, x, z] = t;
     const y = groundAt(x, z);
     if (y === null) return;
@@ -220,4 +221,6 @@ export const thingSolids = (list: readonly Thing[], groundAt: (x: number, z: num
     const y = groundAt(t[1], t[2]);
     return size && y !== null ? [{ x: t[1], z: t[2], y0: y - 0.1, y1: y + size[2], hx: size[0], hz: size[1], rotation: turned(t) }] : [];
   });
+export const bicycle = (m: Shape, n: number): void => THINGS.bicycle!.make(m, n, () => {});
+export const stand = (m: Shape): void => THINGS.stand!.make(m, 0, () => {});
 export const known = (kind: string): boolean => kind in THINGS;

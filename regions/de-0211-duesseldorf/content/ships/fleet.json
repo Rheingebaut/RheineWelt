@@ -1,5 +1,5 @@
 {
-  "about": "Ships on the Rhine (src/water/ships/). Names are invented; `real` is shown only by a private build (src/core/names.ts). Barges: `up` and `down` are how many go each way at once on the whole river. A tour lists stages, and points where a ship turns round. `shore` of a stage: where its gangway meets the quay (x, height, z); null where the map has a pier of its own.",
+  "about": "Ships on the Rhine (src/water/ships/). Names are invented; `real` is shown only by a private build (src/core/names.ts). Barges: `up` and `down` are how many go each way at once on the whole river. A tour lists stages, and points where a ship turns round. `shore` of a stage: where its gangway meets the quay (x, height, z); null where the map has a pier of its own. Rathausufer and Tonhalle: the map has a gangway and a pontoon near by; their names and their exact places are invented, no tour calls there.",
   "operator": { "id": "white-fleet", "type": "boat_trips", "invented": "Weiße Rheinflotte", "real": "Köln-Düsseldorfer" },
   "barges": {
     "up": ["containers", "coal", "tanker", "empty", "gravel", "convoy", "covers", "containers", "tanker", "coal", "empty", "gravel"],
@@ -10,6 +10,8 @@
   "stages": [
     { "id": "altstadt", "sign": "Altstadt", "x": -6709.5, "z": -8367, "length": 34, "shore": [-6689.5, 32.65, -8361.9] },
     { "id": "burgplatz", "sign": "Burgplatz", "x": -6694, "z": -8492, "length": 26, "shore": [-6669.6, 32.75, -8490] },
+    { "id": "rathausufer", "sign": "Rathausufer", "x": -6787.77, "z": -8146.97, "length": 26, "shore": [-6769.17, 32.65, -8138.84] },
+    { "id": "tonhalle", "sign": "Tonhalle", "x": -6656.02, "z": -8799.56, "length": 26, "shore": [-6635.89, 32.72, -8796.9] },
     { "id": "kaiserswerth", "sign": "Kaiserswerth", "x": -8591, "z": -11551, "length": 30, "shore": null }
   ],
   "tours": [

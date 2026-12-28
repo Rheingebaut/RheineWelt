@@ -29,6 +29,11 @@ export const STUFFS: Readonly<Record<Stuff, Look>> = {
 
 /** Under a roof the picture has only the sky's share of the light, without what the trim throws back and forth (room-light.ts). */
 export const SHARE = 2.6;
+/** An eye that sits in the cabin gets used to it: by day the inside is shown this much lighter than it is against the street (switch `brightCabins`). */
+export const USED_TO = 1.8;
+export const roomLift = { value: 1 };
+/** `night`: 0 by day, 1 when the lamps are on; then the cabin is as dark as it is. */
+export const liftAt = (night: number): number => USED_TO + (1 - USED_TO) * Math.min(1, Math.max(0, night));
 /** 0 = the same light everywhere, 1 = as worked out for this cabin; it comes in slowly. */
 export const roomIn = { value: 0 };
 /** The light the dials throw at night on the wheel, the hands and the seat: colour, and the place before the camera (its own axes). */
@@ -43,7 +48,7 @@ export function roomShader(s: { vertexShader: string; fragmentShader: string }):
     .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRoomAt = position; vRoomN = normal; vRoom = room;');
   s.fragmentShader = s.fragmentShader
     .replace('#include <common>', `#include <common>
-uniform sampler2D uGrain; uniform vec4 uRoomPart, uRoomTile; uniform float uRoomDull, uRoomIn; uniform vec3 uDialGlow, uDialsAt; ${VARY}
+uniform sampler2D uGrain; uniform vec4 uRoomPart, uRoomTile; uniform float uRoomDull, uRoomIn, uRoomLift; uniform vec3 uDialGlow, uDialsAt; ${VARY}
 float roomHigh(vec2 at, vec2 gx, vec2 gy) { return dot(textureGrad(uGrain, at, gx, gy), uRoomPart); }`)
     .replace('#include <color_fragment>', `#include <color_fragment>
 vec3 roomA = abs(vRoomN);
@@ -62,7 +67,7 @@ if (uRoomTile.z > 0.0) {
   normal = normalize(abs(det) * normal - sign(det) * (roomBy.x * r1 + roomBy.y * r2));
 }`)
     .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-reflectedLight.indirectDiffuse *= ${SHARE.toFixed(1)} * max(0.0, 1.0 + vRoom.x * uRoomIn);
+reflectedLight.indirectDiffuse *= ${SHARE.toFixed(1)} * uRoomLift * vec3(1.09, 0.97, 0.89) * max(0.0, 1.0 + vRoom.x * uRoomIn);
 reflectedLight.indirectSpecular *= max(0.0, 1.0 + vRoom.y * uRoomIn);
 if (uDialGlow.r + uDialGlow.g + uDialGlow.b > 0.0) {
   vec3 toDials = uDialsAt + vViewPosition; float d2 = dot(toDials, toDials);
@@ -83,7 +88,7 @@ export function dressed<T extends THREE.MeshStandardMaterial>(m: T, stuff: Stuff
   const { tile, of, relief, light, dull } = STUFFS[stuff];
   m.userData['stuff'] = stuff;
   const uniforms: Record<string, THREE.IUniform> = {
-    uGrain: { value: grain() }, uRoomIn: roomIn, uDialGlow: dialGlow, uDialsAt: dialsAt, uRoomDull: { value: dull },
+    uGrain: { value: grain() }, uRoomIn: roomIn, uRoomLift: roomLift, uDialGlow: dialGlow, uDialsAt: dialsAt, uRoomDull: { value: dull },
     uRoomPart: { value: [...of] }, uRoomTile: { value: [1 / tile[0], 1 / tile[1], relief, light] },
   };
   // not counted among what is copied with the material: a copy would write out the picture as text

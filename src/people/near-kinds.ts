@@ -29,9 +29,9 @@ export class NearKinds {
     this.here.add(file);
   }
 
-  /** The files to let go now, the one not seen for longest first. Files still loading stay. */
-  leave(now: number): string[] {
-    const oldest = [...this.seen].filter(([f, t]) => this.here.has(f) && now - t > SPARE).sort((a, b) => a[1] - b[1]);
+  /** The files to let go now, the one not seen for longest first. Files still loading stay, and those `held` by somebody else. */
+  leave(now: number, held: (file: string) => boolean = () => false): string[] {
+    const oldest = [...this.seen].filter(([f, t]) => this.here.has(f) && now - t > SPARE && !held(f)).sort((a, b) => a[1] - b[1]);
     const out = oldest.filter(([, t], i) => now - t > IDLE || this.seen.size - i >= MOST_KINDS).map(([f]) => f);
     for (const f of out) this.seen.delete(f), this.here.delete(f);
     return out;

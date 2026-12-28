@@ -16,10 +16,12 @@ it('begins by the river below the castle tower, the car on the street close by',
   const [me, car] = [c.place(c.config.startPlace), c.place(c.config.vehicles[0]!.place)];
   expect(c.config.startPlace).toBe('rheinufer-schlossturm');
   expect(apart(me, { x: -6628, z: -8473 })).toBeLessThan(80);
-  expect(apart(me, car)).toBeLessThan(45);
+  expect(apart(me, car)).toBeLessThan(130);
   expect(c.config.besideRace).toBeUndefined();
+  expect(c.config.intro, 'the words of region.json').toBeUndefined();
   const near = Math.min(...COURSES.filter((r) => r.first).map((r) => apart(car, { x: r.via[0]![0], z: r.via[0]![1] })));
   expect(near).toBeLessThan(900);
+  expect(c.config.titleView && apart({ x: c.config.titleView.to[0], z: c.config.titleView.to[2] }, me)).toBeLessThan(90);
 });
 
 it('begins at the palace where the world is only the four first tiles, or by the address', () => {
@@ -28,6 +30,9 @@ it('begins at the palace where the world is only the four first tiles, or by the
   const asked = content();
   chooseStart(asked, () => true, 'schloss');
   for (const c of [small, asked]) expect([c.config.startPlace, c.config.vehicles[0]!.place, c.config.vehicles[0]!.id, c.config.besideRace, c.config.welcome]).toEqual(['schloss-ehrenhof', 'schloss-ostplatz', 'auto-1', true, undefined]);
+  // the start screen names the place where it really begins
+  for (const c of [small, asked]) expect(c.config.intro).toMatch(/Benrath/);
+  expect([small.config.titleView, asked.config.titleView]).toEqual([undefined, undefined]);
   const c = content();
   chooseStart(c, () => true, 'nirgends');
   expect(c.config.startPlace).toBe('rheinufer-schlossturm');

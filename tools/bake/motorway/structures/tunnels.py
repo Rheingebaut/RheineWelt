@@ -26,10 +26,29 @@ def tag(c, s, key):
     return next((w["tags"].get(key) for w in c.ways if w["from"] <= s <= w["to"] and w["tags"].get(key)), None)
 
 
+def alone(self, c, edge, out, y):
+    """Is nothing beside this edge, though another paving may end under or just before it?"""
+    return np.all([self.st.gap(c, edge + out * o, y)[0] > 0.02 for o in (0.3, 0.9, 1.5, 2.1)], 0)
+
+
+def joints(self, c, a, b):
+    """Places where a wall begins or ends because another road joins, to half a metre: a wall is drawn from one sample to the next."""
+    s = np.arange(a, b, 0.5)
+    p, n = (np.stack([np.interp(s, c.s, v[:, i]) for i in (0, 1)], 1) for v in (c.p, c.n))
+    out = [np.zeros(0)]
+    for sign, key in ((-1, "wl"), (1, "wr")):
+        edge = p + n * (sign * c.val(key, s))[:, None]
+        y = self.st.y(c, edge)
+        wall = (self.st.gap(c, edge, y)[0] > 0.5) | alone(self, c, edge, n * sign, y)
+        k = np.flatnonzero(np.diff(wall.astype(int)))
+        out += [s[k], s[k + 1]]
+    return np.concatenate(out)
+
+
 def build(self, c, a, b):
     st, soup = self.st, self.soup
     k = c.s[(c.s > a + 0.5) & (c.s < b - 0.5)]
-    k = np.concatenate([[a], k[self.keep(c, k)], [b]])
+    k = np.unique(np.concatenate([[a], k[self.keep(c, k)], joints(self, c, a, b), [b]]))
     P, D = (np.stack([np.interp(k, c.s, v[:, i]) for i in (0, 1)], 1) for v in (c.p, c.d))
     D /= np.hypot(*D.T)[:, None]
     N = np.stack([-D[:, 1], D[:, 0]], 1)
@@ -46,7 +65,9 @@ def build(self, c, a, b):
         y = st.y(c, edge)
         gap, _ = st.gap(c, edge, y)
         e = np.where(gap < 2 * WALL + 0.3, np.clip(gap / 2 - 0.12, 0.02, WALL), WALL)
-        solid = gap > 0.5  # nearer the two roads are one room
+        free = alone(self, c, edge, N * sign, y)  # the wall goes on until the other road has one
+        e = np.where(free, WALL, e)
+        solid = (gap > 0.5) | free  # nearer the two roads are one room
         pt = lambda o, dy, w=w, y=y, sign=sign: np.concatenate([P + N * (sign * (w + o))[:, None], (y + dy)[:, None]], 1)[:, [0, 2, 1]]  # noqa: E731,B023
         out = np.where(solid, e, np.clip(gap / 2, 0, None))
         kerb = np.minimum(0.12, e * 0.5)

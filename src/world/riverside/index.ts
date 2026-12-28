@@ -11,16 +11,26 @@ import { lampHeads, onlyWhenDark } from '../night/glow';
 import type { FigureLibrary } from '../../people/library';
 import type { Physics } from '../../player/physics';
 import { standing } from '../../people/street';
+import type { BoxCollision } from '../../core/types';
 import type { World } from '../world';
 import { banks, type Bank } from './bank';
+import { basins } from './basin';
+import { ledges } from './ledge';
+import { drawFloats, drawGangways, floatSolids, MARINA, piers, QUAYS, tilt } from './marina';
+import { level } from '../../water/level';
 import { benchSolids, buildArea, buildBenches } from './court';
 import { buildBank } from './build';
 import { buildThings, thingSolids } from './details';
+import { buildBasin } from './harbour';
 import { atRail, Guests, inGroups, type Now, type Terrace } from './guests';
 import { bankMaterial } from './look';
-import { loose, type Taken } from './plan';
+import { items, loose, rack, type RackBike, type Taken } from './plan';
 import { Shape, type V } from './shape';
 import { furniture } from './solids';
+import { dressRow, rows, type Row } from './fronts';
+import { tips } from './tip';
+import type { Houses } from '../houses';
+import { lidFrom, type Lid } from './tube';
 import { areas, benches, cafes, groups, lowerAt, photo, strolls, things, upperAt, type Area, type Cafe } from './square';
 import { buildItems, buildRoof, buildShip } from './terrace';
 
@@ -36,14 +46,14 @@ const DRY = 34.6;
 /** What a globe adds to the paving: warmer and more than a street lamp, the setts are nearly black. */
 const WARM = [3.4, 2.1, 0.95] as const;
 
-interface Paints {
+export interface Paints {
   body: THREE.Material;
   light: THREE.Material;
   halo(like: THREE.PointsMaterial): THREE.PointsMaterial;
 }
 
-/** Something of the river wall that comes and goes with its tile. */
-class Part {
+/** Something of the river wall that comes and goes with its tile. The camp sites (../campers/) use it too. */
+export class Part {
   readonly group = new THREE.Group();
   readonly origin: THREE.Vector3;
   wall: THREE.Object3D[] = [];
@@ -75,14 +85,15 @@ class Part {
     const [p, fall, seed, index]: [number[], number[], number[], number[]] = [[], [], [], []];
     const [ROUND, OUT] = [24, 7];
     for (const o of lamps) {
+      if (!Number.isFinite(o.x + o.z)) continue;
       const base = fall.length;
       const there: boolean[] = [];
       for (let j = 0; j <= OUT; j++) for (let i = 0; i < ROUND; i++) {
         const [t, r] = [(i / ROUND) * 2 * Math.PI, (POOL * j) / OUT];
         const [x, z] = [o.x + Math.cos(t) * r, o.z + Math.sin(t) * r];
         const y = ground(x, z);
-        there.push(y !== null);
-        p.push(x - this.origin.x, (y ?? this.origin.y) + 0.035 - this.origin.y, z - this.origin.z);
+        there.push(y !== null && Number.isFinite(y));
+        p.push(x - this.origin.x, (y !== null && Number.isFinite(y) ? y : this.origin.y) + 0.035 - this.origin.y, z - this.origin.z);
         fall.push((1 - j / OUT) ** 0.55);
         seed.push(255 * (0.1 + 0.4 * seedAt(o.x, o.z)));
       }
@@ -120,7 +131,7 @@ class Part {
   }
 }
 
-class Stretch extends Part {
+export class Stretch extends Part {
   constructor(readonly bank: Bank, paint: Paints, private physics: Physics) {
     const p = bank.at(bank.length / 2, 5);
     super(bank.data.id, p.x, bank.data.foot, p.z, paint);
@@ -133,13 +144,15 @@ class Stretch extends Part {
     const away = Math.hypot(eye.x - this.origin.x, eye.z - this.origin.z);
     if (there && !this.wall.length) this.raiseWall();
     else if (!there && this.wall.length) this.lower();
-    else if (there && this.bank.data.bars.length && away < NEAR && quay && !this.near.length) this.raiseNear();
-    else if ((away > GONE || !quay) && this.near.length) this.clear();
+    else if (there && away < NEAR && !this.near.length && (this.bank.data.kit || (this.bank.data.bars.length && quay))) this.raiseNear(quay);
+    else if (this.near.length && (away > GONE || quay !== this.quay)) this.clear();
     for (const l of this.lights) l.visible = dark;
     // at high water the ship is somewhere safe
     for (const o of this.ship) o.visible = quay && (dark || !this.lights.includes(o));
   }
   private ship: THREE.Object3D[] = [];
+  /** Do the near things that stand now include those of the lower quay? */
+  private quay = true;
   private dark = false;
   /** What stands on it now, and who can sit there. */
   set: ReturnType<typeof loose>;
@@ -156,6 +169,22 @@ class Stretch extends Part {
     this.raiseWall();
     for (const l of this.lights) l.visible = this.dark;
   }
+
+  /** The bicycles at its racks that are drawn now. */
+  bikes(): RackBike[] {
+    return this.near.length ? this.set.items.filter((o) => o.kind === 'cycles').flatMap((o) => rack(this.bank, o).flatMap(({ bike }) => bike ?? [])) : [];
+  }
+
+  /** The bicycle is out of its rack for good, the bar stays; false = none of these. */
+  takeBike(id: string): boolean {
+    const racks = items(this.bank).items.filter((o) => o.kind === 'cycles');
+    if (!racks.some((o) => rack(this.bank, o).some(({ bike }) => bike?.id === id))) return false;
+    this.bank.taken.add(id);
+    if (this.wall.length) this.physics.addObstacles(`${this.group.name} above`, furniture(this.bank, this.set.items, true));
+    if (this.near.length) this.clear(), this.raiseNear(this.quay);
+    return true;
+  }
+
   private lower(): void {
     this.strike(this.wall);
     this.clear();
@@ -168,6 +197,8 @@ class Stretch extends Part {
       const p = this.bank.at(s, d);
       return this.back([p.x, y, p.z]);
     };
+    const [x, y, z] = this.back([0, 0, 0]);
+    m.lid = lidFrom(this.bank.lid, -x, -y, -z);
     return m;
   }
 
@@ -178,12 +209,18 @@ class Stretch extends Part {
   }
 
   /** Warm light on the promenade below its globes. */
-  private pools(): THREE.Mesh {
+  private pools(): THREE.Mesh[] {
     const { bank: b } = this;
-    return this.shine(this.set.items.filter((o) => o.kind === 'lamp').map((o) => b.at(o.s, o.d)), (x, z) => {
+    const lamps = (kind: string): { x: number; z: number }[] => this.set.items.filter((o) => o.kind === kind).map((o) => b.at(o.s, o.d));
+    // each level by itself: a patch that ran from one to the other would hang down the wall
+    const pool = (list: { x: number; z: number }[], y: (s: number, d: number) => number | null): THREE.Mesh[] => (list.length ? [this.shine(list, (x, z) => {
       const q = b.find(x, z);
-      return q && q.s > 0 && q.s < b.length && q.d < -0.35 && q.d > -b.data.deck ? b.deck(q.s, q.d) : null;
-    });
+      return q && q.s > 0 && q.s < b.length ? y(q.s, q.d) : null;
+    })] : []);
+    return [
+      ...pool(lamps('lamp'), (s, d) => (d < -0.35 && d > -b.data.deck ? b.deck(s, d) : null)),
+      ...pool(lamps('mast'), (s, d) => (d > 0.4 && d < b.wide(s) - 0.6 && b.riseAt(s, d) === null ? b.floor(s, d) : null)),
+    ];
   }
 
   private raiseWall(): void {
@@ -193,7 +230,7 @@ class Stretch extends Part {
     buildBank(m, bank);
     buildItems(m, bank, this.set.items.filter((o) => o.kind === 'lamp' || o.kind === 'lantern' || o.kind === 'bench'), { halos }, this.back);
     this.physics.addObstacles(`${this.group.name} above`, furniture(bank, this.set.items, true));
-    this.wall.push(this.add(new THREE.Mesh(m.geometry(), this.paint.body), 'wall', 'both'), this.heads(halos), this.pools());
+    this.wall.push(this.add(new THREE.Mesh(m.geometry(), this.paint.body), 'wall', 'both'), this.heads(halos), ...this.pools());
     this.ship = [];
     if (!bank.moored) return;
     const [afloat, lamps]: [Shape, number[]] = [this.shape(), []];
@@ -202,14 +239,16 @@ class Stretch extends Part {
     this.wall.push(...this.ship);
   }
 
-  private raiseNear(): void {
+  private raiseNear(quay: boolean): void {
     const { bank } = this;
+    this.quay = quay;
+    const here = this.set.items.filter((o) => o.kind !== 'lamp' && o.kind !== 'lantern' && o.kind !== 'bench' && (o.d < 0 || quay));
     const m = this.shape();
     const halos: number[] = [];
-    buildItems(m, bank, this.set.items.filter((o) => o.kind !== 'lamp' && o.kind !== 'lantern' && o.kind !== 'bench'), { halos }, this.back);
-    for (const i of this.set.bars) buildRoof(m, bank, bank.data.bars[i]!, i, { halos });
-    this.near.push(this.add(new THREE.Mesh(m.geometry(), this.paint.body), 'terraces', 'both', LAYER_DETAIL), this.heads(halos));
-    this.physics.addObstacles(this.group.name, furniture(bank, this.set.items));
+    buildItems(m, bank, here, { halos }, this.back);
+    if (quay) for (const i of this.set.bars) buildRoof(m, bank, bank.data.bars[i]!, i, { halos });
+    this.near.push(this.add(new THREE.Mesh(m.geometry(), this.paint.body), 'terraces', 'both', LAYER_DETAIL), ...(halos.length ? [this.heads(halos)] : []));
+    this.physics.addObstacles(this.group.name, quay ? furniture(bank, here) : []);
   }
 
 }
@@ -262,7 +301,7 @@ class Court extends Part {
     for (const c of this.cafes) buildItems(m, c, c.items, { halos: [] }, this.back);
     buildBenches(m, this.area, this.back, taken);
     const halos: number[] = [];
-    buildThings(m, own, (x, z) => this.area.heightAt(x, z), this.back, halos);
+    buildThings(m, own, (x, z) => this.area.heightAt(x, z), this.back, halos, things);
     this.near.push(this.add(new THREE.Mesh(m.geometry(), this.paint.body), 'cafes', 'both', LAYER_DETAIL), this.heads(halos), this.shine(own.filter((t) => t[0] === 'globe' || t[0] === 'mast').map((t) => ({ x: t[1], z: t[2] })), (x, z) => this.area.heightAt(x, z)));
     this.physics.addObstacles(this.group.name, [...this.cafes.flatMap((c) => furniture(c, c.items)), ...benchSolids(this.area, taken), ...thingSolids(own, (x, z) => this.area.heightAt(x, z))]);
   }
@@ -274,8 +313,141 @@ class Court extends Part {
   }
 }
 
+/** A place of its own shape beside the stretches: a harbour basin with its boat, a wall over a lawn. */
+interface Place {
+  readonly id: string;
+  /** The ground as surveyed; null as long as its tile was never read. */
+  readonly before: unknown;
+  readonly lid: Lid;
+  readonly origin: V;
+  readonly lamps: readonly { x: number; z: number }[];
+  draw(m: Shape, back: (v: V) => V, halos: number[]): void;
+  heightAt(x: number, z: number): number | null;
+  things(): BoxCollision[];
+}
+const places = (): Place[] => [
+  ...basins().map((b): Place => {
+    const mid = (k: 0 | 1): number => b.corners.reduce((sum, c) => sum + c[k] / b.corners.length, 0);
+    return {
+      id: b.data.id, get before() { return b.before; }, get lid() { return b.lid; }, origin: [mid(0), b.data.level, mid(1)],
+      lamps: b.data.lamps.map(([i, s]) => b.at(i!, s!, b.data.sides[i!]!.path - 0.3)),
+      draw: (m, back, halos) => buildBasin(m, b, back, halos), heightAt: (x, z) => b.heightAt(x, z), things: () => b.things(),
+    };
+  }),
+  ...ledges().map((o): Place => {
+    const p = o.at(o.length / 2, 0);
+    return { id: o.data.id, get before() { return o.before; }, get lid() { return o.lid; }, origin: [p.x, o.data.top, p.z], lamps: o.lampSpots, draw: (m, back, halos) => o.draw(m, back, halos), heightAt: (x, z) => o.heightAt(x, z), things: () => o.things() };
+  }),
+  ...tips().map((o): Place => ({
+    id: o.data.id, get before() { return o.before; }, lid: o.lid, origin: [o.data.crest[17]![0]!, o.data.level, o.data.crest[17]![1]!], lamps: [],
+    draw: (m, back) => o.draw(m, back), heightAt: () => null, things: () => o.things(),
+  })),
+];
+
+class Dock extends Part {
+  constructor(readonly place: Place, paint: Paints, private physics: Physics) {
+    super(place.id, ...place.origin, paint);
+  }
+
+  update(there: boolean, dark: boolean): void {
+    if (there && !this.wall.length) {
+      const m = new Shape();
+      const [x, y, z] = this.back([0, 0, 0]);
+      m.lid = lidFrom(this.place.lid, -x, -y, -z);
+      const halos: number[] = [];
+      this.place.draw(m, this.back, halos);
+      this.wall.push(this.add(new THREE.Mesh(m.geometry(), this.paint.body), 'place', 'both'), this.heads(halos), this.shine(this.place.lamps, (u, w) => this.place.heightAt(u, w)));
+      this.physics.addObstacles(this.group.name, this.place.things());
+    } else if (!there && this.wall.length) {
+      this.strike(this.wall);
+      this.physics.addObstacles(this.group.name, []);
+    }
+    for (const l of this.lights) l.visible = dark;
+  }
+}
+
+/** The floating piers of the marina: they rise and fall with the river. */
+class Floats extends Part {
+  private rise: number | null = null;
+  private bridges: { mesh: THREE.Mesh; tilt: [number, number, number] }[] = [];
+
+  constructor(paint: Paints, private physics: Physics) {
+    const all = piers();
+    const mid = (k: 'x' | 'z'): number => all.reduce((sum, p) => sum + p[k] / all.length, 0);
+    super(MARINA.id, mid('x'), MARINA.level, mid('z'), paint);
+  }
+
+  update(there: boolean, dark: boolean): void {
+    if (there && !this.wall.length) this.launch();
+    else if (!there && this.wall.length) {
+      this.strike(this.wall);
+      this.bridges = [];
+      this.rise = null;
+      this.physics.addObstacles(this.group.name, []);
+    }
+    for (const l of this.lights) l.visible = dark;
+    if (this.wall.length) this.ride(level.now?.rise ?? 0);
+  }
+
+  private launch(): void {
+    const m = new Shape();
+    const halos: number[] = [];
+    drawFloats(m, this.back, halos);
+    this.wall.push(this.add(new THREE.Mesh(m.geometry(), this.paint.body), 'marina', 'both'), this.heads(halos));
+    for (const quay of QUAYS) {
+      const rule = tilt(quay);
+      if (!rule) continue;
+      const g = new Shape();
+      drawGangways(g, this.back, quay);
+      if (quay === 'point') for (const o of tips()) o.drawSinking(g, this.back);
+      const mesh = this.add(new THREE.Mesh(g.geometry(), this.paint.body), 'gangways', 'both');
+      this.wall.push(mesh);
+      this.bridges.push({ mesh, tilt: rule });
+    }
+  }
+
+  private ride(rise: number): void {
+    if (rise === this.rise) return;
+    this.rise = rise;
+    const { origin: o } = this;
+    for (const w of this.wall) {
+      const b = this.bridges.find(({ mesh }) => mesh === w);
+      // a gangway is sheared: its end on the quay stays, the other goes with the pier
+      if (b) w.matrix.set(1, 0, 0, 0, b.tilt[0] * rise, 1, b.tilt[1] * rise, (b.tilt[0] * o.x + b.tilt[1] * o.z + b.tilt[2]) * rise, 0, 0, 1, 0, 0, 0, 0, 1);
+      else w.matrix.makeTranslation(0, rise, 0);
+      w.matrixWorldNeedsUpdate = true;
+      w.updateMatrixWorld(true);
+    }
+    this.physics.addObstacles(this.group.name, floatSolids(rise));
+  }
+}
+
+/** What lies before the house fronts of one group of neighbours. Seen as far as the houses show their own windows. */
+class Fronts extends Part {
+  constructor(readonly row: Row, paint: Paints) {
+    super(`fronts ${row.id}`, row.x, row.y, row.z, paint);
+  }
+
+  /** True if it was made just now: one of them a picture is enough. */
+  update(eye: THREE.Vector3, there: boolean, houses: Houses | null, range: number, dark: boolean, may: boolean): boolean {
+    let made = false;
+    if (there && houses && may && !this.wall.length) {
+      const halos: number[] = [];
+      const m = dressRow(this.row, houses, this.back, halos);
+      this.wall.push(this.add(new THREE.Mesh(m.geometry(), this.paint.body), 'fronts', 'both', LAYER_DETAIL), this.heads(halos));
+      made = true;
+    } else if (!there && this.wall.length) this.strike(this.wall);
+    this.group.visible = Math.hypot(eye.x - this.origin.x, eye.z - this.origin.z) < range + this.row.reach;
+    for (const l of this.lights) l.visible = dark;
+    return made;
+  }
+}
+
 export class Riverside {
+  readonly docks: readonly Dock[];
   readonly stretches: readonly Stretch[];
+  private floats: Floats;
+  private fronts: Fronts[];
   readonly courts: readonly Court[];
   readonly guests: Guests;
   private quay = true;
@@ -303,7 +475,10 @@ export class Riverside {
     this.stretches = banks().map((b) => new Stretch(b, paint, physics));
     const free = standing(physics);
     this.courts = areas().map((a) => new Court(a, paint, physics, (x, z) => free(x, z, a.heightAt(x, z) ?? 0)));
-    for (const s of [...this.stretches, ...this.courts]) scene.add(s.group);
+    this.docks = places().map((p) => new Dock(p, paint, physics));
+    this.floats = new Floats(paint, physics);
+    this.fronts = rows().map((r) => new Fronts(r, paint));
+    for (const s of [...this.stretches, ...this.courts, ...this.docks, this.floats, ...this.fronts]) scene.add(s.group);
     // one point of the material, so that its shader is there from the start
     const first = new Shape();
     first.tri([0, -60, 0], [0.01, -60, 0], [0, -60, 0.01], { layer: 0, size: 1, colour: [0, 0, 0] });
@@ -320,6 +495,10 @@ export class Riverside {
     const dark = this.world.night.value > 0;
     const loaded = (x: number, z: number): boolean => this.world.isLoaded(x, z);
     for (const s of this.stretches) s.update(eye, s.bank.before !== null && loaded(s.origin.x, s.origin.z), dark, this.quay);
+    for (const d of this.docks) d.update(d.place.before !== null && loaded(d.origin.x, d.origin.z), dark);
+    this.floats.update(loaded(this.floats.origin.x, this.floats.origin.z), dark);
+    let may = true;
+    for (const f of this.fronts) if (f.update(eye, f.row.walls.every(({ data: { a, b } }) => loaded(a[0]!, a[1]!) && loaded(b[0]!, b[1]!)), this.world.houses, this.world.detailRange, dark, may)) may = false;
     const now = this.now();
     const summer = now.month >= 4 && now.month <= 10 && now.hour >= 9 && !now.rain;
     const hours = now.month * 720 + now.hour;
@@ -328,7 +507,7 @@ export class Riverside {
     for (const c of this.courts) c.update(eye, loaded, dark, summer, jumped);
     const open: Terrace[] = [];
     for (const { bank, wall, near, set } of this.stretches) {
-      if (near.length) open.push({ id: bank.data.id, bank, seats: set.seats });
+      if (near.length && set.seats.length) open.push({ id: bank.data.id, bank, seats: set.seats });
       else if (bank.data.steps && wall.length && Math.hypot(eye.x - bank.at(20, 0).x, eye.z - bank.at(20, 0).z) < NEAR) open.push({ id: `${bank.data.id}${this.quay ? '' : ' at high water'}`, bank, seats: set.seats, steps: true, ...(!this.quay && { from: DRY }) });
     }
     const round = this.stretches.find((s) => s.bank.data.parapet === 'rail')?.bank;
@@ -357,6 +536,16 @@ export class Riverside {
     await this.guests.more({ wear: kit.WEAR, costumes: kit.COSTUMES }, (kinds) => kit.walkers(photo.ways, ground, kinds));
   }
 
+  /** Single bicycles at the racks along the bank, as far as they are drawn now. */
+  bikesHere(): RackBike[] {
+    return this.stretches.flatMap((s) => s.bikes());
+  }
+
+  /** Takes one of them out of its rack, in picture and physics; false = none of these. */
+  takeBike(id: string): boolean {
+    return this.stretches.some((s) => s.takeBike(id));
+  }
+
   /** High water: `false` takes everything off the lower quay — tables, awnings, heaters, plants, guests, also as solids. */
   setQuay(open: boolean): void {
     this.quay = open;
@@ -380,7 +569,7 @@ export class Riverside {
   }
 
   state(): { id: string; wall: boolean; near: boolean; triangles: number }[] {
-    return [...this.stretches, ...this.courts].map((s) => ({
+    return [...this.stretches, ...this.courts, ...this.docks, this.floats, ...this.fronts].map((s) => ({
       id: s.id, wall: s.wall.length > 0, near: s.near.length > 0,
       triangles: [...s.wall, ...s.near].reduce((n, o) => n + (o instanceof THREE.Mesh ? o.geometry.getAttribute('position').count / 3 : 0), 0),
     }));

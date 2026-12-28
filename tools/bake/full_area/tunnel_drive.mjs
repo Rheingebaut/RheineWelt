@@ -1,6 +1,7 @@
 // Drives vehicles through the tunnels in the game itself, headless: where they get to, what stops them, how high they run.
 //   PORT=5261 node tools/bake/full_area/tunnel_drive.mjs --routes=<tunnel_routes.py output> --out=<folder> [--vehicles=estate,bus] [--speeds=50,120] [--only=0,3] [--shots] [--off=<switches>]
 //   … [--walks='[[x,z,floor,degrees,metres],…]'] walks instead of drives; [--jumps='[[x,z,least height],…]'] jumps there by the map, on foot and in a car.
+// Prints as hops where the vehicle was more than 0.3 m off the floor: metres along the route, height, seconds, speed.
 // --off= (nothing off) drives among the traffic
 // Expects the worktree's own dev server on PORT (it starts one if there is none) and public/world-full = the world to drive in.
 import { spawn } from 'node:child_process';
@@ -102,12 +103,15 @@ try {
         g.teleport(id.x, id.z);
         p.takeCar(id.vehicle);
         const entered = p.enterVehicle(true);
+        for (const c of [...p.fleet.list]) p.fleet.remove(c.id); // the vehicles of the drives before stand in the way
         g.advance(0.5);
         const way = [];
         for (let k = 0; k + 1 < line.length; k++) { const [s, e] = [line[k], line[k + 1]], l = Math.hypot(e[0] - s[0], e[1] - s[1]); for (let d = 0; d < l; d += 2) way.push([s[0] + ((e[0] - s[0]) * d) / l, s[1] + ((e[1] - s[1]) * d) / l]); }
         const out = { entered, kind: p.car?.profile?.id ?? p.profile?.id, trace: [], stops: [], blows: [], done: false, seconds: 0, through: 0, recoveries: -p.car.recoveries, metres: way.length * 2 };
         let k = 0, slow = 0, was = null, next = 0;
         window.__line = way;
+        let hop = null;
+        out.hops = []; out.top = 0;
         const want = kmh / 3.6;
         for (let t = 0; t < (way.length * 2) / Math.min(want, 9) + 40; t += 0.05) {
           const c = p.car.position(), h = p.car.heading(), v = p.car.speed();
@@ -128,6 +132,11 @@ try {
           const lid = window.__through();
           if (lid > out.through) [out.through, out.throughAt] = [lid, { car: [c.x, c.y, c.z].map((v) => +v.toFixed(1)), camera: g.camera.position.toArray().map((v) => +v.toFixed(1)) }];
           const n = p.car.position(), nv = p.car.speed();
+          // off the road: how high, how far, how fast it was
+          const down = p.physics.castRay(n.x, n.y, n.z, 0, -1, 0, 30, 0x83), high = down === null ? 0 : down - p.car.rideHeight;
+          out.top = Math.max(out.top, nv * 3.6);
+          if (high > 0.3) { hop ??= { m: k * 2, x: +n.x.toFixed(0), z: +n.z.toFixed(0), kmh: Math.round(nv * 3.6), high: 0, s: 0 }; hop.high = Math.max(hop.high, +high.toFixed(2)); hop.s = +(hop.s + 0.05).toFixed(2); }
+          else if (hop) { out.hops.push(hop); hop = null; }
           if (v - nv > 1.5) out.blows.push([+t.toFixed(1), +n.x.toFixed(1), +n.y.toFixed(1), +n.z.toFixed(1), +((v - nv) * 3.6).toFixed(0)]);
           if (was && Math.hypot(n.x - was.x, n.z - was.z) > 6) out.blows.push([+t.toFixed(1), +n.x.toFixed(1), +n.y.toFixed(1), +n.z.toFixed(1), 'set back']);
           was = { ...n };
@@ -160,7 +169,7 @@ try {
       }, { line: r.line, vehicle, kmh, deg: begun.deg });
       const name = `${i}-${vehicle}-${kmh}`;
       results.push({ route: i, name: r.name, vehicle, kmh, ...res });
-      console.log(name, r.name, res.kind, res.done ? `through, ${res.metres} m in ${res.seconds.toFixed(0)} s` : `STOPPED after ${res.at} of ${res.metres} m at ${JSON.stringify(res.stops[0] ?? res.trace.at(-1))}`, 'set back', res.recoveries, 'camera through the lid', res.through.toFixed(2), res.throughAt ? JSON.stringify(res.throughAt) : '', 'blows', JSON.stringify(res.blows.slice(0, 4)));
+      console.log(name, r.name, res.kind, res.done ? `through, ${res.metres} m in ${res.seconds.toFixed(0)} s` : `STOPPED after ${res.at} of ${res.metres} m at ${JSON.stringify(res.stops[0] ?? res.trace.at(-1))}`, 'set back', res.recoveries, 'camera through the lid', res.through.toFixed(2), res.throughAt ? JSON.stringify(res.throughAt) : '', 'blows', JSON.stringify(res.blows.slice(0, 4)), 'top speed', Math.round(res.top ?? 0), 'hops', JSON.stringify(res.hops ?? []));
       for (const q of res.probe ?? []) console.log('    ', JSON.stringify(q));
       if (!res.done || o.shots) { await page.waitForTimeout(500); await page.evaluate(() => window.__game.advance(0.1)); await page.screenshot({ path: `${o.out}/${name}.jpg`, type: 'jpeg', quality: 80 }); }
       writeFileSync(`${o.out}/drive.json`, JSON.stringify(results));

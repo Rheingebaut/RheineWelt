@@ -1,0 +1,66 @@
+{
+  "about": "What the main station has besides its roofs (hall.json): shops, trains that stand there, and the timetable on its boards. Names are invented. Sources: docs/main-station.md.",
+  "railway": "Düsseldorf Hauptbahnhof",
+  "underground": "Hauptbahnhof",
+  "board": "Düsseldorf Hbf",
+  "shops": [
+    { "id": "mst-bakery", "type": "bakery", "look": "bakery", "name": "Backhaus Morgenkorn", "colour": "#a3541c" },
+    { "id": "mst-flowers", "type": "florist", "look": "flowers", "name": "Blumen Abfahrt", "colour": "#2f6b3a" },
+    { "id": "mst-press", "type": "kiosk", "look": "press", "name": "Presse am Gleis", "colour": "#b3261e" },
+    { "id": "mst-snack", "type": "fast_food", "look": "snack", "name": "Wurst und Wende", "colour": "#c98a12" },
+    { "id": "mst-books", "type": "books", "look": "books", "name": "Lesezug", "colour": "#1c3f66" },
+    { "id": "mst-travel", "type": "convenience", "look": "travel", "name": "Reisebedarf 0211", "colour": "#3b4a56" },
+    { "id": "mst-coffee", "type": "cafe", "look": "coffee", "name": "Kaffee Umstieg", "colour": "#4a2a18" },
+    { "id": "mst-pharmacy", "type": "pharmacy", "look": "pharmacy", "name": "Reise-Apotheke", "colour": "#8f1f1f" },
+    { "id": "mst-sweets", "type": "convenience", "look": "sweets", "name": "Süßes für unterwegs", "colour": "#a8326b" },
+    { "id": "mst-shoes", "type": "shoe_repair", "look": "shoes", "name": "Absatz und Schlüssel", "colour": "#4d4f52" },
+    { "id": "mst-photo", "type": "electronics", "look": "photo", "name": "Foto Augenblick", "colour": "#d06a14" },
+    { "id": "mst-tickets", "type": "travel_agency", "look": "tickets", "name": "Reisezentrum", "colour": "#12479b" }
+  ],
+  "hall": [
+    { "shop": "mst-tickets", "t": [107, 128], "side": -1 },
+    { "shop": "mst-press", "t": [106, 114], "side": 1 },
+    { "shop": "mst-coffee", "t": [115, 121.5], "side": 1 },
+    { "shop": "mst-flowers", "t": [122.5, 129], "side": 1 }
+  ],
+  "furniture": [
+    { "kind": "kiosk", "t": 117.5, "u": 15.8 },
+    { "kind": "seats", "t": 111, "u": 17 },
+    { "kind": "seats", "t": 111, "u": 14.2 },
+    { "kind": "seats", "t": 123.7, "u": 17 },
+    { "kind": "seats", "t": 123.7, "u": 14.2 },
+    { "kind": "trolleys", "t": 127.6, "u": 16.4, "n": 6 },
+    { "kind": "tickets", "t": 130.2, "u": 0.1, "turn": 3 },
+    { "kind": "tickets", "t": 130.2, "u": -1.1, "turn": 3 },
+    { "kind": "tickets", "t": 130.2, "u": 12.2, "turn": 3 },
+    { "kind": "tickets", "t": 130.2, "u": 13.4, "turn": 3 }
+  ],
+  "walkers": [
+    { "look": "man_jacket", "speed": 1.45, "line": [[128, 4], [106, 1.1], [-97, 1.1], [-97, 2.4], [105, 2.4], [128, 5.4]] },
+    { "look": "woman_blazer", "speed": 1.35, "line": [[127.5, 7], [107, 6.8], [96, -1.1], [-90, -1.1], [-90, -2.4], [96, -2.4], [107, 5.3]] },
+    { "look": "man_vest", "speed": 1.25, "line": [[60, 0.4], [-55, 0.4], [-55, -0.4], [60, -0.4]] },
+    { "look": "woman_cardigan", "speed": 1.15, "line": [[113.4, 12.2], [121.4, 12.2], [121.4, 19.3], [113.4, 19.3]] },
+    { "look": "man_argyle", "speed": 1.3, "line": [[127.5, 9.2], [107, 9.2], [107, 11], [127.5, 11]] },
+    { "look": "woman_skirt", "speed": 1.4, "line": [[100, 1.7], [-30, 1.7], [-30, 2.9], [100, 2.9]] }
+  ],
+  "parked": [
+    { "track": "4", "u": 6, "bodies": ["control", "coach", "coach", "loco"] },
+    { "track": "7", "u": -4, "bodies": ["loco", "coach", "control"] },
+    { "track": "20", "u": 14, "bodies": ["loco", "coach", "coach", "control"] }
+  ],
+  "timetable": [
+    { "ref": "RB38", "to": "Bedburg", "via": "Neuss · Grevenbroich", "track": "4", "minute": 26, "every": 60 },
+    { "ref": "RE4", "to": "Aachen", "via": "Neuss · Mönchengladbach", "track": "5", "minute": 42, "every": 60 },
+    { "ref": "RE2", "to": "Münster", "via": "Duisburg · Essen · Recklinghausen", "track": "6", "minute": 8, "every": 60 },
+    { "ref": "RE10", "to": "Kleve", "via": "Krefeld · Geldern", "track": "7", "minute": 38, "every": 30 },
+    { "ref": "RE4", "to": "Dortmund", "via": "Wuppertal · Hagen", "track": "9", "minute": 13, "every": 60 },
+    { "ref": "RE13", "to": "Venlo", "via": "Neuss · Viersen", "track": "10", "minute": 51, "every": 60 },
+    { "ref": "S8", "to": "Mönchengladbach", "via": "Bilk · Neuss", "track": "12", "minute": 4, "every": 20 },
+    { "ref": "S8", "to": "Hagen", "via": "Gerresheim · Wuppertal", "track": "13", "minute": 14, "every": 20 },
+    { "ref": "IC", "to": "Köln", "via": "Direkt", "track": "15", "minute": 32, "every": 60 },
+    { "ref": "IC", "to": "Hamburg", "via": "Duisburg · Essen · Münster", "track": "18", "minute": 22, "every": 60 },
+    { "ref": "IC", "to": "Berlin", "via": "Duisburg · Dortmund · Hannover", "track": "19", "minute": 53, "every": 60 },
+    { "ref": "RE5", "to": "Koblenz", "via": "Köln · Bonn", "track": "20", "minute": 17, "every": 60 }
+  ],
+  "via": { "S6 Köln": "Benrath · Langenfeld · Leverkusen", "S6 Essen": "Unterrath · Ratingen · Kettwig", "RE1 Aachen": "Köln · Düren", "RE1 Hamm": "Duisburg · Essen · Dortmund" }
+}

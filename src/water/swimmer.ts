@@ -5,7 +5,7 @@
 import type { Bounds, GroundAt, Vec3 } from '../core/types';
 import { WALKER, type WalkInput, type Walker } from '../player/walker';
 import type { Water } from '../vehicles/water';
-import { depthUnder } from './depth';
+import { depthFor } from './depth';
 
 export const SWIM = {
   /** Chest height: from here on he swims, and back at `stand` he has the ground under his feet again. */
@@ -31,9 +31,11 @@ export type Wet = 'dry' | 'wade' | 'swim';
 export interface SwimmerWorld {
   water(): Water;
   groundAt: GroundAt;
+  /** As `groundAt`, but not lifted by high water: the floor below it. */
+  floorAt?: GroundAt;
   bounds(): Bounds;
-  /** Is the ground there drawn as something to stand on (a jetty)? */
-  firm(x: number, z: number): boolean;
+  /** Is there something to stand on: ground drawn as such (a jetty), or, for feet at `y`, a deck above the water or a tunnel below it? */
+  firm(x: number, z: number, y?: number): boolean;
 }
 
 /** Dry, fairly level ground with room for a person. */
@@ -110,7 +112,7 @@ export class Swimmer {
   depthFor(x: number, y: number, z: number): number {
     const g = this.w.groundAt(x, z);
     if (g === null || y > g + 0.5) return 0;
-    return this.w.firm(x, z) ? 0 : depthUnder(this.w.water(), this.w.groundAt, x, z);
+    return this.w.firm(x, z, y) ? 0 : depthFor(this.w, x, y, z);
   }
 
   /** One fixed step, instead of `walker.fixedUpdate`. */

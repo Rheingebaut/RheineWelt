@@ -1,8 +1,9 @@
 // Where weeds grow in the town: in the joint behind the kerb, at the foot of walls, fences and posts, in tree pits, along
 // paths and tracks, under guard rails, on waste ground. Only looks: nothing here is solid. Pure; the same
 // ground gives the same weeds every time. Drawn by weed-layer.ts.
-import { hash, type Rect } from './geometry';
+import { hash, rectPoint, type Rect } from './geometry';
 import type { Placed, StreetCatalogue } from './catalogue';
+import type { Pit } from './pits/place';
 import type { Quarter } from './quarter';
 import type { Area, Site, SiteTile } from './site';
 import { Surface } from './surface-map';
@@ -62,8 +63,12 @@ const SIDING: Bed = { p: 0.8, low: 0.14, high: 0.55, stalks: 0.4, leaves: 0.02, 
 const BANK: Bed = { p: 0.6, low: 0.18, high: 0.6, stalks: 0.42, leaves: 0.03, seen: 0.8 };
 const WASTE: Bed = { p: 0.5, low: 0.15, high: 0.5, stalks: 0.42, leaves: 0.04, seen: 1 };
 
-/** `own`: only what grows inside it is kept (a tile). `most`: the budget. */
-export function placeWeeds(site: Site, tiles: readonly SiteTile[], objects: readonly Placed[], kit: StreetCatalogue, quarter: Quarter, own: Area | null, most = WEEDS_PER_TILE): Weeds {
+/** Beside paving somebody sweeps now and then: what stands in the joints is small and there is not much of it. */
+const swept = (b: Bed): Bed => ({ ...b, p: b.p * 0.6, low: b.low * 0.5, high: b.high * 0.48, stalks: b.stalks * 0.12 });
+const SWEPT = new Map([JOINT, WALL, YARD, FENCE, FOOT, PIT, PATH].map((b) => [b, swept(b)]));
+
+/** `fine`: see `swept`. `own`: only what grows inside it is kept (a tile). `most`: the budget. */
+export function placeWeeds(site: Site, tiles: readonly SiteTile[], objects: readonly Placed[], kit: StreetCatalogue, quarter: Quarter, own: Area | null, most = WEEDS_PER_TILE, pits: readonly Pit[] = [], fine = false): Weeds {
   const at: number[] = [];
   const look: number[] = [];
   const lot: number[] = [];
@@ -76,8 +81,9 @@ export function placeWeeds(site: Site, tiles: readonly SiteTile[], objects: read
   };
 
   /** Perhaps a plant here. `rail` = also on ballast. */
-  const grow = (x: number, z: number, bed: Bed, rail = false): void => {
+  const grow = (x: number, z: number, wild: Bed, rail = false): void => {
     if (!near(x, z, 0)) return;
+    const bed = (fine && SWEPT.get(wild)) || wild;
     const h = hash(x * 3.1, z * 2.7);
     const q = quarter.at(x, z);
     if (h > Math.min(0.95, bed.p * q * (0.25 + 1.5 * patch(x, z)))) return;
@@ -87,7 +93,7 @@ export function placeWeeds(site: Site, tiles: readonly SiteTile[], objects: read
     if (y === null) return;
     const [a, b, c, d] = [hash(x, z * 5.3), hash(x * 7.7, z), hash(x + 31, z - 17), hash(z * 1.7, x * 2.3)];
     const stalks = Math.min(0.6, bed.stalks * (q > 1.5 ? 1.6 : 1));
-    const kind = a < stalks ? Weed.stalks : a < stalks + bed.leaves ? Weed.leaves : a > 0.76 && ground !== Surface.track ? Weed.rosette : Weed.tuft;
+    const kind = a < stalks ? Weed.stalks : a < stalks + bed.leaves ? Weed.leaves : a > (fine ? 0.58 : 0.76) && ground !== Surface.track ? Weed.rosette : Weed.tuft;
     const tall = bed.low + (bed.high - bed.low) * b * b * (q > 1.5 ? 1.25 : 1);
     const size = kind === Weed.stalks ? 0.18 + tall * 1.7 : kind === Weed.leaves ? 0.16 + 0.2 * b : kind === Weed.rosette ? 0.09 + tall * 0.55 : tall;
     at.push(x, y - 0.005, z, size);
@@ -95,8 +101,9 @@ export function placeWeeds(site: Site, tiles: readonly SiteTile[], objects: read
     lot.push(hash(x * 1.3 + 7, z * 4.1) * bed.seen);
   };
   /** Perhaps a metre of growth along (dx, dz): where the patch is thick, one joins the next. */
-  const lay = (x: number, z: number, dx: number, dz: number, bed: Bed, long = 1, sure = 0): void => {
+  const lay = (x: number, z: number, dx: number, dz: number, wild: Bed, long = 1, sure = 0): void => {
     if (!near(x, z, 0)) return;
+    const bed = (fine && SWEPT.get(wild)) || wild;
     const q = quarter.at(x, z);
     const h = hash(x * 5.9, z * 1.9);
     if (h > Math.min(0.96, q * (1.55 * patch(x, z) - 0.12 + sure) * Math.min(1, bed.p * 1.1))) return;
@@ -108,6 +115,30 @@ export function placeWeeds(site: Site, tiles: readonly SiteTile[], objects: read
     at.push(x, y, z, long * (0.85 + 0.45 * hash(z, x * 3.3)));
     look.push(Weed.strip, Math.floor((turn + 2) * 256) & 255, Math.floor(hash(x + 31, z - 17) * 256), 0);
     lot.push(hash(x * 1.3 + 7, z * 4.1) * bed.seen * 0.5);
+  };
+  /** Tall grass and weeds in the earth round a trunk, thickest at its foot and along the edge; round a grating only at the foot. */
+  const growPit = (p: Pit): void => {
+    const grate = p.kind === 'grate';
+    const heap = p.kind === 'heap';
+    const [hx, hz] = grate ? [0.36, 0.36] : heap ? [p.hx, p.hz] : [p.hx - 0.09, p.hz - 0.09];
+    const n = Math.min(64, Math.round(4 * hx * hz * (grate ? 30 : 24)));
+    const lush = 0.55 + 0.9 * hash(p.tree.x * 1.7, p.tree.z * 2.9); // one pit is mown or trodden, the next one not
+    const foot: Rect = { x: p.x, z: p.z, hx, hz, r: p.rotation };
+    for (let i = 0; i < n; i++) {
+      const [a, b, c, d, e] = [0, 1, 2, 3, 4].map((k) => hash(p.tree.x + i * 1.37 + k * 7.1, p.tree.z - i * 0.73 + k * 3.3)) as [number, number, number, number, number];
+      let [u, v] = [2 * a - 1, 2 * b - 1];
+      if (heap || p.kind === 'round') [u, v] = [u * Math.sqrt(1 - (v * v) / 2), v * Math.sqrt(1 - (u * u) / 2)];
+      const [x, z] = rectPoint(foot, u * hx, v * hz);
+      const trunk = Math.hypot(x - p.tree.x, z - p.tree.z);
+      if (!near(x, z, 0) || trunk < 0.2 || c > lush) continue;
+      const kind = d < 0.08 ? Weed.stalks : d < 0.2 ? Weed.leaves : d < 0.38 ? Weed.rosette : Weed.tuft;
+      const tall = (0.17 + 0.25 * e) * (grate ? 0.6 : 1) * (trunk < 0.45 ? 1.2 : 1);
+      const size = kind === Weed.stalks ? 0.3 + tall : kind === Weed.leaves ? 0.16 + 0.14 * e : kind === Weed.rosette ? 0.1 + tall * 0.35 : tall;
+      const y = p.y - Math.tan(p.pitch) * v * hz - Math.tan(p.roll) * u * hx;
+      at.push(x, y + 0.012, z, size);
+      look.push(kind, Math.floor(e * 256) & 255, Math.floor(90 + 165 * hash(x, z)), 0);
+      lot.push(THIN * 0.95 * hash(x * 1.3 + 7, z * 4.1));
+    }
   };
   /** Along a line, every `step` metres; `side` = metres to the right of it. */
   const along = (line: readonly number[], step: number, visit: (x: number, z: number, nx: number, nz: number) => void): void => {
@@ -127,11 +158,14 @@ export function placeWeeds(site: Site, tiles: readonly SiteTile[], objects: read
     }
   };
 
+  for (const p of pits) growPit(p);
+  const dug = new Set(pits.map((p) => `${p.tree.x} ${p.tree.z}`));
+
   // the joint behind the kerb stones, and what wind and brooms leave in the gutter
   for (const run of site.kerbs.runs) {
     if (!run[0] || !reaches(run[0].kerb.line, 1)) continue;
     for (const [i, k] of run.entries()) {
-      if (k.drop && k.drop !== 'corner') continue;
+      if ((k.drop && k.drop !== 'corner') || site.gone(k)) continue;
       const w = 0.15 + 0.05 * hash(k.x, k.z + 3);
       const j = (hash(k.z, k.x) - 0.5) * 0.45;
       grow(k.x + k.nx * w + k.nz * j, k.z + k.nz * w - k.nx * j, JOINT);
@@ -176,7 +210,7 @@ export function placeWeeds(site: Site, tiles: readonly SiteTile[], objects: read
     }
     // tree pits in paved ground; under other trees the grass of the vegetation grows
     for (const p of t.trees) {
-      if (!near(p.x, p.z, 1) || !HARD.includes(site.surface.at(p.x, p.z) as (typeof HARD)[number])) continue;
+      if (dug.has(`${p.x} ${p.z}`) || !near(p.x, p.z, 1) || !HARD.includes(site.surface.at(p.x, p.z) as (typeof HARD)[number])) continue;
       for (let i = 0; i < 16; i++) {
         const [a, r] = [hash(p.x + i, p.z) * 6.283, 0.5 + 0.5 * hash(p.x, p.z + i)];
         grow(p.x + Math.cos(a) * r, p.z + Math.sin(a) * r, PIT);
@@ -204,14 +238,14 @@ export function placeWeeds(site: Site, tiles: readonly SiteTile[], objects: read
       along(r.line, 0.45, (x, z, nx, nz) => {
         const h = hash(x, z + 9);
         const o = h < 0.12 ? (h / 0.12 - 0.5) * 1 : (h < 0.56 ? 1 : -1) * (1.35 + 1.3 * hash(z + 2, x));
-        grow(x + nx * o, z + nz * o, TRACK, true);
+        if (!site.swept(x + nx * o, z + nz * o)) grow(x + nx * o, z + nz * o, TRACK, true);
         const side = hash(x + 4, z) < 0.5 ? 1 : -1;
         const far = side * (2.4 + 1.9 * hash(z + 8, x));
-        grow(x + nx * far, z + nz * far, BANK, true);
+        if (!site.swept(x + nx * far, z + nz * far)) grow(x + nx * far, z + nz * far, BANK, true);
       });
       if (r.service || r.class === 'disused') along(r.line, 0.35, (x, z, nx, nz) => {
         const w = (hash(x + 6, z) - 0.5) * 3.6;
-        grow(x + nx * w, z + nz * w, SIDING, true);
+        if (!site.swept(x + nx * w, z + nz * w)) grow(x + nx * w, z + nz * w, SIDING, true);
       });
     }
     for (const a of t.areas ?? []) {

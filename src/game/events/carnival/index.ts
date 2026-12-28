@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import openingDef from '@region/content/carnival/opening.json';
 import paradeDef from '@region/content/carnival/parade.json';
+import streetDef from '@region/content/carnival/street.json';
 import { standing } from '../../../people/street';
 import { warmUp } from '../../../world/night/dark';
 import type { EventPart, EventRun } from '../../calendar';
@@ -20,6 +21,7 @@ import { Route } from './route';
 import { Solids } from './solids';
 import { Speech } from './speech';
 import { buildSquare } from './square';
+import { Streetwear } from './streetwear';
 import { Sweets } from './sweets';
 import type { FloatDef } from './wagon';
 
@@ -68,6 +70,7 @@ export class Carnival implements EventPart {
   private kerbs: { people: Kerbs; lot: Lot } | null = null;
   private solids: Solids;
   private sweets: Sweets | null = null;
+  private streetwear: Streetwear | null = null;
   private head = 0;
   private caught = { all: 0, unpaid: 0, wait: 0, told: false };
   /** The last place where the player's car was in nobody's way. */
@@ -84,6 +87,7 @@ export class Carnival implements EventPart {
     }, {
       events: c.events, camera: (pose) => c.player.setCamera(pose), up: () => (this.opening?.risen ?? 0) >= 1, cheer: () => this.opening?.cheer(),
     });
+    c.events.on('calendar.day', ({ jumped }) => jumped && this.streetwear?.again());
     c.actions.push((key) => this.action(key));
     this.made = Crowds.make(c.models.figures, { moves: { ...COLUMN_MOVES, ...PHOTO_MOVES }, costumes: PHOTO_COSTUMES, wear: PHOTO_WEAR }).then((crowds) => {
       const kit = new Kit(crowds, c.world, c.player, standing(c.player.physics));
@@ -96,6 +100,14 @@ export class Carnival implements EventPart {
       warm.add(warmUp(w.mesh(kit.paint, 'warm')), warmUp(confetti(kit.paper, 1, [1, 1, 1], dice(3))), crowds.warm());
       this.sweets.mesh.count = 1;
       warm.add(warmUp(this.sweets.mesh));
+      this.streetwear = new Streetwear(kit.paint, c.models.figures, streetDef, {
+        walkers: c.walkers, random: Math.random,
+        now: () => {
+          const calendar = c.calendar();
+          return calendar && { day: calendar.today(), hour: calendar.date().hour };
+        },
+      });
+      c.scene.add(this.streetwear.group);
       c.scene.add(warm);
       return (this.kit = kit);
     });
@@ -293,6 +305,7 @@ export class Carnival implements EventPart {
     for (const step of this.make(kit, o)) void step;
     this.built = true;
     if (this.opening) this.opening.risen = 1;
+    await this.column?.finished();
     if (this.column) {
       const at = paradeDef.square.desk;
       this.head = o.head ?? this.route.near(at.x, at.z).metres;
@@ -306,6 +319,13 @@ export class Carnival implements EventPart {
     return this.state();
   }
 
+  /** That share of the people in the streets goes in costume, whatever the day; null = by the calendar again. */
+  dress(share: number | null): void {
+    if (!this.streetwear) return;
+    this.streetwear.force = share;
+    this.streetwear.again();
+  }
+
   hide(): void {
     this.byHand = false;
     this.end();
@@ -316,7 +336,7 @@ export class Carnival implements EventPart {
     return {
       what: this.what, built: this.built, building: !!this.steps, watching: this.speech.watching, heard: this.speech.done, risen: this.opening?.risen ?? null,
       head: Math.round(this.head * 10) / 10, route: this.route.length, column: column && { length: Math.round(column.length), ...column.count(), music: column.music.length },
-      sweets: this.sweets?.flying ?? 0, caught: this.caught.all, floats: FLOATS.map((f) => f.id), weight: this.kit?.crowds.weight(),
+      sweets: this.sweets?.flying ?? 0, caught: this.caught.all, dressed: this.streetwear?.dressed ?? 0, floats: FLOATS.map((f) => f.id), weight: this.kit?.crowds.weight(),
     };
   }
 }

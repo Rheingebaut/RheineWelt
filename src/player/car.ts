@@ -58,6 +58,11 @@ export const CAR = {
    * gravel (0.7) or grass (0.6) the rear lets go before the front, so the tail swings round.
    */
   gripPower: { front: 1, rear: 2.5 },
+  /**
+   * How much of what rain and snow take from the road arrives at the player's vehicle: 0 = none, 1 = all of it, as for
+   * the rivals. Both axles, the brakes and the lock the driver gets lose the same share, so the tail does not come round.
+   */
+  weatherGrip: 1,
   handbrake: 70,
   rollingBrake: 1.5,
   /** Foot off the gas: the engine slows the car. */
@@ -219,7 +224,15 @@ export class Car {
   /** The blue lamps flash, on vehicles that have some. */
   beacon = false;
   /** How well tyres hold at a point: 1 = dry asphalt. Set by Player from World; default: asphalt everywhere. */
-  gripAt: (x: number, z: number) => number = () => 1;
+  gripAt: (x: number, z: number, y?: number) => number = () => 1;
+  /** What the weather leaves of that at a point: 1 = dry. Apart from `gripAt`, because loose ground lets the tail go and rain does not. */
+  weatherAt: (x: number, z: number, y?: number) => number = () => 1;
+  /** The share that really arrives there (`CAR.weatherGrip`). */
+  protected skyAt(x: number, z: number, y: number): number {
+    return 1 - CAR.weatherGrip * (1 - this.weatherAt(x, z, y));
+  }
+  /** That share at the vehicle's middle in this step: for the brakes and the lock. Each wheel takes its own. */
+  protected sky = 1;
   private safeTimer = 0;
   /** Vehicles that stand on four wheels: they come free when they lie on a guard rail or a wall. */
   protected unhooks = true;
@@ -301,8 +314,6 @@ export class Car {
     this.physics.world.removeRigidBody(this.body);
   }
 
-  /** Cheat: no air drag, and the engine pulls at any speed as hard as at the start. */
-  unlimited = false;
   /** For the lamps: the driver is braking / has reverse engaged / has pulled the handbrake. */
   braking = false;
   reversing = false;
@@ -320,6 +331,8 @@ export class Car {
   private drag: number;
   /** Where the car stands with its brakes on. */
   protected anchor: { x: number; z: number } | null = null;
+  /** Newtons an electric motor adds to each axle; below nought it slows the wheels (src/vehicles/hybrid/). */
+  protected readonly electric = { front: 0, rear: 0 };
   /** The handbrake works on the rear axle. */
   readonly rearLock = new AxleLock();
   /** Seconds since the handbrake called a slide (LONG). */
@@ -348,6 +361,9 @@ export class Car {
     const p = this.profile;
     const speed = this.forwardSpeed();
     const abs = Math.abs(speed);
+    const here = this.body.translation();
+    this.sky = this.skyAt(here.x, here.z, here.y - this.rideHeight);
+    const pedal = p.brake * this.sky;
     const t = controls ? clamp(controls.throttle, -1, 1) : 0;
     const asked = controls ? clamp(controls.steer, -1, 1) : 0;
     const fast = EASY.on ? clamp((abs - 6) / 34, 0, 1) : 0;
@@ -374,13 +390,13 @@ export class Car {
     let spin = 0;
 
     if (!controls) {
-      brake = abs < 3 ? this.brakes.hand : p.brake * 0.5;
+      brake = abs < 3 ? this.brakes.hand : pedal * 0.5;
     } else {
       if (t > 0) {
-        if (speed < -0.8) brake = Math.max(this.brakes.rolling, t * p.brake * this.brakeBoost);
-        else engine = this.unlimited ? t * p.pull : this.engineForce(t, speed);
+        if (speed < -0.8) brake = Math.max(this.brakes.rolling, t * pedal * this.brakeBoost);
+        else engine = this.engineForce(t, speed);
       } else if (t < 0) {
-        if (speed > 0.8) brake = Math.max(this.brakes.rolling, -t * p.brake * this.brakeBoost); // as hard as the pedal is pressed
+        if (speed > 0.8) brake = Math.max(this.brakes.rolling, -t * pedal * this.brakeBoost); // as hard as the pedal is pressed
         else engine = t * p.pull * 0.5 * clamp((p.maxReverse + speed) / 1.5, 0, 1);
       } else if (abs < CAR.holdBelow) {
         brake = this.brakes.hand;
@@ -405,7 +421,7 @@ export class Car {
           // pulled straight ahead it is a brake; in a turn, or once sliding, it lets the tail go
           const turning = clamp(Math.abs(wheel) * 2 + Math.abs(this.slipAngle()) * 3, 0, 1);
           rearGrip += (1 - rearGrip) * (1 - turning);
-          brake = Math.max(brake, p.brake * 0.6 * (1 - turning));
+          brake = Math.max(brake, pedal * 0.6 * (1 - turning));
         }
       } else if (t > 0 && speed > -0.8) {
         const hard = t * Math.min(1, p.power / Math.max(1, speed) / p.pull);
@@ -416,7 +432,7 @@ export class Car {
       // a stick pushed all the way asks for a drift: the tail gives a little, whatever drives the car
       if (steep > 0 && !this.handbrake && abs > 6) rearGrip = Math.min(rearGrip, 1 - EASY.stick.tail * steep);
       // as much lock as the tyres can use at this speed, and more to catch a slide
-      const usable = Math.atan((this.wheelbase * p.grip * 9.81) / Math.max(1, speed * speed)) * (controls?.stick && EASY.on ? 1 + (EASY.stick.steep - 1) * steep : CAR.steerMargin + (EASY.marginFast - CAR.steerMargin) * fast);
+      const usable = Math.atan((this.wheelbase * p.grip * this.sky * 9.81) / Math.max(1, speed * speed)) * (controls?.stick && EASY.on ? 1 + (EASY.stick.steep - 1) * steep : CAR.steerMargin + (EASY.marginFast - CAR.steerMargin) * fast);
       const slip = this.slipAngle();
       let lock = clamp(usable, CAR.steerMin, p.steerLock / (1 + (abs / CAR.steerCalm) * clamp((abs - 2.5) / 2, 0, 1)));
       if (wheel * slip > 0) lock = Math.min(p.steerLock, lock + Math.abs(slip));
@@ -445,7 +461,7 @@ export class Car {
     const lockGrip = this.rearLock.step(this.handbrake, rearGrip, dt);
     rearGrip = this.handbrake ? lockGrip : Math.min(rearGrip, lockGrip);
     const v = this.body.linvel();
-    const air = this.unlimited ? 0 : this.drag * Math.hypot(v.x, v.y, v.z) * dt;
+    const air = this.drag * Math.hypot(v.x, v.y, v.z) * dt;
     this.body.applyImpulse({ x: -v.x * air, y: -v.y * air, z: -v.z * air }, true);
     if (this.wheelsOnGround() > 0) {
       const press = CAR.downforce * Math.min(2, (speed / 40) ** 2);
@@ -459,13 +475,15 @@ export class Car {
     for (let i = 0; i < 4; i++) {
       const front = i < 2;
       this.vehicle.setWheelSteering(i, front ? this.steer : 0);
-      this.vehicle.setWheelEngineForce(i, this.isDriven(i) ? engine / driven : 0);
-      this.vehicle.setWheelBrake(i, this.isDriven(i) && engine !== 0 ? 0 : Math.max(brake, front ? 0 : rearBrake));
+      const motor = (front ? this.electric.front : this.electric.rear) / 2;
+      const force = (this.isDriven(i) ? engine / driven : 0) + Math.max(0, motor);
+      this.vehicle.setWheelEngineForce(i, force);
+      this.vehicle.setWheelBrake(i, force !== 0 ? 0 : Math.max(brake, front ? 0 : rearBrake) + Math.max(0, -motor) * FIXED_DT);
       const at = this.vehicle.wheelContactPoint(i);
-      const hold = at ? this.gripAt(at.x, at.z) : 1;
+      const hold = at ? this.gripAt(at.x, at.z, at.y) : 1;
       if (i === 3) this.rearGround = hold;
       const ground = hold ** (front ? CAR.gripPower.front : CAR.gripPower.rear);
-      this.vehicle.setWheelFrictionSlip(i, p.grip * ground * (front ? 1 : rearGrip) * (this.flats.includes(i) ? FLAT.grip : 1));
+      this.vehicle.setWheelFrictionSlip(i, p.grip * ground * (at ? this.skyAt(at.x, at.z, at.y) : 1) * (front ? 1 : rearGrip) * (this.flats.includes(i) ? FLAT.grip : 1));
     }
     // wheel rays must not hit the person standing next to (or "in") the car, nor drive up an invisible barrier
     this.vehicle.updateVehicle(dt, undefined, groups(G_ALL, G_ALL & ~G_WALKER & ~G_CAR & ~G_BARRIER & ~G_KERB_FACE));

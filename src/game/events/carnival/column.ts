@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { KINDS, type Crowds, type Lot, type Reveller } from '../shared/crowd';
 import type { Aim, Move } from '../shared/crowd/moves';
 import { Workshop, type Lettering } from '../shared/paint';
-import { sculpt } from '../shared/sculpt';
+import { carve } from '../shared/carve';
 import type { Floor } from './floor';
 import { AWAY } from './kerbs';
 import type { Route } from './route';
@@ -98,6 +98,9 @@ export class Parade {
   private todo: Unit[];
   /** The same tractor or wagon twice is drawn from the same shape. */
   private shapes = new Map<string, THREE.BufferGeometry>();
+  /** Figures still being made beside the game; their wagons come into sight when they are done. */
+  private carving: Promise<void>[] = [];
+  private gone = false;
 
   constructor(units: readonly Unit[], private floats: readonly FloatDef[], private c: { route: Route; floor: Floor; crowds: Crowds; letters: Lettering; paint: THREE.Material; random: () => number; fine?: boolean }) {
     this.group.name = 'parade';
@@ -123,6 +126,10 @@ export class Parade {
       return true;
     }
     return false;
+  }
+  /** When the last figure is on its wagon; for pictures. */
+  async finished(): Promise<void> {
+    await Promise.all(this.carving);
   }
   /** Metres of the column that are there. */
   private built = 0;
@@ -188,7 +195,15 @@ export class Parade {
     const middle = axle + DRAWBAR + length / 2;
     if (u.as === 'float') {
       const def = this.floats.find((f) => f.id === u.float)!;
-      this.cart(`float ${def.id}`, middle, length / 3, { width: width / 2, length: length / 2 }, TALL.float, (w) => buildFloat(w, def, sculpt(def, this.c.fine ? 0.045 : 0.06)));
+      const name = `float ${def.id}`;
+      const { mesh } = this.cart(name, middle, length / 3, { width: width / 2, length: length / 2 }, TALL.float, () => undefined);
+      this.carving.push(carve(def, this.c.fine ? 0.045 : 0.06).then((skin) => {
+        if (this.gone) return;
+        const w = new Workshop(this.c.letters);
+        buildFloat(w, def, skin);
+        mesh.geometry.dispose();
+        this.shapes.set(name, (mesh.geometry = w.mesh(this.c.paint, name).geometry));
+      }).catch((e: unknown) => console.warn(`carnival: the wagon "${def.id}" stays empty`, e))); // one of them must not stop the others
     } else {
       const wagon = this.cart(`guests ${u.text}`, middle, length / 3, { width: width / 2, length: length / 2 }, TALL.guests, (w) => buildGuestWagon(w, u.text, ...u.colours));
       const prince = u.as === 'prince';
@@ -292,6 +307,7 @@ export class Parade {
   }
 
   clear(): void {
+    this.gone = true;
     this.lot?.drop();
     this.group.removeFromParent();
     for (const g of this.shapes.values()) g.dispose();

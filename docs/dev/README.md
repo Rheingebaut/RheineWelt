@@ -11,9 +11,16 @@ One page per part, for whoever works on it. Where a page and the code differ, th
 | [crash.md](crash.md) | need the health of a vehicle, repair it, take a parked car, or change what a hit costs |
 | [cheats.md](cheats.md) | need a vehicle or a place quickly in a play test, or add a kind of vehicle |
 | [pubs.md](pubs.md) | work on the breweries, ordering there, or the round through them |
+| [boulevard.md](boulevard.md) | work on the avenue with its moat: shop fronts, the store's windows, the Triton fountain |
+| [history.md](history.md) | add or change a history board, its card, or the titles for reading |
 | [hud.md](hud.md) | draw something on the screen while the game runs |
+| [map.md](map.md) | work on the big map or the small round one |
 | [menu.md](menu.md) | change the start screen or the pause menu |
+| [warm-up.md](warm-up.md) | add anything that is drawn, above all what appears only later: its shader has to be there before one plays |
 | [perf.md](perf.md) | want to know what a part costs per frame, or make it cheaper |
+| [closed-exits.md](closed-exits.md) | change the motorways, the roads beside them or the edge of the world, or the works closures at exits that lead nowhere |
+| [fields.md](fields.md) | change the farm fields: crops, colours, rows, wheel tracks |
+| [photo-mode.md](photo-mode.md) | want a still of the game with all its detail, or a part to show more in one |
 
 Elsewhere:
 

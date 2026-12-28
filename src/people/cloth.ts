@@ -20,6 +20,14 @@ export function dressMaterial(m: THREE.MeshStandardMaterial, variant: number): T
   return m;
 }
 
+/** A copy of a figure's material, for other pictures on it. `clone` alone leaves the shader above behind: it would be built anew, without the richer colour. */
+export const copyCloth = (m: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial => {
+  const was = (m.userData.cloth as { value: THREE.Vector4 } | undefined)?.value;
+  const copy = dressMaterial(m.clone(), 0);
+  if (was) (copy.userData.cloth as { value: THREE.Vector4 }).value.copy(was);
+  return copy;
+};
+
 /** One function for all, so that all figures share one shader program. */
 function clothHook(this: THREE.Material, shader: THREE.WebGLProgramParametersWithUniforms): void {
   shader.uniforms.cloth = this.userData.cloth as THREE.IUniform;

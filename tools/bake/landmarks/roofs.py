@@ -23,7 +23,7 @@ from scipy import ndimage
 from shapely.geometry import LineString
 
 CELL, GAP, LOW, PIECE, STRIP = .25, .15, 4.6, 6.0, 8.0
-SKIP = {"rheinkniebruecke", "oberkasseler", "triton"}
+SKIP = {"rheinkniebruecke", "oberkasseler", "theodor_heuss", "fleher", "hammer", "suedbruecke", "triton", "girardet", "zollhof_quay"}
 HULL = {"rheinturm": 45.0}  # round towers without a solid shaft: from this height on
 
 

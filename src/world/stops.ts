@@ -1,0 +1,261 @@
+// Where people wait for a bus the ground is paved from the kerb to the back of the shelter, as long as the bus is; the baked streets
+// often have a strip of grass there. The strip takes the slabs of the pavement next to it, a tree in it keeps a square of its own.
+// Guiding stones for blind people run along the kerb and across to the front door. The posts stay where they are: the ground comes to
+// them. Pure; `realPavements`.
+import * as THREE from 'three';
+import type { AreaShape, KerbLine, PointObject } from '../core/types';
+import { partInside } from './clip';
+import { cutGeometry, inside, type Outline } from './openings';
+import type { Surface } from './seams';
+
+/** A stretch of kerb where buses stop: its line in the direction of travel, and how deep people stand behind it. */
+export interface Stand {
+  id: string;
+  line: [number, number][];
+  /** Unit normals at the points of the line, away from the road. */
+  out: [number, number][];
+  deep: number[];
+  /** Point of the line where the front door opens. */
+  door: number;
+  /** No pavement here: a bank of grass behind the kerb. */
+  bank: boolean;
+}
+
+/** Metres: how far a platform or post may stand from its kerb; how long a bus is where the map knows no platform; from the post to the front of the bus. */
+const NEAR = 7;
+const BUS = 13;
+const FRONT = 1;
+/** Shorter pieces of kerb than this are not worth paving. */
+const LEAST = 4;
+/** A platform or post may be drawn so far onto the road. */
+const ONTO = 0.8;
+/** A tree keeps a square of so many metres. */
+const PIT = 1.5;
+/** Guiding stones, metres: width of the strip, square at the door (along, away from the kerb), its distance from the kerb line; and the door behind the front of the bus. */
+const GUIDE = { wide: 0.6, long: 1.2, deep: 0.9, off: 0.5, door: 2 };
+const STEP = 1;
+/** Paving on a bank begins behind the kerbstone and lies so high above the ground, metres. */
+const BEHIND = 0.12;
+const LIFT = 0.03;
+const GAP = 3;
+
+interface Foot {
+  s: number;
+  d: number;
+}
+/** Nearest place on a line: metres along it and beside it (positive: behind the kerb). */
+function footOn(line: readonly number[], x: number, z: number): Foot {
+  let [best, at, s, d] = [Infinity, 0, 0, 0];
+  for (let i = 0; i + 3 < line.length; i += 2) {
+    const [ax, az, dx, dz] = [line[i]!, line[i + 1]!, line[i + 2]! - line[i]!, line[i + 3]! - line[i + 1]!];
+    const l = Math.hypot(dx, dz);
+    if (l < 1e-6) continue;
+    const t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (l * l)));
+    const [ex, ez] = [x - ax - dx * t, z - az - dz * t];
+    const far = Math.hypot(ex, ez);
+    if (far < best) [best, s, d] = [far, at + l * t, ex * -dz + ez * dx >= 0 ? far : -far];
+    at += l;
+  }
+  return { s, d };
+}
+const lengthOf = (line: readonly number[]): number => {
+  let l = 0;
+  for (let i = 0; i + 3 < line.length; i += 2) l += Math.hypot(line[i + 2]! - line[i]!, line[i + 3]! - line[i + 1]!);
+  return l;
+};
+
+function standOn(id: string, k: KerbLine, from: number, to: number, reach: number): Stand | null {
+  const length = lengthOf(k.line);
+  let front = to;
+  for (const [a, b] of k.drops) if (a < to && b > to) front = a;
+  // no narrow piece of grass between it and the drive next to it
+  for (const [a, b] of k.drops) {
+    // … whose setts are laid over the end of it
+    if (a > front - 1 && a - front < GAP) to = Math.max(to, (a + b) / 2);
+    if (b < from && from - b < GAP) from = (a + b) / 2;
+  }
+  const [a, b] = [Math.max(0, from), Math.min(length, to)];
+  if (b - a < LEAST) return null;
+  const n = Math.max(2, Math.ceil((b - a) / STEP) + 1);
+  const line: [number, number][] = [];
+  const deep: number[] = [];
+  let [i, at] = [0, 0];
+  for (let q = 0; q < n; q++) {
+    const s = a + ((b - a) * q) / (n - 1);
+    for (;;) {
+      const l = Math.hypot(k.line[i * 2 + 2]! - k.line[i * 2]!, k.line[i * 2 + 3]! - k.line[i * 2 + 1]!);
+      if (at + l >= s || i * 2 + 5 >= k.line.length) {
+        const f = Math.min(1, Math.max(0, (s - at) / (l || 1)));
+        line.push([k.line[i * 2]! + (k.line[i * 2 + 2]! - k.line[i * 2]!) * f, k.line[i * 2 + 1]! + (k.line[i * 2 + 3]! - k.line[i * 2 + 1]!) * f]);
+        deep.push(Math.max(k.depth[i]! + (k.depth[i + 1]! - k.depth[i]!) * f, reach));
+        break;
+      }
+      at += l;
+      i++;
+    }
+  }
+  const out = line.map((_, q): [number, number] => {
+    const [p, r] = [line[Math.max(0, q - 1)]!, line[Math.min(n - 1, q + 1)]!];
+    const l = Math.hypot(r[0] - p[0], r[1] - p[1]) || 1;
+    return [-(r[1] - p[1]) / l, (r[0] - p[0]) / l];
+  });
+  const step = (b - a) / (n - 1);
+  return { id, line, out, deep, door: Math.max(0, Math.min(n - 1, Math.round((front - GUIDE.door - a) / step))), bank: k.behind === 'bank' };
+}
+
+/** The stands of a tile. Kerbs run with the paving to their right as traffic does, so the front of a bus is the end of the line. */
+export function standsOf(kerbs: readonly KerbLine[], areas: readonly AreaShape[], points: readonly PointObject[]): Stand[] {
+  const shelters = points.filter((p) => p.kind === 'shelter' && p.type === 'public_transport');
+  const beside = (x: number, z: number): { k: KerbLine; foot: Foot } | null => {
+    let best: { k: KerbLine; foot: Foot } | null = null;
+    for (const k of kerbs) {
+      const foot = footOn(k.line, x, z);
+      // on its own side of the road, not on the one across
+      if (foot.d > -ONTO && Math.abs(foot.d) < Math.abs(best?.foot.d ?? NEAR)) best = { k, foot };
+    }
+    return best;
+  };
+  /** Back wall of the shelters on this stretch. */
+  const roof = (k: KerbLine, from: number, to: number): number => Math.max(0, ...shelters.map((p) => footOn(k.line, p.x, p.z)).filter((f) => f.s > from && f.s < to && f.d > 0 && f.d < NEAR).map((f) => f.d + 1.1));
+  const out: Stand[] = [];
+  const known: { x: number; z: number }[] = [];
+  for (const a of areas) {
+    if (a.kind !== 'platform' || !a.lines?.some((l) => l.mode === 'bus') || !a.rings[0]) continue;
+    const ring = a.rings[0];
+    const corners = Array.from({ length: ring.length / 2 }, (_, i) => ({ x: ring[i * 2]!, z: ring[i * 2 + 1]! }));
+    const at = beside(corners.reduce((s, p) => s + p.x, 0) / corners.length, corners.reduce((s, p) => s + p.z, 0) / corners.length);
+    if (!at) continue;
+    const feet = corners.map((p) => footOn(at.k.line, p.x, p.z));
+    const [from, to] = [Math.min(...feet.map((f) => f.s)), Math.max(...feet.map((f) => f.s))];
+    const stand = standOn(a.id, at.k, from, to, Math.max(...feet.map((f) => Math.min(f.d, NEAR)), roof(at.k, from, to)));
+    if (!stand) continue;
+    out.push(stand);
+    known.push(...corners);
+  }
+  for (const p of points) {
+    if (p.kind !== 'bus_stop' || known.some((c) => Math.hypot(c.x - p.x, c.z - p.z) < 25)) continue;
+    const at = beside(p.x, p.z);
+    if (!at) continue;
+    const [from, to] = [at.foot.s + FRONT - BUS, at.foot.s + FRONT];
+    const stand = standOn(p.id, at.k, from, to, Math.max(Math.min(at.foot.d + 0.5, NEAR), roof(at.k, from, to)));
+    if (stand) out.push(stand);
+  }
+  return out;
+}
+
+/** Between two lines beside the kerb, metres behind it, from one place of the stand to another. */
+function strips({ line, out }: Stand, from: (q: number) => number, to: (q: number) => number, a = 0, b = line.length - 1): Outline[] {
+  const at = (q: number, d: number): [number, number] => [line[q]![0] + out[q]![0] * d, line[q]![1] + out[q]![1] * d];
+  return Array.from({ length: b - a }, (_, i) => [at(a + i, from(a + i)), at(a + i, to(a + i)), at(a + i + 1, to(a + i + 1)), at(a + i + 1, from(a + i + 1))] as const);
+}
+export const groundOf = (s: Stand): Outline[] => strips(s, () => 0, (q) => s.deep[q]!);
+
+/** Turns the grass of the stands into slabs, in place: gives the new pieces, to be laid like the pavement. The whole stand is a kind of its own, without the trenches and patches of other pavements. */
+export function paveStands(surfaces: readonly Surface[], stands: readonly Stand[], trees: readonly { x: number; z: number }[]): Surface[] {
+  const verges = surfaces.filter((s) => /^(verge_|bank_grass|pave_slabs$)/.test(s.kind));
+  const all = stands.filter((s) => !s.bank).flatMap(groundOf);
+  if (!verges.length || !all.length) return [];
+  const pits = stands.flatMap(({ line: [first], out: [n] }) => {
+    if (!first || !n) return [];
+    const [hx, hz] = [(n[0] * PIT) / 2, (n[1] * PIT) / 2];
+    return trees.filter((t) => Math.hypot(t.x - first[0], t.z - first[1]) < 40).map(({ x, z }): Outline => [[x + hx - hz, z + hz + hx], [x - hx - hz, z - hz + hx], [x - hx + hz, z - hz - hx], [x + hx + hz, z + hz - hx]]);
+  });
+  const made: Surface[] = [];
+  for (const { geometry, kind } of verges) {
+    if (kind.endsWith('_edge')) continue;
+    for (const o of all) {
+      const part = partInside(geometry, o);
+      if (!part) continue;
+      for (const pit of kind === 'pave_slabs' ? [] : pits) {
+        const kept = partInside(part, pit);
+        if (kept) made.push({ geometry: kept, kind });
+      }
+      if (kind === 'pave_slabs') {
+        made.push({ geometry: part, kind: 'pave_stand' });
+        continue;
+      }
+      cutGeometry(part, pits);
+      const M = part.getAttribute('uv1');
+      for (let k = 0; M && k < M.count; k++) M.setXY(k, 0.1, 1);
+      made.push({ geometry: part, kind: 'pave_stand' });
+    }
+  }
+  for (const { geometry } of verges) cutGeometry(geometry, all);
+  return made;
+}
+
+/** Paving for the stands on a bank, where the streets have no pavement to go on with: it lies on the ground, whose grass goes. */
+export function bankStands(surfaces: readonly Surface[], stands: readonly Stand[], heightAt: (x: number, z: number) => number | null): Surface[] {
+  const made: Surface[] = [];
+  for (const s of stands) {
+    if (!s.bank) continue;
+    const holes = groundOf(s);
+    for (const { geometry, kind } of surfaces) if (/^(bank_|verge_)/.test(kind)) cutGeometry(geometry, holes);
+    const ACROSS = Math.max(2, Math.ceil(Math.max(...s.deep) / 0.5));
+    const [pos, uv, mask, index]: [number[], number[], number[], number[]] = [[], [], [], []];
+    let along = 0;
+    s.line.forEach(([x, z], q) => {
+      if (q) along += Math.hypot(x - s.line[q - 1]![0], z - s.line[q - 1]![1]);
+      for (let c = 0; c <= ACROSS; c++) {
+        const d = BEHIND + ((s.deep[q]! - BEHIND) * c) / ACROSS;
+        const [px, pz] = [x + s.out[q]![0] * d, z + s.out[q]![1] * d];
+        pos.push(px, (heightAt(px, pz) ?? 0) + LIFT, pz);
+        uv.push(d, along);
+        mask.push(0.1, 1);
+        if (!q || !c) continue;
+        const [k, w] = [q * (ACROSS + 1) + c, ACROSS + 1];
+        index.push(k - w - 1, k - w, k - 1, k - 1, k - w, k);
+      }
+    });
+    const geometry = new THREE.BufferGeometry();
+    for (const [name, list, size] of [['position', pos, 3], ['uv', uv, 2], ['uv1', mask, 2]] as const) geometry.setAttribute(name, new THREE.Float32BufferAttribute(list, size));
+    geometry.setIndex(index).computeVertexNormals();
+    made.push({ geometry, kind: 'pave_stand' });
+  }
+  return made;
+}
+
+/** Guiding stones at the front door, laid into the slabs: a square where one gets in and a strip from there across the pavement. After the slabs have their rows. */
+export function guideStones(surfaces: readonly Surface[], stands: readonly Stand[]): Surface[] {
+  const made: Surface[] = [];
+  const holes: Outline[] = [];
+  const slabs = surfaces.filter((s) => /^(pave_slabs|pave_stand|pave_blocks|bank_paved)$/.test(s.kind));
+  for (const { line, out, deep, door: q } of stands) {
+    const [[x, z], [nx, nz], back] = [line[q]!, out[q]!, deep[q]!];
+    if (back < 2) continue;
+    const box = (u: number, d0: number, d1: number): Outline => {
+      const at = (a: number, d: number): [number, number] => [x + nz * a + nx * d, z - nx * a + nz * d];
+      return [at(-u, d0), at(u, d0), at(u, d1), at(-u, d1)];
+    };
+    const [door, across] = [box(GUIDE.long / 2, GUIDE.off, GUIDE.off + GUIDE.deep), box(GUIDE.wide / 2, GUIDE.off + GUIDE.deep, back + 0.3)];
+    for (const [o, ribs] of [[door, 0], [across, 1]] as const) {
+      let laid = false;
+      for (const { geometry } of slabs) {
+        const part = partInside(geometry, o);
+        if (!part) continue;
+        laid = true;
+        const [P, U, M] = [part.getAttribute('position'), part.getAttribute('uv'), part.getAttribute('uv1')];
+        for (let k = 0; k < P.count; k++) {
+          const [dx, dz] = [P.getX(k) - x, P.getZ(k) - z];
+          const [along, off] = [dx * nz - dz * nx + 0.3 * 40, dx * nx + dz * nz - GUIDE.off];
+          // the ribs lie along the kerb where one gets in, along the way on the strip
+          if (ribs) U?.setXY(k, along + GUIDE.wide / 2, off);
+          else U?.setXY(k, off, along);
+          M?.setXY(k, 0.1, 1);
+        }
+        made.push({ geometry: part, kind: 'guide_slabs' });
+      }
+      if (laid) holes.push(o);
+    }
+  }
+  for (const { geometry } of slabs) cutGeometry(geometry, holes);
+  return made;
+}
+
+/** Where stands and driveways are paved, per tile: nothing grows there. */
+const paved = new Map<string, Outline[]>();
+export const keepStands = (tile: string, stands: readonly Stand[], bands: readonly Outline[] = []): void => void (stands.length || bands.length ? paved.set(tile, [...stands.flatMap(groundOf), ...bands]) : paved.delete(tile));
+export function isStand(x: number, z: number): boolean {
+  for (const list of paved.values()) for (const o of list) if (Math.abs(o[0]![0] - x) < 12 && Math.abs(o[0]![1] - z) < 12 && inside(o, x, z)) return true;
+  return false;
+}

@@ -2,36 +2,58 @@
 // (place-kit.ts, place-cars.ts), hands out one solid body per object, loads the models and draws
 // them (layer.ts). Everything is switched in switches.ts.
 import * as THREE from 'three';
+import { borrow, finerParked } from '../../vehicles/bodies/parked';
+import { withNewCars } from '../../vehicles/new-cars';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { lampHeads, lampPoints } from '../night/glow';
 import { seedAt, warmUp } from '../night/dark';
 import { dataUrl } from '../../core/base';
 import { measureBounds } from '../../core/bounds';
 import type { GroundAt, Manifest, ObjectCollision } from '../../core/types';
+import { isCleared } from '../clearings';
+import type { Still } from '../levels';
 import { breathe } from '../tiles/pace';
 import type { CarCatalogue, CarModel, Placed, StreetCatalogue } from './catalogue';
 import { graveItems, graveModels } from './grave-look';
 import { posterItems, posterModels, posterSheet } from './posters/look';
 import { graffitiItems, graffitiModels, graffitiSheet } from './graffiti-look';
+import { nearCars } from '../near-cars';
 import { InstanceLayer, type LayerItem, type LayerLevel, type LayerModel } from './layer';
+import { binModels, binPaint, isBin } from './bin-look';
+import { mouldedModels } from './moulded';
+import { SIGNAL_LEVELS, buttonPaint, isSignal } from './signal-look';
+import { STOP_LEVELS, printItems, printModels, stopFlags, stopName, type Flags } from './stop-look';
 import { GLOWS, METALLIC, carMaterials, kitMaterials, lampLightMaterial, rectFromInstance, type CarMaterials, type KitMaterials } from './materials';
 import { isPlain } from '../../vehicles/palette';
 import { REACH } from '../../vehicles/shade';
 import { collisionOf, fetchOk, planTown, surfaceFiles, type DressingPlan, type DressingStats, type PlanInput } from './plan';
 import { withSignModels } from './place-signs';
 import { loadSigns, SIGNS, type SignBook } from './sign-facts';
-import { plateItems, postItems, signIds, signLook } from './sign-layer';
+import { BIN, SHELTER_LIGHT, isShelter, shelterFit } from './shelter-fit';
+import { shelterModels } from './shelter-look';
+import { bladeFittings, kitModels, loadSignKit, signKit } from './sign-kit';
+import { footOfSign, nameIds, plateItems, plateMaterial, postItems, signIds, signLook } from './sign-layer';
 import type { KeepFree, SiteTile, readDecks } from './site';
+import { sheetAt } from '../../water/flat-water';
 import { SurfaceMap } from './surface-map';
 import { dressingParts } from './switches';
 import { WeedLayer } from './weed-layer';
+import { StopSigns } from '../stops/look';
 import type { GardenPart } from './gardens/design';
 import { floraLook } from './gardens/flora';
 import { layPaint, liftPaint, updateGround } from './gardens/ground';
 import { gardenItems, gardenModels } from './gardens/look';
+import { pitItems, pitModels } from './pits/look';
+import { setPits } from './pits/open';
 import { type TilePart } from './tile-plan';
 import { isOn } from '../../core/switches';
+import { CarportLayer, loadCarports, type CarportLook } from '../carports';
+import type { Carport } from '../carports/choose';
+import { carportBodies } from '../carports/place';
 import type { PlanAnswer, PlanRequest } from './worker';
+import { isPost, markPost } from '../finer/posts';
+import { finerLampShapes, withFinerLamps } from '../finer/lamps';
+import { finerBinShapes, finerLook, withFinerBins } from '../finer/bins';
 
 const STREET = dataUrl('/models/street');
 const CARS = dataUrl('/models/vehicles');
@@ -42,14 +64,14 @@ export { collisionOf, cutOutlines, planDressing, type DressingPlan, type Dressin
 const BLINK = 1000 / 1.5;
 
 type Lift = (x: number, z: number) => number;
-type Part = Pick<TilePart, 'objects' | 'cars' | 'decals' | 'graves' | 'graffiti' | 'posters' | 'gardens'>;
+type Part = Pick<TilePart, 'objects' | 'cars' | 'decals' | 'graves' | 'graffiti' | 'posters' | 'gardens' | 'pits'>;
 /** A list of copies and how what is planned becomes copies in it. */
 interface Maker {
   layer: InstanceLayer;
   items(p: Part, lift: Lift, name: string): Iterable<LayerItem>;
 }
 const catalogues = (): Promise<[StreetCatalogue, CarCatalogue]> =>
-  Promise.all([fetchOk(`${STREET}/street.json`).then(async (r) => withSignModels((await r.json()) as StreetCatalogue)), fetchOk(`${CARS}/parked.json`).then((r) => r.json() as Promise<CarCatalogue>)]);
+  Promise.all([fetchOk(`${STREET}/street.json`).then(async (r) => withFinerBins(withFinerLamps(withSignModels((await r.json()) as StreetCatalogue)))), fetchOk(`${CARS}/parked.json`).then(async (r) => withNewCars((await r.json()) as CarCatalogue))]);
 
 /** What the traffic signs need; null when they are switched off or their files are missing (then the kit's simple signs stand). */
 const signBook = async (base: string): Promise<SignBook | null> =>
@@ -83,8 +105,8 @@ export class DressingPlanner {
   private working = 0;
   private broken: Error | null = null;
 
-  /** `fences`: the switch `barriers` is on, their module takes its share of the map. */
-  constructor(base: string, manifest: Manifest, first: string[], keepFree: KeepFree[], fences = false) {
+  /** `fences`: the switch `barriers` is on, their module takes its share of the map. `still`: where streets are not laid even (levels.ts). */
+  constructor(base: string, manifest: Manifest, first: string[], keepFree: KeepFree[], fences = false, still: Still = { tiles: [], round: [] }) {
     this.worker.onmessage = (e: MessageEvent<PlanAnswer>) => {
       const a = e.data;
       this.working--;
@@ -99,7 +121,10 @@ export class DressingPlanner {
       this.broken = new Error(`street kit: ${e.message}`);
       for (const q of this.asked.values()) q.reject(this.broken);
     };
-    this.send({ base: new URL(base, location.href).href, manifest, first, fences, gardens: dressingParts().gardens ?? false });
+    this.send({
+      base: new URL(base, location.href).href, manifest, first, fences, whole: isOn('realFences'), railings: isOn('oneRailing'), gardens: (dressingParts().gardens || dressingParts().pits) ?? false,
+      level: isOn('levelStreets'), still, even: isOn('realPavements'), drives: isOn('garageDrives'), tidy: isOn('realPavements') && isOn('cleanGround'),
+    });
     this.signs = signBook(base);
     Promise.all([this.books, this.signs]).then(([[kit, cars], signs]) => this.send({ books: { keepFree, kit, cars, signs, on: dressingParts() } }), () => undefined);
   }
@@ -174,7 +199,7 @@ export class DressingPlanner {
 
 /** Nothing: what is there when the tiles come one by one. */
 const NONE: DressingPlan = {
-  objects: [], cars: [], decals: [], hedges: [], graves: [], weeds: null, graffiti: [], posters: [], gardens: null, shelters: [],
+  objects: [], cars: [], decals: [], hedges: [], graves: [], weeds: null, graffiti: [], posters: [], gardens: null, pits: null, carports: [], shelters: [],
   stats: { kit: { placed: {}, mapped: 0, invented: 0, moved: {}, dropped: {}, notDrawn: {} }, cars: null, bicycles: 0, decals: 0, placeMs: 0 },
 };
 
@@ -202,19 +227,30 @@ export class Dressing {
   private felled = new Set<string>();
   private patches = new Map<string, { tile: string; key: string; from: number; count: number }>();
   private lightMaterial = lampLightMaterial(this.night);
+  /** The modelled shelters have a light under the roof. */
+  private litShelters = false;
   /** What stands in each tile planned so far, when the tiles come and go; null = everything is there. */
   private parts: Map<string, TilePart> | null = null;
   private shown = new Set<string>();
-  /** Parked cars that somebody took: neither drawn nor solid again, whatever its tile does. */
+  /** Parked cars and bicycles that somebody took: neither drawn nor solid again, whatever its tile does. */
   readonly gone = new Set<string>();
   /** Parked cars that are away for a while, because their street is closed. */
   private away: ((c: Placed) => boolean) | null = null;
   private make: Maker[] = [];
+  /** The traffic lights are the modelled ones, whose lit lamps have places of their own (src/signals/lamp-look.ts). */
+  modelledSignals = false;
+  /** Boards of the stops; null = the round sign with a name plate. */
+  private flags: Flags | null = null;
   /** The points of the traffic lights. */
   private signals: THREE.BufferGeometry[] = [];
   /** Street names of single tiles. */
   private boards = new Map<string, Maker & { free(): void }>();
   private font: Promise<unknown> | null = null;
+  /** The signs of the stops, and the list they are drawn from. */
+  private stops: { signs: StopSigns; layer: InstanceLayer } | null = null;
+  /** Carports of single tiles (`''` = all at once), and what they are made of; null = switched off. */
+  readonly carports = new Map<string, CarportLayer>();
+  private carportLook: CarportLook | null = null;
   /** Objects with traffic signs on them. */
   private signed = new Map<string, Placed>();
 
@@ -255,7 +291,7 @@ export class Dressing {
     for (const file of await Promise.all(surfaceFiles(base, manifest).map((f) => fetchOk(f).then((r) => r.arrayBuffer())))) surface.add(file);
     const crossings = manifest.bridges ? ((await fetchOk(`${base}/${manifest.bridges.path}/crossings.json`).then((r) => r.json())) as Parameters<typeof readDecks>[0]) : null;
     const plan = planTown({ tiles, edges, surface, standAt, keepFree, kit, cars, signs }, crossings, dressingParts());
-    return new Dressing(plan, collisionOf(plan, kit, cars), kit, cars, standAt, undefined, signs);
+    return new Dressing(plan, [...collisionOf(plan, kit, cars), ...carportBodies(plan.carports, standAt)], kit, cars, standAt, undefined, signs);
   }
 
   get stats(): DressingStats {
@@ -274,6 +310,8 @@ export class Dressing {
       layer.add('', [...items(this.plan, lift, '')]);
       layer.reveal('');
     }
+    await this.bringCarports('', this.plan.carports);
+    this.carports.get('')?.layer.reveal('');
     if (this.plan.weeds) this.weeds?.add('', this.plan.weeds);
     this.weeds?.reveal('');
   }
@@ -287,7 +325,7 @@ export class Dressing {
   /** Waits for the plan of a tile; null (with a warning) when it could not be made: the tile then has bare streets. */
   async ready(id: string): Promise<TilePart | null> {
     try {
-      const p = this.parts!.get(id) ?? (await this.planner!.get(id));
+      const p = this.parts!.get(id) ?? withoutCleared(await this.planner!.get(id));
       this.parts!.set(id, p);
       this.noteSigns(p.objects);
       return p;
@@ -312,11 +350,24 @@ export class Dressing {
     for (const p of plans) for (const c of p?.cars ?? []) if (!this.gone.has(c.id) && !this.away?.(c)) yield c;
   }
 
+  /** The bicycles of each plan, looked for once. */
+  private bicycles = new WeakMap<Part, Placed[]>();
+  /** Bicycles at stands and fences in all tiles that are there, without those taken. */
+  *bikesHere(): Generator<Placed> {
+    const plans = this.parts ? [...this.shown].map((id) => this.parts!.get(id)) : [this.plan];
+    for (const p of plans) {
+      if (!p) continue;
+      let list = this.bicycles.get(p);
+      if (!list) this.bicycles.set(p, (list = p.objects.filter((o) => o.model.startsWith('bicycle-'))));
+      for (const b of list) if (!this.gone.has(b.id)) yield b;
+    }
+  }
+
   carModel(model: string): CarModel {
     return this.cars.models[model]!;
   }
 
-  /** Takes a parked car, with its shade, out of the picture for good. */
+  /** Takes a parked car, with its shade, or a bicycle out of the picture for good. */
   takeCar(id: string): void {
     this.gone.add(id);
     this.show(id, false);
@@ -365,7 +416,7 @@ export class Dressing {
   collisionIn(id: string): ObjectCollision[] {
     const p = this.parts?.get(id);
     const away = new Set(this.away ? p?.cars.filter(this.away).map((c) => c.id) : []);
-    return p ? collisionOf(p, this.kit, this.cars).filter((o) => !this.gone.has(o.id) && !away.has(o.id)) : [];
+    return p ? [...collisionOf(p, this.kit, this.cars), ...(this.carportLook ? carportBodies(p.carports, this.standAt) : [])].filter((o) => !this.gone.has(o.id) && !away.has(o.id)) : [];
   }
 
   /** Garden hedges invented in a tile: the vegetation draws them. */
@@ -382,6 +433,7 @@ export class Dressing {
   async bring(id: string, lift: Lift): Promise<void> {
     const p = this.parts?.get(id);
     if (!p) return;
+    setPits(id, p.pits?.pits ?? []);
     const boards = this.names(p.objects);
     await breathe();
     if (boards) {
@@ -401,6 +453,7 @@ export class Dressing {
       layer.add(id, portion);
       await breathe();
     }
+    await this.bringCarports(id, p.carports);
     if (p.weeds) this.weeds?.add(id, p.weeds);
     if (p.gardens) {
       this.beds?.add(id, p.gardens.beds);
@@ -410,6 +463,20 @@ export class Dressing {
     for (const o of this.gone) this.show(o, false);
     if (this.away) for (const c of p.cars) if (this.away(c)) this.show(c.id, false);
     if (this.night.value > 0) await this.lightTile(id, p.objects);
+  }
+
+  private async bringCarports(id: string, list: readonly Carport[]): Promise<void> {
+    if (!this.carportLook || !list.length || this.carports.has(id)) return;
+    const made = new CarportLayer(this.carportLook);
+    this.carports.set(id, made);
+    this.addLayer(made.layer);
+    await made.add(id, list, this.standAt);
+  }
+
+  /** Outlines whose plain roof on posts gives way to a carport; `''` = in all tiles. */
+  carportRings(id: string): number[][] {
+    if (!this.carportLook) return [];
+    return (this.parts ? (this.parts.get(id)?.carports ?? []) : this.plan.carports).map((c) => c.ring);
   }
 
   reveal(id: string): void {
@@ -430,11 +497,18 @@ export class Dressing {
     this.weeds?.remove(id);
     this.beds?.remove(id);
     liftPaint(id);
+    setPits(id, []);
     const boards = this.boards.get(id);
     if (boards) {
       this.layers.splice(this.layers.indexOf(boards.layer), 1);
       boards.free();
       this.boards.delete(id);
+    }
+    const carports = this.carports.get(id);
+    if (carports) {
+      this.layers.splice(this.layers.indexOf(carports.layer), 1);
+      carports.free();
+      this.carports.delete(id);
     }
     for (const m of this.light.get(id) ?? []) {
       m.removeFromParent();
@@ -468,18 +542,76 @@ export class Dressing {
     await this.font;
     const on = dressingParts();
     const parked = this.planner ? on.parked : this.plan.cars.length > 0;
-    const [kitMeshes, kitLook, carMeshes, carLook] = await Promise.all([
+    const [kitMeshes, kitLook, carMeshes, carLook, lamps, finerBins] = await Promise.all([
       meshes(`${STREET}/kit.glb`), kitMaterials(STREET, this.night, anisotropy),
       parked ? meshes(`${CARS}/parked.glb`) : new Map<string, THREE.BufferGeometry>(),
       parked ? carMaterials(CARS, this.cars.plateCell, anisotropy) : null,
+      finerLampShapes(),
+      finerBinShapes(),
       this.signs ? this.addSigns(this.signs, anisotropy) : null,
     ]);
-    this.addKit(kitMeshes, kitLook);
+    for (const [name, g] of [...lamps, ...finerBins]) kitMeshes.set(name, g);
+    if (isOn('finerProps')) for (const [name, g] of kitMeshes) if (isPost(name)) markPost(g);
+    const bins = carLook && isOn('mouldedBins') ? await binModels(carLook.opaque) : null;
+    // without `signals` nobody lights the lamps of the modelled ones: the kit's have theirs painted on
+    const lights = carLook && isOn('mouldedSignals') ? await mouldedModels('signals.glb', carLook.opaque, SIGNAL_LEVELS, 3.8) : null;
+    this.modelledSignals = lights !== null;
+    const stops = carLook && this.flags ? await mouldedModels('stops.glb', carLook.opaque, STOP_LEVELS, 3.4) : null;
+    const shelters = carLook && isOn('mouldedShelters') ? await shelterModels(carLook.opaque, carLook.glass, kitLook.glass, kitLook.opaque) : null;
+    this.litShelters = shelters !== null;
+    this.addKit(kitMeshes, kitLook, (model) => (bins !== null && isBin(model)) || (lights !== null && isSignal(model)) || (shelters !== null && isShelter(model)));
+    if (shelters) {
+      this.layer(new InstanceLayer('shelters', shelters, { name: 'iPaint', size: 4 }), function* (p) {
+        for (const o of p.objects) {
+          if (!isShelter(o.model)) continue;
+          const { model, scale } = o.model === BIN ? { model: 'bin', scale: 1 } : shelterFit(o.scaleX);
+          yield { id: o.id, model, matrix: matrixOf({ ...o, scaleX: scale }), data: [1, 1, 1, 0] };
+        }
+      });
+    }
+    if (lights) {
+      this.layer(new InstanceLayer('traffic lights', lights, { name: 'iPaint', size: 4 }), function* (p) {
+        for (const o of p.objects) if (isSignal(o.model)) yield { id: o.id, model: 'light', matrix: matrixOf(o), data: buttonPaint(o) };
+      });
+    }
+    if (stops) {
+      const flags = this.flags;
+      this.layer(new InstanceLayer('stop posts', stops, { name: 'iPaint', size: 4 }), function* (p) {
+        for (const o of p.objects) if (stopName(o, flags) !== null) yield { id: `${o.id}#post0`, model: 'stop', matrix: matrixOf({ ...o, scaleX: 1 }), data: [1, 1, 1, 0] };
+      });
+    }
+    if (bins) {
+      this.layer(new InstanceLayer('house bins', bins, { name: 'iPaint', size: 4 }), function* (p) {
+        for (const o of p.objects) {
+          if (!isBin(o.model)) continue;
+          const [model, data] = binPaint(o);
+          yield { id: o.id, model, matrix: matrixOf(o), data };
+        }
+      });
+    }
+    if (on.carports)
+      this.carportLook = await loadCarports(kitLook).catch((e) => {
+        console.warn('world: carports not loaded, the plain roofs stay', e);
+        return null;
+      });
     if (on.graffiti) this.layer(new InstanceLayer('graffiti', graffitiModels(graffitiSheet(anisotropy)), { name: 'iPaint', size: 4 }), (p) => graffitiItems(p.graffiti));
     if (on.posters) this.layer(new InstanceLayer('posters', posterModels(posterSheet(anisotropy)), { name: 'iRect', size: 4 }), (p) => posterItems(p.posters));
+    if (on.stops && this.signs) {
+      const signs = new StopSigns(this.night, anisotropy);
+      const layer = new InstanceLayer('stop signs', signs.models, { name: 'iSheet', size: 4 });
+      this.stops = { signs, layer };
+      // a stop with a modelled post and board of its own (stop-look.ts) gets no second sign
+      const flags = stops ? this.flags : null;
+      this.layer(layer, (p) => signs.items(p.objects.filter((o) => stopName(o, flags) === null), matrixOf));
+    }
     if (on.graves) this.layer(new InstanceLayer('graves', graveModels(this.night), { name: 'iTint', size: 4 }), (p) => graveItems(p.graves, matrixOf));
     if (this.beds) this.layer(new InstanceLayer('gardens', gardenModels(), { name: 'iTint', size: 4 }), (p) => gardenItems(p.gardens?.things ?? [], matrixOf));
-    if (carLook) this.addCars(carMeshes, carLook);
+    if (on.pits) this.layer(new InstanceLayer('tree pits', pitModels(), { name: 'iTint', size: 4 }), (p, lift) => pitItems(p.pits?.pits ?? [], p.pits?.hoops ?? [], matrixOf, lift));
+    if (carLook) {
+      for (const [id, m] of Object.entries(this.cars.models)) if (m.instead) borrow(carMeshes, m.instead.of, id);
+      await finerParked(carMeshes, Object.keys(this.cars.models));
+      this.addCars(carMeshes, carLook);
+    }
     if (this.planner ? on.wear : this.plan.decals.length) this.addDecals(kitLook.decal);
   }
 
@@ -493,7 +625,7 @@ export class Dressing {
     this.make.push({ layer, items });
   }
 
-  private addKit(meshes: Map<string, THREE.BufferGeometry>, look: KitMaterials): void {
+  private addKit(meshes: Map<string, THREE.BufferGeometry>, look: KitMaterials, apart: (model: string) => boolean = () => false): void {
     const models = new Map<string, LayerModel>();
     for (const [id, m] of Object.entries(this.kit.models)) {
       const parts = (level: string): LayerLevel['parts'] => (['opaque', 'cutout', 'glass'] as const).flatMap((k) => {
@@ -504,17 +636,27 @@ export class Dressing {
       const near = parts('near');
       const far = m.tris.far ? parts('far') : near;
       const small = m.collision.shape === 'none';
-      const caster = m.tall ? far.find((p) => p.material === look.opaque)?.geometry : undefined;
+      const thrown = isOn('furnitureShadows');
+      const slender = thrown && m.tall === true && m.collision.shape === 'cylinder' && Math.max(m.size[0], m.size[2]) < m.size[1];
+      const shadow = small || slender ? 'receive' : 'both';
+      const caster = m.tall || (thrown && !small) ? far.find((p) => p.material === look.opaque)?.geometry : undefined;
       models.set(id, {
-        levels: [{ parts: near, to: m.near, shadow: small ? 'receive' : 'both' }, { parts: far, to: m.far, shadow: small ? 'receive' : 'both' }],
-        ...(caster ? { caster } : {}),
+        levels: [{ parts: near, to: m.near, shadow }, { parts: far, to: m.far, shadow }],
+        ...(caster ? { caster, ...(slender ? { throws: 'slender' } : m.tall ? {} : { throws: 'low' }) } : {}),
         radius: Math.hypot(m.size[0], m.size[1], m.size[2]),
       });
     }
     this.layer(new InstanceLayer('street kit', models), function* (p) {
-      for (const o of p.objects) yield { id: o.id, model: o.model, matrix: matrixOf(o) };
+      for (const o of p.objects) {
+        if (apart(o.model)) continue;
+        const l = finerLook(o);
+        yield { id: o.id, model: l.model, matrix: matrixOf(l) };
+      }
     });
   }
+
+  /** The parked cars, once there are any. */
+  private parked: InstanceLayer | null = null;
 
   private addCars(meshes: Map<string, THREE.BufferGeometry>, look: CarMaterials): void {
     const models = new Map<string, LayerModel>();
@@ -527,14 +669,15 @@ export class Dressing {
       });
       const hull = parts('hull');
       models.set(id, {
-        levels: [{ parts: parts('near'), to: 17, shadow: 'both' }, { parts: parts('far'), to: 70, shadow: 'both' }, { parts: hull, to: 260, shadow: 'receive' }],
+        levels: [{ parts: parts('near'), to: 17, shadow: 'both' }, { parts: parts('far'), to: 110, shadow: 'both' }, { parts: hull, to: 260, shadow: 'receive' }],
         caster: hull[0]!.geometry,
         radius: Math.hypot(m.size[0] / 2, m.size[1], m.size[2] / 2),
       });
     }
     const colour = new THREE.Color();
     const book = this.cars.models;
-    this.layer(new InstanceLayer('parked cars', models, { name: 'iPaint', size: 4 }), function* (p, lift) {
+    this.parked = new InstanceLayer('parked cars', models, { name: 'iPaint', size: 4 });
+    this.layer(this.parked, function* (p, lift) {
       for (const o of p.cars) {
         const fixed = book[o.model]!.paint;
         if (fixed) colour.setRGB(...fixed, THREE.LinearSRGBColorSpace);
@@ -587,6 +730,9 @@ export class Dressing {
     });
   }
 
+  /** Metres that the blade with a name is long. */
+  private widths = new Map<string, number>();
+
   /** Street-name boards: the real names of these objects, all on one picture. */
   private names(objects: readonly Placed[]): (Maker & { free(): void }) | null {
     const names = [...new Set(objects.flatMap((o) => o.blades?.map((b) => b.name) ?? []))];
@@ -623,6 +769,7 @@ export class Dressing {
       g.stroke();
       g.textAlign = 'center';
       g.fillText(name, x + w / 2, y + 70, w - 40);
+      this.widths.set(name, (w / H) * 0.175);
       at.set(name, { rect: [x / CW, y / CH, (x + w) / CW, (y + H) / CH], width: (w / H) * 0.175 });
     }
     const map = new THREE.CanvasTexture(canvas);
@@ -646,7 +793,7 @@ export class Dressing {
       for (const o of p.objects) {
         for (const [i, b] of (o.blades ?? []).entries()) {
           const { rect, width } = at.get(b.name)!;
-          const matrix = matrixOf(o).multiply(new THREE.Matrix4().makeRotationY(b.rotation - o.rotation).setPosition(0, b.y, 0)).multiply(new THREE.Matrix4().makeTranslation(0.035, 0, 0)).multiply(new THREE.Matrix4().makeScale(width, 1, 1));
+          const matrix = bladeMatrix(o, b, width);
           yield { id: `${o.id}#name${i}`, model: 'name', matrix, data: rect };
         }
       }
@@ -669,10 +816,24 @@ export class Dressing {
       t.anisotropy = anisotropy;
       return t;
     };
-    const [faces, words] = await Promise.all([picture(`${SIGNS}/signs.webp`), book.words ? picture(book.words) : null]);
+    const [faces, words] = await Promise.all([picture(`${SIGNS}/signs.webp`), book.words ? picture(book.words) : null, loadSignKit()]);
     const look = signLook(faces, words, this.night);
-    for (const l of look.plates) this.layer(new InstanceLayer(l.name, l.models, { name: 'iRect', size: 4 }), (p) => plateItems(p.objects, book, l.words, matrixOf));
-    this.layer(new InstanceLayer('sign posts', look.posts), (p) => postItems(p.objects, matrixOf));
+    const shapes = signKit();
+    const { widths } = this;
+    if (shapes) {
+      this.layer(new InstanceLayer('street name frames', kitModels(shapes)), function* (p) {
+        for (const o of p.objects) if (o.blades?.length) yield* bladeFittings(`${o.id}#hold`, footOfSign(o, matrixOf), o.signs?.radius ?? null, o.blades.map((b) => ({ matrix: bladeMatrix(o, b, widths.get(b.name) ?? 0.8), y: b.y, turn: b.rotation - o.rotation })));
+      });
+    }
+    const flags = isOn('mouldedStops') && isOn('parkedCars') ? await stopFlags(book) : null;
+    if (flags) {
+      const print = printModels(plateMaterial(await picture(flags.picture), this.night));
+      this.layer(new InstanceLayer('stop boards', print, { name: 'iRect', size: 4 }), (p) => printItems(p.objects, flags, matrixOf));
+    }
+    this.flags = flags;
+    const plain = (p: { objects: readonly Placed[] }): readonly Placed[] => (flags ? p.objects.filter((o) => stopName(o, flags) === null) : p.objects);
+    for (const l of look.plates) this.layer(new InstanceLayer(l.name, l.models, { name: 'iRect', size: 4 }), (p) => plateItems(plain(p), book, l.words, matrixOf));
+    this.layer(new InstanceLayer('sign posts', look.posts), (p) => postItems(plain(p), matrixOf, book));
   }
 
   /** Indicators of parked cars whose alarm goes: car id and until when, in milliseconds. */
@@ -728,6 +889,8 @@ export class Dressing {
       this.beds.update(camera, growth);
       updateGround({ x: camera.matrixWorld.elements[12]!, z: camera.matrixWorld.elements[14]! });
     }
+    if (this.stops) this.stops.signs.update(this.stops.layer, camera);
+    if (this.parked) this.parked.first = nearCars.metres;
     for (const l of this.layers) {
       l.reach = 0.6 + 0.4 * detail;
       l.update(camera);
@@ -763,27 +926,34 @@ export class Dressing {
     const cells = new Map<string, { p: number[]; fall: number[]; seed: number[]; index: number[]; heads: number[]; seeds: number[]; ids: string[] }>();
     const [RINGS, STEPS] = [8, 24]; // fine enough to follow kerbs and verges
     for (const o of objects) {
-      const light = this.kit.models[o.model]!.light;
+      const tube = this.litShelters && o.model === 'shelter';
+      const light = tube ? SHELTER_LIGHT : this.kit.models[o.model]!.light;
       if (!light) continue;
       const [c, s] = [Math.cos(o.rotation), Math.sin(o.rotation)];
       const [cx, cz] = [o.x + c * light[0] + s * light[2], o.z - s * light[0] + c * light[2]];
-      const reach = 7 + light[1] * 1.25;
+      const reach = tube ? 4.2 : 7 + light[1] * 1.25;
       const key = `${Math.floor(cx / 125)}_${Math.floor(cz / 125)}`;
       let cell = cells.get(key);
       if (!cell) cells.set(key, (cell = { p: [], fall: [], seed: [], index: [], heads: [], seeds: [], ids: [] }));
       const base = cell.fall.length;
-      cell.heads.push(cx, o.y + light[1] - 0.05, cz);
-      cell.ids.push(o.id);
       const seed = seedAt(o.x, o.z); // the lamp's glass works out the same (materials.ts)
-      cell.seeds.push(seed);
+      if (!tube) { // a tube has no bright point to shine from afar
+        cell.heads.push(cx, o.y + light[1] - 0.05, cz);
+        cell.ids.push(o.id);
+        cell.seeds.push(seed);
+      }
       this.patches.set(o.id, { tile: id, key, from: base, count: (RINGS + 1) * STEPS });
       for (let r = 0; r <= RINGS; r++) {
         for (let q = 0; q < STEPS; q++) {
           const d = (reach * r) / RINGS;
           const [x, z] = [cx + Math.cos((q / STEPS) * 2 * Math.PI) * d, cz + Math.sin((q / STEPS) * 2 * Math.PI) * d];
-          cell.p.push(x, (this.standAt(x, z) ?? o.y) + 0.1, z);
+          const at = this.standAt(x, z);
+          const ground = at === null || at < o.y - 1.5 ? o.y : at; // a lamp over a tunnel lights the street, not the ground dug out under it
+          const water = sheetAt(x, z) ?? -Infinity;
+          const wet = water > ground; // the patch lies on the water, not on its bed, and water is not brightened: it only mirrors
+          cell.p.push(x, Math.max(ground, water) + 0.1, z);
           cell.seed.push(seed * 255);
-          cell.fall.push(this.felled.has(o.id) ? 0 : 1 - r / RINGS);
+          cell.fall.push(wet || this.felled.has(o.id) ? 0 : 1 - r / RINGS);
           if (r === RINGS) continue;
           const [a, b] = [base + r * STEPS + q, base + r * STEPS + ((q + 1) % STEPS)];
           cell.index.push(a, b, a + STEPS, b, b + STEPS, a + STEPS);
@@ -857,9 +1027,18 @@ export class Dressing {
   /** Copies in other lists that belong to an object: name boards, traffic signs and their posts, graffiti, posters. */
   private hangingOn(id: string): string[] {
     const o = this.signed.get(id);
-    return [`${id}#tag`, `${id}#poster0`, `${id}#poster1`, ...(o ? signIds(o) : [`${id}#name0`, `${id}#name1`])];
+    return [`${id}#tag`, `${id}#stop`, `${id}#poster0`, `${id}#poster1`, ...(o ? signIds(o) : nameIds(id))];
   }
 }
+
+/** Where the plants of the map were cleared away (../clearings.ts) there is no trunk and no pit. */
+function withoutCleared(p: TilePart): TilePart {
+  if (!p.pits) return p;
+  const pits = p.pits.pits.filter((q) => !isCleared(q.tree));
+  return pits.length === p.pits.pits.length ? p : { ...p, pits: { pits, hoops: p.pits.hoops.filter((h) => !isCleared(h)) } };
+}
+/** A street-name blade on its post, stretched to `width` metres. */
+const bladeMatrix = (o: Placed, b: { rotation: number; y: number }, width: number): THREE.Matrix4 => footOfSign(o, matrixOf).multiply(new THREE.Matrix4().makeRotationY(b.rotation - o.rotation).setPosition(0, b.y, 0)).multiply(new THREE.Matrix4().makeTranslation(0.035, 0, 0)).multiply(new THREE.Matrix4().makeScale(width, 1, 1));
 
 function matrixOf(o: Placed, lift = 0): THREE.Matrix4 {
   const s = o.scale ?? 1;

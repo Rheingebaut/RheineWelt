@@ -1,4 +1,5 @@
 """Motorway roadside: the faces of the signs, drawn here (shapes and colours of the German road signs, lettering D-DIN), and their atlas."""
+from contextlib import contextmanager
 from pathlib import Path
 
 import numpy as np
@@ -7,6 +8,21 @@ from PIL import Image, ImageDraw, ImageFont
 FONTS = Path(__file__).resolve().parents[3] / "signs" / "fonts"
 BLUE, WHITE, BROWN, YELLOW, BLACK = (0, 71, 133), (246, 246, 243), (112, 58, 26), (250, 200, 20), (18, 18, 20)
 SS = 3  # drawn so much larger, then reduced
+_yellow = [False]
+
+
+@contextmanager
+def road_colours(yellow):
+    """The boards made inside: black on yellow, as on every road that is no motorway."""
+    was, _yellow[0] = _yellow[0], yellow
+    try:
+        yield
+    finally:
+        _yellow[0] = was
+
+
+ground = lambda: YELLOW if _yellow[0] else BLUE  # noqa: E731
+ink = lambda: BLACK if _yellow[0] else WHITE  # noqa: E731
 _fonts = {}
 
 
@@ -20,8 +36,10 @@ def font(px, narrow=False):
 class Pad:
     """A board: metres in, picture out. `k` = pixels per metre."""
 
-    def __init__(self, w, h, k, ground, edge=WHITE, rim=0.05, corner=0.12):
+    def __init__(self, w, h, k, ground, edge=None, rim=0.05, corner=0.12):
         self.w, self.h, self.k = w, h, k
+        self.ink = ink() if ground == YELLOW else WHITE
+        edge = edge or self.ink
         self.im = Image.new("RGBA", (round(w * k) * SS, round(h * k) * SS), (*ground, 0))
         self.d = ImageDraw.Draw(self.im)
         self.u = k * SS
@@ -32,22 +50,22 @@ class Pad:
             self.d.rounded_rectangle((0, 0, W - 1, H - 1), corner * self.u, fill=(*ground, 255))
             self.d.rounded_rectangle((a, a, W - 1 - a, H - 1 - a), (corner - 0.02) * self.u, outline=(*edge, 255), width=round(rim * self.u))
 
-    def text(self, x, y, s, cap, fill=WHITE, anchor="ls", most=None):
+    def text(self, x, y, s, cap, fill=None, anchor="ls", most=None):
         """`cap` = height of the capitals; `y` = the line they stand on."""
         f = font(cap / 0.71 * self.u)
         if most and f.getlength(s) > most * self.u:
             f = font(cap / 0.71 * self.u, True)
             if f.getlength(s) > most * self.u:
                 f = font(cap / 0.71 * self.u * most * self.u / f.getlength(s), True)
-        self.d.text((x * self.u, y * self.u), s, font=f, fill=(*fill, 255), anchor=anchor)
+        self.d.text((x * self.u, y * self.u), s, font=f, fill=(*(fill or self.ink), 255), anchor=anchor)
         return f.getlength(s) / self.u
 
-    def poly(self, pts, fill=WHITE):
-        self.d.polygon([(x * self.u, y * self.u) for x, y in pts], fill=(*fill, 255))
+    def poly(self, pts, fill=None):
+        self.d.polygon([(x * self.u, y * self.u) for x, y in pts], fill=(*(fill or self.ink), 255))
 
-    def line(self, pts, w, fill=WHITE):
+    def line(self, pts, w, fill=None):
         q = [(x * self.u, y * self.u) for x, y in pts]
-        self.d.line(q, fill=(*fill, 255), width=max(1, round(w * self.u)), joint="curve")
+        self.d.line(q, fill=(*(fill or self.ink), 255), width=max(1, round(w * self.u)), joint="curve")
 
     def disc(self, x, y, r, fill=WHITE):
         self.d.ellipse([(x - r) * self.u, (y - r) * self.u, (x + r) * self.u, (y + r) * self.u], fill=(*fill, 255))
@@ -108,8 +126,8 @@ def symbol(p, x, y, cap, kind):
 def number(p, x, y, n, cap):
     """The junction's number in its frame."""
     w = long(n, cap) + cap * 1.0
-    p.d.rounded_rectangle([v * p.u for v in (x, y - cap * 1.4, x + w, y + cap * 0.4)], cap * 0.55 * p.u, outline=(*WHITE, 255), width=round(cap * 0.13 * p.u))
-    p.text(x + w / 2, y, n, cap, WHITE, "ms")
+    p.d.rounded_rectangle([v * p.u for v in (x, y - cap * 1.4, x + w, y + cap * 0.4)], cap * 0.55 * p.u, outline=(*p.ink, 255), width=round(cap * 0.13 * p.u))
+    p.text(x + w / 2, y, n, cap, p.ink, "ms")
     return w
 
 
@@ -126,7 +144,7 @@ def announce(name, num, metres):
     words = split_name(name)
     w = min(6.2, max(2.9, max(long(t, CAP) for t in words) + 0.7))
     h = 0.95 + 0.58 * len(words) + 0.62
-    p = Pad(w, h, K, BLUE)
+    p = Pad(w, h, K, ground())
     kind = sort_of(name)
     ws = CAP * 1.5 + (0.2 + long(num, CAP) + CAP if num else 0)
     x = w / 2 - ws / 2
@@ -136,8 +154,8 @@ def announce(name, num, metres):
     y = 0.66
     for t in words:
         y += 0.58
-        p.text(w / 2, y, t, CAP, WHITE, "ms", w - 0.4)
-    p.text(w / 2, y + 0.6, f"{metres} m", CAP, WHITE, "ms")
+        p.text(w / 2, y, t, CAP, ink(), "ms", w - 0.4)
+    p.text(w / 2, y + 0.6, f"{metres} m", CAP, ink(), "ms")
     return p
 
 
@@ -171,7 +189,7 @@ def put_rows(p, x, y, rows, cap, most, right=False):
             for r in v:
                 q += shield(p, q, y, r, cap) + 0.15
         else:
-            p.text(x + (most if right else 0), y, v, cap, WHITE, "rs" if right else "ls", most)
+            p.text(x + (most if right else 0), y, v, cap, ink(), "rs" if right else "ls", most)
         y += cap * 1.75
 
 
@@ -182,14 +200,14 @@ def ahead(out, on, metres):
     w = 0.35 + a + 1.55 + b + 0.35
     lines = max(len(out), 1)
     h = max(2.6, 0.95 + lines * 0.56 + (len(on) * 0.56 if on else 0))
-    p = Pad(w, h, K, BLUE)
+    p = Pad(w, h, K, ground())
     x = 0.35 + a + 0.35
     p.arrow((x, h - 0.3), (x, 0.3), 0.24)
     p.line([(x, h - 0.75), (x + 0.32, h - 1.1)], 0.18)
     p.arrow((x + 0.27, h - 1.05), (x + 0.95, h - 1.75), 0.18)
     put_rows(p, 0.35, 0.72, on, CAP, a, True)
     put_rows(p, w - 0.35 - b, h - 0.45 - (lines - 1) * 0.56 - 0.45, out, CAP, b)
-    p.text(w - 0.35, h - 0.28, f"{metres} m", CAP * 0.8, WHITE, "rs")
+    p.text(w - 0.35, h - 0.28, f"{metres} m", CAP * 0.8, ink(), "rs")
     return p
 
 
@@ -197,7 +215,7 @@ def exit_board(rows):
     """Where the exit lane begins: the places and the arrow (sign 332)."""
     b = min(3.8, rows_width(rows, CAP))
     w, h = b + 1.75, max(1.5, 0.45 + len(rows) * 0.56)
-    p = Pad(w, h, K, BLUE)
+    p = Pad(w, h, K, ground())
     put_rows(p, 0.3, 0.3 + CAP + max(0, h - 0.45 - len(rows) * 0.56) / 2, rows, CAP, b)
     p.arrow((w - 1.15, h - 0.35), (w - 0.3, 0.35), 0.24)
     return p
@@ -206,11 +224,11 @@ def exit_board(rows):
 def nose(ausfahrt):
     """In the gore (sign 333)."""
     if ausfahrt:
-        p = Pad(2.5, 0.75, K, BLUE)
+        p = Pad(2.5, 0.75, K, ground())
         p.text(0.2, 0.51, "Ausfahrt", 0.28)
         p.arrow((1.78, 0.58), (2.3, 0.16), 0.13)
     else:
-        p = Pad(1.1, 1.1, K, BLUE)
+        p = Pad(1.1, 1.1, K, ground())
         p.arrow((0.25, 0.85), (0.86, 0.24), 0.2)
     return p
 
@@ -224,14 +242,14 @@ def overhead(rows, lanes, lane, to_right, junction=None):
     most = max([long(t, cap) for t in places] + [long(name or "", cap) + 1.6])
     w = max(min(lanes * lane - 0.3, 11.0), min(5.2, most + 0.7), 3.2)
     h = 0.4 + (0.62 if name else 0) + (0.62 * max(1, len(places)) if refs or places else 0) + (0.35 if metres else 0.55)
-    p = Pad(w, h, K, BLUE)
+    p = Pad(w, h, K, ground())
     y = 0.2
     if name:
         y += 0.5
         x = 0.3 + symbol(p, 0.3, y, cap * 0.85, sort_of(name)) + 0.15
         if num:
             x += number(p, x, y, num, cap * 0.85) + 0.2
-        p.text(x, y, name, cap * 0.9, WHITE, "ls", w - x - 0.3)
+        p.text(x, y, name, cap * 0.9, ink(), "ls", w - x - 0.3)
         y += 0.12
     x = 0.3
     y += 0.5
@@ -241,9 +259,9 @@ def overhead(rows, lanes, lane, to_right, junction=None):
     for i, t in enumerate(places):
         if i:
             y += 0.6
-        p.text(x + (0.1 if refs else 0), y, t, cap, WHITE, "ls", w - x - 0.4 - room)
+        p.text(x + (0.1 if refs else 0), y, t, cap, ink(), "ls", w - x - 0.4 - room)
     if metres:
-        p.text(w - 0.3, h - 0.2, f"{metres} m", cap * 0.9, WHITE, "rs")
+        p.text(w - 0.3, h - 0.2, f"{metres} m", cap * 0.9, ink(), "rs")
     elif to_right:
         p.arrow((w - 1.05, h - 0.25), (w - 0.3, h - 1.0), 0.2)
     else:
@@ -344,6 +362,21 @@ def motorway(ends):
     return p
 
 
+def expressway(ends):
+    """Signs 331.1 and 331.2: the front of a car."""
+    p = Pad(1.05, 1.05, 80, BLUE, rim=0.03, corner=0.06)
+    p.poly([(0.31, 0.24), (0.74, 0.24), (0.83, 0.5), (0.22, 0.5)])
+    p.poly([(0.35, 0.29), (0.70, 0.29), (0.75, 0.47), (0.30, 0.47)], BLUE)
+    p.poly([(0.17, 0.5), (0.88, 0.5), (0.88, 0.74), (0.17, 0.74)])
+    for x in (0.29, 0.76):
+        p.disc(x, 0.61, 0.055, BLUE)
+    for x in (0.20, 0.71):
+        p.poly([(x, 0.74), (x + 0.14, 0.74), (x + 0.14, 0.84), (x, 0.84)])
+    if ends:
+        p.line([(0.12, 0.95), (0.93, 0.1)], 0.075, RED)
+    return p
+
+
 def roadworks():
     """Sign 123: a man with a shovel and his heap, our own drawing."""
     p = Pad(1.15, 1.02, 90, WHITE, rim=0, corner=0)
@@ -356,6 +389,14 @@ def roadworks():
     p.line([(0.53, 0.52), (0.62, 0.62), (0.68, 0.6)], 0.045, BLACK)
     p.line([(0.5, 0.58), (0.78, 0.76)], 0.025, BLACK)
     p.poly([(0.68, 0.87), (0.8, 0.72), (0.93, 0.87)], BLACK)
+    return p
+
+
+def road_closed(metres):
+    """The motorway goes no further: our own plain board, black on yellow like those for roadworks."""
+    p = Pad(3.3, 2.2, K, YELLOW, edge=BLACK)
+    for y, t in ((0.78, "Fahrbahn"), (1.3, "gesperrt"), (1.86, f"in {metres} m")):
+        p.text(1.65, y, t, CAP, BLACK, "ms", 2.9)
     return p
 
 

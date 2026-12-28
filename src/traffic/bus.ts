@@ -58,6 +58,11 @@ export class Bus extends Vehicle implements Stock {
     Object.assign(second, { x: jx - ux * half, z: jz - uz * half, y: jy - Math.tan(pitch) * half, heading: Math.atan2(-ux, -uz), pitch });
   }
 
+  override jumpTo(s: number, groundAt: GroundAt): void {
+    this.known = false; // the rear part is laid out behind the front anew
+    super.jumpTo(s, groundAt);
+  }
+
   protected override keep(): number[] {
     return [...super.keep(), this.tx, this.tz];
   }

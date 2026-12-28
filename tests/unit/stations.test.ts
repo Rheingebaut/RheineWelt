@@ -28,9 +28,9 @@ const track = (x: number, z: number): { d: number; y: number } => {
 const edgePoints = (p: Platform): { t: number; u: number }[] => p.edges.flatMap(({ line }) => Array.from({ length: line.length / 2 }, (_, i) => ({ t: line[i * 2]!, u: line[i * 2 + 1]! })));
 
 describe('stations', () => {
-  it('every stop of the S6 has a platform, but the main station', () => {
+  it('every stop of the S6 has a platform', () => {
     const names = new Set(S6.flatMap((p) => p.line.stops.map((s) => s.name)));
-    expect(STATIONS.filter((s) => s.platforms.length).map((s) => s.name).sort()).toEqual([...names].filter((n) => n !== 'Düsseldorf Hauptbahnhof').sort());
+    expect(STATIONS.filter((s) => s.platforms.length).map((s) => s.name).sort()).toEqual([...names].sort());
   });
 
   it('a platform stands clear of the trains and at the mapped height above the rail', () => {
@@ -71,7 +71,7 @@ describe('stations', () => {
   it('is built from few triangles', () => {
     for (const { s, p } of all) {
       const b = buildPlatform(p, s.name);
-      const n = (b.body.getAttribute('position').count + b.ground.getAttribute('position').count) / 3;
+      const n = (b.body.getAttribute('position').count + b.ground!.getAttribute('position').count) / 3;
       expect(n, s.name).toBeLessThan(9000);
       expect(b.halos.every(Number.isFinite)).toBe(true);
     }

@@ -1,0 +1,96 @@
+{
+ "id": "marina-pontoons",
+ "about": "Floating piers of the marina, from the aerial picture: `from` near the quay, `to` over the water; `free` = berth without a boat of ours (number out from the quay, side), for a boat one can take. `houses` = round spots kept free (x, z, metres). `stage` = a pontoon at the point: x, z, x, z; `gangway` = the way down to it from the edge of the slope (`top` = its height there).",
+ "level": 28.8,
+ "piers": [
+  {
+   "from": [
+    -7612.5,
+    -7312
+   ],
+   "to": [
+    -7628.7,
+    -7343.7
+   ],
+   "free": [
+    1,
+    1
+   ]
+  },
+  {
+   "from": [
+    -7566,
+    -7330
+   ],
+   "to": [
+    -7587.5,
+    -7366
+   ],
+   "free": [
+    1,
+    1
+   ]
+  },
+  {
+   "from": [
+    -7525,
+    -7352.5
+   ],
+   "to": [
+    -7543.7,
+    -7388.7
+   ],
+   "free": [
+    1,
+    -1
+   ]
+  },
+  {
+   "from": [
+    -7487.5,
+    -7377.5
+   ],
+   "to": [
+    -7502.5,
+    -7408.7
+   ],
+   "free": null
+  },
+  {
+   "from": [
+    -7453.7,
+    -7391
+   ],
+   "to": [
+    -7473.7,
+    -7426
+   ],
+   "free": null
+  },
+  {
+   "from": [
+    -7427.5,
+    -7405
+   ],
+   "to": [
+    -7445,
+    -7437.5
+   ],
+   "free": null
+  }
+ ],
+ "houses": [
+  [
+   -7546,
+   -7371,
+   8.5
+  ]
+ ],
+ "stage": [
+  -7691,
+  -7375.5,
+  -7672.5,
+  -7368
+ ],
+ "gangway": { "line": [-7665.75, -7391.05, -7673.3, -7370.3], "top": 35.25 }
+}

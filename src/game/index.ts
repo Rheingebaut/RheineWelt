@@ -7,6 +7,7 @@ import type { Events, GameEvents } from '../core/events';
 import type { Models } from '../core/models';
 import { isOn } from '../core/switches';
 import { standMarks } from '../vehicles/air/stands';
+import { amphibianMarks } from '../vehicles/amphibian/places';
 import { toCents } from '../core/money';
 import type { SaveService } from '../core/save';
 import type { PlayerApi, ShopDef, Updatable, Vec3, WorldApi } from '../core/types';
@@ -26,7 +27,7 @@ import { createClaims } from '../crash/claims';
 import { createBlaulicht } from './blaulicht';
 import { PLACES } from './street/stunts/places';
 import { onOwnGround } from './street/stunts/rules';
-import { NO_POLICE, type Session } from './blaulicht/session';
+import { NO_POLICE, type Session, type SessionContext } from './blaulicht/session';
 import { createStreet, type Street, type StreetContext } from './street';
 import { START } from './street/catalogue';
 import type { Action } from './events';
@@ -42,6 +43,8 @@ export interface GameContext {
   models: Models;
   /** The mixing desk, once the browser allows sound (the camp fire). Missing = silent. */
   audio?: StreetContext['audio'];
+  /** The air now: thick fog and a downpour shorten the sight of the police. Missing = clear. */
+  weather?: SessionContext['weather'];
 }
 
 export interface Game extends Updatable {
@@ -116,6 +119,7 @@ export function createGame(ctx: GameContext): Game {
     }
     if (street) marks.push(...street.marks());
     if (isOn('fliegen')) marks.push(...standMarks());
+    if (isOn('amphibian')) marks.push(...amphibianMarks());
     const pound = blaulicht?.pound();
     if (pound) marks.push({ id: 'abschlepphof', kind: 'garage', ...pound });
     for (const more of moreMarks) marks.push(...more());
@@ -278,7 +282,7 @@ export function createGame(ctx: GameContext): Game {
   // ---------------------------------------------------------------- the E key
   function currentAction(): Action | null {
     const e = prompt('interact');
-    if (player.flying) return street?.inCab() ? street.action(e) : (player.hoist?.winch.action(e) ?? null);
+    if (player.flying) return street?.inCab() ? street.action(e) : (player.hoist?.winch.action(e) ?? player.jumps?.action(e) ?? null);
     const police = blaulicht?.action(e);
     if (police) return police;
     for (const more of moreActions) {

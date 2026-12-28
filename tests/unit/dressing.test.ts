@@ -116,7 +116,8 @@ describe.skipIf(!real)('street furniture and parked cars', () => {
     const at = new Map(tiles.flatMap((t) => t.points).map((p) => [p.id, p]));
     const moves = plan.objects.flatMap((o) => {
       const p = at.get(o.id.split(/[@#]/)[0]!);
-      return p && /^(traffic_signal|lamp|bollard|stop_sign|give_way_sign|bin|bench|info_board|bus_stop|post_box)$/.test(p.kind) ? [{ p, o, d: Math.hypot(o.x - p.x, o.z - p.z) }] : [];
+      // the shelter a stop's entry speaks of is no post: like a mapped shelter it goes where there is room for it
+      return p && o.model !== 'shelter' && /^(traffic_signal|lamp|bollard|stop_sign|give_way_sign|bin|bench|info_board|bus_stop|post_box)$/.test(p.kind) ? [{ p, o, d: Math.hypot(o.x - p.x, o.z - p.z) }] : [];
     });
     expect(moves.length).toBeGreaterThan(300);
     // a signal mapped in the middle of a wide junction goes to the right-hand side of its traffic, however wide the

@@ -1,0 +1,9 @@
+{
+  "stands": [
+    { "id": "sport_italian", "kind": "sport_italian", "x": -3104.0, "z": -4744.3, "nose": 227 },
+    { "id": "coupe_70s", "kind": "coupe_70s", "x": -3109.2, "z": -4750.4, "nose": 232 },
+    { "id": "gullwing", "kind": "gullwing", "x": -3122.0, "z": -4772.5, "nose": 248 },
+    { "id": "small_sixties", "kind": "small_sixties", "x": -3124.7, "z": -4780.1, "nose": 253 },
+    { "id": "patrol_70s", "kind": "patrol_70s", "x": -3126.7, "z": -4787.9, "nose": 258 }
+  ]
+}

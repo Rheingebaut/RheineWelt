@@ -41,7 +41,7 @@ Every address of a file under `public/` goes through `dataUrl()` (`src/core/base
 6. looks for `/world-full/manifest.json`; without it the switch `fullWorld` goes off
 7. calls `world.load('/world-full')` or `world.load('/world')`
 
-When the world is there it raises `area.ready`. Traffic, traffic lights, walkers and cyclists are made then, and the start screen lets the player begin, which raises `game.start`.
+When the world is there it raises `area.ready`. Traffic, traffic lights, walkers and cyclists are made then. After that the shaders of everything are built ([dev/warm-up.md](dev/warm-up.md)), `game.ready` is raised, and the start screen lets the player begin, which raises `game.start`.
 
 Each picture runs `picture()`: input, physics in fixed steps of 1/60 s, game rules, sound, weather, everybody else in the street, then drawing.
 

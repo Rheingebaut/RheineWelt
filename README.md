@@ -6,7 +6,7 @@ It turns open map data of a real town into a world you can drive, walk, fly and 
 </p>
 
 <p align="center">
-<img src="docs/images/hero-palace.jpg" width="100%" alt="Schloss Benrath, a pink palace, seen across its pond in evening light">
+<img src="docs/images/hero-palace.jpg" width="100%" alt="Schloss Benrath, a pink palace, seen across its pond under a summer sky">
 </p>
 
 | | |
@@ -25,7 +25,7 @@ It turns open map data of a real town into a world you can drive, walk, fly and 
 
 <table>
 <tr>
-<td width="50%"><img src="docs/images/race.jpg" alt="A red sports car in a street race beside a tram"><br><b>Race.</b> Sprints, laps, drift, speed traps, checkpoints and duels, in a career of four levels.</td>
+<td width="50%"><img src="docs/images/race.jpg" alt="A red sports car on a city street with a second car ahead"><br><b>Race.</b> Sprints, laps, drift, speed traps, checkpoints and duels, in a career of four levels.</td>
 <td width="50%"><img src="docs/images/night-rain.jpg" alt="A car on a wet street at night, windows and shops lit"><br><b>Drive at any hour.</b> A calendar with day and night, seasons, rain, snow and fog.</td>
 </tr>
 <tr>
@@ -33,8 +33,8 @@ It turns open map data of a real town into a world you can drive, walk, fly and 
 <td><img src="docs/images/helicopter.jpg" alt="A helicopter over the Rhine with the Rhine Tower behind it"><br><b>Leave the road.</b> Helicopter, small plane, boats, bicycles and motorbikes.</td>
 </tr>
 <tr>
-<td><img src="docs/images/christmas-market.jpg" alt="A figure on foot at a Christmas market in the snow"><br><b>Get out and walk.</b> A new game begins on Christmas Day 2005.</td>
-<td><img src="docs/images/motorway.jpg" alt="A sports car on a motorway"><br><b>Open it up.</b> The first stretch of motorway, with its signs and guard rails.</td>
+<td><img src="docs/images/christmas-market.jpg" alt="A Christmas market at dusk with a lit tree, stalls and a crowd"><br><b>Get out and walk.</b> A new game begins on Christmas Day 2005.</td>
+<td><img src="docs/images/motorway.jpg" alt="A red sports car on the A 46 under a blue sign gantry"><br><b>Open it up.</b> Motorways around the city, with their signs, guard rails and noise barriers, and races of their own.</td>
 </tr>
 <tr>
 <td><img src="docs/images/map.jpg" alt="The map of the old town with races, jobs, stops and a marked route"></td>

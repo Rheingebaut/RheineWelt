@@ -5,11 +5,14 @@ import type * as THREE from 'three';
 import { FEET, WALKER } from '../player/walker';
 import { G_ALL, G_BUILDING, G_OBJECT, G_WALL, RAPIER, groups, type Physics } from '../player/physics';
 import type { Player } from '../player/player';
+import { isOn } from '../core/switches';
+import { atWell } from '../world/underground/plan';
 import { isCleared, isClosedToWalkers } from '../world/clearings';
 import { SURFACE_CLASSES } from '../world/surfaces';
 import type { World } from '../world/world';
 import type { FigureLibrary } from './library';
 import type { Quality } from './mix';
+import { noGo } from './no-go';
 import type { MovingBox } from './sense';
 import { Walkers } from './walkers';
 import { trackFinder } from './ways';
@@ -24,7 +27,7 @@ export function standing(physics: Physics, but?: RAPIER.QueryFilterFlags): (x: n
 }
 
 /** Water, buildings, railway beds, and the strips kept clear for a trail or closed for an event. */
-export const nobodyStands = (world: Pick<World, 'surfaceAt'>) => (x: number, z: number): boolean => NO_WALKING.has(world.surfaceAt(x, z)) || isCleared({ x, z }) || isClosedToWalkers({ x, z });
+export const nobodyStands = (world: Pick<World, 'surfaceAt'>) => (x: number, z: number, y?: number): boolean => NO_WALKING.has(world.surfaceAt(x, z, y)) || isCleared({ x, z }) || isClosedToWalkers({ x, z });
 
 export function createWalkers(o: {
   scene: THREE.Scene;
@@ -38,6 +41,8 @@ export function createWalkers(o: {
   struck?(x: number, z: number): void;
 }): Walkers {
   const { world, player } = o;
+  const [stands, shut] = [nobodyStands(world), noGo(world.mapTiles)];
+  const stairs = isOn('underground');
   /** Reused every step. */
   const pool: MovingBox[] = [];
   const boxes: MovingBox[] = [];
@@ -52,9 +57,10 @@ export function createWalkers(o: {
       roadSpots: world.roadSpots,
       groundAt: world.groundAt,
       standAt: world.standAt,
+      dug: (x, z, y = world.standAt(x, z) ?? 0) => (world.streetAt(x, z) ?? 0) > y + 1.5,
       free: standing(player.physics),
       onTrack: trackFinder(world.mapTiles.flatMap((t) => t.rails ?? [])),
-      forbidden: nobodyStands(world),
+      forbidden: (x, z) => stands(x, z) || shut(x, z) || (stairs && atWell(x, z, 0.35)),
     },
     roadLiftAt: world.roadLiftAt,
     tiles: world.mapTiles,

@@ -1,0 +1,9 @@
+{
+  "about": "When ordinary people in the streets go in costume. `days` from .. to, both included; `hours` of those days; `share` = how many of them in the whole town, `heart` = within `near` metres of `place`, the old town.",
+  "place": [-6480, -8330],
+  "near": 700,
+  "days": [
+    { "from": "11-11", "to": "11-11", "hours": [8, 24], "share": 0.1, "heart": 0.55 },
+    { "from": "2006-02-23", "to": "2006-02-27", "hours": [7, 24], "share": 0.3, "heart": 0.7 }
+  ]
+}

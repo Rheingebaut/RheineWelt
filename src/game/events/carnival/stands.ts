@@ -63,6 +63,38 @@ export function buildDesk(w: Workshop, text: string): void {
   }
 }
 
+/** A beer stall: a counter with taps under a striped roof, barrels beside it. Whoever pours stands at z = 0.9. */
+export const STALL = { wide: 3.2, deep: 1.9 } as const;
+export function buildStall(w: Workshop, text: string): void {
+  const { wide, deep } = STALL;
+  const [half, top] = [wide / 2, 1.08];
+  for (let i = 0; i < 8; i++) w.box((wide / 8) * 0.99, top - 0.05, 0.05, i % 2 ? RED : CREAM, [-half + ((i + 0.5) * wide) / 8, top / 2, 0.05]);
+  for (const k of [-1, 1]) w.box(0.05, top - 0.05, deep, PLANK, [k * half, top / 2, deep / 2]);
+  w.box(wide + 0.16, 0.06, 0.62, '#7d4a33', [0, top, 0.24]);
+  for (const x of [-half, half]) for (const z of [0.05, deep]) w.rod([x, 0, z], [x, z > 1 ? 2.35 : 2.6, z], 0.035, RAIL, 5);
+  // the roof falls to the back, its edge hangs in points
+  for (let i = 0; i < 10; i++) {
+    const x = -half - 0.1 + ((i + 0.5) * (wide + 0.2)) / 10;
+    w.box((wide + 0.2) / 10, 0.03, deep + 0.6, i % 2 ? RED : CREAM, [x, 2.52, deep / 2 - 0.1], [0.13, 0, 0]);
+    w.add(new THREE.CylinderGeometry(0.17, 0.17, 0.02, 10), i % 2 ? RED : CREAM, [x, 2.66, -0.36], [Math.PI / 2, 0, 0]);
+  }
+  w.sign({ text, ink: '#ffe9a8', ground: '#5a2414', wide: 6, frame: '#e2b21a', edge: '#2a0f08' }, 0.46, [0, 2.32, -0.02], [0, Math.PI, 0]);
+  // tap: a brass column with two spouts; a barrel on the counter
+  w.rod([-0.3, top, 0.3], [-0.3, top + 0.42, 0.3], 0.045, '#c9992e', 10).rod([-0.46, top + 0.4, 0.3], [-0.14, top + 0.4, 0.3], 0.035, '#c9992e', 8);
+  for (const x of [-0.44, -0.16]) w.rod([x, top + 0.4, 0.3], [x, top + 0.3, 0.2], 0.014, '#c9992e', 5).rod([x, top + 0.42, 0.3], [x, top + 0.56, 0.32], 0.016, '#1d1719', 5);
+  const barrel = (x: number, y: number, z: number, turn: readonly number[], size = 1): void => {
+    w.add(new THREE.LatheGeometry([[0.001, -0.3], [0.2, -0.3], [0.25, 0], [0.2, 0.3], [0.001, 0.3]].map(([a, b]) => new THREE.Vector2(a, b)), 14), '#8a5a30', [x, y, z], turn, [size, size, size]);
+    for (const h of [-0.18, 0.18]) w.add(new THREE.CylinderGeometry(0.236, 0.236, 0.05, 14, 1, true).translate(0, h, 0), '#3a3a3c', [x, y, z], turn, [size, size, size]);
+  };
+  barrel(0.95, top + 0.25, 0.28, [Math.PI / 2, 0, 0], 0.9);
+  for (const [x, y, z] of [[half + 0.35, 0.32, 0.5], [half + 0.35, 0.32, 1.05], [half + 0.37, 0.94, 0.75]] as const) barrel(x, y, z, [0, 0, 0], 1.05);
+  // small straight glasses, dark beer under white foam
+  for (let i = 0; i < 11; i++) {
+    const [x, z] = [-1.35 + (i % 6) * 0.13 + (i > 5 ? 0.06 : 0), 0.08 + Math.floor(i / 6) * 0.13];
+    w.add(new THREE.CylinderGeometry(0.031, 0.029, 0.1, 8), '#6a2c10', [x, top + 0.08, z]).add(new THREE.CylinderGeometry(0.032, 0.032, 0.03, 8), '#f3ead2', [x, top + 0.145, z]);
+  }
+}
+
 /** A line of coloured points of cloth between two places, hanging through by `sag`. */
 export function garland(w: Workshop, a: readonly number[], b: readonly number[], sag: number, seed = 0): void {
   const span = Math.hypot(b[0]! - a[0]!, b[2]! - a[2]!);

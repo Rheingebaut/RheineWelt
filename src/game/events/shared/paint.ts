@@ -20,12 +20,38 @@ export interface Sign {
 }
 type Rect = readonly [number, number, number, number];
 
+/** Pixels of height below which nobody could read a board any more. */
+const LEAST = 48;
+
+/** Finds room for boards on the sheet, in rows of one height. When it gets tight, a board becomes smaller. */
+export class Shelves {
+  private rows: { y: number; h: number; x: number }[] = [];
+
+  /** Null = the sheet is full. */
+  place(wide: number): { x: number; y: number; w: number; h: number } | null {
+    // long boards are read from further away: fewer pixels for each metre of them
+    for (let h = Math.min(wide > 8 ? 110 : wide > 5 ? 126 : 190, Math.floor(SIZE / wide)); h >= Math.min(LEAST, Math.floor(SIZE / wide)); h = Math.floor(h * 0.85)) {
+      const w = Math.min(SIZE, Math.round(h * wide));
+      let row = this.rows.find((r) => r.h >= h && r.h < h * 1.2 && r.x + w <= SIZE);
+      if (!row) {
+        const last = this.rows[this.rows.length - 1];
+        const y = last ? last.y + last.h + 4 : 32;
+        if (y + h > SIZE) continue;
+        this.rows.push((row = { y, h, x: 0 }));
+      }
+      const x = row.x;
+      row.x += w + 4;
+      return { x, y: row.y, w, h };
+    }
+    return null;
+  }
+}
+
 /** The board painter's sheet: signs side by side, in shelves. The first pixels are white, for everything without letters. */
 export class Lettering {
   readonly texture: THREE.CanvasTexture;
   private p: CanvasRenderingContext2D;
-  /** Rows of signs of one height: how far each is filled. */
-  private shelves: { y: number; h: number; x: number }[] = [];
+  private shelves = new Shelves();
   private done = new Map<string, Rect>();
 
   constructor() {
@@ -40,27 +66,25 @@ export class Lettering {
 
   /** An empty sheet, once nothing is left that shows the old signs. */
   clear(): void {
-    this.shelves = [];
+    this.shelves = new Shelves();
     this.done.clear();
     this.p.fillStyle = '#fff';
     this.p.fillRect(0, 0, SIZE, SIZE);
   }
 
-  paint(s: Sign): Rect {
-    const key = JSON.stringify(s);
+  /** Null = no room left: the board then stays without letters. */
+  paint(s: Sign): Rect | null {
+    // only what is painted: the same board on both sides of a wagon is one
+    const key = JSON.stringify([s.text, s.ink, s.ground, s.font, s.wide, s.frame, s.edge]);
     const was = this.done.get(key);
     if (was) return was;
-    // long boards are read from further away: fewer pixels for each metre of them
-    let h = s.wide > 5 ? 126 : 190;
-    let w = Math.round(h * s.wide);
-    if (w > SIZE) [w, h] = [SIZE, Math.round(SIZE / s.wide)];
-    let row = this.shelves.find((r) => r.h === h && r.x + w <= SIZE);
-    if (!row) {
-      const last = this.shelves[this.shelves.length - 1];
-      this.shelves.push((row = { y: last ? last.y + last.h + 4 : 32, h, x: 0 }));
+    const spot = this.shelves.place(s.wide);
+    if (!spot) {
+      console.warn(`event paint: no room on the sheet for "${s.text}"`);
+      return null;
     }
-    const [p, x, y] = [this.p, row.x, row.y];
-    if (y + h > SIZE) throw new Error('event paint: the sheet for the signs is full');
+    const { x, y, w, h } = spot;
+    const p = this.p;
     p.save();
     p.beginPath();
     p.rect(x, y, w, h);
@@ -99,7 +123,6 @@ export class Lettering {
     });
     p.restore();
     const r: Rect = [(x + 1) / SIZE, 1 - (y + h - 1) / SIZE, (x + w - 1) / SIZE, 1 - (y + 1) / SIZE];
-    row.x += w + 4;
     this.done.set(key, r);
     this.texture.needsUpdate = true;
     return r;
@@ -166,13 +189,15 @@ export class Workshop {
 
   /** A painted board, seen from +z before it is turned; `h` = its height. */
   sign(s: Sign, h: number, at: readonly number[], turn?: readonly number[]): this {
-    return this.add(new THREE.PlaneGeometry(h * s.wide, h), '#ffffff', at, turn, undefined, this.letters.paint(s));
+    const rect = this.letters.paint(s);
+    return this.add(new THREE.PlaneGeometry(h * s.wide, h), rect ? '#ffffff' : s.ground, at, turn, undefined, rect ?? undefined);
   }
 
   /** Letters laid round an upright cylinder, their middle towards +z before it is turned. */
   label(s: Sign, r: number, h: number, at: readonly number[], heading = 0): this {
     const angle = (h * s.wide) / r;
-    return this.add(new THREE.CylinderGeometry(r, r, h, 28, 1, true, -angle / 2, angle), '#ffffff', at, [0, heading, 0], undefined, this.letters.paint(s));
+    const rect = this.letters.paint(s);
+    return this.add(new THREE.CylinderGeometry(r, r, h, 28, 1, true, -angle / 2, angle), rect ? '#ffffff' : s.ground, at, [0, heading, 0], undefined, rect ?? undefined);
   }
 
   /** A figure from sculpt.ts. */

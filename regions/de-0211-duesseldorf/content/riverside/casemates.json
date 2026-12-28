@@ -59,8 +59,9 @@
  "quayWall": true,
  "wing": 9,
  "trees": [-4.3],
- "seams": [false, true],
- "wings": [false, true],
+ "seams": [false, false],
+ "wings": [false, false],
  "rail": false,
- "rocks": 0
+ "rocks": 0,
+ "joins": [null, "old-harbour-bank"]
 }

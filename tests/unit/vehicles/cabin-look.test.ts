@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { expect, it } from 'vitest';
 import { FROM_ROOF, room } from './cabin-room';
 import { AirGrid, bakeLight, lightOf, mirrorOf } from '../../../src/vehicles/cabin-look/light';
-import { STUFFS, dressed, roomShader } from '../../../src/vehicles/cabin-look/surface';
+import { STUFFS, dressed, liftAt, roomLift, roomShader } from '../../../src/vehicles/cabin-look/surface';
 import { grainBytes } from '../../../src/vehicles/cabin-look/grain';
 
 it('a box with one window: light falls on what looks at it, a closed box is dark, an open field is bright', () => {
@@ -20,6 +20,11 @@ it('a box with one window: light falls on what looks at it, a closed box is dark
   expect(lit.open(new THREE.Vector3(0, FROM_ROOF, 0.4), ahead)!, 'deeper in the shade').toBeLessThan(lit.open(p, ahead)!);
   expect(grid(false).open(p, ahead)!).toBe(0);
   const field = new AirGrid(new THREE.Vector3(-1, 0, -1), new THREE.Vector3(1, 2, 1));
+  expect(field.open(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 1, 0))!).toBeCloseTo(1, 1);
+  // a shape with a broken direction must not hold the game for ever: such a ray never left the car
+  expect(field.open(new THREE.Vector3(0, 1, 0), new THREE.Vector3(NaN, NaN, NaN))).toBeNull();
+  expect(field.open(new THREE.Vector3(Infinity, 1, 0), new THREE.Vector3(0, 1, 0))).toBeNull();
+  field.wall([NaN, 0, 0, 1, Infinity, 0, 0, 0, 1]);
   expect(field.open(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 1, 0))!).toBeCloseTo(1, 1);
   expect(lightOf(0)).toBeGreaterThan(-1);
   expect(mirrorOf(1)).toBe(0);
@@ -48,6 +53,23 @@ it('each point of the inside gets its light once; shapes that share points share
   expect(all()).toBe(0);
 });
 
+it('by day the cabin is lighter to who sits in it, at night it is not, and all stuffs follow the one value', () => {
+  expect(liftAt(0)).toBeGreaterThan(1);
+  expect(liftAt(0.5)).toBeLessThan(liftAt(0));
+  expect(liftAt(1)).toBeCloseTo(1);
+  expect(liftAt(3)).toBeCloseTo(1);
+  expect(roomLift.value, 'nobody sits inside').toBe(1);
+  const { vertexShader, fragmentShader } = THREE.ShaderLib.standard;
+  const s = { vertexShader, fragmentShader };
+  roomShader(s);
+  expect(s.fragmentShader).toMatch(/reflectedLight\.indirectDiffuse \*=[^;]*\buRoomLift\b/);
+  for (const k of Object.keys(STUFFS)) {
+    const own = { vertexShader, fragmentShader, uniforms: {} as Record<string, THREE.IUniform> };
+    dressed(new THREE.MeshStandardMaterial(), k as keyof typeof STUFFS).onBeforeCompile(own as never, null as never);
+    expect(own.uniforms['uRoomLift'], k).toBe(roomLift);
+  }
+});
+
 it('one program for all stuffs, and every place of the shader is still there', () => {
   const hooks = Object.keys(STUFFS).map((k) => dressed(new THREE.MeshStandardMaterial(), k as keyof typeof STUFFS));
   expect(new Set(hooks.map((m) => m.onBeforeCompile)).size).toBe(1);
@@ -55,7 +77,7 @@ it('one program for all stuffs, and every place of the shader is still there', (
   const s = { vertexShader, fragmentShader };
   roomShader(s);
   expect(s.vertexShader).toContain('vRoom = room');
-  for (const word of ['roomHigh(vec2', 'diffuseColor.rgb *= max', 'roughnessFactor = clamp', 'vec2 roomBy', 'reflectedLight.indirectDiffuse *= 2.6', 'uDialsAt + vViewPosition']) expect(s.fragmentShader).toContain(word);
+  for (const word of ['roomHigh(vec2', 'diffuseColor.rgb *= max', 'roughnessFactor = clamp', 'vec2 roomBy', 'uDialsAt + vViewPosition']) expect(s.fragmentShader).toContain(word);
   const bytes = grainBytes();
   for (let k = 0; k < 4; k++) {
     let sum = 0;

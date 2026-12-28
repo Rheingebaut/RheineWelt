@@ -18,7 +18,10 @@ const HIGH = 1.05;
 const FRONT = 0.08;
 const BACK = -0.05;
 
-export function guardMesh(lines: readonly GuardLine[], edges?: readonly { low: number; high: number }[]): { vertices: Float32Array; indices: Uint32Array } | null {
+/** Points of a run whose lower edge is the road's surface, because another road runs below: [run, first point, last point]. */
+export type Raised = [run: number, from: number, to: number];
+
+export function guardMesh(lines: readonly GuardLine[], edges?: readonly { low: number; high: number }[], raised: readonly Raised[] = []): { vertices: Float32Array; indices: Uint32Array } | null {
   const vertices: number[] = [];
   const indices: number[] = [];
   for (const [at, [begins, ends, ...l]] of lines.entries()) {
@@ -26,9 +29,11 @@ export function guardMesh(lines: readonly GuardLine[], edges?: readonly { low: n
     const n = l.length / 5;
     if (n < 2) continue;
     const base = vertices.length / 3;
+    const up = raised.filter((r) => r[0] === at);
     for (let i = 0; i < n; i++) {
       const [x, y, z, nx, nz] = l.slice(i * 5, i * 5 + 5) as [number, number, number, number, number];
-      for (const [d, h] of [[FRONT, low], [FRONT, high], [BACK, high], [BACK, low]] as const) vertices.push(x + nx * d, y + h, z + nz * d);
+      const foot = up.some(([, from, to]) => i >= from && i <= to) ? Math.max(0, low) : low;
+      for (const [d, h] of [[FRONT, foot], [FRONT, high], [BACK, high], [BACK, foot]] as const) vertices.push(x + nx * d, y + h, z + nz * d);
     }
     // which way round: outwards, whether the road lies on the right or on the left of the run
     const right = -(l[7]! - l[2]!) * l[3]! + (l[5]! - l[0]!) * l[4]! > 0;

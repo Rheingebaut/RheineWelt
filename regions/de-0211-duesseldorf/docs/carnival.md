@@ -54,5 +54,25 @@ Head and tail pass the grandstand within the 11 minutes that the event lasts for
 
 ## Floats
 
-All wagons are own designs with invented names. `content/carnival/floats/altbier.json`: a jester takes his bath in a glass of
-beer, behind him the mat with the strokes.
+All wagons are own designs with invented names; nobody real is shown, no party, no brand, no society.
+In `content/carnival/floats/`:
+
+| File | What one sees |
+|---|---|
+| `altbier` | a jester takes his bath in a glass of beer, behind him the mat with the strokes |
+| `sprit` | a petrol pump squeezes a small car like a lemon |
+| `dach` | the new arena; a jester holds its roof and stands in the rain |
+| `laenger` | the television tower shows the neighbour city's cathedral its tongue: 240 m against 157 m |
+| `aufstieg` | a football climbs the stairs, on the next step lies a banana skin |
+| `amt` | a clerk asleep on his desk between files, a snail brings the next number |
+| `bahn` | a skeleton still waits at the stop, the tram has a snail's shell |
+| `sommer` | a cloud waters the jester in his deck chair |
+| `fernsehen` | a frog jumps out of the television with a microphone, yesterday's stars lie in the bin |
+
+## Beer stalls and people in costume
+
+`stalls` in both files: a counter under a striped roof. That there were stalls on the square is an assumption.
+
+`content/carnival/street.json`: on 11 November and from the Thursday before the parade up to the Monday a share of the
+ordinary people in the streets wears hat, wig, nose or cape, most of them in the old town.
+`__game.carnival.dress(0.6)` puts that share in costume on any day, `dress(null)` goes by the calendar again.

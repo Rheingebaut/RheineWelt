@@ -5,7 +5,7 @@ import type { TrackEntry } from './library';
 import type { RadioSettings } from './settings';
 
 const CSS = `
-#radio { position: absolute; right: 22px; bottom: 208px; width: 330px; box-sizing: border-box; padding: 9px 11px 8px; border-radius: 7px; background: linear-gradient(#33363b, #191b1e 40%, #101113); box-shadow: 0 0 0 1px #000, inset 0 1px 0 #63676e, 0 6px 18px rgba(0,0,0,.45); opacity: 0; transition: opacity .35s; }
+#radio { position: absolute; right: 22px; bottom: max(208px, var(--dial-high, 0px) + 28px); width: 330px; box-sizing: border-box; padding: 9px 11px 8px; border-radius: 7px; background: linear-gradient(#33363b, #191b1e 40%, #101113); box-shadow: 0 0 0 1px #000, inset 0 1px 0 #63676e, 0 6px 18px rgba(0,0,0,.45); opacity: 0; transition: opacity .35s; }
 #radio.on { opacity: 1; }
 #radio .lcd { background: #0a1a2b; border-radius: 3px; padding: 6px 10px 7px; box-shadow: inset 0 0 9px #000; color: #6fd0ff; font: 700 15px/1.35 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .06em; text-shadow: 0 0 7px rgba(80,180,255,.75); text-transform: uppercase; white-space: nowrap; overflow: hidden; }
 #radio .station { font-size: 12px; opacity: .85; overflow: hidden; text-overflow: ellipsis; }

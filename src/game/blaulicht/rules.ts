@@ -68,6 +68,15 @@ export const RULES = {
   holdCar: 3,
   contactPause: 5,
   noteSeconds: DAY / 2,
+  /** Seconds in view until they know somebody who does not look like the note; within `closeUp` metres twice as fast. */
+  strangerSeconds: 4,
+  closeUp: 12,
+  /** … and until a look that was broken off is forgotten. */
+  forgetSeconds: 10,
+  /** A change nobody could see: out of their sight for this long. */
+  changeUnseen: 1,
+  /** Metres from which a number plate can be read. */
+  plateDistance: 15,
 } as const;
 
 // ------------------------------------------------------------------ deeds and witnesses
@@ -92,6 +101,8 @@ export const DEEDS = {
   klettern: { stage: 2, aerger: 5, text: 'klettert über den Zaun' },
   /** Counts only in front of a patrol. */
   auffaellig: { stage: 2, aerger: 3, text: 'fährt wie eine gesengte Sau' },
+  /** A bicycle from a rack. */
+  radklau: { stage: 1, aerger: 4, text: 'fährt mit einem fremden Rad weg' },
   fahrzeugklau: { stage: 3, aerger: 15, text: 'fährt mit einem fremden Wagen weg' },
   /** Somebody was run into with a motor vehicle. He gets up again, but this is no dented bumper. */
   mensch: { stage: 3, aerger: 20, text: 'hat jemanden umgefahren', atOnce: true },
@@ -147,17 +158,20 @@ export class Note {
   plate: string | null = null;
   left = 0;
 
-  /** Somebody at `distance` has a good look. The plate needs `behind` seconds right behind the vehicle. */
+  /** Somebody at `distance` has a good look: from now on they want what he saw last, the vehicle or the person on foot. The plate needs `behind` seconds right behind the vehicle. */
   see(look: Look, distance: number, behind = 0): void {
-    if (look.vehicle) this.vehicle = look.vehicle;
-    else if (distance <= 25) this.clothes = look.clothes; // in a car only the car is seen
-    if (look.plate && distance <= 15 && behind >= 2) this.plate = look.plate;
+    this.vehicle = look.vehicle;
+    this.clothes = look.vehicle ? null : look.clothes; // in a car only the car is seen
+    if (look.plate !== this.plate) this.plate = null;
+    if (look.plate && distance <= RULES.plateDistance && behind >= 2) this.plate = look.plate;
     this.left = RULES.noteSeconds;
   }
 
-  matches(look: Look): boolean {
+  /** Does he look like it, from this far away? */
+  matches(look: Look, distance = 0): boolean {
     if (this.left <= 0) return false;
-    return look.vehicle ? look.vehicle === this.vehicle || (look.plate !== null && look.plate === this.plate) : look.clothes === this.clothes;
+    if (!look.vehicle) return look.clothes === this.clothes;
+    return look.vehicle === this.vehicle || (look.plate !== null && look.plate === this.plate && distance <= RULES.plateDistance);
   }
 
   get empty(): boolean {
@@ -174,11 +188,39 @@ export class Note {
   }
 
   lines(): string[] {
-    return this.empty ? [] : [this.clothes, this.vehicle, this.plate && `Kennzeichen ${this.plate}`].filter((l): l is string => !!l);
+    return this.empty ? [] : [this.clothes && `Person zu Fuß, ${this.clothes}`, this.vehicle, this.plate && `Kennzeichen ${this.plate}`].filter((l): l is string => !!l);
   }
 
   toJSON(): { clothes: string | null; vehicle: string | null; plate: string | null; left: number } {
     return { clothes: this.clothes, vehicle: this.vehicle, plate: this.plate, left: Math.round(this.left) };
+  }
+}
+
+/**
+ * Whether those who see the player know that it is him. Who looks like the note is known at once, and so is who changed
+ * before their eyes. After a change they did not see they take him for somebody else, until they had a longer look.
+ */
+export class Recognition {
+  known = true;
+  /** 0..1: how far the longer look has come. */
+  fill = 0;
+  private away = 0;
+
+  update(dt: number, seen: boolean, fits: boolean, distance: number, keen = 1): boolean {
+    this.away = seen ? 0 : this.away + dt;
+    if (fits) this.sure();
+    else if (this.known && this.away >= RULES.changeUnseen) this.known = false;
+    if (this.known) return true;
+    const pace = (keen * (distance <= RULES.closeUp ? 2 : 1)) / RULES.strangerSeconds;
+    this.fill = seen ? this.fill + dt * pace : Math.max(0, this.fill - dt / RULES.forgetSeconds);
+    if (this.fill >= 1) this.sure();
+    return this.known;
+  }
+
+  /** He gave himself away. */
+  sure(): void {
+    this.known = true;
+    this.fill = 0;
   }
 }
 
@@ -189,7 +231,7 @@ export interface Senses extends XZ {
   /** The witness who shouted. */
   witnessDistance: number;
   witnessSees: boolean;
-  /** Some officer, patrol or the helicopter has eyes on the player right now. */
+  /** Some officer, patrol or the helicopter has eyes on the player right now and knows that it is him (`Recognition`). */
   seen: boolean;
   /** The first car of a chase is still on its way and is told by radio where he is: nobody can lose him yet. */
   coming: boolean;
@@ -393,6 +435,7 @@ export class Pursuit {
   /** A chase nobody earned with a deed: somebody arranged one. */
   begin(stage: Stage, maxStage: Stage): void {
     this.reset();
+    this.note.clear(); // they know whom they are after, whatever they looked for before
     this.maxStage = maxStage;
     this.chase(stage);
   }

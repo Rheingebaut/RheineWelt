@@ -1,0 +1,57 @@
+{
+  "id": "fernsehen",
+  "year": 2006,
+  "title": "Heute Star",
+  "about": "Aus dem Fernseher springt ein Frosch mit Mikrofon, daneben gähnt der Mülleimer mit den Stars von gestern.",
+  "wagon": {"cloth": "#5b2a86", "deck": "#5a4632", "length": 7.6, "width": 2.6, "base": "#2a2a30"},
+  "signs": [
+    {"text": "HEUTE STAR, MORGEN WER WAR DAS?", "ink": "#ffe23a", "ground": "#7a1f8a", "wide": 11.4, "frame": "#f3efe4", "edge": "#26062e", "h": 0.62, "at": [1.24, 0.36, 0], "turn": [0, 90, 0]},
+    {"text": "HEUTE STAR, MORGEN WER WAR DAS?", "ink": "#ffe23a", "ground": "#7a1f8a", "wide": 11.4, "frame": "#f3efe4", "edge": "#26062e", "h": 0.62, "at": [-1.24, 0.36, 0], "turn": [0, -90, 0]}
+  ],
+  "palette": {"skin": "#efb793", "nose": "#e2543f", "white": "#fbf8f0", "black": "#1d1719", "red": "#d3262a", "gold": "#f0bb22", "blue": "#2b63b8", "set": "#7a4a2a", "screen": "#7fb6d8", "frog": "#4aa336", "belly": "#d6e08a", "mic": "#3a3d45", "bin": "#8f949a", "star": "#f5c21f", "knob": "#d8d2c0", "pink": "#e8559a"},
+  "parts": {
+    "stern": [
+      {"as": "limb", "a": [0, 0, 0], "b": [0.0003344572185079706, 0.4199998668313705, 0], "r": [0.2, 0.03], "paint": "star", "soft": 0.06},
+      {"as": "limb", "a": [0, 0, 0], "b": [-0.3997755340069018, 0.12876149428107964, 0], "r": [0.2, 0.03], "paint": "star", "soft": 0.06},
+      {"as": "limb", "a": [0, 0, 0], "b": [-0.24825084344887316, -0.338779454404961, 0], "r": [0.2, 0.03], "paint": "star", "soft": 0.06},
+      {"as": "limb", "a": [0, 0, 0], "b": [0.2466293410224307, -0.33996171570758016, 0], "r": [0.2, 0.03], "paint": "star", "soft": 0.06},
+      {"as": "limb", "a": [0, 0, 0], "b": [0.39946440237290787, 0.1297235184415515, 0], "r": [0.2, 0.03], "paint": "star", "soft": 0.06}
+    ]
+  },
+  "lumps": [
+    {"as": "box", "at": [0, 2.2, 0.4], "r": [2.3, 2.1, 1.5], "paint": "set", "round": 0.2},
+    {"as": "box", "at": [0, 2.3, -0.35], "r": [1.85, 1.55, 0.3], "paint": "screen", "round": 0.15, "how": "cut", "soft": 0.02},
+    {"as": "box", "at": [0, 2.3, -0.12], "r": [1.8, 1.5, 0.12], "paint": "screen", "round": 0.05, "soft": 0.01},
+    {"as": "limb", "a": [0.6, 0.95, 0.4], "b": [0.5, 1.25, 0.4], "r": [0.1, 0.14], "paint": "set", "soft": 0.03, "twice": true},
+    {"as": "ball", "at": [0.75, 1.32, -0.36], "r": [0.1], "paint": "knob", "soft": 0.01},
+    {"as": "ball", "at": [0.5, 1.32, -0.36], "r": [0.1], "paint": "knob", "soft": 0.01},
+    {"as": "ball", "at": [-0.75, 1.32, -0.36], "r": [0.1], "paint": "knob", "soft": 0.01},
+    {"as": "limb", "a": [0.1, 3.2, 0.4], "b": [0.85, 3.95, 0.45], "r": [0.04, 0.03], "paint": "knob", "soft": 0.01, "twice": true},
+    {"as": "ball", "at": [0.87, 3.98, 0.45], "r": [0.1], "paint": "red", "soft": 0.01, "twice": true},
+    {"as": "ball", "at": [0, 2.0, -1.15], "r": [0.62, 0.72, 0.6], "paint": "frog"},
+    {"as": "ball", "at": [0, 1.95, -1.4], "r": [0.46, 0.56, 0.42], "paint": "belly", "soft": 0.02},
+    {"as": "ball", "at": [0, 2.85, -1.3], "r": [0.62, 0.42, 0.5], "paint": "frog", "soft": 0.1},
+    {"as": "ball", "at": [0.33, 3.2, -1.3], "r": [0.2, 0.22, 0.2], "paint": "frog", "soft": 0.05, "twice": true},
+    {"as": "ball", "at": [0.33, 3.22, -1.42], "r": [0.16, 0.17, 0.14], "paint": "white", "soft": 0.01, "twice": true},
+    {"as": "ball", "at": [0.32, 3.22, -1.55], "r": [0.07, 0.09, 0.05], "paint": "black", "soft": 0.01, "twice": true},
+    {"as": "ball", "at": [0, 2.72, -1.72], "r": [0.45, 0.17, 0.24], "paint": "black", "how": "cut", "soft": 0.02},
+    {"as": "ball", "at": [0, 2.62, -1.62], "r": [0.28, 0.07, 0.17], "paint": "pink", "soft": 0.02},
+    {"as": "limb", "a": [0.55, 2.2, -1.2], "b": [0.95, 2.0, -1.75], "r": [0.17, 0.13], "paint": "frog", "soft": 0.06},
+    {"as": "limb", "a": [0.95, 2.0, -1.75], "b": [0.55, 2.3, -2.2], "r": [0.13, 0.11], "paint": "frog", "soft": 0.05},
+    {"as": "ball", "at": [0.45, 2.35, -2.25], "r": [0.17, 0.17, 0.16], "paint": "frog", "soft": 0.04},
+    {"as": "limb", "a": [0.45, 2.1, -2.3], "b": [0.3, 2.65, -2.15], "r": [0.07, 0.09], "paint": "mic", "soft": 0.02},
+    {"as": "ball", "at": [0.26, 2.78, -2.1], "r": [0.17], "paint": "knob", "soft": 0.02},
+    {"as": "limb", "a": [-0.55, 2.25, -1.2], "b": [-1.05, 2.75, -1.45], "r": [0.17, 0.12], "paint": "frog", "soft": 0.06},
+    {"as": "ball", "at": [-1.12, 2.95, -1.48], "r": [0.14, 0.2, 0.12], "paint": "frog", "soft": 0.05},
+    {"as": "limb", "a": [0.35, 1.5, -1.2], "b": [0.75, 1.25, -1.9], "r": [0.27, 0.17], "paint": "frog", "soft": 0.08, "twice": true},
+    {"as": "limb", "a": [0.75, 1.25, -1.9], "b": [0.6, 0.88, -1.75], "r": [0.15, 0.12], "paint": "frog", "soft": 0.05, "twice": true},
+    {"as": "ball", "at": [0.62, 0.82, -2.1], "r": [0.24, 0.09, 0.36], "paint": "frog", "soft": 0.04, "twice": true},
+    {"use": "stern", "at": [-0.7, 1.35, -3.0], "size": 1.05},
+    {"use": "stern", "at": [0.75, 1.25, -3.2], "size": 0.8, "turn": [0, 0, 20]},
+    {"as": "limb", "a": [0, 0.95, 2.65], "b": [0, 2.0, 2.65], "r": [0.5, 0.62], "paint": ["bin", "mic", 0.14, "x"]},
+    {"as": "ball", "at": [0, 2.35, 2.65], "r": [0.5, 0.55, 0.5], "paint": "black", "how": "cut", "soft": 0.02},
+    {"use": "stern", "at": [0.25, 2.35, 2.5], "turn": [0, 30, 25], "size": 1.0},
+    {"use": "stern", "at": [-0.3, 2.3, 2.8], "turn": [0, -20, -30], "size": 0.9},
+    {"as": "ring", "at": [0, 2.05, 2.65], "r": [0.62, 0.07], "paint": "knob", "soft": 0.02}
+  ]
+}

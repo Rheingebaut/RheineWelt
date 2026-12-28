@@ -765,3 +765,31 @@ describe('something stands in the lane', () => {
     expect(second.x).toBeLessThan(first.x);
   });
 });
+
+describe('a siren from behind', () => {
+  const drive = (heading: number | null, away = 30) => {
+    const lanes = lanesOf(road('r', 'primary', [-500, 0, 500, 0], { width: 10 }));
+    const v = start(lanes, -500, 0, 1, 10);
+    const sim = new TrafficSim(lanes, KINDS, () => 0, new Set(), rng(1));
+    v.place(0, () => 0);
+    sim.enter(v);
+    if (heading !== null) sim.giveWay = () => ({ x: v.x - away, z: v.z, heading });
+    let widest = 0;
+    for (let t = 0; t < 8; t += 1 / 30) {
+      sim.step(1 / 30, env({ x: v.x, sees: () => true }));
+      widest = Math.max(widest, v.side);
+    }
+    return { v, sim, widest };
+  };
+  it('the car ahead goes to the right and slows down, and comes back when the siren is gone', () => {
+    const { v, sim, widest } = drive(-Math.PI / 2);
+    expect(widest).toBeGreaterThan(0.5);
+    expect(v.v).toBeLessThan(6);
+    sim.giveWay = null;
+    for (let t = 0; t < 8; t += 1 / 30) sim.step(1 / 30, env({ x: v.x, sees: () => true }));
+    expect(Math.abs(v.side)).toBeLessThan(0.05);
+  });
+  it('nobody minds a siren that comes the other way, is far off, or is not there', () => {
+    for (const d of [drive(Math.PI / 2), drive(-Math.PI / 2, 120), drive(null)]) expect(d.widest).toBeLessThan(0.05);
+  });
+});

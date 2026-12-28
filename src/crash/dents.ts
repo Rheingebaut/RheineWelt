@@ -244,6 +244,7 @@ export class Dents {
     // the model file came after the damage: its shapes are new
     if (e && e.first !== body.children[0]) {
       e.extra.removeFromParent();
+      for (const p of e.parts) p.bent?.dispose();
       this.later.delete(e);
       this.preparing.delete(e);
       this.known.delete(body);

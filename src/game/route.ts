@@ -7,6 +7,7 @@ import { painted } from '../core/shapes';
 import type { GroundAt, PlayerMode, RoutePart, RouteResult, Vec3 } from '../core/types';
 import type { Plan } from '../world/routing/navigation';
 import type { RouteTrack } from '../world/routing/track';
+import { openPits, pitAt } from '../world/dressing/pits/open';
 import { dark } from '../world/night/dark';
 import { unlit } from '../world/night/unlit';
 
@@ -48,6 +49,8 @@ export class RouteGuide {
   private from = 0;
   private to = 0;
   private progress = 0;
+  /** The count of tree pits when the arrows were laid. */
+  private pits = 0;
   private course: CourseArrows | null = null;
   /** Every arrow of the course, worked out once. */
   private all: { s: number; size: number }[] = [];
@@ -74,6 +77,7 @@ export class RouteGuide {
     this.mesh.name = 'route';
     this.mesh.renderOrder = 4;
     this.mesh.userData.shadow = 'none';
+    this.mesh.userData.guide = true; // not in photos
     this.mesh.visible = false;
     scene.add(this.mesh);
   }
@@ -93,7 +97,7 @@ export class RouteGuide {
       this.route = plan?.route ?? null;
       if (course) this.all = this.alongCourse(course.wide);
       this.build();
-    } else if (track && (this.progress < this.from || (this.progress + LEFT > this.to && this.to < track.length))) this.build();
+    } else if (track && (this.pits !== openPits.changes || this.progress < this.from || (this.progress + LEFT > this.to && this.to < track.length))) this.build();
     if (!plan || !this.track || !this.marks.length) {
       this.mesh.visible = false;
       return;
@@ -156,6 +160,9 @@ export class RouteGuide {
       }
     }
     const total = this.track?.length ?? 0;
+    // none on the earth round a tree: a way on foot runs along the pavement
+    this.pits = openPits.changes;
+    if (arrows.length) arrows.splice(0, Infinity, ...arrows.filter((a) => { const c = this.pointAt(a.s); return !pitAt(c.x, c.z, a.size * 0.45); }));
     this.marks = arrows.map((a) => a.s);
     const n = GRID + 1;
     const position = new Float32Array(arrows.length * n * n * 3);

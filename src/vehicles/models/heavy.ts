@@ -47,7 +47,7 @@ function cab(s: Sketch, c: Cab): THREE.Group | null {
       .box(MAT.lampWhite, [0.3, 0.17, 0.03], [x * (w - 0.24), floor + 0.13, z0 - 0.005], undefined, 0.02)
       .box(MAT.lampAmber, [0.09, 0.17, 0.035], [x * (w - 0.05), floor + 0.13, z0], undefined, 0.015)
       .tube(MAT.black, [x * w, roof - 0.12, z0 + 0.12], [x * (w + 0.2), roof - 0.16, z0 - 0.02], 0.014).tube(MAT.black, [x * w, sill + 0.05, z0 + 0.12], [x * (w + 0.2), sill + 0.12, z0 - 0.02], 0.014)
-      .box(MAT.black, [0.2, 0.42, 0.05], [x * (w + 0.2), (roof + sill) / 2 + 0.02, z0 - 0.03], undefined, 0.02)
+      .box(MAT.black, [0.2, 0.42, 0.05], [x * (w + 0.2), (roof + sill) / 2 + 0.02, z0 - 0.03], undefined, 0.02).box(MAT.darkGlass, [0.176, 0.39, 0.004], [x * (w + 0.2), (roof + sill) / 2 + 0.02, z0 - 0.0045])
       .box(MAT.dullSteel, [0.4, 0.04, 0.24], [x * (w - 0.22), floor - 0.42, (z0 + z1) / 2 - 0.35]);
   }
   if (furnished) return furnish(s, c, sill);
@@ -231,7 +231,7 @@ export function busView(): VehicleView {
   const rings = Array.from({ length: RINGS }, () => fold.build('fold'));
   for (const [i, r] of rings.entries()) r.scale.setScalar(i % 2 ? 1 : 0.97);
 
-  const view = drawn({ body: front, wheels: wheelsOf('bus', 0.27), shadow: groundShadow(3.3, 11.2, axlesOf('bus')), lamps });
+  const view = drawn({ body: front, behind: rear, wheels: wheelsOf('bus', 0.27), shadow: groundShadow(3.3, 11.2, axlesOf('bus')), lamps });
   const holder = new THREE.Group();
   view.root.add(holder);
   holder.add(second, ...rings);

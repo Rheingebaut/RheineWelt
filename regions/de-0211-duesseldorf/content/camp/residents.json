@@ -1,0 +1,20 @@
+{
+  "sites": [
+    {
+      "id": "sued", "map": "w24597647", "name": "Camping Seerose", "real": "Camping Südstrand", "line": "Dauerplätze · Touristik · Bitte Schritttempo",
+      "board": [829.2, -4524.4, 190], "flags": [[831.6, -4529], [833.6, -4527.7], [835.6, -4526.4]],
+      "kiosk": [874.4, -4588.4, 310], "wash": [868, -4578, 304], "strollers": 12
+    },
+    {
+      "id": "nord", "map": "w24535784", "name": "Camping Haubentaucher", "real": "Camping Nordstrand", "line": "Anmeldung am Kiosk · Bitte Schritttempo",
+      "board": [1330.2, -5127, 240], "flags": [[1338, -5122.4], [1340.2, -5121.6], [1342.4, -5120.8]],
+      "strollers": 14
+    }
+  ],
+  "text": {
+    "kiosk": "Kiosk am Platz",
+    "wash": "Waschhaus",
+    "prices": ["Brötchen|0,25", "Eis|0,80", "Grillkohle|2,99", "Zeitung|0,60"],
+    "rules": ["Platzordnung", "Mittagsruhe 13 bis 15 Uhr", "Nachtruhe ab 22 Uhr", "Hecken höchstens 1,20 m", "Hunde an die Leine", "Zwerge auf eigene Gefahr"]
+  }
+}

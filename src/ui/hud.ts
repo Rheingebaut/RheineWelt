@@ -42,7 +42,7 @@ export function createHud(events: Events, prompts: Prompts): HTMLElement {
   let driving = false;
   events.on('toast', (t) => {
     if (t.onFoot && driving) return;
-    const el = h('div', { class: t.onFoot ? 'panel toast on-foot' : 'panel toast' });
+    const el = h('div', { class: `panel toast${t.onFoot ? ' on-foot' : ''}${t.desk ? ' on-desk' : ''}` });
     prompts.write(el, t.text, t.context ?? 'foot');
     el.style.setProperty('--stay', `${t.seconds ?? 4}s`); // slides out just before it goes
     toasts.append(el);
@@ -54,7 +54,10 @@ export function createHud(events: Events, prompts: Prompts): HTMLElement {
     hud.classList.add('arcade');
     hud.classList.toggle('in-world', a.world === true);
   });
-  events.on('arcade.gauge', ({ gauge }) => hud.classList.toggle('with-dial', gauge !== null));
+  events.on('arcade.gauge', ({ gauge }) => {
+    hud.classList.toggle('with-dial', gauge !== null);
+    hud.classList.toggle('in-cab', !!gauge?.dash); // a train's desk: its dials in the middle, its screen on the right
+  });
   events.on('arcade.close', () => hud.classList.remove('arcade', 'in-world'));
   events.on('hud.quiet', ({ on }) => hud.classList.toggle('quiet', on));
   events.on('vehicle.gauge', ({ gauge }) => {

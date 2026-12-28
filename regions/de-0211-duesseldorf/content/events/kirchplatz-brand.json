@@ -1,0 +1,13 @@
+{
+  "id": "kirchplatz-brand",
+  "title": "Feuer am Kirchplatz",
+  "text": "Das Dach von St. Peter brennt, und die Leiter kommt kaum heran. Die Wache an der Hüttenstraße braucht jeden, der ein Löschfahrzeug fahren kann.",
+  "days": ["2007-06-20"],
+  "hours": [23, 25.5],
+  "ahead": 1,
+  "after": 1,
+  "place": [-6333, -6857],
+  "radius": 1300,
+  "minutes": 20,
+  "part": "churchFire"
+}

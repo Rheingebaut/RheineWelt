@@ -429,7 +429,8 @@ export class Lanes extends EdgeNet {
 type Segment = Segments[number];
 const isService = (s: Segment): boolean => s.road.class === 'service' || s.road.class === 'busway' || s.road.class === 'pedestrian';
 const isNarrow = (s: Segment): boolean => s.road.width < (s.road.oneway || s.road.onewayReversed ? ONE_WAY : TWO_WAY);
-const CLOSED = new Set(closed.roads);
+/** What the region closes to the traffic; cyclists leave it out as well (src/cyclists/ways.ts). */
+export const CLOSED: ReadonlySet<string> = new Set(closed.roads);
 /** Do the cars of the traffic drive here? Yards, narrow and closed roads are only for bus lines. */
 const forCars = (s: Segment): boolean => !!KINDS[s.road.class] && !CLOSED.has(s.road.id) && s.len >= 0.05 && !isNarrow(s) && !(s.walled || s.gap < 2.3 || s.road.access === 'private' || s.road.access === 'no');
 

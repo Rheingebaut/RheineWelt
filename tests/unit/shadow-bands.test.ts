@@ -33,7 +33,7 @@ describe('shadow bands', () => {
       const [, , far] = BANDS[q].cascades;
       expect(shader.uniforms.shadowFar!.value).toBe(far);
       expect(shader.uniforms.CSM_cascades!.value.map((v: THREE.Vector2) => v.y * far).map(Math.round)).toEqual([...BANDS[q].cascades]);
-      expect(csm.lights[0]!.shadow.mapSize.x).toBe(BANDS[q].shadowMapSize);
+      expect(csm.lights[0]!.shadow.mapSize.x).toBe(BANDS[q].shadowMapSize * BANDS[q].finer);
     }
   });
 

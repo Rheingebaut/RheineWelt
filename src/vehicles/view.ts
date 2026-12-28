@@ -15,6 +15,8 @@ export interface VehicleView extends VehicleModel {
 
 export interface Drawn {
   body: THREE.Group;
+  /** A second body with lamps of its own, as the rear half of a long bus; its vehicle places it. */
+  behind?: THREE.Group;
   wheels?: THREE.Object3D[];
   /** Stays flat on the ground when the body leans. */
   shadow?: THREE.Object3D;
@@ -28,7 +30,7 @@ export function drawn(d: Drawn, more: Omit<VehicleView, keyof VehicleModel> = {}
   if (d.shadow) root.add(d.shadow);
   const wheels = d.wheels ?? [0, 1, 2, 3].map(() => new THREE.Group());
   root.add(...wheels);
-  const lamps: Drawn['lamps'] = { ...d.lamps, ...turnLamps(d.body) };
+  const lamps: Drawn['lamps'] = { ...d.lamps, ...turnLamps(d.body, d.behind) };
   return {
     root,
     body: d.body,
@@ -36,7 +38,7 @@ export function drawn(d: Drawn, more: Omit<VehicleView, keyof VehicleModel> = {}
     fromFile: false,
     setLamp(name, level) {
       const m = lamps[name];
-      if (m) m.emissiveIntensity = (name.startsWith('ind_') ? 0 : 0.12) + level * 2.2;
+      if (m) m.emissiveIntensity = name.startsWith('ind_') ? level * 5 : 0.12 + level * 2.2;
     },
     ...more,
   };

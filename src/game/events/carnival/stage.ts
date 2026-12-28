@@ -48,7 +48,7 @@ export function balloons(w: Workshop, line: readonly (readonly number[])[], colo
     for (let k = 0; k < 4; k++) {
       const a = (k / 4) * 2 * Math.PI + i * 0.42;
       const q = p.clone().addScaledVector(side, Math.cos(a) * size * 0.95).addScaledVector(up, Math.sin(a) * size * 0.95);
-      w.add(new THREE.SphereGeometry(size, 7, 5), colours[k % colours.length]!, q.toArray(), [0, 0, 0], [1, 1.12, 1]);
+      w.add(new THREE.SphereGeometry(size, 6, 4), colours[k % colours.length]!, q.toArray(), [0, 0, 0], [1, 1.12, 1]);
     }
   }
 }
@@ -87,7 +87,7 @@ export function buildPot(w: Workshop, text: StageText): void {
   w.at.multiply(new THREE.Matrix4().makeTranslation(0, high, 0)).multiply(new THREE.Matrix4().makeScale(POT.size, POT.size * 0.86, POT.size));
   const [h, lip] = [2.15, 0.98];
   const line = [[0.98, 0], [1.1, 0.04], [1.2, 0.22], [1.24, 0.5], [1.24, 1.42], [1.19, 1.62], [1.06, 1.78], [1.0, 1.88], [1.02, 1.95], [1.13, 2.02], [1.14, 2.1], [1.08, h], [lip, h - 0.03], [0.94, h - 0.2], [0.9, h - 0.62]].map(([r, y]) => new THREE.Vector2(r, y));
-  const fine = new THREE.SplineCurve(line).getPoints(64);
+  const fine = new THREE.SplineCurve(line).getPoints(44);
   w.add(new THREE.LatheGeometry(fine, 48), (_, y) => {
     if (y > 1.46 && y < 1.55) return BLUE;
     if ((y > 0.3 && y < 0.4) || (y > 0.44 && y < 0.47)) return BLUE;
@@ -116,16 +116,16 @@ export function buildPot(w: Workshop, text: StageText): void {
       return new THREE.Vector3(Math.sin(t + 0.006 * Math.sin(k * 0.5 + i)) * (out(y) - 0.012), y, Math.cos(t + 0.006 * Math.sin(k * 0.5 + i)) * (out(y) - 0.012));
     });
     // broad where it comes over the lip, thinner on its way down
-    const run = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(way), 22, thick, 10);
+    const run = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(way), 14, thick, 7);
     const [p, mid] = [run.getAttribute('position'), new THREE.CatmullRomCurve3(way)];
     for (let k = 0; k < p.count; k++) {
-      const [ring, c] = [Math.floor(k / 11) / 22, mid.getPointAt(Math.floor(k / 11) / 22)];
+      const [ring, c] = [Math.floor(k / 8) / 14, mid.getPointAt(Math.floor(k / 8) / 14)];
       const f = 1 + 1.3 * (1 - ring) ** 3;
       p.setXYZ(k, c.x + (p.getX(k) - c.x) * f, p.getY(k), c.z + (p.getZ(k) - c.z) * f);
     }
     run.computeVertexNormals();
     w.add(run, MUSTARD);
-    w.add(new THREE.SphereGeometry(thick * 1.12, 12, 8), MUSTARD, way[11]!.toArray(), [0, t, 0], [1, 1.3, 0.95]);
+    w.add(new THREE.SphereGeometry(thick * 1.12, 9, 6), MUSTARD, way[11]!.toArray(), [0, t, 0], [1, 1.3, 0.95]);
   }
   w.at.copy(was);
 }

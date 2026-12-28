@@ -13,18 +13,24 @@ import { Stored } from '../crash/stored';
 import { Astride } from './astride';
 import { createBody } from './body';
 import { FollowCamera, SENSITIVITY } from './camera';
+import { Carried } from './carried';
 import { CHASE, Chase } from './chase';
 import { Inside, hasSeat } from './inside';
 import { seatFov } from './inside/head';
+import type { Seat } from './inside/mirrors';
 import { ViewMemory, nextView, type ViewName } from './inside/views';
 import { readSettings } from '../core/settings';
 import { isOn } from '../core/switches';
 import { drawVehicle } from '../vehicles/draw';
+import { firstAmphibian } from '../vehicles/amphibian/shape';
+import { firstFoam } from '../vehicles/models/boats';
+import { Amphibian } from '../vehicles/amphibian';
 import { Helicopter } from '../vehicles/helicopter';
 import { Aircraft, restOf } from '../vehicles/air/aircraft';
 import { AirCamera } from '../vehicles/air/camera';
 import { Flying } from '../vehicles/air';
 import type { VehicleLook } from '../vehicles/street';
+import { HybridRacer } from '../vehicles/hybrid';
 import { doorDistance, kindOf, waysOut, type VehicleGroup, type VehicleKind } from '../vehicles/kinds';
 import { live as instruments } from '../vehicles/instruments/live';
 import { soundOf } from '../vehicles/sounds';
@@ -32,7 +38,7 @@ import { TwoWheeler } from '../vehicles/two-wheeler';
 import type { VehicleView } from '../vehicles/view';
 import { Water } from '../vehicles/water';
 import { isLevelGround, yawQuat, type Car, type CarControls, type CarMoment, type Pose } from './car';
-import { Fleet, MOST_CARS, type ParkedCar } from './fleet';
+import { Fleet, RACK, surplus, type ParkedCar } from './fleet';
 import { floorNear } from './floor';
 import { beep } from './horn';
 import { Input, type VirtualControls } from './input';
@@ -54,7 +60,9 @@ export interface PlayerOptions {
   content: Content;
   /** Height one stands on: terrain or raised pavement (`WorldApi.standAt`). */
   groundAt: GroundAt;
-  gripAt?: (x: number, z: number) => number;
+  gripAt?: (x: number, z: number, y?: number) => number;
+  /** What rain and snow leave of it there: 1 = dry. */
+  weatherAt?: (x: number, z: number, y?: number) => number;
   /** Drawn height of a carriageway above the ground physics uses. */
   roadLiftAt?: (x: number, z: number) => number;
   /** Makes sure that the world is solid round a point (tiles that load by distance). */
@@ -65,6 +73,10 @@ export interface PlayerOptions {
   builtAt?: (x: number, z: number) => boolean;
   /** Is there firm ground at the water's level (a jetty), not the water itself? */
   firmAt?: (x: number, z: number) => boolean;
+  /** Is somebody with his feet at `y` on a deck above the water there, or in a tunnel below it? */
+  clearOfWater?: (x: number, z: number, y: number) => boolean;
+  /** As `groundAt`, but not lifted by high water. */
+  floorAt?: GroundAt;
   /** The water of the loaded map, asked for once everything is there: where boats go. */
   waterShapes?: () => WaterShape[];
   models: Models;
@@ -93,12 +105,14 @@ const CAR_VIEW = 1;
 /** Degrees the picture opens up at top speed. */
 const SPEED_FOV = 9;
 
-/** Something else than his legs moves the figure on foot (flying: src/cheats/flight.ts). It writes `walker.curr` itself. */
+/** Something else than his legs moves the figure on foot (a ride at the fair, a driver's cab). It writes `walker.curr` itself. */
 export interface Mover {
   /** Instead of `walker.fixedUpdate`. `still`: input is frozen. */
   fixedUpdate(still: boolean, dt: number): void;
   /** After the figure got its place and movement for this picture. */
   render(figure: THREE.Group, dt: number): void;
+  /** His joints, laid over the standing movement each time the figure is drawn. */
+  pose?(person: THREE.Object3D): void;
   /** m/s over ground. */
   speed(): number;
   /** 0..1 for the camera: draws back and opens up. */
@@ -111,6 +125,12 @@ export interface Mover {
   saveSpot(): { x: number; z: number };
   /** Where the figure would come down now. */
   landingSpot(): Vec3;
+  /** He is taken along by a vehicle that moves after the picture's camera was set: `carried` follows it, and trees beside the way do not pull the camera in. */
+  readonly rides?: true;
+  /** … and it is he who drives it. */
+  readonly drives?: true;
+  /** Corners of the windscreen he looks through, as `Player.windscreen`. */
+  glass?(): readonly THREE.Vector3[] | null;
 }
 
 /** Looks on while the player's vehicle moves, and may change what the driver wants (src/crash/). */
@@ -141,6 +161,7 @@ export class Player implements PlayerApi {
   private content: Content;
   private groundAt: GroundAt;
   private gripAt: PlayerOptions['gripAt'];
+  private weatherAt: PlayerOptions['weatherAt'];
   private roadLiftAt: PlayerOptions['roadLiftAt'];
   private secure: PlayerOptions['secure'];
   private builtAt: PlayerOptions['builtAt'];
@@ -150,6 +171,8 @@ export class Player implements PlayerApi {
   private isSolid: PlayerOptions['isSolid'];
   /** The helicopter's winch (src/vehicles/air/hoist.ts): around every physics step. */
   hoist: { before(dt: number): void; after(): void; readonly winch: { action(key: string): { hint: string; run: () => void } | null } } | null = null;
+  /** Out of the plane in the air (src/vehicles/air/jump/). */
+  jumps: { before(dt: number): void; reset(): void; action(key: string): { hint: string; run: () => void } | null } | null = null;
   private carLift = 0;
   private walkerLift = 0;
   private roads: RoadApi | null = null;
@@ -221,6 +244,7 @@ export class Player implements PlayerApi {
   private rushTime = 0;
   /** The computer asks for calm pictures. */
   private calm = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  private along = new Carried();
   /** The camera's answer to speed, gas and brake; null = the still one (switch `liveCamera`). */
   private chase = isOn('liveCamera') && !this.calm ? new Chase() : null;
   private airView = isOn('heliCamera') ? new AirCamera() : null;
@@ -243,6 +267,7 @@ export class Player implements PlayerApi {
     this.groundAt = o.groundAt;
     this.isSolid = o.isSolid;
     this.gripAt = o.gripAt;
+    this.weatherAt = o.weatherAt;
     this.roadLiftAt = o.roadLiftAt;
     this.secure = o.secure;
     this.fleet = new Fleet((x, z) => this.roadLiftAt?.(x, z) ?? 0, o.isSolid, (car) => {
@@ -260,7 +285,7 @@ export class Player implements PlayerApi {
     this.newAir = () => (isOn('fliegen') ? new Flying(harbour, o.events) : null);
     this.builtAt = o.builtAt;
     this.wet = new InTheWater({
-      water: () => this.waters(), groundAt: o.groundAt, bounds: () => this.bounds, firmAt: o.firmAt, events: o.events,
+      water: () => this.waters(), groundAt: o.groundAt, floorAt: o.floorAt, bounds: () => this.bounds, firmAt: o.firmAt, clearOfWater: o.clearOfWater, events: o.events,
       harbour,
     });
     this.body = createBody(this.physics);
@@ -279,6 +304,8 @@ export class Player implements PlayerApi {
     this.profile = kindOf(v?.model).profile;
     this.carView = this.viewOf(this.profile);
     this.scene.add(this.walkerView);
+    if (isOn('amphibian')) this.scene.add(firstAmphibian());
+    if (isOn('amphibian') || isOn('swimming')) this.scene.add(firstFoam());
 
     this.input.takesKeys = () => this.running;
     this.input.wantsLock = () => this.running;
@@ -309,6 +336,7 @@ export class Player implements PlayerApi {
     this.input.onAction('recover', () => this.recover());
     this.input.onAction('camera', () => this.changeView());
     this.input.onAction('horn', () => {
+      if (this.hornKey?.()) return;
       beep();
       if (this.running) this.events.emit('player.horn', {});
     });
@@ -413,6 +441,7 @@ export class Player implements PlayerApi {
   /** Puts walker and car into the world. Call after `area.ready`. */
   spawn(fresh: boolean): void {
     this.mover?.stop();
+    this.jumps?.reset();
     this.wet.again();
     this.air = this.newAir();
     for (const c of [...this.fleet.list]) this.fleet.remove(c.id);
@@ -444,7 +473,7 @@ export class Player implements PlayerApi {
     this.walkerTrail = [];
     this.carTrail = [];
     this.cam.yaw = meSpot.heading;
-    this.cam.pitch = 0.2;
+    this.cam.pitch = inArea(saved) || start.tilt === undefined ? 0.2 : (start.tilt * Math.PI) / 180;
     this.cam.distance = CAM_FOOT;
     this.firstPerson = false;
     this.carViewIndex = CAR_VIEW;
@@ -490,6 +519,7 @@ export class Player implements PlayerApi {
   private makeCar(profile: CarProfile, spot: Spot): Car {
     const car = kindOf(profile.id).make({ physics: this.physics, groundAt: this.groundAt, water: () => this.waters(), bounds: () => this.bounds, builtAt: this.builtAt }, spot.x, spot.z, spot.heading);
     if (this.gripAt) car.gripAt = this.gripAt;
+    if (this.weatherAt) car.weatherAt = this.weatherAt;
     if (spot.y !== undefined) {
       car.placeUpright(spot.x, spot.z, spot.heading, spot.y);
       car.safe = { x: spot.x, z: spot.z, heading: spot.heading, y: spot.y };
@@ -537,12 +567,41 @@ export class Player implements PlayerApi {
     const car = this.makeCar(profile, spot);
     car.damage = this.stored.take(id);
     this.fleet.list.push({ id, car, view, guest });
-    const home = this.content.config.vehicles[0]?.id;
-    const own = this.fleet.list.filter((c) => !c.guest);
-    const oldest = own.length >= MOST_CARS && own.find((c) => c.id !== home);
-    if (oldest) this.removeCar(oldest.id);
+    this.tidy();
     this.fleet.render(1, 0);
     return id;
+  }
+
+  /** Too many of his own: the oldest one goes away. */
+  private tidy(): void {
+    const oldest = surplus(this.fleet.list, this.content.config.vehicles[0]?.id);
+    if (oldest) this.removeCar(oldest);
+  }
+
+  /** A car of somebody else that stands there locked (src/game/street/hall.ts). */
+  addLocked(kind: string, spot: Spot, id: string): void {
+    this.addCar(kind, spot, id, true);
+    this.fleet.get(id)!.locked = true;
+  }
+
+  /** Those of them within `r` metres. */
+  locked(x: number, z: number, r: number): { id: string; x: number; z: number }[] {
+    return this.fleet.list.filter((c) => c.locked).map((c) => ({ id: c.id, x: c.car.position().x, z: c.car.position().z })).filter((c) => Math.hypot(c.x - x, c.z - z) <= r);
+  }
+
+  isLocked(id: string): boolean {
+    return !!this.fleet.get(id)?.locked;
+  }
+
+  /** The lock is open: from now on it is one of his. Returns its kind. */
+  unlock(id: string): string | null {
+    const c = this.fleet.get(id);
+    if (!c?.locked) return null;
+    // to the end of the list: the newest one
+    this.fleet.list.push(this.fleet.release(id)!);
+    c.locked = c.guest = false;
+    this.tidy();
+    return c.car.profile.id;
   }
 
   /** Paint, plate and bus line of one vehicle (src/vehicles/street.ts). */
@@ -553,7 +612,8 @@ export class Player implements PlayerApi {
 
   /** The vehicle driven last goes for good; another one of his takes its place. False = he has no other. */
   loseVehicle(): boolean {
-    const other = this.fleet.list.find((c) => !c.guest);
+    const own = this.fleet.list.filter((c) => !c.guest);
+    const other = own.find((c) => !c.id.startsWith(RACK)) ?? own[0];
     if (this.mode === 'car' || !other) return false;
     const id = this.carId;
     this.takeCar(other.id);
@@ -728,6 +788,7 @@ export class Player implements PlayerApi {
     if (!settle) this.air?.update(this.mode === 'car' ? car.position() : walker.curr, this.mode === 'car' ? car : null, dt);
     this.watcher?.before(car, this.mode === 'car' && !settle);
     if (!settle) this.hoist?.before(dt);
+    if (!settle) this.jumps?.before(dt);
     this.physics.step();
     this.hoist?.after();
     this.watcher?.after(car);
@@ -867,15 +928,15 @@ export class Player implements PlayerApi {
     }
     this.wasSeated = seated;
     // from the driver's seat: his place with wheel and instruments instead of the figure
-    const seat = this.viewNow() === 'seat' && !this.pose && !this.arcade && !(this.cam.behind && this.inside!.blind(this.kind)) ? this.inside!.open(this.carView, this.kind) : null;
+    const seat = this.viewNow() === 'seat' && !this.pose && !this.arcade && !this.outside && !(this.cam.behind && this.inside!.blind(this.kind)) ? this.inside!.open(this.carView, this.kind) : null;
     if (!seat) this.inside?.close();
-    this.walkerView.visible = !!staged || (((seated && !seat) || !!approach || (this.mode === 'foot' && !this.cam.firstPerson())) && !this.pose);
+    this.walkerView.visible = !!staged || (((seated && !seat) || !!approach || (this.mode === 'foot' && !this.cam.firstPerson() && !this.cam.tight())) && !this.pose);
     this.walkerModel.update(frameDt);
     this.mover?.render(this.walkerView, frameDt);
     const rider = seated ? this.carView.rider : undefined;
     // a figure's joints are moved later, when it is drawn: the pose has to come after that
     const swims = this.mode === 'foot' && !this.mover && !this.tumble ? inWater.lay : null;
-    if (this.astride) this.astride.render(rider ? (person) => rider(person, car) : (staged?.pose ?? swims), swims ? inWater.frame : g);
+    if (this.astride) this.astride.render(rider ? (person) => rider(person, car) : (staged?.pose ?? swims ?? this.moverPose), swims ? inWater.frame : g);
     else rider?.(this.walkerView, car);
     this.carView.root.visible = true;
     this.carView.setLamp('brake', this.mode === 'car' && car.braking ? 1 : 0);
@@ -899,6 +960,7 @@ export class Player implements PlayerApi {
           assist: this.input.aimAssist(),
           move: ((c) => ({ x: c.right, y: c.forward }))(this.input.controls()),
           drive: this.input.drive(),
+          legs: this.input.legs(),
         });
       }
       this.fired = false;
@@ -929,10 +991,13 @@ export class Player implements PlayerApi {
     else if (!this.pose) this.setFov(this.worldFov + (live ? live.wide : above ? above.wide : (SPEED_FOV + 6 * Math.min(1, this.rushNow)) * fast ** 1.5 + 5 * Math.max(0, this.rushNow - 1)));
     if (this.mode === 'foot') {
       this.cam.stretch = 1 + 0.4 * fast;
-      this.cam.shyOfLeaves = 1;
+      this.cam.soft = !!this.mover?.rides;
+      this.cam.shyOfLeaves = this.cam.soft ? 0 : 1;
       this.pos = { x: wx, y: wy, z: wz };
       this.cam.update({ x: wx + slip.x, y: wy + EYE - (this.mover ? 0 : inWater.eyes) + slip.y, z: wz + slip.z }, frameDt, null, snap, wy);
+      this.along.set(this.cam.camera, this.mover?.rides ? this.pos : null);
     } else {
+      this.cam.soft = false;
       const heading = poseHeading(g.quaternion);
       const wheels = cy - car.rideHeight;
       const gy = this.groundAt(cx, cz, wheels);
@@ -972,9 +1037,20 @@ export class Player implements PlayerApi {
     }
   }
 
+  /** The vehicle he rides in has moved, and `walker.curr` with it: the camera of this picture goes along. `turn` = by how much it turned. */
+  carried(turn: number): void {
+    if (this.walker && this.along.go(this.cam.camera, this.walker.curr, turn)) this.pos = { ...this.walker.curr };
+  }
+
   // ---------------------------------------------------------------- PlayerApi
   drawn(): { figure: THREE.Group; vehicle: VehicleModel; kind: string } {
     return { figure: this.walkerView, vehicle: this.carView, kind: this.profile.id };
+  }
+
+  /** The driver's seat he looks from just now, for the mirrors; null in any other view and in an aircraft. */
+  mirrorSeat(): Seat | null {
+    const place = this.kind.group === 'air' ? null : this.inside?.place;
+    return place ? { view: this.carView, place, wide: this.profile.frame?.half.x ?? 0.85, half: this.profile.frame?.half.z ?? 2.3, blind: this.inside!.blind(this.kind) } : null;
   }
 
   /** The vehicle he sits in, for its lamps; null on foot. */
@@ -1003,11 +1079,13 @@ export class Player implements PlayerApi {
     return {
       mode: this.mode,
       x: this.pos.x,
+      y: c ? c.position().y - c.rideHeight : this.pos.y,
       z: this.pos.z,
       speed: this.getSpeed(),
       grounded: (w?.grounded ?? true) || this.wet.swims, // the water has sounds of its own
       rising: (w?.verticalSpeed() ?? 0) > 1,
       ...(this.inside?.active && { inside: true }),
+      ...(this.mover?.rides && { rides: { cab: this.mover.drives ?? false } }),
       car: c ? { profile: c.profile.id, maxSpeed: c.profile.maxSpeed, throttle: c.throttle, handbrake: c.handbrake, locked: c.rearLock.amount, slip: c.slipAngle(), wheelSpin: c.wheelSpin, airborne: c.wheelsOnGround() < 2, sound: soundOf(this.kind, c), dead: this.watcher?.dead(c) ?? false } : null,
     };
   }
@@ -1015,11 +1093,17 @@ export class Player implements PlayerApi {
   /** The gear the engine sound is in (src/audio/world), for the dial. */
   gearing: () => VehicleGauge['heard'] | null = () => null;
 
+  /** For tests: the vehicle in use, and the side whose indicator is lit at this moment (it blinks: null in between). */
+  inUse(): { kind: string; indicators: 'left' | 'right' | null } | null {
+    if (this.mode !== 'car' || !this.car) return null;
+    return { kind: this.profile.id, indicators: instruments.lit.has('left') ? 'left' : instruments.lit.has('right') ? 'right' : null };
+  }
+
   vehicleGauge(): VehicleGauge | null {
     if (this.mode !== 'car' || !this.car) return null;
     const v = this.car.body.linvel();
     const heard = this.gearing();
-    return { id: this.profile.id, steer: this.car.steer / Math.max(0.2, this.car.profile.steerLock), ...(heard && { heard }), kmh: Math.hypot(v.x, v.z) * 3.6, reversing: this.car.reversing, handbrake: this.car.handbrake, scaleKmh: this.car.profile.scaleKmh, ...(this.car instanceof Aircraft && { sign: `${Math.round(this.car.height)} m`, height: this.car.height }), ...(this.inside?.active && { dash: true }) };
+    return { id: this.profile.id, steer: this.car.steer / Math.max(0.2, this.car.profile.steerLock), ...(heard && { heard }), kmh: Math.hypot(v.x, v.z) * 3.6, reversing: this.car.reversing, handbrake: this.car.handbrake, scaleKmh: this.car.profile.scaleKmh, ...(this.car instanceof Aircraft && { sign: `${Math.round(this.car.height)} m`, height: this.car.height }), ...(this.car instanceof HybridRacer && this.car.hybrid && { hybrid: this.car.hybrid.gauge() }), ...(this.inside?.active && { dash: true }) };
   }
 
   get inAircraft(): boolean {
@@ -1083,7 +1167,7 @@ export class Player implements PlayerApi {
     if (gently && !this.cam.firstPerson()) this.slipFrom(from);
     const { id, radio, group, help, pad } = this.kind;
     this.events.emit('player.entered_vehicle', { vehicle: this.carId, kind: id, radio });
-    if (group !== 'car' && !this.helped.has(id) && this.helped.add(id)) this.events.emit('toast', { text: help, seconds: 6, context: pad });
+    if ((group !== 'car' || this.car instanceof Amphibian) && !this.helped.has(id) && this.helped.add(id)) this.events.emit('toast', { text: help, seconds: 6, context: pad });
     return true;
   }
 
@@ -1126,6 +1210,22 @@ export class Player implements PlayerApi {
     }
     walker.setEnabled(false);
     return false;
+  }
+
+  private get moverPose(): ((person: THREE.Object3D) => void) | null {
+    const { mover } = this;
+    return this.mode === 'foot' && mover?.pose ? (person) => mover.pose!(person) : null;
+  }
+
+  /** Out of the vehicle wherever it is, without a place to stand: `mover` has put the figure beside it and carries him from now on. */
+  stepOut(mover: Mover): void {
+    if (this.mode !== 'car' || !this.walker || !this.car) return;
+    const p = this.car.position();
+    const from = { x: p.x, y: p.y + this.kind.camera.eye, z: p.z, yaw: this.cam.yaw, pitch: this.cam.pitch };
+    this.walker.setEnabled(true);
+    this.mover = mover;
+    this.leave();
+    if (!this.cam.firstPerson()) this.slipFrom(from);
   }
 
   /** True where the height y is not the topmost street or the terrain: on a deck or a roof, or in a tunnel under a street. */
@@ -1229,6 +1329,27 @@ export class Player implements PlayerApi {
     this.pose = pose;
     if (pose) this.applyPose(pose);
     else if (back) this.render(1, 0, true);
+  }
+
+  /** Set while a photo is taken of one who looks through his own eyes or from the driver's seat: what his view was. */
+  private outside: { distance: number; pitch: number } | null = null;
+
+  /** An arcade or a scene has him: `setInputMode`, or it moves his figure. */
+  get taken(): boolean {
+    return this.arcade || this.staged !== null;
+  }
+
+  /** For the camera in his hand (src/photo/): he and his car are drawn as seen from behind, until `false` gives his own view back. */
+  fromOutside(on: boolean): void {
+    if (on === (this.outside !== null) || (on && !this.cam.firstPerson())) return;
+    if (on) {
+      this.outside = { distance: this.cam.distance, pitch: this.cam.pitch };
+      Object.assign(this.cam, { distance: this.mode === 'car' ? this.kind.camera.views[CAR_VIEW]! : CAM_FOOT, pitch: 0.2 });
+    } else {
+      Object.assign(this.cam, this.outside);
+      this.outside = null;
+    }
+    this.render(1, 0, true);
   }
 
   private applyPose(p: CameraPose): void {
@@ -1335,7 +1456,7 @@ export class Player implements PlayerApi {
 
   /** Corners of the windscreen he looks through, in the world: left below, right below, right above, left above; null = none, or another view. */
   windscreen(): readonly THREE.Vector3[] | null {
-    return this.inside?.windscreen(this.carView) ?? null;
+    return this.mover?.glass?.() ?? this.inside?.windscreen(this.carView) ?? null;
   }
 
   /** V key: on foot through the eyes or from behind; in a vehicle its next one. */
@@ -1401,6 +1522,9 @@ export class Player implements PlayerApi {
     if (this.car) this.car.damage = to;
     this.writeSave();
   }
+
+  /** Asked first when the horn key is pressed: true = it did something else in this vehicle (src/siren/). */
+  hornKey: (() => boolean) | null = null;
 
   /** Where the save puts him while he is in a place that a save cannot lead back to (a hall of its own); null = where he is. */
   savedAt: { x: number; z: number; heading: number } | null = null;

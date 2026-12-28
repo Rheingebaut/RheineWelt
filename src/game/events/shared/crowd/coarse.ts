@@ -6,6 +6,12 @@ const SEAM = 0.05;
 /** From this box size on an arm or a leg fits into one box: its corners are told apart by the way they face, or it would shrink to a line. */
 const LIMB = 0.08;
 
+/** Paints are told apart by their hue and roughly by how light they are: light and dark of the same curls is one paint, and is averaged. */
+function paintOf(r: number, g: number, b: number): string {
+  const most = Math.max(r, g, b);
+  return most < 0.06 ? 'dark' : [r, g, b].map((v) => Math.round((v / most) * 4)).join() + (most > 0.3 ? 'l' : 'd');
+}
+
 /**
  * `cell` = size of the boxes in metres, or one for each corner (a face needs smaller ones than a coat). Keeps parts of
  * the body and paints apart, so that no colour runs into another, and pieces of the skin's picture: a triangle from the
@@ -20,9 +26,10 @@ export function coarse(g: THREE.BufferGeometry, cell: number | ((corner: number)
   const sums: number[][] = [];
   const boxOf: number[] = [];
   const pictures: [number, number, number][] = [];
+  const paints: [number, number, number][] = [];
   const middle: number[][] = [];
   for (let i = 0; i < p.count; i++) {
-    const paint = wear ? [0, 1, 2].map((k) => Math.round(wear.getComponent(i, k) * 5)).join() : '';
+    const paint = wear ? paintOf(wear.getX(i), wear.getY(i), wear.getZ(i)) : '';
     const c = typeof cell === 'number' ? cell : cell(i);
     const key = [c, Math.floor(p.getX(i) / c), Math.floor(p.getY(i) / c), Math.floor(p.getZ(i) / c), j.getW(i), paint, c < LIMB ? 0 : (n.getX(i) > 0 ? 1 : 0) + (n.getZ(i) > 0 ? 2 : 0)].join();
     let list = boxes.get(key);
@@ -34,12 +41,14 @@ export function coarse(g: THREE.BufferGeometry, cell: number | ((corner: number)
       list.push((b = sums.push([0, 0, 0, 0, 0, 0, 0, i]) - 1));
       boxOf.push(box);
       pictures.push([0, 0, 0]);
+      paints.push([0, 0, 0]);
     }
     const s = sums[b]!;
     const m = middle[box]!;
     m[0]! += p.getX(i), m[1]! += p.getY(i), m[2]! += p.getZ(i), m[3]!++;
     s[3]! += n.getX(i), s[4]! += n.getY(i), s[5]! += n.getZ(i);
     s[6]!++;
+    if (wear) [0, 1, 2].forEach((k) => (paints[b]![k]! += wear.getComponent(i, k)));
     pictures[b]![0] += u, pictures[b]![1] += v, pictures[b]![2]++;
     to[i] = b;
   }
@@ -58,7 +67,7 @@ export function coarse(g: THREE.BufferGeometry, cell: number | ((corner: number)
   }), 3));
   out.setAttribute('aJoint', take(j));
   if (uv) out.setAttribute('uv', new THREE.Float32BufferAttribute(pictures.flatMap(([u, v, k]) => [u / k, v / k]), 2));
-  if (wear) out.setAttribute('aWear', take(wear));
+  if (wear) out.setAttribute('aWear', new THREE.Float32BufferAttribute(paints.flatMap(([r, g, b], k) => [r / sums[k]![6]!, g / sums[k]![6]!, b / sums[k]![6]!]), 3));
   const index: number[] = [];
   const seen = new Set<string>();
   const count = g.index ? g.index.count : p.count;

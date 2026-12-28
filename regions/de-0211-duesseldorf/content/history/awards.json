@@ -1,0 +1,31 @@
+{
+  "_help": "Titles for reading boards; docs/dev/history.md. at = how many boards, or \"all\"; cents = paid once. Quiet boards never count here. A draft until the owner has decided.",
+  "quietAt": 5,
+  "quiet": "Du hast dir Zeit genommen.",
+  "awards": [
+    {
+      "id": "aufmerksam",
+      "at": 5,
+      "title": "Aufmerksam",
+      "cents": 5000
+    },
+    {
+      "id": "ortskundig",
+      "at": 15,
+      "title": "Ortskundig",
+      "cents": 10000
+    },
+    {
+      "id": "stadtkundig",
+      "at": 30,
+      "title": "Stadtkundig",
+      "cents": 15000
+    },
+    {
+      "id": "gedaechtnis",
+      "at": "all",
+      "title": "Gedächtnis der Stadt",
+      "cents": 25000
+    }
+  ]
+}

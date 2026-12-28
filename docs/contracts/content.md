@@ -21,6 +21,7 @@ files is in **euros**, in code and save in whole **cents**.
 | `label` | [lat, lon] | yes | position of the name on the map; may lie inside a building |
 | `spawn` | [lat, lon] | yes | where a person, an item, a car or the player stands |
 | `facing` | number | yes | compass bearing in degrees: 0 north, 90 east |
+| `tilt` | number | no | degrees the picture looks down when a new game begins here; 0 = level; default 11.5 |
 | `prop` | `kiosk`, `bakery` | no | what the game builds there: a kiosk behind the spawn point, a shop front on the nearest wall. Neither has collision |
 
 **After adding or moving a place run `pnpm check:places`** (it checks the first region). It must print "ok"
@@ -202,7 +203,8 @@ factors together, stack limits, and what repair, towing and a fine cost after a 
 | `startPlace` | place id | yes | where a new game starts |
 | `welcome` | text | no | German; said when a new game of the racing mode begins. `{interact}` and the like show the key |
 | `besideRace` | true | no | the first vehicle waits before the first race, with the player beside it, instead of at the two places |
-| `otherStarts` | list of `{ "id", "startPlace", "vehiclePlace", "welcome"?, "besideRace"? }` | no | taken, in this order, when the loaded world has no ground at the start (the start set is four tiles), or by `?start=<id>` in the address. The first one is also where saves without an explored map began |
+| `titleView` | `{ "from": [x, y, z], "to": [x, y, z] }` | no | metres: what stands behind the start screen while there is no saved game. Only for `startPlace`, not for `otherStarts` |
+| `otherStarts` | list of `{ "id", "startPlace", "vehiclePlace", "welcome"?, "intro"?, "besideRace"? }` | no | taken, in this order, when the loaded world has no ground at the start (the start set is four tiles), or by `?start=<id>` in the address. `intro` stands on the start screen in place of the region's `texts.intro`, which speaks of `startPlace`. The first one is also where saves without an explored map began |
 | `vehicles` | list of `{ "id", "name", "place", "model"? }` | yes | parked vehicles; only the first one is used so far. `model` = id in `public/models/manifest.json`, section `vehicles` (default: the vehicle's `id`, then `default`) |
 
 ```json

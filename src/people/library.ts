@@ -9,8 +9,10 @@ import { Figure } from './figure';
 import type { NaturalSpeeds } from './gait';
 import { dressMaterial } from './cloth';
 import { NearKinds } from './near-kinds';
+import { photoFace } from './photo-faces';
 import { halfView, offView } from './sight';
 import { SoftShadows } from './soft-shadows';
+import { inMirrors } from '../world/mirror-view';
 
 export interface ClipInfo {
   name: string;
@@ -57,6 +59,9 @@ const THIRD_RATE = 55;
 /** Always beside the camera: these keep the pictures as they are in their files. */
 const PLAYERS = /^(teen_)?player/;
 
+/** Seconds before each further request for a file that did not arrive; after the last one it counts as missing. */
+const AGAIN = [1, 2, 4];
+
 const PICTURES = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap'] as const;
 
 export class FigureLibrary {
@@ -69,6 +74,8 @@ export class FigureLibrary {
   groundAt: GroundAt | null = null;
   readonly figures = new Set<Figure>();
   readonly shadows = new SoftShadows();
+  /** Called before each picture when all figures have their pose. */
+  readonly posed: (() => void)[] = [];
   /** Filled before each picture, for tests and measurements. */
   readonly stats = { figures: 0, near: 0, far: 0, posed: 0 };
 
@@ -78,6 +85,8 @@ export class FigureLibrary {
   private clipSets = new Map<string, Promise<ClipSet>>();
   private materials = new Map<string, THREE.MeshStandardMaterial>();
   private kinds = new NearKinds();
+  /** How many hold a detailed body, by file. */
+  private held = new Map<string, number>();
   private picture = 0;
   private forward = new THREE.Vector3();
 
@@ -122,16 +131,35 @@ export class FigureLibrary {
     return { walk: of('walk', 1.4), run: of('run', 4), sprint: of('sprint', 5.8) };
   }
 
+  /** Every file asked for so far. */
+  filesAsked(): Iterable<Promise<unknown>> {
+    return this.files.values();
+  }
+
   file(path: string): Promise<GLTF | null> {
     let p = this.files.get(path);
     if (!p) {
-      p = this.loader.loadAsync(`${this.base}/${path}`).then(withoutFile).then((g) => this.smaller(path, g)).catch((err: unknown) => {
+      p = this.fetched(path).then(withoutFile).then((g) => this.smaller(path, g)).catch((err: unknown) => {
         console.warn(`people: could not load ${path}`, err);
         return null;
       });
       this.files.set(path, p);
     }
     return p;
+  }
+
+  /** Asks again when the line broke (the browser's TypeError) or the server failed; any other answer stands, e.g. "not found" or a page of text. */
+  private async fetched(path: string): Promise<GLTF> {
+    for (const pause of AGAIN) {
+      try {
+        return await this.loader.loadAsync(`${this.base}/${path}`);
+      } catch (err) {
+        const status = (err as { response?: Response }).response?.status ?? 0;
+        if (!(err instanceof TypeError) && status < 500) throw err;
+        await new Promise((r) => setTimeout(r, pause * 1000));
+      }
+    }
+    return this.loader.loadAsync(`${this.base}/${path}`);
   }
 
   /** The clips a figure can play: its own file plus every file that adds to it. */
@@ -181,9 +209,22 @@ export class FigureLibrary {
     this.kinds.arrived(file);
   }
 
+  /** For who puts a detailed body into the scene without a `Figure`: its pictures stay until the answer is called. Ask before `file`. */
+  hold(file: string): () => void {
+    this.held.set(file, (this.held.get(file) ?? 0) + 1);
+    let mine = true;
+    return () => {
+      if (!mine) return;
+      mine = false;
+      const left = this.held.get(file)! - 1;
+      if (left) this.held.set(file, left);
+      else this.held.delete(file);
+    };
+  }
+
   /** Lets go of the detailed bodies nobody has seen for a while. */
   private tidy(): void {
-    for (const file of this.kinds.leave(performance.now())) void this.letGo(file);
+    for (const file of this.kinds.leave(performance.now(), (f) => this.held.has(f))) void this.letGo(file);
   }
 
   private async letGo(file: string): Promise<void> {
@@ -207,10 +248,11 @@ export class FigureLibrary {
   private async smaller(path: string, g: GLTF): Promise<GLTF> {
     const most = this.nearPixels;
     if (!path.includes('.near.') || PLAYERS.test(path)) return g;
+    const face = await photoFace(this.base, path, g);
     const pictures = new Set<THREE.Texture>();
     g.scene.traverse((o) => {
       const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
-      if (m) for (const k of PICTURES) if (m[k]) pictures.add(m[k]!);
+      if (m) for (const k of PICTURES) if (m[k] && m[k] !== face) pictures.add(m[k]!);
     });
     const done = new Map<ImageBitmap, Promise<ImageBitmap>>();
     await Promise.all([...pictures].map(async (t) => {
@@ -231,7 +273,7 @@ export class FigureLibrary {
     const s = this.stats;
     s.figures = this.figures.size;
     s.near = s.far = s.posed = 0;
-    if (!this.figures.size) return;
+    if (!this.figures.size) return void this.posed.forEach((f) => f());
     if (++this.picture % 60 === 0) this.tidy();
     camera.getWorldDirection(this.forward);
     const e = camera.position;
@@ -251,14 +293,15 @@ export class FigureLibrary {
       const dz = p.z - e.z;
       const d = Math.hypot(dx, dy, dz);
       f.distance = d;
-      f.inPicture = d < 2.5 || offView(dx, dy, dz, d, this.forward) < half + Math.asin(Math.min(1, 1.3 / d));
+      const ahead = d < 2.5 || offView(dx, dy, dz, d, this.forward) < half + Math.asin(Math.min(1, 1.3 / d));
+      f.inPicture = ahead || inMirrors(p.x, p.z, 1, 40);
       // its shadow may fall into the picture from outside
       if (d > f.reach || !(f.inPicture || d < ALWAYS)) {
         f.show(null);
         continue;
       }
       const reach = NEAR_REACH * this.nearShare + (f.level === 'near' ? NEAR_SLACK : 0);
-      f.show(d < reach ? 'near' : 'far');
+      f.show(d < reach && (ahead || !f.inPicture) ? 'near' : 'far');
       if (f.level === 'near') s.near++;
       else s.far++;
       const every = d < HALF_RATE ? 1 : d < THIRD_RATE ? 2 : 3;
@@ -269,5 +312,6 @@ export class FigureLibrary {
       f.castShadow(this.shadows, this.groundAt);
     }
     this.shadows.end();
+    for (const f of this.posed) f();
   }
 }

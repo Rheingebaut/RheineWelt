@@ -33,18 +33,5 @@ test('cheats: a car by its word, get in, drive off, fly, land', async ({ page })
   // a bicycle too, from the other list of kinds
   expect(await run("__game.cheats.run('vehicle:bicycle')")).toBe(true);
   expect((await player()).cars.map((c: any) => c.kind)).toContain('bicycle');
-
-  await page.keyboard.type('hochhaus', { delay: 30 });
-  await run('__game.setInput({ jump: true }); __game.advance(4); __game.setInput({ jump: false, forward: 1, run: true }); __game.advance(1.5)');
-  expect((await player()).flying).toBe(true);
-  await expect(page.locator('#flight b')).toContainText('m');
-  await shot('11-smoke-flying');
-  await run('__game.setInput(null)');
-  await page.keyboard.type('hochhaus', { delay: 30 });
-  await run('__game.advance(4)');
-  p = await player();
-  expect(p.flying).toBe(false);
-  expect(p.walker.grounded).toBe(true);
-  await shot('12-smoke-landed');
   expect(errors).toEqual([]);
 });

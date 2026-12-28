@@ -37,7 +37,7 @@ export function dustRate(speed: number, s: number, g: Ground): number {
 
 interface Options {
   scene: THREE.Scene;
-  world: { surfaceAt(x: number, z: number): number; roadLiftAt(x: number, z: number): number };
+  world: { surfaceAt(x: number, z: number, y?: number): number; roadLiftAt(x: number, z: number): number };
   player: { readonly mode: 'foot' | 'car'; readonly car: Car | null };
   weather: { getWeather(): { wet: number; snowCover: number } };
   /** Share of the clouds that is made, by picture quality. */
@@ -83,7 +83,7 @@ export class TyreEffects {
     if ((this.look -= dt) <= 0) {
       this.look = 0.1;
       const w = this.o.weather.getWeather();
-      this.ground = { name: SURFACE_CLASSES[this.o.world.surfaceAt(p.x, p.z)] ?? 'unknown', wet: w.wet, snow: w.snowCover };
+      this.ground = { name: SURFACE_CLASSES[this.o.world.surfaceAt(p.x, p.z, p.y - car.rideHeight)] ?? 'unknown', wet: w.wet, snow: w.snowCover };
     }
     const now = slide(speed, car.rearLock.amount, car.slipAngle(), car.wheelSpin);
     this.slide += (now - this.slide) * (1 - Math.exp(-16 * dt));

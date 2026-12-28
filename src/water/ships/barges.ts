@@ -53,8 +53,8 @@ function ribs(length: number, deck: number): Rib[] {
   return list;
 }
 
-/** Ridges of coal or gravel along a hold, as a grab leaves them. */
-function heaps(b: Built, half: number, z0: number, z1: number, floor: number, top: number, rect: Rect, colour: Rgb, seed: number): void {
+/** Ridges of coal or gravel along a hold, as a grab leaves them: just under the `wall` at the sides, up to `peak` metres over it in the middle. */
+function heaps(b: Built, half: number, z0: number, z1: number, wall: number, peak: number, rect: Rect, colour: Rgb, seed: number): void {
   const [nx, nz] = [8, Math.round((z1 - z0) / 2.6)];
   // well inside its part of the picture: from afar the neighbours would shine in as lines
   const [u, v] = [(rect[2] - rect[0]) * 0.2, (rect[3] - rect[1]) * 0.2];
@@ -63,9 +63,10 @@ function heaps(b: Built, half: number, z0: number, z1: number, floor: number, to
   const n = Math.max(3, Math.round((z1 - z0) / 13));
   const cones = Array.from({ length: n }, (_, i) => ({ z: z0 + ((i + 0.5) * (z1 - z0)) / n, h: 0.7 + rnd() * 0.3 }));
   const h = (x: number, z: number): number => {
-    let y = 0;
-    for (const c of cones) y = Math.max(y, c.h - Math.hypot(x / half, (z - c.z) / 9) * 0.55);
-    return floor + (top - floor) * Math.max(0.48, y) + Math.sin(x * 3.1 + z * 1.7) * 0.07;
+    let y = 0.45;
+    for (const c of cones) y = Math.max(y, c.h - Math.abs(z - c.z) / 16);
+    const ends = Math.min(1, (z - z0) / 5, (z1 - z) / 5);
+    return wall - 0.25 + (peak + 0.25) * y * (1 - Math.abs(x / half) ** 1.5) * ends + Math.sin(x * 3.1 + z * 1.7) * 0.07;
   };
   const p = (i: number, j: number): [number, number, number] => {
     const [x, z] = [-half + (2 * half * i) / nx, z0 + ((z1 - z0) * j) / nz];
@@ -112,8 +113,8 @@ function hold(b: Built, look: { cargo: Cargo; coaming: Rgb; seed: number }, z0: 
   s.quad([half, floor, z1], [half, top, z1], [half, top, z0], [half, floor, z0], inside);
   s.quad([-half, floor, z0], [half, floor, z0], [half, top, z0], [-half, top, z0], inside);
   s.quad([half, floor, z1], [-half, floor, z1], [-half, top, z1], [half, top, z1], inside);
-  if (look.cargo === 'coal' || look.cargo === 'convoy') heaps(b, half - 0.1, z0 + 0.6, z1 - 0.6, floor, deck + 2.3, PICTURE.coal, rgb(0x9a9a9c), look.seed);
-  if (look.cargo === 'gravel') heaps(b, half - 0.1, z0 + 0.6, z1 - 0.6, floor, deck + 1.7, PICTURE.gravel, rgb(0xc9b590), look.seed);
+  if (look.cargo === 'coal' || look.cargo === 'convoy') heaps(b, half - 0.05, z0 + 0.05, z1 - 0.05, top, 1.9, PICTURE.coal, rgb(0x9a9a9c), look.seed);
+  if (look.cargo === 'gravel') heaps(b, half - 0.05, z0 + 0.05, z1 - 0.05, top, 1.45, PICTURE.gravel, rgb(0xc9b590), look.seed);
   if (look.cargo === 'containers') {
     const rnd = chance(look.seed);
     const [L, B, H] = [12.19, 2.44, 2.59];

@@ -3,5 +3,6 @@
   "name": "Rheinufer am Schlossturm",
   "label": [51.22689, 6.770607],
   "spawn": [51.22689, 6.770607],
-  "facing": 352
+  "facing": 7,
+  "tilt": 0
 }

@@ -1,6 +1,9 @@
 // Pictures of landmarks from road spots, by day and by night. Hidden browser. Needs a running server.
 //   PORT=5203 node tools/shots/landmarks.mjs <folder> <spots.json> [day,night] [names,...]
+// Only the world is switched on; ON=player shows what a player gets (fences, street furniture, people): use it before a hand-over.
 // spots.json: [{ "name": "a", "at": [x, z], "look": 120, "pitch": 0.03, "free": [[x, y, z], [x, y, z]] }]; look in compass degrees,
+// "wait" = seconds for the tiles to arrive (8; take 30 after a jump across the town),
+// "sun": [bearing, elevation] sets the sun by day, "winter": true takes the leaves off the trees;
 // free = free camera (eye, target), fov = its angle of view (a long lens, as the photo), then "at" only says which tiles are loaded.
 import { mkdirSync, readFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
@@ -12,8 +15,8 @@ const browser = await chromium.launch({ channel: 'chromium', headless: true, arg
 try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 810 } });
   page.on('pageerror', (e) => console.log('page error:', e.message));
-  page.on('console', (m) => m.type() === 'error' && console.log('error', m.text().slice(0, 1200)));
-  await page.goto(`http://127.0.0.1:${process.env.PORT || 5174}/?on=${process.env.ON || 'fullWorld,overview,weather'}`);
+  page.on('console', (m) => ['error', 'warning'].includes(m.type()) && !/GL Driver Message/.test(m.text()) && console.log(m.type(), m.text().slice(0, 600)));
+  await page.goto(`http://127.0.0.1:${process.env.PORT || 5174}/?${process.env.ON === 'player' ? 'as=player' : `on=${process.env.ON || 'fullWorld,overview,weather'}`}`);
   await page.waitForFunction(() => window.__game?.isReady(), null, { timeout: 180000 });
   await page.evaluate((q) => {
     const g = window.__game;
@@ -34,8 +37,10 @@ try {
         const g = window.__game;
         g.setPreset(t);
         g.weather.setWeather('clear', { now: true });
+        g.world.setWinter?.(!!s.winter);
+        if (s.sun && t === 'day') g.events.emit('look.sun', { bearing: s.sun[0], elevation: s.sun[1] });
         if (s.free) g.freeCamera(...s.free);
-        for (let i = 0; i < (t === 'day' ? 40 : 10); i++) {
+        for (let i = 0; i < (t === 'day' ? (s.wait ?? 8) * 5 : 10); i++) {
           g.advance(0.2);
           if (s.fov) {
             g.camera.fov = s.fov;

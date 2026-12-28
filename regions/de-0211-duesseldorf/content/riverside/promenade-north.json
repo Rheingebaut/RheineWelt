@@ -31,8 +31,8 @@
  "bars": [],
  "ships": [],
  "bollards": [],
- "seams": [true, false],
- "wings": [true, false],
+ "seams": [false, false],
+ "wings": [false, false],
  "rail": false,
  "rocks": 9,
  "cut": [
@@ -40,5 +40,6 @@
   [-6646, -8509],
   [-6646, -8495],
   [-6653.5, -8495]
- ]
+ ],
+ "joins": ["beuys-ufer", null]
 }

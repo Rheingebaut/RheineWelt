@@ -2,6 +2,7 @@
 // for people. No three.js and no physics in here, so tests run it for minutes in a moment.
 import type { GroundAt } from '../core/types';
 import { gapBetween } from './bodies';
+import { SIREN, comesThrough, fromSiren, makesRoom, type Siren } from '../siren/rules';
 import { streetColour } from '../vehicles/palette';
 import { FREE, HARD, accelerate, mustWait, slowFor, type Ahead, type AtJunction } from './drive';
 import { CORNER, Path, type PathPoint, type Clear, type Crossing, type Edge, type Lanes } from './lanes';
@@ -21,6 +22,8 @@ export interface Kind {
   /** Acceleration, m/s². */
   pull: number;
   colours: readonly string[] | null;
+  /** The only colours it comes in (a firm's vans); without it any of the street. */
+  fleet?: readonly string[];
   /** Runs on rails (src/traffic/rails/): it cannot swerve, and cars let it pass first. */
   rail?: 'tram' | 'sbahn';
   /** A bicycle: ways, coming and going are src/cyclists' business; it swerves, rings and stops at red. */
@@ -110,7 +113,8 @@ export interface Surroundings {
   people: readonly Person[];
   bodies: readonly Body[];
   /** Can the player see this place? Nothing appears or vanishes there. */
-  sees(x: number, z: number): boolean;
+  /** `y`: height of the road there, null or left out = on the ground. */
+  sees(x: number, z: number, y?: number | null): boolean;
 }
 
 /** Drives a fixed line with stops, not the roads as they come. */
@@ -119,7 +123,9 @@ export interface Service {
   /** Destination, for the display. */
   to?: string;
   /** Metres along the path where the front bumper stands, seconds of stay, and of a bus how far to the right it pulls in to the kerb. */
-  stops: { s: number; stay: number; kerb?: number }[];
+  stops: { s: number; stay: number; kerb?: number; name?: string }[];
+  /** Of a bus: the name of the last stop it serves. */
+  last?: string;
 }
 
 const NEAR = 45; // nothing appears or vanishes nearer than this, seen or not
@@ -145,6 +151,11 @@ const STANDS = 10;
 const RAIL_SIDE = 0.15;
 /** Metres of height between two that pass over and under each other. */
 const STOREY = 3.5;
+/** Seconds a tram or train stands before somebody who is across its track; then he gets off it, whatever he waits for. */
+const OFF_RAILS = 4;
+/** … a rider pushes his bicycle on, for so many seconds at most, at this pace, m/s. */
+const PUSHES_ON = 6;
+const ON_FOOT = 1.4;
 /** Seconds before a rail vehicle comes across that cars wait for it. */
 const RAIL_FIRST = 5;
 /** Metres more for who has the tram coming towards him in his own lane. */
@@ -160,11 +171,11 @@ const MAIN = /^(trunk|primary|secondary|tertiary)/;
 const HEAVY = 0.09;
 /** One in how many vehicles is a moped or a motorbike. */
 const ON_TWO = 0.05;
-/** An ambulance on a call: cars so far ahead of it make way, by so much, at this pace (m/s), moving over so fast. */
-const HEARS = 70;
+/** An ambulance on a call (src/siren/rules.ts): cars make way by so much, at this pace (m/s), moving over so fast; and at a red light they creep on to have the room for it. */
 const OVER = 1.3;
 const LETTING = 5;
 const OVER_AT = 0.7;
+const EDGES = 1.5;
 /** The same for a bicycle, which is only pushed back when no car can move. */
 const PUSHES = 14;
 /** The same for a bus before a tram, which cannot. */
@@ -198,6 +209,8 @@ const SHORT_OF_TRAM = 2.5;
 const TRAM_NEAR = 4;
 /** How hard one brakes for that, m/s2. */
 const FIRM = 3.5;
+/** … and a tram for a siren. */
+const SOFT = 1.5;
 /** The same for a bicycle, which needs less room: beside it, to people, and its pace past them. */
 const BICYCLE = { side: 0.15, people: 0.15, careful: 0.35, pace: 4 };
 /** Brakes one uses for a light that has just turned yellow, m/s². */
@@ -211,8 +224,8 @@ const TRAM_OVER = 2.7;
 /** Metres ahead at which a cyclist rings, and seconds between two times. */
 const RING_AT = 14;
 const RING_PAUSE = 5;
-/** A tram by hand: fastest, m/s, and how hard it brakes and slows down by itself, m/s². */
-const HAND = { top: 21, brake: 1.3, emergency: 2.8, rolls: 0.05 };
+/** A tram or train by hand: from this speed on, m/s, it has no pull left, and how hard it brakes and slows down by itself, m/s². */
+const BY_HAND = { tram: { top: 21, brake: 1.3, emergency: 2.8, rolls: 0.05 }, sbahn: { top: 60, brake: 1.1, emergency: 2.2, rolls: 0.02 } } as const;
 /** Metres of height between somebody and a vehicle from which on they are on different levels. */
 const LEVEL = 2.5;
 /** Seconds without a way on after which one leaves when nobody looks; before that he turns round if there is room. */
@@ -293,6 +306,8 @@ export class Vehicle {
   /** Metres to where it has to stop. */
   hold = Infinity;
   courtesy = 0;
+  /** Seconds it has stood for a siren; runs back when it no longer has to. */
+  heeds = 0;
   look = 0;
   hint = 0;
   /** Of a tram: the lights along its track. */
@@ -330,6 +345,10 @@ export class Vehicle {
   from = 0;
   /** Fastest this one ever goes, m/s. */
   cruise = Infinity;
+  /** Of a rail vehicle: seconds somebody has been standing across its track right before it. */
+  blocked = 0;
+  /** Of a rider: until then he pushes his bicycle off the rails. */
+  clears = 0;
   /** Metres to the right of the line now, and wanted: a bicycle that passes somebody, a car that goes round what stands in its lane. */
   side = 0;
   wish = 0;
@@ -347,6 +366,8 @@ export class Vehicle {
   quiet = 0;
   /** Bicycles: the crossroads whose light let it through, and where on the path that was. */
   through: { group: number; s: number } | null = null;
+  /** The player rides in it: nobody takes it out of the street. */
+  carries = false;
   private rx = 0;
   private rz = 0;
 
@@ -412,6 +433,15 @@ export class Vehicle {
     this.y = rear + ((front - rear) * this.kind.rear) / this.base;
     this.pitch = Math.atan2(front - rear, this.base);
     this.rolled += ds;
+  }
+
+  /** Stands at another place of its path at once, its front axle at `s`. */
+  jumpTo(s: number, groundAt: GroundAt): void {
+    const p = spot();
+    this.path.at(Math.max(this.path.points[0]!.s, s - this.base), p);
+    [this.rx, this.rz] = [p.x, p.z];
+    Object.assign(this, { s, hint: 0, v: 0, a: 0, side: 0, wish: 0, round: null, backs: 0, lets: 0, waited: 0, look: 0, hold: Infinity, ahead: { ...FREE }, reason: 'stop', behind: null, waitsFor: null, stopsAt: null, entered: null });
+    this.place(0, groundAt);
   }
 
   /** Everything `place` changes, to undo one step. */
@@ -576,7 +606,7 @@ export class TrafficSim {
   /** The same for a car that goes round something or pulls over, with what is parked on the other side. */
   freeForCar: Clear = () => true;
   /** Somebody with a siren behind whom the cars make way. */
-  giveWay: (() => { x: number; z: number; heading: number } | null) | null = null;
+  giveWay: (() => Siren | null) | null = null;
   /** A race is on: the course from its leader on, as a line of points. Nobody new is put onto it. */
   course: (() => readonly { x: number; z: number }[]) | null = null;
   /** The start of a race: nobody drives in, nobody is put there, until the field has left it. A line of points and metres to each side of it. */
@@ -612,19 +642,19 @@ export class TrafficSim {
       const p = path.points[0]!;
       const d = Math.hypot(p.x - env.x, p.z - env.z);
       const [x, z] = [p.x + e.ux * 5, p.z + e.uz * 5];
-      if (d < near || d > RING || e.exit || env.sees(p.x, p.z) || env.sees(x, z)) continue;
+      if (d < near || d > RING || e.exit || env.sees(p.x, p.z, p.y) || env.sees(x, z, p.y)) continue;
       if (this.onCourse(p.x, p.z) || this.onCourse(x, z)) continue;
       if (this.vehicles.some((v) => v.boxes().some((b) => boxDistance(b, x, z) < ROOM)) || env.bodies.some((b) => boxDistance(b, x, z) < ROOM) || env.people.some((q) => Math.hypot(q.x - x, q.z - z) < 10)) continue;
       this.plan({ path, s: 0, service: null }, env);
       if (!path.last.exit && path.length < PLAN) continue; // the way on is not loaded yet
       if (this.vehicles.some((v) => v.taken && meets(path, 0, 30, v.taken) !== null)) continue;
       // no more of them towards an end of the world that is in view: they would queue there
-      if (path.last.exit && env.sees(path.last.bx, path.last.bz)) continue;
+      if (path.last.exit && env.sees(path.last.bx, path.last.bz, path.last.deckB)) continue;
       if (kind.colours) this.random(); // the colour was drawn here once; without this draw all traffic would run differently
-      const lorry = this.heavies.length && MAIN.test(e.road.class) && e.road.width >= 6 && this.random() < HEAVY ? this.heavies[Math.floor(this.random() * this.heavies.length)]! : null;
+      const lorry = this.heavies.length && MAIN.test(e.road.class) && e.road.width >= 6 && this.random() < HEAVY ? this.pick(this.heavies) : null;
       if (lorry) kind = lorry;
       else if (this.bikes.length && this.random() < ON_TWO) kind = this.pick(this.bikes);
-      const v = new Vehicle(kind, path, Math.min(kind.front + kind.rear, path.length - 1), kind.colours ? streetColour(`traffic ${lastId + 1}`).hex : null);
+      const v = new Vehicle(kind, path, Math.min(kind.front + kind.rear, path.length - 1), kind.fleet ? kind.fleet[(lastId + 1) % kind.fleet.length]! : kind.colours ? streetColour(`traffic ${lastId + 1}`).hex : null);
       v.v = Math.min(e.speed, this.speedLimit(v)) * 0.8; // it has been driving for a while
       if (this.lights?.lineBefore) {
         // close before a red light it is already braking
@@ -660,9 +690,11 @@ export class TrafficSim {
   }
 
   /** Everybody gone at once, for a jump to another place. */
+  /** Everything goes, except what the player rides in. */
   clear(): void {
-    this.count.gone += this.vehicles.length;
-    this.vehicles.length = 0;
+    const stay = this.vehicles.filter((v) => v.carries);
+    this.count.gone += this.vehicles.length - stay.length;
+    this.vehicles.splice(0, Infinity, ...stay);
   }
 
   enter(v: Vehicle): void {
@@ -709,7 +741,7 @@ export class TrafficSim {
       const e = v.path.last;
       // not out of the world where the player would see it
       const sure = e.next.filter((n) => !n.unsure);
-      const inside = sure.filter((n) => !n.exit || !env.sees(n.bx, n.bz));
+      const inside = sure.filter((n) => !n.exit || !env.sees(n.bx, n.bz, n.deckB));
       const open = inside.length ? inside : sure;
       const main = v.kind?.heavy ? open.filter((n) => MAIN.test(n.road.class)) : [];
       const next = main.length ? main : open;
@@ -757,6 +789,7 @@ export class TrafficSim {
       this.move(v, dt, env.people);
     });
     for (const v of this.vehicles) if (v.v < 0.1 && v.waited > 2 && !v.kind.bicycle && !v.guided) this.backUp(v, env.people);
+    for (const v of this.vehicles) if (v.kind.rail) this.freeTrack(v, dt, env.people);
     for (const v of this.vehicles) if (v.v < 0.1 && !v.guided && this.time - v.rerouted > AGAIN && this.isStuck(v)) {
       v.rerouted = this.time;
       if (this.otherWay(v, true)) v.look = 0;
@@ -786,6 +819,7 @@ export class TrafficSim {
     // a rival's height is not known: on the railway there is none, but on the road below its bridges
     const close = this.bodies.filter(({ b, of }) => of !== v && sameLevel(b, v) && (rail !== 'sbahn' || b.y !== undefined) && Math.hypot(b.x - mx, b.z - mz) < reach + b.halfLength + 4);
     const people = env.people.filter((p) => Math.hypot(p.x - v.x, p.z - v.z) < reach + 8 && sameLevel(p, v));
+    if (v.clears > this.time) return this.pushOn(v, front, reach, close, people);
     let seen = this.scan(v, v.side, 0, reach, close, people);
     if (v.kind.bicycle) {
       v.quiet -= LOOK;
@@ -836,7 +870,9 @@ export class TrafficSim {
     // who goes round something is beside it on purpose
     if (!v.kind.bicycle && !rail && v.round === null) this.zip(v, reach);
     if (v.service && !rail) this.letTramBy(v, front, reach);
-    if (!v.kind.bicycle && !rail && !v.service && v.round === null && (this.giveWay || v.side)) this.pullOver(v);
+    const siren = this.giveWay?.() ?? null;
+    if (!v.kind.bicycle && !rail && v.staying <= 0 && v.round === null && (siren || v.side)) this.pullOver(v, siren);
+    if (rail !== 'sbahn' && !v.hand) this.heed(v, siren, c, front, reach);
     v.turning = c && c.in - front < 30 && Math.abs(c.turn) > 0.5 ? Math.sign(c.turn) : 0;
     if (v.round !== null) v.turning = Math.sign(v.wish - v.side);
     if (rail) {
@@ -873,6 +909,27 @@ export class TrafficSim {
     // after every reason is known, or one at the end of his way would never have waited
     if (v.v < 0.3 && v.reason && (v.reason !== 'signal' || v.kind.bicycle)) v.waited += LOOK;
     else if (v.v > 1) v.waited = 0;
+  }
+
+  /** Nobody keeps a tram or train standing for long: who is across its track goes back, or a rider pushes his bicycle on. Who queues in its own direction is only ahead of it. */
+  private freeTrack(t: Vehicle, dt: number, people: readonly Person[]): void {
+    const o = t.behind;
+    const across = !!o && t.v < 0.1 && t.staying <= 0 && t.ahead.gap < 4 && o.v < 0.1 && !o.kind.rail && !o.fallen && !o.loose && o.shock <= 0 && Math.cos(o.heading - t.heading) < 0.85;
+    t.blocked = across ? t.blocked + dt : 0;
+    if (!across || t.blocked < OFF_RAILS || o.backs > 0 || o.lets > 0 || o.clears > this.time) return;
+    if (!o.kind.bicycle) return void this.goBack(o, t, people, !!o.service);
+    // forwards, unless a car or a train stands there
+    if (o.reason === 'ahead' && !o.behind?.kind.bicycle && o.ahead.gap < 2.5 && this.goBack(o, t, people, false, 0.5)) return;
+    o.clears = this.time + PUSHES_ON;
+    o.look = 0;
+  }
+
+  /** On foot over the rest of the track: past other riders, over a red light, but into nobody and not before a train that comes. */
+  private pushOn(v: Vehicle, front: number, reach: number, close: readonly { b: Body; of: Vehicle | null }[], people: readonly Person[]): void {
+    const seen = this.scan(v, v.side, 0, reach, close.filter(({ of }) => !of?.kind.bicycle), people);
+    Object.assign(v, { ahead: seen.ahead, reason: seen.reason, behind: seen.behind, waitsFor: null, police: null });
+    v.limit = Math.min(v.limit, seen.limit, ON_FOOT);
+    this.letRailsPass(v, front, reach);
   }
 
   private atTrackLight(v: Vehicle, front: number, reach: number): void {
@@ -928,7 +985,7 @@ export class TrafficSim {
 
   /** Where a track crosses the lane, the tram and the train go first. */
   private letRailsPass(v: Vehicle, front: number, reach: number): void {
-    const comes = this.vehicles.filter((o) => o.kind.rail && o.sweep.length && Math.abs(o.y - v.y) < STOREY && Math.hypot(o.x - v.x, o.z - v.z) < reach + 30 + o.v * RAIL_FIRST);
+    const comes = this.vehicles.filter((o) => o.kind.rail && o.sweep.length && Math.abs(o.y - v.y) < STOREY && Math.hypot(o.x - v.x, o.z - v.z) < reach + 30 + o.v * RAIL_FIRST && (o.v > 0.3 || v.clears <= this.time));
     if (!comes.length) return;
     const [p, q] = [spot(), spot()];
     /** 1 = a track lies across the lane there, 2 = one comes towards it too near to pass, 0 = neither. `more` = metres of room beyond bare touching for that. */
@@ -1270,16 +1327,18 @@ export class TrafficSim {
     });
   }
 
-  /** A bicycle goes round somebody, or round something that stands there, if there is room on its own side of the road. */
+  /** A bicycle goes round somebody, or round something that stands there, if there is room on its own side of the road. Two who meet on a narrow way both keep to the right. */
   private swerve(v: Vehicle, seen: Seen, look: (side: number, from: number) => Seen): Seen {
-    const stands = (s: Seen): boolean => s.ahead.gap < 16 && (s.reason === 'person' || (s.reason === 'ahead' && !s.behind && Math.abs(s.ahead.speed) < 0.5));
+    const meets = ({ reason, behind: o }: Seen): boolean => reason === 'ahead' && !!o?.kind.bicycle && !o.fallen && Math.cos(o.heading - v.heading) < -0.5;
+    const stands = (s: Seen): boolean => s.ahead.gap < 16 && (s.reason === 'person' || meets(s) || (s.reason === 'ahead' && !s.behind && Math.abs(s.ahead.speed) < 0.5));
     if (!stands(seen) && v.side === 0 && v.wish === 0) return seen;
     // who has stood for a while gets round by the kerb or by the middle line
-    const more = v.waited > SQUEEZES ? 1.6 : 0;
+    const met = meets(seen);
+    const more = v.waited > SQUEEZES ? 1.6 : met ? 0.6 : 0;
     const edge = this.edgeOf(v)?.room;
     const room = { left: (edge?.left ?? 0) + more, right: (edge?.right ?? 0) + more };
     const from = -v.tail - 0.5;
-    const ways = [0, ...[0.6, 0.9, 1.2, 1.6, 2].flatMap((m) => [-m, m]).filter((m) => m >= -room.left && m <= room.right)];
+    const ways = [0, ...[0.6, 0.9, 1.2, 1.6, 2].flatMap((m) => (met || v.side > 0 ? [m, -m] : [-m, m])).filter((m) => m >= -room.left && m <= room.right)];
     const [a, b] = [spot(), spot()];
     const best = ways.find((side) => {
       const there = look(side, from);
@@ -1301,32 +1360,74 @@ export class TrafficSim {
     return { ahead: { ...FREE }, reason: '', behind: null, body: null, limit: Math.min(seen.limit, Math.max(0.9, (0.6 * seen.ahead.gap) / (over / 0.8 + 0.3))) };
   }
 
-  /** The edge of its path the vehicle is on. */
-  /** Something with a siren comes up from behind in its lane: to the right as far as there is room, and slowly on. Nobody stops for it. */
-  private pullOver(v: Vehicle): void {
-    const a = this.giveWay?.() ?? null;
+  /**
+   * Something with a siren comes up from behind in its lane: aside as far as there is room, and slowly on. The left one of
+   * two lanes goes to the left, everybody else to the right. For the blue light alone nobody stops; with the horn on those
+   * who come towards it make room too (`heed` lets them stand).
+   */
+  private pullOver(v: Vehicle, a: Siren | null): void {
     v.wish = 0;
-    if (!a || Math.cos(a.heading - v.heading) < 0.6) return;
-    const [fx, fz] = [-Math.sin(a.heading), -Math.cos(a.heading)];
-    const [dx, dz] = [v.x - a.x, v.z - a.z];
-    const ahead = dx * fx + dz * fz;
-    if (ahead < -4 || ahead > HEARS || Math.abs(dx * fz - dz * fx) > 5) return;
+    if (!a || !makesRoom(a, v.x, v.z, v.heading)) return;
     const e = this.edgeOf(v);
     if (!e) return;
-    const most = Math.min(OVER, e.road.width / 2 - e.right - v.kind.width / 2 - 0.1);
+    const off = (v.z - e.az) * e.ux - (v.x - e.ax) * e.uz - v.side;
+    const way = e.oneway && e.left < -0.5 && off < -0.5 ? -1 : 1;
+    const most = Math.min(OVER, e.road.width / 2 - (way < 0 ? -e.left : e.right) - v.kind.width / 2 - 0.1);
     const [p, q] = [spot(), spot()];
     for (const m of [most, most / 2]) {
       if (m < 0.2) break;
-      besideAt(v.path, v.s - v.tail, m, p);
-      besideAt(v.path, Math.min(v.path.length, v.s + v.nose + 6), m, q);
+      besideAt(v.path, v.s - v.tail, way * m, p);
+      besideAt(v.path, Math.min(v.path.length, v.s + v.nose + 6), way * m, q);
       if (!this.freeForCar(p.x, p.z, q.x, q.z)) continue;
-      v.wish = m;
+      v.wish = way * m;
       break;
     }
     // who cannot move aside drives on, or he would only be in the way
     if (v.wish) v.limit = Math.min(v.limit, LETTING);
   }
 
+  /**
+   * The horn is on: whoever has moved aside stands until it is past, and nobody drives into a junction it comes through.
+   * Trams, and buses that find no room at the side, stand where they are: it can drive round them.
+   */
+  private heed(v: Vehicle, a: Siren | null, c: Crossing | undefined, front: number, reach: number): void {
+    let hold = Infinity;
+    if (a?.horn) {
+      const room = makesRoom(a, v.x, v.z, v.heading);
+      // whoever is on a junction leaves it first
+      const inside = !!c && front > c.in + 0.5;
+      const aside = v.wish !== 0 ? Math.abs(v.wish - v.side) < 0.15 : !!v.service || !!v.kind.rail;
+      if (room && !inside && aside && fromSiren(a, v.x, v.z).ahead < SIREN.stands) hold = (v.v * v.v) / (2 * (v.kind.rail ? SOFT : FIRM));
+      if (v.kind.rail) hold = Math.min(hold, this.beforeSiren(v, a, front, reach));
+      if (c && !inside && c.in - front < reach) {
+        const p = spot();
+        v.path.at((c.in + c.out) / 2, p);
+        const across = Math.abs(Math.cos(a.heading - v.heading)) < 0.75;
+        if (across && comesThrough(a, p.x, p.z)) hold = Math.min(hold, Math.max(0, c.in - front));
+      }
+    }
+    if (hold === Infinity) return void (v.heeds = Math.max(0, v.heeds - LOOK));
+    if (v.heeds > SIREN.patience) return;
+    if (v.v < 0.3) v.heeds += LOOK;
+    v.hold = Math.min(v.hold, hold);
+    v.reason ||= 'signal'; // like a red light: nobody goes round him, nobody turns back
+  }
+
+  /** Metres a tram has left to where the siren comes across its track; Infinity = nowhere, or it is there already. */
+  private beforeSiren(v: Vehicle, a: Siren, front: number, reach: number): number {
+    const [p, q] = [spot(), spot()];
+    for (let d = 0; d < reach; d += 4) {
+      v.path.at(front + d, p);
+      if (!comesThrough(a, p.x, p.z)) continue;
+      v.path.at(front + d + 2, q);
+      const [dx, dz] = [q.x - p.x, q.z - p.z];
+      const across = Math.abs(dx * -Math.sin(a.heading) + dz * -Math.cos(a.heading)) < 0.75 * Math.hypot(dx, dz);
+      return d > 0 && across ? d - 4 : Infinity;
+    }
+    return Infinity;
+  }
+
+  /** The edge of its path the vehicle is on. */
   private edgeOf(v: Vehicle): Edge | null {
     let best: Edge | null = null;
     let least = Infinity;
@@ -1364,6 +1465,11 @@ export class TrafficSim {
       const c = v.path.crossings.find((k) => k.node === q.node);
       let d = q.s - before - front;
       if (d > reach) continue;
+      // a siren behind him and not aside yet: over the line, as far as nobody crosses
+      if (c && d < 4 && v.wish && Math.abs(v.wish - v.side) > 0.15 && this.giveWay?.()?.horn) {
+        d = Math.max(d, c.in - front);
+        v.limit = Math.min(v.limit, EDGES);
+      }
       if (d < -0.3) {
         // over the line
         d = (c?.in ?? -Infinity) - front;
@@ -1497,11 +1603,11 @@ export class TrafficSim {
     return queue.reverse().some((o) => o.backs <= 0 && o.lets <= 0 && this.goBack(o, null, people));
   }
 
-  private goBack(v: Vehicle, to: Vehicle | null, people: readonly Person[], bus = false): boolean {
+  private goBack(v: Vehicle, to: Vehicle | null, people: readonly Person[], bus = false, least = 2): boolean {
     if (v.kind.rail || v.fallen || v.loose || this.time - v.backed < BACK_AGAIN) return false;
     if (!bus && (v.service || v.boxes().length > 1 || this.time - v.backedBefore < BACK_THIRD)) return false;
     const room = this.behindFree(v, BACK_UP, people);
-    if (room < 2) return false;
+    if (room < least) return false;
     v.backs = room;
     v.gives = to;
     v.lets = to ? 12 : 5;
@@ -1575,9 +1681,24 @@ export class TrafficSim {
     v.look = 0;
   }
 
+  /** Would a rider who moves over to this side come too close to another vehicle there, and closer than he is? */
+  private besideHim(v: Vehicle, side: number): boolean {
+    const half = v.kind.width / 2 + 0.1;
+    return this.bodies.some(({ b, of }) => {
+      if (of === v || Math.hypot(b.x - v.x, b.z - v.z) > 2 + b.halfLength || !sameLevel(b, v)) return false;
+      return [-v.tail, 0, v.nose].some((d) => {
+        besideAt(v.path, v.s + d, side, P);
+        const then = boxDistance(b, P.x, P.z);
+        besideAt(v.path, v.s + d, v.side, P);
+        return then < half && then < boxDistance(b, P.x, P.z);
+      });
+    });
+  }
+
   /** The player drives: only his lever counts, no light and no stop. It never goes into anything all the same: it stands at once. */
   private byHand(v: Vehicle, { lever, shut }: NonNullable<Vehicle['hand']>, dt: number, people: readonly Person[]): void {
     const power = shut ? Math.min(0, lever) : lever;
+    const HAND = BY_HAND[v.kind.rail ?? 'tram'];
     let a = power > 0 ? v.kind.pull * power * Math.max(0, 1 - v.v / HAND.top) ** 0.5 : power < -1 ? -HAND.emergency : -HAND.rolls + power * HAND.brake;
     // something is on the track: the brakes of the tram itself, or it would stop dead
     if (v.v * v.v - v.ahead.speed ** 2 > 2 * HAND.emergency * Math.max(0.1, v.ahead.gap - 1)) a = Math.min(a, -HAND.emergency * 1.3);
@@ -1610,7 +1731,8 @@ export class TrafficSim {
     if (v.kind.bicycle) {
       const over = v.wish - v.side;
       const most = (v.fallen ? 2.5 : Math.min(0.9, 0.3 + v.v * 0.35)) * dt;
-      v.side += Math.max(-most, Math.min(most, over));
+      const step = Math.max(-most, Math.min(most, over));
+      if (step && (v.fallen || !this.besideHim(v, v.side + step))) v.side += step;
       if (v.fallen) {
         v.reason = 'fallen';
         v.v = v.a = 0;
@@ -1686,12 +1808,12 @@ export class TrafficSim {
     let extra = this.driving() - env.budget;
     for (let i = this.vehicles.length - 1; i >= 0; i--) {
       const v = this.vehicles[i]!;
-      if (v.kind.rail || v.kind.bicycle || v.guided) continue; // src/traffic/rails/runs.ts, src/cyclists/ and src/traffic/motorway take them out
+      if (v.kind.rail || v.kind.bicycle || v.guided || v.carries) continue; // src/traffic/rails/runs.ts, src/cyclists/ and src/traffic/motorway take them out
       const d = Math.hypot(v.x - env.x, v.z - env.z);
       const atEnd = v.s > v.lineEnd || ((v.path.last.exit || !!v.service) && v.path.length - v.s - v.nose < 3);
       // one that is stuck for long is not left standing for ever
       if (!atEnd && !(d > GONE && !v.service) && !(extra > 0 && !v.service) && v.waited < (v.reason === 'end' && !v.service ? LOST : 60)) continue;
-      if (d < NEAR || env.sees(v.x, v.z)) continue;
+      if (d < NEAR || env.sees(v.x, v.z, v.y)) continue;
       if (!v.service) extra--;
       this.vehicles.splice(i, 1);
       this.count.gone++;

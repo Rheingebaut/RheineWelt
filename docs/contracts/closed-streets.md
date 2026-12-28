@@ -31,6 +31,9 @@ At least one of `streets` and `areas`. Nothing else is needed: the streets close
 
 Instead of streets and areas code can give `where: (x, z) => boolean`: every road at such a place is closed (the river at high water).
 
+Two more fields are only for code: `ways`, whole roads by their number on the map, under the ground too, and `forGood`, for what stays closed as long as the game runs: nobody
+turns in, but no vehicle is looked at in every picture, since none can be there (the closed exits of the motorways, [../dev/closed-exits.md](../dev/closed-exits.md)).
+
 ## What it does
 
 - **Cars, lorries, motorcycles, bicycles:** whoever is inside with any part, or too close and too fast to stop before it, is gone at once. No lane into it is chosen any more, up to the junction before
@@ -40,5 +43,5 @@ Instead of streets and areas code can give `where: (x, z) => boolean`: every roa
 - **Trams** only with `trams`: they stand before it like at a terminus until nobody sees them or for 40 seconds, then pass it unseen by
   the timetable. The player's own tram is not stopped.
 - **The way shown to the player** (car, bicycle) goes round it and is planned anew at once (event `streets.closed`). On foot nothing is closed.
-- **Not touched:** roads under the ground, motorways with a traffic of their own, police, rivals and courses of races, walkers. Nothing solid
+- **Not touched:** roads under the ground (unless named in `ways`), motorways with a traffic of their own (their closed exits: `src/traffic/motorway/closed.ts`), police, rivals and courses of races, walkers. Nothing solid
   is put up: barriers are the event's own.

@@ -4,7 +4,7 @@
 import { dataUrl } from '../../core/base';
 import { REGION } from '../../core/region';
 import { h } from '../dom';
-import { INK, LABEL, SHEET, ink } from '../look';
+import { INK, LABEL, SHEET, ink, land } from '../look';
 import { pictureList, startAt, type LoadingPicture } from './list';
 
 const FOLDER = dataUrl(`/loading/${REGION.id}/`);
@@ -25,7 +25,7 @@ ${WITH} .pm-side { background: none; }
 ${WITH} :is(.pm-loading, .status) { left: 48px; right: 48px; }
 ${WITH} .pm-percent { font-size: 40px; }
 ${WITH} .pm-percent b { font-size: 84px; }
-${WITH} .pm-load { height: 10px; background: ${ink(0.7)}; }
+${WITH} .pm-load { height: 10px; background: ${land(0.4)}; }
 `;
 
 export interface LoadingPictures {

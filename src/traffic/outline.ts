@@ -26,9 +26,10 @@ const HALF: Readonly<Record<string, readonly number[]>> = {
   new_short: [1.05, -1.92, 1.2, -1.7, 1.2, 1.49, 1.2, 1.7, 1.05, 1.92],
   new_long: [1.05, -3.07, 1.2, -2.85, 1.2, 2.64, 1.05, 3.07],
   old_front: [0.2, -4.9, 0.696, -4.8, 0.905, -4.68, 1.067, -4.45, 1.16, -4, 1.16, 4.64, 1.03, 4.82],
+  u_front: [0.24, -6.99, 0.95, -6.87, 1.13, -6.75, 1.2, -6.6, 1.3, -5.43, 1.35, -1.66, 1.35, 3.86, 1.32, 6.72, 1.2, 7.02],
 };
 /** The same body under another name. */
-const SAME: Readonly<Record<string, string>> = { car_estate_box: 'car_estate_a', car_taxi: 'car_estate_b', low_tail: 'low_head', low_mid: 'low_short', old_rear: 'old_front' };
+const SAME: Readonly<Record<string, string>> = { car_estate_box: 'car_estate_a', car_taxi: 'car_estate_b', low_tail: 'low_head', low_mid: 'low_short', old_rear: 'old_front', u_rear: 'u_front' };
 
 const whole = new Map<string, readonly number[] | null>();
 

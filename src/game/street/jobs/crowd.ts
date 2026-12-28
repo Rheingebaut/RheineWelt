@@ -1,4 +1,5 @@
 // Who waits at the next stop of a line: a few people beside the mark, off the lane, so that it reads as a stop from afar.
+import { streetOf } from '../../../world/lids';
 import type { WorldApi } from '../../../core/types';
 import type { Figure } from '../../../people/figure';
 import type { Waiting } from './work';
@@ -20,19 +21,20 @@ const SIDE = { from: 2, to: 6.5, step: 0.5 };
 const KERB = 0.6;
 
 /** Their places; empty = the ground is not there yet, or no free place. */
-export function crowdAt(world: Pick<WorldApi, 'standAt' | 'roadLiftAt'>, people: Pick<People, 'room'>, at: Partial<Waiting> & { x: number; z: number }): { x: number; z: number; heading: number }[] {
+export function crowdAt(world: Pick<WorldApi, 'standAt' | 'streetAt' | 'roadLiftAt'>, people: Pick<People, 'room'>, at: Partial<Waiting> & { x: number; z: number; side?: 'left' | 'right'; back?: number }): { x: number; z: number; heading: number }[] {
   const h = at.heading;
   if (h === undefined) return [];
-  const [fx, fz, rx, rz] = [-Math.sin(h), -Math.cos(h), Math.cos(h), -Math.sin(h)];
-  return BACK.flatMap((back, i) => {
+  const k = at.side === 'left' ? -1 : 1;
+  const [fx, fz, rx, rz] = [-Math.sin(h), -Math.cos(h), k * Math.cos(h), -k * Math.sin(h)];
+  return BACK.map((b) => b + (at.back ?? 0)).flatMap((back, i) => {
     for (let side = SIDE.from; side <= SIDE.to; side += SIDE.step) {
       // the lane, and the step from it
       const lane = (d: number): boolean => world.roadLiftAt(at.x - fx * back + rx * d, at.z - fz * back + rz * d) > 0;
       if (lane(side) || lane(side - KERB) || lane(side + KERB)) continue;
       const out = side + (i % 2) * 0.4;
       const [x, z] = [at.x - fx * back + rx * out, at.z - fz * back + rz * out];
-      const y = world.standAt(x, z);
-      if (y !== null && !lane(out) && people.room(x, z, y, [])) return [{ x, z, heading: h + Math.PI / 2 + (i % 3 - 1) * 0.4 }];
+      const y = streetOf(world)(x, z);
+      if (y !== null && !lane(out) && people.room(x, z, y, [])) return [{ x, z, heading: h + (k * Math.PI) / 2 + (i % 3 - 1) * 0.4 }];
     }
     return [];
   });

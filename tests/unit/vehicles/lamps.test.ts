@@ -2,8 +2,13 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { Dents } from '../../../src/crash/dents';
-import { kindOf } from '../../../src/vehicles/kinds';
+import { KINDS, STREET_KINDS, kindOf } from '../../../src/vehicles/kinds';
 import { lampSide } from '../../../src/world/night/lamp-spots';
+
+/** Their lamps are in the model files: tests/play/indicators.spec.ts. */
+const FROM_FILES = new Set(['estate', 'hatch', 'sport', 'offroad', 'van', 'taxi', 'streifenwagen', 'car_small_a', 'car_small_b', 'car_hatch_b', 'car_estate_a', 'car_estate_box', 'car_estate_b', 'car_saloon_a', 'car_suv_b', 'car_van_a']);
+/** Nothing of the kind on these. */
+const WITHOUT = new Set(['bicycle', 'bmx', 'rowboat', 'motorboat', 'helicopter', 'plane']);
 
 const meshes = (o: THREE.Object3D): THREE.Mesh[] => {
   const out: THREE.Mesh[] = [];
@@ -40,6 +45,32 @@ describe('lamps in use', () => {
     setLamp('ind_l', 0);
     setLamp('ind_r', 1);
     expect(Math.min(...lit())).toBeGreaterThan(0);
+  });
+
+  it.each([...KINDS.keys(), ...STREET_KINDS.keys()].filter((id) => !FROM_FILES.has(id) && !WITHOUT.has(id)))('%s: has indicators in front and behind, on both sides', (id) => {
+    const { root, setLamp } = kindOf(id).view(null as never);
+    root.updateMatrixWorld(true);
+    const shines = (m: THREE.MeshStandardMaterial): boolean => m.emissive?.getHex() === 0xff8a10 && m.emissiveIntensity > 0;
+    const always = new Set(meshes(root).map((m) => m.material as THREE.MeshStandardMaterial).filter(shines)); // the letters of a bus
+    for (const side of ['ind_l', 'ind_r']) {
+      setLamp(side, 1);
+      const area = { front: 0, rear: 0 };
+      for (const mesh of meshes(root)) {
+        const m = mesh.material as THREE.MeshStandardMaterial;
+        if (always.has(m) || !shines(m)) continue;
+        const [p, ix] = [mesh.geometry.getAttribute('position'), mesh.geometry.index];
+        const at = (i: number): THREE.Vector3 => new THREE.Vector3().fromBufferAttribute(p, ix?.getX(i) ?? i).applyMatrix4(mesh.matrixWorld);
+        for (let i = 0; i < (ix?.count ?? p.count); i += 3) {
+          const t = new THREE.Triangle(at(i), at(i + 1), at(i + 2));
+          expect(Math.sign(t.a.x)).toBe(side === 'ind_l' ? -1 : 1);
+          area[t.a.z < 0 ? 'front' : 'rear'] += t.getArea() * Math.abs(t.getNormal(new THREE.Vector3()).z); // as seen from straight ahead or behind
+        }
+      }
+      setLamp(side, 0);
+      // ten square centimetres: the little balls on a moped have more
+      expect(area.front).toBeGreaterThan(0.001);
+      expect(area.rear).toBeGreaterThan(0.001);
+    }
   });
 
   it('a car made in code loses the headlight on the worse side, the other stays', () => {

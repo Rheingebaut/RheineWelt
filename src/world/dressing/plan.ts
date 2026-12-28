@@ -1,13 +1,19 @@
 // What stands where in the streets, as plain data: the whole world at once. Pure (no three.js), so the
 // same code runs in the game, in its worker (worker.ts) and in the unit tests.
 import type { GroundAt, KerbLine, ObjectCollision, ParkingRow } from '../../core/types';
+import type { Slab } from '../drives/plan';
 import { RoadIndex, insideRing } from '../lines';
 import { carShape, kitShape, type CarCatalogue, type Decal, type Placed, type StreetCatalogue } from './catalogue';
 import { placeCars, type CarStats } from './place-cars';
+import { kerbGone, sweptBy } from '../tracks/gone';
 import { placeBicycles, placeKit, shelterOutlines, type KitStats } from './place-kit';
+import { chooseCarports, type Carport } from '../carports/choose';
+import { carsUnder } from '../carports/place';
 import { gardenBodies } from './gardens/kit';
 import { graveBodies, placeGraves } from './place-graves';
+import { placeWear } from './place-wear';
 import { placeWeeds, type Weeds } from './place-weeds';
+import { hoopBodies, placePits, type PitPlan } from './pits/place';
 import { placeGraffiti, type Faces, type Graffito } from './place-graffiti';
 import { placePosters, type Poster } from './posters/place';
 import { quarterOf } from './quarter';
@@ -33,7 +39,7 @@ export interface DressingPlan {
   objects: Placed[];
   cars: Placed[];
   decals: Decal[];
-  hedges: { line: number[]; height: number; tile: string; tint?: [number, number, number] }[];
+  hedges: { line: number[]; height: number; tile: string; own?: number }[];
   /** Graves in the cemeteries (place-graves.ts, grave-look.ts). */
   graves: Placed[];
   /** Weeds of `own`; null = switched off. */
@@ -43,6 +49,10 @@ export interface DressingPlan {
   posters: Poster[];
   /** Gardens of the houses of `own`; null = switched off, or the world is planned as a whole. */
   gardens: GardenPart | null;
+  /** Pits of street trees and their hoops (pits/place.ts); null = switched off. */
+  pits: PitPlan | null;
+  /** Carports (../carports/); empty = switched off. */
+  carports: Carport[];
   /** Outlines of buildings that are drawn as bus shelters instead. */
   shelters: number[][];
   stats: DressingStats;
@@ -54,6 +64,8 @@ export interface PlanInput {
   surface: SurfaceMap;
   standAt: GroundAt;
   keepFree?: KeepFree[];
+  /** Paving of drives. */
+  slabs?: readonly Slab[];
   decks?: Deck[];
   /** Place only what reaches into this square (tile-plan.ts). */
   area?: Area;
@@ -72,20 +84,29 @@ export function planDressing(input: PlanInput, on: DressingParts = dressingParts
   const t0 = performance.now();
   const shelters = shelterOutlines(input.tiles);
   const site = new Site(input.tiles, input.edges.kerbs, input.surface, input.standAt, input.keepFree, new Set(shelters.values()), input.decks, input.area);
+  if (on.tracks) {
+    const rails = input.tiles.flatMap((t) => t.rails ?? []);
+    site.gone = kerbGone(rails);
+    site.swept = sweptBy(rails);
+    site.tramBed = sweptBy(rails, 2.8);
+  }
   const plan = placeKit(site, input.kit, shelters, { ...on, signs: input.signs ?? null });
+  if (on.wear && on.fineWeeds) plan.decals.push(...placeWear(site, input.edges.parking));
   const cars = on.parked ? placeCars(site, input.edges.parking, input.cars) : null;
   const bicycles = on.parked ? placeBicycles(site, plan, input.kit) : [];
   const objects = [...plan.placed, ...bicycles];
   const quarter = quarterOf(site, input.tiles);
-  const gardens = on.gardens && input.own ? designGardens({ site, tiles: input.tiles, own: input.own, doors: input.tiles.flatMap((t) => t.doors ?? []), classAt: classesOf(input.tiles, input.own) }) : null;
+  const gardens = on.gardens && input.own ? designGardens({ site, tiles: input.tiles, own: input.own, doors: input.tiles.flatMap((t) => t.doors ?? []), classAt: classesOf(input.tiles, input.own), onePaving: on.onePaving, slabs: input.slabs, groups: on.groups }) : null;
+  const carports = on.carports ? chooseCarports(input.tiles, new Set(shelters.values()), input.own ?? null) : [];
   const own = input.own ?? input.area ?? null;
-  const weeds = on.weeds ? placeWeeds(site, input.tiles, objects, input.kit, quarter, own, input.own ? undefined : Infinity) : null;
-  const graffiti = on.graffiti ? placeGraffiti(site, input.tiles, objects, input.kit, quarter, own, input.faces ?? [], input.quiet ?? []) : [];
-  const posters = on.posters ? placePosters(site, input.tiles, objects, input.kit, quarter, own) : [];
+  const pits = on.pits ? placePits(site, input.tiles, (input.own && classesOf(input.tiles, input.own)) ?? undefined, gardens?.paint ?? null) : null;
+  const weeds = on.weeds ? placeWeeds(site, input.tiles, objects, input.kit, quarter, own, input.own ? undefined : Infinity, pits?.pits, on.fineWeeds) : null;
+  const graffiti = on.graffiti ? placeGraffiti(site, input.tiles, objects, input.kit, quarter, own, input.faces ?? [], input.quiet ?? [], on.shelters) : [];
+  const posters = on.posters ? placePosters(site, input.tiles, objects, input.kit, quarter, own, on.shelters) : [];
   const graves = on.graves === false ? [] : placeGraves(site);
   return {
     objects,
-    cars: cars?.placed ?? [],
+    cars: cars ? [...cars.placed, ...carsUnder(carports, input.cars, input.standAt)] : [],
     decals: plan.decals,
     hedges: plan.hedges,
     graves,
@@ -93,6 +114,8 @@ export function planDressing(input: PlanInput, on: DressingParts = dressingParts
     graffiti,
     posters,
     gardens,
+    pits,
+    carports,
     shelters: [...shelters.values()],
     stats: { kit: plan.stats, cars: cars?.stats ?? null, bicycles: bicycles.length, decals: plan.decals.length, placeMs: performance.now() - t0 },
   };
@@ -116,8 +139,8 @@ function classesOf(tiles: readonly SiteTile[], own: Area): ((x: number, z: numbe
 const LIGHT = /^(wheelie-|bin-green|bicycle-|sign-|stop-sign|guidepost|hydrant-sign|bollard-(redwhite|wood))/;
 
 /** One solid body per object, with what a vehicle does to it. */
-export function collisionOf(plan: Pick<DressingPlan, 'objects' | 'cars'> & { graves?: Placed[]; gardens?: GardenPart | null }, kit: StreetCatalogue, cars: CarCatalogue): ObjectCollision[] {
-  const out: ObjectCollision[] = [...graveBodies(plan.graves ?? []), ...gardenBodies(plan.gardens?.things ?? [])];
+export function collisionOf(plan: Pick<DressingPlan, 'objects' | 'cars'> & { graves?: Placed[]; gardens?: GardenPart | null; pits?: PitPlan | null }, kit: StreetCatalogue, cars: CarCatalogue): ObjectCollision[] {
+  const out: ObjectCollision[] = [...graveBodies(plan.graves ?? []), ...gardenBodies(plan.gardens?.things ?? []), ...hoopBodies(plan.pits?.hoops ?? [])];
   for (const o of plan.objects) {
     const m = kit.models[o.model]!;
     const shape = kitShape(m, o.scale ?? 1, o.scaleX ?? 1);

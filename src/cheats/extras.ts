@@ -1,59 +1,37 @@
-// Everything but the vehicles: flying, money, Ärger, day and night, weather, jumping, car, frame time.
+// Everything but the vehicles: repair, money, Ärger, day and night, weather, frame time, and the jump to the place marked on the map.
 // Each is one entry in the list `Cheats` keeps (src/cheats/index.ts).
 import { explored, uncoverAll } from '../core/explored';
 import { isOn } from '../core/switches';
 import type { Vec3 } from '../core/types';
-import type { MenuItem } from '../game/menu';
 import { TOP_LEVEL, type CareerLevel } from '../game/street/career/rules';
 import type { Car } from '../player/car';
+import { Aircraft } from '../vehicles/air/aircraft';
 import { TwoWheeler } from '../vehicles/two-wheeler';
-import { Flight } from './flight';
 import { createCheatHud, type CheatHud } from './hud';
 import type { Cheats } from './index';
-import { FlightPose } from './pose';
 import { kindOf } from '../vehicles/kinds';
-import { roofTentOf, setRoofTent, type RoofTent } from '../vehicles/roof-tent';
-import { jumpSpot, standSpot, type VehicleSpot } from './spots';
+import { jumpSpot, type VehicleSpot } from './spots';
 import { roomOf } from './vehicles';
 import { nextWeather, type WeatherPort } from './weather';
 
-export interface JumpPlace {
-  id: string;
-  name: string;
-  x: number;
-  z: number;
-  heading?: number;
-}
-
 /** Cents. */
 const MONEY = 10_000;
-const SIGHTS: Record<string, string> = { schloss: 'Schloss Benrath', orangerie: 'Orangerie', annette: 'Schule', bahnhof: 'Bahnhof Benrath' };
 
 export class Extras {
-  private flight: Flight | null = null;
-  private pose = new FlightPose();
   private hud: CheatHud;
   private weather: WeatherPort | null = null;
   private night = false;
-  private unlimited = false;
-  private waypoint: { x: number; z: number } | null = null;
   /** Counts the map jumps: a later one ends the wait of an earlier one for its bridge deck. */
   private jumps = 0;
-  private nextJump = 0;
+  /** The way-point on the map. */
+  private marked: { x: number; z: number } | null = null;
 
   constructor(private cheats: Cheats) {
     const { events, root } = cheats.ctx;
-    this.hud = createCheatHud(root, events);
+    this.hud = createCheatHud(root);
     cheats.add(
-      { id: 'fly', name: 'Fliegen', info: 'abheben; nochmal: landen', word: 'hochhaus', pad: ['up', 'up', 'triangle'], on: () => this.flying, run: () => this.toggleFlight() },
-      { id: 'jump', name: 'Springen', info: 'zur Markierung auf der Karte, sonst reihum', word: 'huschhusch', pad: ['up', 'right', 'triangle'], run: () => this.jumpOn() },
-      {
-        id: 'map', name: 'Auf der Karte springen', info: 'Karte auf, irgendwo hinklicken, da sein', word: 'zauberfinger', pad: ['right', 'right', 'triangle'],
-        run: () => (events.emit('map.toggle', { jump: true }), null), // counts once he jumped
-      },
-      { id: 'mend', name: 'Fahrzeug heil und auf die Räder', info: 'das nächste, das da steht', word: 'flickflack', pad: ['up', 'down', 'square'], run: () => this.mend() },
-      { id: 'tent', name: 'Dachzelt', info: 'auf dem großen Geländewagen: drauf, auf, ab', word: 'dachzelt', pad: ['down', 'up', 'square'], stay: true, run: () => this.tent() },
-      { id: 'speed', name: 'Motor ohne Grenze', info: 'zieht immer weiter', word: 'zackzack', pad: ['right', 'up', 'circle'], stay: true, on: () => this.unlimited, run: () => this.setUnlimited(!this.unlimited) },
+      { id: 'mend', name: 'Fahrzeug reparieren', info: 'Blech, Reifen und Motor wie neu, und wieder auf die Räder', word: 'flickflack', pad: ['up', 'down', 'square'], stay: true, run: () => this.mend() },
+      { id: 'jump', name: 'Zur Markierung springen', info: 'zum Wegpunkt auf der Karte; das Fahrzeug kommt mit', word: 'huschhusch', pad: ['up', 'right', 'triangle'], run: () => this.jumpToMark() },
       { id: 'money', name: '100 € auf die Hand', info: 'fragt keiner nach', word: 'zuschuss', pad: ['down', 'right', 'circle'], stay: true, run: () => this.money() },
       { id: 'calm', name: 'Ärger weg', info: 'keiner war’s', word: 'schuldlos', pad: ['down', 'down', 'circle'], stay: true, run: () => this.calm() },
       { id: 'career', name: 'Karriere: ein Level weiter', info: 'die Rennen der nächsten Stufe, ohne die Siege', word: 'aufstieg', pad: ['up', 'right', 'circle'], stay: true, run: () => this.levelUp() },
@@ -69,104 +47,38 @@ export class Extras {
       });
     }
     events.on('look.preset', ({ preset }) => (this.night = preset === 'night'));
-    events.on('waypoint.changed', ({ target }) => (this.waypoint = target));
+    events.on('waypoint.changed', ({ target }) => (this.marked = target));
     events.on('map.jump', (at) => void this.jumpPrepared(at));
-    events.on('player.entered_vehicle', () => this.applySpeed());
-    events.on('arcade.start', () => this.flight?.landNow()); // one in the open world has put him at its start already
-  }
-
-  // ---------------------------------------------------------------- flying
-  get flying(): boolean {
-    return this.flight !== null;
-  }
-
-  private toggleFlight(): string | null {
-    if (!this.flight) return this.fly(true) ? 'Abgehoben' : null;
-    this.flight.land();
-    return 'Landung';
-  }
-
-  /** Off = glides down to the nearest free ground (up to 3.5 s). */
-  fly(on: boolean): boolean {
-    const { player } = this.cheats.ctx;
-    if (!on) {
-      this.flight?.land();
-      return true;
-    }
-    if (this.flight) return true;
-    if (!player.walker) return false;
-    if (player.mode === 'car' && !player.exitVehicle()) {
-      this.cheats.say('Hier kommst du nicht raus');
-      return false;
-    }
-    const { input } = player;
-    this.flight = player.mover = new Flight(
-      this.cheats.land,
-      player.walker,
-      () => {
-        const c = input.controls();
-        const up = c.jump || input.actionDown('fire') ? 1 : 0;
-        const down = input.actionDown('decline') || input.actionDown('aim') ? 1 : 0;
-        return { ahead: c.forward, right: c.right, up: up - down, fast: c.run, view: player.cam.yaw };
-      },
-      () => {
-        this.flight = null;
-        player.mover = null;
-        this.pose.release();
-        this.hud.flying(false);
-      },
-      (figure, dt, f) => {
-        this.pose.draw(figure, dt, f);
-        this.hud.height(this.height(), f.speed() * 3.6);
-      },
-    );
-    this.hud.flying(true);
-    return true;
-  }
-
-  /** Metres above the ground straight below. */
-  height(): number {
-    const p = this.cheats.ctx.player.walker?.curr;
-    return p ? Math.max(0, p.y - (this.cheats.land.groundAt(p.x, p.z) ?? p.y)) : 0;
   }
 
   // ---------------------------------------------------------------- the car
-  private nearest(fits: (car: Car) => boolean = () => true): Car | undefined {
+  private nearest(): Car | undefined {
     const { player } = this.cheats.ctx;
     const at = player.getPosition();
-    const cars = player.cars().map(({ car }) => ({ car, p: car.position() })).filter((c) => fits(c.car));
+    const cars = player.cars().map(({ car }) => ({ car, p: car.position() }));
     const far = ({ p }: { p: Vec3 }): number => Math.hypot(p.x - at.x, p.z - at.z);
     return cars.sort((a, b) => far(a) - far(b))[0]?.car;
   }
 
+  /** The vehicle he sits in, else the nearest of his: dents, tyres and engine as new. One that lies or hangs is put on its
+   * wheels; one that drives goes on driving. */
   private mend(): string | null {
     const { player } = this.cheats.ctx;
     const car = player.mode === 'car' ? player.cars()[0]?.car : this.nearest();
-    if (!car) return null;
-    const p = car.position();
-    car.placeUpright(p.x, p.z, car.heading(), p.y - car.rideHeight);
+    if (!car) {
+      this.cheats.say('Hier steht keins von deinen Fahrzeugen');
+      return null;
+    }
+    const lying = car instanceof TwoWheeler && car.lying;
+    const hangs = car.speed() < 1 && car.wheelsOnGround() === 0;
+    if (!(car instanceof Aircraft && car.airborne()) && (lying || hangs || car.upY() < 0.8)) {
+      const p = car.position();
+      car.placeUpright(p.x, p.z, car.heading(), p.y - car.rideHeight);
+    }
     if (car instanceof TwoWheeler) car.pickUp();
     car.damage = null;
-    return 'Wie neu, und steht wieder';
-  }
-
-  /** The goal car's roof tent, before the story awards it: off, closed box, open tent, off again. */
-  private tent(): string {
-    const car = this.nearest((c) => c.profile.id === 'suv_turbo');
-    if (!car) return 'Dafür braucht es den großen Geländewagen (wuchtbrumme)';
-    const next = ({ off: 'closed', closed: 'open', open: 'off' } as const satisfies Record<RoofTent, RoofTent>)[roofTentOf(car)];
-    if (!setRoofTent(car, next)) return 'Erst anhalten, dann aufklappen';
-    return next === 'off' ? 'Dachzelt ab' : next === 'closed' ? 'Dachzelt drauf, zugeklappt' : 'Dachzelt aufgeklappt';
-  }
-
-  setUnlimited(on: boolean): string {
-    this.unlimited = on;
-    this.applySpeed();
-    return on ? 'Keine Grenze mehr' : 'Wieder normal schnell';
-  }
-
-  private applySpeed(): void {
-    for (const c of this.cheats.ctx.player.cars()) c.car.unlimited = this.unlimited;
+    player.mendVehicle(player.vehicleDamage()); // changes nothing on the one driven last, but saves all of them
+    return `${kindOf(car.profile.id).name}: wie neu`;
   }
 
   // ---------------------------------------------------------------- money, Ärger, day, weather
@@ -210,38 +122,14 @@ export class Extras {
   }
 
   // ---------------------------------------------------------------- jumping
-  /** Sights first, then the places of the game; only what lies in the loaded area. */
-  places(): JumpPlace[] {
-    const { content, world } = this.cheats.ctx;
-    const sights = (world.manifest?.landmarks ?? []).filter((l) => SIGHTS[l.name]).map((l) => ({ id: `sight:${l.name}`, name: SIGHTS[l.name]!, x: l.anchor[0], z: l.anchor[2] }));
-    const places = [...content.places.values()].map(({ id, name, x, z, heading }) => ({ id, name, x, z, heading }));
-    const b = world.bounds;
-    return [...sights, ...places].filter((p) => p.x >= b.x0 && p.x <= b.x1 && p.z >= b.z0 && p.z <= b.z1);
+  /** Null in any case: it counts, and says so, once he has landed (`jumpAnywhere`). */
+  private jumpToMark(): null {
+    if (this.marked) void this.jumpPrepared(this.marked);
+    else this.cheats.say('Setz erst einen Wegpunkt auf der Karte');
+    return null;
   }
 
-  openPlaces(): void {
-    const rows = (): MenuItem[] =>
-      this.places().map((p) => ({ id: `place:${p.id}`, label: p.name, detail: '', enabled: true, run: () => (this.cheats.ctx.game.closeList(), void this.jumpTo(p.id)) }));
-    this.cheats.ctx.game.openList({ id: 'cheat-places', title: 'Hinspringen', verb: 'hin da', rows });
-  }
-
-  private jumpOn(): string | null {
-    if (this.waypoint) return this.jumpNear({ ...this.waypoint, name: 'Markierung' });
-    const places = this.places();
-    const p = places[this.nextJump++ % places.length];
-    return p ? this.jumpNear(p) : null;
-  }
-
-  /** Puts the player on free ground at a place, with the car if he sits in one. */
-  jumpTo(id: string): boolean {
-    const p = this.places().find((o) => o.id === id);
-    if (!p) throw new Error(`no place "${id}"; there are: ${this.places().map((o) => o.id).join(', ')}`);
-    const text = this.jumpNear(p);
-    if (text) this.cheats.done('jump', text);
-    return text !== null;
-  }
-
-  /** The jump from the map: the place is made ready over several pictures first, instead of in one that lasts seconds. */
+  /** To the way-point or the point picked on the map: the place is made ready over several pictures first, instead of in one that lasts seconds. */
   private async jumpPrepared(at: { x: number; z: number }): Promise<void> {
     const { player, world } = this.cheats.ctx;
     const jump = ++this.jumps;
@@ -277,7 +165,7 @@ export class Extras {
     const back = { ...player.getPosition(), heading: player.getHeading() };
     const first: { x: number; z: number; heading: number; y?: number } = spot ?? { x: road!.x, z: road!.z, heading: road!.heading, ...(deck && { y: deck.y }) };
     player.teleport(first.x, first.z, first.heading, first.y);
-    this.cheats.done('map', 'Schwupp, da bist du');
+    this.cheats.done('jump', 'Schwupp, da bist du');
     const onIt = (s: VehicleSpot | null): boolean => !!s && (!deck || (s.y ?? -Infinity) >= deck.y - 1.5);
     if (!onIt(spot)) {
       let tries = 0;
@@ -301,20 +189,7 @@ export class Extras {
     return true;
   }
 
-  private jumpNear(at: { x: number; z: number; name: string; heading?: number }): string | null {
-    const { player } = this.cheats.ctx;
-    const ground = standSpot(this.cheats.land, at.x, at.z);
-    const heading = at.heading ?? player.getHeading();
-    const spot: Pick<VehicleSpot, 'x' | 'y' | 'z'> | null = !ground || player.mode === 'foot' ? ground : this.cheats.vehicleSpotAt({ ...ground, heading }, player.cars()[0]!.kind);
-    if (!spot) {
-      this.cheats.say(`Bei „${at.name}“ ist kein Platz`);
-      return null;
-    }
-    player.teleport(spot.x, spot.z, heading, spot.y);
-    return `Schwupp: ${at.name}`;
-  }
-
   state(): Record<string, unknown> {
-    return { flying: this.flying, landing: this.flight?.landing ?? false, height: this.height(), unlimited: this.unlimited, night: this.night, frames: this.hud.framesShown(), weather: this.weather?.current() ?? null, places: this.places().map((p) => p.id) };
+    return { night: this.night, frames: this.hud.framesShown(), weather: this.weather?.current() ?? null };
   }
 }

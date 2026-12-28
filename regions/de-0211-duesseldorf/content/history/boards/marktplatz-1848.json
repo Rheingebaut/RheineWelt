@@ -1,0 +1,18 @@
+{
+  "id": "marktplatz-1848",
+  "title": "Marktplatz: Revolution 1848",
+  "when": "1848/49",
+  "x": -6552,
+  "z": -8322,
+  "to": 85,
+  "text": [
+    "Im März 1848 wehte am Rathaus die Fahne Schwarz-Rot-Gold. Sie stand für ein geeintes Land mit Verfassung und gewählten Abgeordneten. Bürger gründeten eine eigene Wehr und wählten Lorenz Cantador, den Chef des Schützenvereins, zu ihrem Anführer.",
+    "Im November verhängte die preußische Regierung den Belagerungszustand über die Stadt. Im Mai 1849 bauten Aufständische in der Altstadt Barrikaden. Soldaten schlugen den Aufstand nieder. Mindestens 14 Menschen starben.",
+    "Vieles, was damals gefordert wurde, steht heute im Grundgesetz."
+  ],
+  "sources": [
+    "Wikipedia: Lorenz Cantador; Geschichte der Stadt Düsseldorf",
+    "Stadtarchiv Düsseldorf, Zeitleiste: 1848–1849"
+  ],
+  "review": "draft"
+}

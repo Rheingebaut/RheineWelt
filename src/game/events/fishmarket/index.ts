@@ -3,7 +3,7 @@
 // in time. Rules: rules.ts, stalls: stalls.ts, people: people.ts, places and words: content/fishmarket/market.json of the region.
 import * as THREE from 'three';
 import def from '@region/content/fishmarket/market.json';
-import { KEY_LABELS, prompt } from '../../../core/actions';
+import { prompt } from '../../../core/actions';
 import { compassToHeading } from '../../../core/coords';
 import { wood } from '../../../world/riverside/build';
 import { bankMaterial } from '../../../world/riverside/look';
@@ -24,7 +24,7 @@ const SETTS_UP = 0.05;
 const BUILD = 230;
 const LEAVE = 340;
 /** Seconds before the first cry. */
-const READY = 2.4;
+const READY = 4;
 /** Metres round the start in which E joins. */
 const NEAR = 4;
 const EYES = 1.62;
@@ -55,12 +55,22 @@ export class FishMarket implements EventPart {
   private word = '';
   private wordFor = 0;
   private cry = 0;
+  /** The keys for walking left and right that are down. */
+  private held = { left: false, right: false };
 
   constructor(private c: EventContext) {
     this.way = new WayIn(c, def.event, def.text.banner, this.start);
     c.actions.push((key) => this.action(key));
     c.player.input.onAction('drumLeft', () => this.press('left'));
     c.player.input.onAction('drumRight', () => this.press('right'));
+    // A and D or the arrows are the hands as well, and R1 beside L1 on the controller
+    c.player.input.onAction('handbrake', () => c.player.input.device === 'pad' && this.press('right'));
+    c.events.on('input.aim', ({ move, legs }) => {
+      const [left, right] = [legs?.left ?? move.x < -0.5, legs?.right ?? move.x > 0.5];
+      if (left && !this.held.left) this.press('left');
+      if (right && !this.held.right) this.press('right');
+      this.held = { left, right };
+    });
     c.player.input.onAction('fire', () => this.playing && this.auction?.done && this.begins());
     c.events.on('input.decline', () => this.stop());
     const m = new Shape();
@@ -252,7 +262,7 @@ export class FishMarket implements EventPart {
     player.teleport(this.start.x, this.start.z, this.facing);
     player.setInputMode('arcade');
     events.emit('hud.quiet', { on: true });
-    events.emit('arcade.start', { id: 'tüten', name: def.text.name, rule: def.text.rule, keys: [`${KEY_LABELS.drumLeft} – linke Hand`, `${KEY_LABELS.drumRight} – rechte Hand`, `${prompt('decline')} – aufhören`], world: true });
+    events.emit('arcade.start', { id: 'tüten', name: def.text.name, rule: def.text.rule, keys: [`${this.key('left')} – linke Hand`, `${this.key('right')} – rechte Hand`, `${prompt('decline')} – aufhören`], world: true });
     this.begins();
   }
 
@@ -278,6 +288,12 @@ export class FishMarket implements EventPart {
   /** The way from the player to the crier, radians. */
   private get facing(): number {
     return Math.atan2(this.start.x - this.trailer.x, this.start.z - this.trailer.z);
+  }
+
+  /** What a hand's key is called on the device in use; F and J do it as well. */
+  private key(hand: Hand): string {
+    const [left, right] = this.c.player.input.device === 'pad' ? ['L1', 'R1'] : ['A', 'D'];
+    return hand === 'left' ? left! : right!;
   }
 
   private press(hand: Hand): void {
@@ -335,12 +351,15 @@ export class FishMarket implements EventPart {
       this.bag.position.set(from.x + (tx - from.x) * flight, from.y + (y - 0.28 - from.y) * flight + high, from.z + (tz - from.z) * flight);
       this.bag.rotation.set(flight * 5, h, flight * 3);
     }
-    const near = flight !== null && Math.abs(a.time - a.now.flies) < 0.16;
+    // the side and its key as long as it flies, and a word when it is there
+    const key = this.key(a.now.hand);
+    const side = a.now.hand === 'left' ? 'links' : 'rechts';
+    const tip = flight === null ? '' : a.ripe ? `Jetzt: ${key}!` : a.up === a.now.hand ? 'Zu früh, aber die Hand ist oben' : `Sie kommt ${side}: gleich ${key} drücken`;
     this.c.events.emit('arcade.state', {
       countdown: this.wait > 0 ? Math.ceil(this.wait) : null, score: a.points, left: Math.max(0, COUNT - a.index), total: COUNT, crosshair: false, cover: 0,
-      bars: a.done ? [] : [{ id: 'bag', label: 'Tüte', value: flight === null ? 0 : Math.min(1, flight), text: flight === null ? '' : a.now.hand === 'left' ? 'links' : 'rechts', alarm: near }],
-      note: this.wordFor > 0 ? this.word : a.phase === 'calls' && this.wait <= 0 ? def.text.cries[this.cry % def.text.cries.length]! : '',
-      ...(near && { big: KEY_LABELS[a.now.hand === 'left' ? 'drumLeft' : 'drumRight'] }),
+      bars: a.done ? [] : [{ id: 'bag', label: 'Tüte', value: flight === null ? 0 : Math.min(1, flight), text: flight === null ? '' : side, alarm: a.ripe }],
+      note: tip || (this.wordFor > 0 ? this.word : a.phase === 'calls' && this.wait <= 0 ? def.text.cries[this.cry % def.text.cries.length]! : ''),
+      ...(flight !== null && { big: key }),
     });
   }
 

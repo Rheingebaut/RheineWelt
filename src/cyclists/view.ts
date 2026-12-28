@@ -12,6 +12,7 @@ import { MAT, Sketch, paint } from '../vehicles/sketch';
 import { bicycleView } from '../vehicles/models/two-wheels';
 import type { VehicleView } from '../vehicles/view';
 import type { Rider } from './crowd';
+import { inMirrors } from '../world/mirror-view';
 
 /** Metres up to which the full bicycle is drawn, the detailed figure, and anything at all. */
 const FULL = 30;
@@ -135,9 +136,9 @@ export class CyclistsView {
       const [dx, dy, dz] = [r.v.x - camera.position.x, r.v.y + 0.9 - camera.position.y, r.v.z - camera.position.z];
       const away = Math.hypot(dx, dy, dz);
       // a little more than the picture: shadows, and a rider lying beside his bicycle
-      const inside = away < REACH && (away < 9 || offView(dx, dy, dz, away, this.forward) < half + Math.asin(Math.min(1, 3 / away)));
+      const inside = away < REACH && (away < 9 || offView(dx, dy, dz, away, this.forward) < half + Math.asin(Math.min(1, 3 / away)) || inMirrors(r.v.x, r.v.z, 1, 40));
       this.move(s, dt);
-      this.bicycle(s, away, inside);
+      this.bicycle(s, away, inside && !s.figure?.waiting); // it waits for its rider, but not for one who never comes: it is solid
       this.person(s, away, inside, dt);
       this.carry(s, inside && away < 60);
     }

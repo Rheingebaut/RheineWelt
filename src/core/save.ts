@@ -34,6 +34,8 @@ export interface SaveSections {
   cartwheel: unknown;
   /** Strokes on the beer mat and the round (src/game/events/pubs). */
   pubs: unknown;
+  /** History boards found and read, and the titles for it (src/game/history/). */
+  history: unknown;
 }
 
 const KEY = REGION.saveKey ?? `rheinewelt.save.v1.${REGION.id}`;

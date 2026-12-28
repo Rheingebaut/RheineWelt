@@ -10,7 +10,7 @@ import { somebody, type Crowds, type Lot, type Reveller } from '../shared/crowd'
 import { clock } from '../shared/crowd/material';
 import type { MoveName } from '../shared/crowd/moves';
 import { Lettering, paintMaterial, Workshop } from '../shared/paint';
-import { garland } from './stands';
+import { buildStall, garland, STALL } from './stands';
 
 /** Numbers by chance that are the same every time. */
 export function dice(seed: number): () => number {
@@ -43,6 +43,8 @@ export function patch(at: Place, x: readonly [number, number], z: readonly [numb
   };
 }
 
+/** Shares of a packed crowd that are left out from so many metres on (`Reveller.until`). */
+const THIN = [[0.45, 13], [0.65, 24]] as const;
 /** Places looked at before the next pause: each asks the walls. */
 const PAUSE = 60;
 
@@ -120,9 +122,39 @@ export class Kit {
         const at = { x: x + (random() - 0.5) * 0.24, z: z + (random() - 0.5) * 0.24 };
         if (chance > share || taken.some((t) => t(at.x, at.z)) || keep.some(([a, b, r]) => Math.hypot(a - at.x, b - at.z) < r)) continue;
         const y = this.room(at.x, at.z);
-        if (y !== null) list.push(somebody(random, { ...at, y, heading: eye(at.x, at.z) + (random() - 0.5) * 0.6 }, moves));
+        if (y === null) continue;
+        const p = somebody(random, { ...at, y, heading: eye(at.x, at.z) + (random() - 0.5) * 0.6 }, moves);
+        const lot = (p.chance * 97.3) % 1;
+        list.push({ ...p, until: THIN.find(([share]) => lot < share)?.[1] });
       }
     }
+  }
+
+  /** Beer stalls with two who pour and a few who drink. One that has no room is left out. What comes back is their ground. */
+  stalls(list: readonly (Place & { text: string })[], people: Reveller[], random: () => number): Taken[] {
+    const ground: Taken[] = [];
+    for (const s of list) {
+      const h = compassToHeading(s.to);
+      const half = STALL.wide / 2;
+      if ([-half, 0, half + 0.6].some((x) => [0, STALL.deep].some((z) => this.room(out(s, h, x, z).x, out(s, h, x, z).z) === null))) {
+        console.warn('carnival: no room for the stall', s.text);
+        continue;
+      }
+      const w = this.workshop();
+      buildStall(w, s.text);
+      this.mesh(w, 'beer stall', new THREE.Vector3(s.x, this.ground(s.x, s.z), s.z), h);
+      this.solid(s, [-half, half + 0.6], [0, STALL.deep], 2.6);
+      const guest = (x: number, z: number, turn: number, costume: string | null, move: MoveName): void => {
+        const at = out(s, h, x, z);
+        const p = somebody(random, { ...at, y: this.ground(at.x, at.z), heading: h + turn }, [move]);
+        people.push(costume ? { ...p, costume } : p);
+      };
+      guest(-0.35, 0.95, 0.1, 'chef', 'idle');
+      guest(0.6, 1.0, -0.2, 'gent', 'clap');
+      for (let i = 0; i < 5; i++) guest(-half + 0.2 + i * 0.68, -0.55 - (i % 2) * 0.25, Math.PI + (random() - 0.5) * 1.6, null, i % 4 ? 'beer' : 'idle');
+      ground.push(patch(s, [-half - 0.4, half + 1], [-1.25, STALL.deep + 0.3]));
+    }
+    return ground;
   }
 
   garlands(list: readonly (readonly (readonly number[])[])[], base: THREE.Vector3): void {

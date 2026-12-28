@@ -44,7 +44,8 @@ export class AirGrid {
 
   private at(x: number, y: number, z: number): number {
     const [a, b, c] = this.n;
-    return x < 0 || y < 0 || z < 0 || x >= a || y >= b || z >= c ? -1 : (z * b + y) * a + x;
+    // asked this way round, NaN is outside too
+    return x >= 0 && y >= 0 && z >= 0 && x < a && y < b && z < c ? (z * b + y) * a + x : -1;
   }
 
   /** Fills the boxes a triangle goes through; nine numbers. */
@@ -63,10 +64,12 @@ export class AirGrid {
 
   private look(c: number, x: number, y: number, z: number): void {
     this.state[c] = 1;
+    const longest = 2 * (this.n[0] + this.n[1] + this.n[2]);
     for (const d of RAYS) {
       let [px, py, pz] = [x + 0.5, y + 0.5, z + 0.5];
       let out = false;
-      for (;;) {
+      // no ray stays longer in the grid than this, whatever comes in: the game must never wait here for ever
+      for (let step = 0; step < longest; step++) {
         px += d[0];
         py += d[1];
         pz += d[2];
@@ -91,6 +94,7 @@ export class AirGrid {
   }
 
   private openAt(p: THREE.Vector3, n: THREE.Vector3, off: number): number | null {
+    if (!Number.isFinite(p.x + p.y + p.z + n.x + n.y + n.z)) return null;
     const [x, y, z] = [(p.x + n.x * off - this.low.x) / CELL - 0.5, (p.y + n.y * off - this.low.y) / CELL - 0.5, (p.z + n.z * off - this.low.z) / CELL - 0.5];
     const [i, j, k] = [Math.floor(x), Math.floor(y), Math.floor(z)];
     const [a, b, c] = [n.x < 0 ? 1 : 0, n.y < 0 ? 3 : 2, n.z < 0 ? 5 : 4];

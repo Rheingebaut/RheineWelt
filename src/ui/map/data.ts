@@ -12,11 +12,13 @@ import { businessName, placeName } from '../../core/names';
 import type { Bounds, TileData } from '../../core/types';
 import type { SymbolKind } from './symbols';
 
+/** Points one after another: x, z, x, z, … */
+export type Line = ArrayLike<number>;
 /** Three widths of streets, and paths. */
 export type Tier = 'major' | 'minor' | 'small' | 'path';
 
 export interface MapStreet {
-  line: readonly number[];
+  line: Line;
   tier: Tier;
   /** Metres. */
   width: number;
@@ -54,14 +56,14 @@ export interface MapData {
   streets: MapStreet[];
   /** Tunnels for cars: drawn dashed, and in full on the small map of somebody who is in one. */
   tunnels: MapStreet[];
-  rails: (readonly number[])[];
+  rails: Line[];
   /** A surface has `rings` (outline, then holes), a stream has `line`. */
-  water: { rings?: readonly (readonly number[])[]; line?: readonly number[]; width?: number }[];
-  areas: { rings: readonly (readonly number[])[]; look: AreaLook }[];
+  water: { rings?: readonly Line[]; line?: Line; width?: number }[];
+  areas: { rings: readonly Line[]; look: AreaLook }[];
   /** Outlines of buildings, or of whole blocks. */
-  blocks: (readonly number[])[];
-  /** The same for the squares of a large world: read when they are painted for the first time. */
-  later: { square: Bounds; blocks: () => (readonly number[])[] }[];
+  blocks: Line[];
+  /** The same for the squares of a large world: read when they are handed to whoever paints. */
+  later: { square: Bounds; blocks: () => Line[] }[];
   places: MapPlace[];
   marks: MapMark[];
 }

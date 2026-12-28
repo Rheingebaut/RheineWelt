@@ -15,6 +15,9 @@ Every square within 110 m of a motorway inside the boxes that the joined world d
 carriageways as clean ribbons (chains.py), drawn and solid, on the ground and on bridges alike; the terrain is
 cut and filled to them. Where a road comes out of a square that is there already it meets that square's ground.
 The result is a world part of its own (same formats, no houses, no `roads/`), for tools/mix_world.py --around.
+
+A part that goes on from motorways baked earlier: `--pin <their alignment.json>` (several times, the first part first). The carriageways both have keep the heights of that
+file, and in the old squares their paving counts, not the ground hidden 10 cm under it.
 """
 import argparse
 import json
@@ -41,6 +44,8 @@ import merge
 
 sys.path.append(str(Path(__file__).resolve().parents[2]))
 import own_folder
+sys.path.append(str(Path(__file__).resolve().parent / "structures"))
+from lines import line_of
 
 CREDITS = ["Geobasis NRW, Datenlizenz Deutschland – Zero – 2.0", "© OpenStreetMap contributors, ODbL 1.0"]
 OSM = CREDITS[1]
@@ -51,6 +56,7 @@ SLOPE = 0.62
 #: the cross section outside the paving, metres: guard rail, end of the rounded shoulder
 RAIL, CREST = 0.5, 3.4
 NEAR = 110
+LID = 12  # metres the hill over a tunnel is closed beyond the paving
 smooth = lambda v: (lambda x: x * x * (3 - 2 * x))(np.clip(v, 0, 1))
 
 
@@ -60,6 +66,13 @@ class Ground:
     def __init__(self, folders, world, have):
         self.files = {tuple(map(int, f.name.split("_")[2:4])): f for d in folders for f in Path(d).glob("dgm1_32_*.tif")}
         self.grid, self.world, self.have, self.own = {}, world, have, {}
+        self.paved = lambda q: np.full(len(q), np.nan)  # height of a road baked earlier (`--pin`)
+        self.floor = me.Floor(Path(world))
+
+    def top(self, q, h):
+        """`h` = ground of an old square at points; on the paving of an earlier part that paving, less the 2 cm every road lies over the ground."""
+        y = self.paved(q)
+        return np.where(np.isnan(y), h, y - 0.02)
 
     def km(self, k):
         if k not in self.grid:
@@ -106,7 +119,7 @@ class Ground:
             t = f"{k[0]}_{k[1]}"
             if t in self.have:
                 m = (ix == k[0]) & (iz == k[1])
-                out[m] = bil(self.tile(t), (q[m] - [k[0] * T, k[1] * T]) / 2)
+                out[m] = self.top(q[m], bil(self.tile(t), (q[m] - [k[0] * T, k[1] * T]) / 2))
         return out
 
     def border(self, q):
@@ -118,7 +131,23 @@ class Ground:
                     t = f"{int((x + dx) // T)}_{int((z + dz) // T)}"
                     if np.isnan(out[i]) and t in self.have:
                         out[i] = bil(self.tile(t), np.array([[(x - (x + dx) // T * T) / 2, (z - (z + dz) // T * T) / 2]]))[0]
-        return out
+        if not len(q):
+            return out
+        y = self.floor.height(q, out + 0.3, 0.5)  # the paving that lies there, also beside the earlier part's lines
+        gap = np.isnan(y) & self.floor.near(q, out, 3)  # between its triangles: the places beside it know better than the ground there
+        return np.where(np.isnan(y), np.where(gap, np.nan, self.top(q, out)), y - 0.02)
+
+
+def past_end(c, q, cut):
+    """Distance along and height of a chain's paving at points, NaN beside it. `cut` = whether its start and its end lie on the border of the squares:
+    there the paving goes on to the border, which cuts it aslant, so half its width lies past the last station."""
+    s, lat, off = c.local(q)
+    last = s > c.s[-1] / 2
+    room = np.where(last, cut[1], cut[0]) * 1.2 * np.maximum(c.val("wl", s), c.val("wr", s)) + 0.01
+    beside = np.minimum(c.val("wl", s) + lat, c.val("wr", s) - lat) > -0.05
+    k = min(3, len(c.s) - 1)
+    grade = np.where(last, c.h[-1] - c.h[-1 - k], c.h[0] - c.h[k]) / (k * c.ds)
+    return s, np.where(beside & (off < room), c.val("h", s) + np.where(off > 0.01, off * grade, 0), np.nan)
 
 
 def bil(h, q):
@@ -134,7 +163,7 @@ class Corridor:
         self.a = a
         self.world = a.world
         self.man = json.loads((a.world / "manifest.json").read_text())
-        self.have = {t["id"] for t in self.man["tiles"]}
+        self.have = {t["id"] for t in self.man["tiles"]} - set(getattr(a, "renew", ()))
         strip = pickle.load(open(a.strip, "rb"))
         self.ways, self.areas, self.nodes = strip["ways"], strip["areas"], strip["nodes"]
         fast = [w for w in self.ways if ch.kind_of(w[1]) in ("main", "link") and len(w[2]) > 1]
@@ -161,9 +190,81 @@ class Corridor:
         self.seam = self.region.boundary.intersection(self.old.boundary) if around else shapely.LineString()
         shapely.prepare(self.region)
         self.ground = Ground(a.dgm, a.world, self.have)
+        self.earlier = []
+        if a.pin:
+            near = self.region.buffer(300)
+            shapely.prepare(near)
+            self.earlier = [line_of(l) for f in a.pin for l in json.loads(f.read_text())["lines"] if l["kind"] in ("main", "link", "road") and near.intersects(shapely.LineString(list(zip(l["x"], l["z"]))))]
+            self.ground.paved = self.earlier_paving
         self.log = lambda *x: print(*x, flush=True)
         self.every = set(self.tiles)
         self.log(len(self.tiles), "squares:", " ".join(self.tiles[:40]))
+
+    def earlier_paving(self, q):
+        out = np.full(len(q), np.nan)
+        for c in self.earlier:
+            m = np.flatnonzero(np.isnan(out))
+            if not len(m):
+                break
+            s, y = past_end(c, q[m], [self.seam.distance(shapely.Point(c.p[e])) < 1 for e in (0, -1)] if not self.seam.is_empty else (False, False))
+            on = ~np.isnan(y) & ~c.flag("bridge", s) & ~c.flag("tunnel", s)
+            out[m[on]] = y[on]
+        return out
+
+    def give_way(self):
+        """A street beside a motorway or slip road at another height keeps off its paving: it becomes narrower there, down to 1.6 m on that side."""
+        fast, cross = [c for c in self.chains if c.kind in ("main", "link")], {(int(u), int(l)) for u, _, l, _ in self.over}
+        for c in self.chains:
+            if c.kind != "road":
+                continue
+            line, cut = c.line().buffer(12), 0
+            for o in fast:
+                if (c.i, o.i) in cross or (o.i, c.i) in cross or not o.line().intersects(line):
+                    continue
+                for side, name in ((-1, "wl"), (1, "wr")):
+                    for _ in range(12):
+                        w = getattr(c, name)
+                        q = c.p + c.n * (side * (w + 0.35))[:, None]
+                        s, _, off = o.local(q)
+                        gap = np.abs(o.val("h", s) - c.h)
+                        m = (o.inside(q) > 0) & (off < 0.01) & (gap > 0.3) & (gap < 5.5) & (w > 1.6)
+                        if not m.any():
+                            break
+                        cut += int(m.sum())
+                        setattr(c, name, np.where(m, np.maximum(1.6, w - 0.15), w))
+            if cut:
+                self.log(f"  street {c.ways[c.way[len(c.way) // 2]][0]} made narrower beside a slip road or motorway")
+
+    def pinned(self):
+        """Stations of the carriageways that an earlier part has too, with their height there."""
+        out, worst = [], 0.0
+        old = defaultdict(list)  # a carriageway may lie in several earlier parts, in each over another length
+        for e in self.earlier:
+            if e.kind == "main":
+                for w in e.ways:
+                    old[w["id"]].append(e)
+        for c in self.chains:
+            if c.kind != "main":
+                continue
+            done = np.zeros(len(c.s), bool)
+            for o in {id(e): e for w in c.ways for e in old[f"w{w[0]}"]}.values():
+                s, lat, off = o.local(c.p)
+                m = (np.abs(lat) < 1.5) & (off < 0.01) & ~done
+                done |= m
+                worst = max(worst, float(np.abs(lat[m]).max(initial=0)))
+                out += [(c, int(i), float(y)) for i, y in zip(np.flatnonzero(m), o.val("h", s[m]))]
+            # the terrain model shows the roof of a gallery as ground: the road in it lies as high as the carriageway beside it
+            roof = np.array([w[1].get("_gallery") == "yes" for w in c.ways])[c.way] & ~done
+            for i in np.flatnonzero(roof):
+                near = [(abs(float(lat[0])), float(o.val("h", s)[0])) for o in self.earlier if o.kind == "main" for s, lat, off in [o.local(c.p[i:i + 1])] if off[0] < 0.01 and abs(lat[0]) < 20]
+                if near:
+                    out.append((c, int(i), min(near)[1]))
+                    done[i] = True
+            if not done.all():
+                k = np.flatnonzero(~done)
+                self.log(f"  {len(k)} of {len(done)} stations of line {c.i} lie on no earlier part, first at {c.p[k[0]].round().tolist()}, last at {c.p[k[-1]].round().tolist()}")
+        self.log(f"  {len(out)} stations keep the height of the earlier part, at most {worst:.2f} m beside its line")
+        return out
 
     def save_net(self):
         self.roads()
@@ -239,10 +340,14 @@ class Corridor:
         self.ties, self.over = ch.relate(C)
         fixed = []
         self.seam_y = {}
-        self.push = ch.solve(C, self.ties, self.over, self.near_ground, self.seams(), self.log, self.corners())
+        self.heights()
+        self.give_way()
         self.relations()
         self.live = C
         return C
+
+    def heights(self):
+        self.push = ch.solve(self.chains, self.ties, self.over, self.near_ground, self.seams(), self.log, self.corners() + self.pinned())
 
     def relations(self):
         C = self.chains
@@ -266,11 +371,26 @@ class Corridor:
                     continue
                 k = 0 if end == 0 else len(c.s) - 1
                 step = 1 if end == 0 else -1
-                q = np.stack([c.p[k + step * i] + c.n[k + step * i] * o for i in (0, 3) for o in (-3, 0, 3)])
-                g = self.ground(q).reshape(2, 3).mean(1)
-                out.append((c, end, g[0] + 0.02, (g[1] - g[0]) / (3 * c.ds)))
+                on = min(3, len(c.s) - 1)  # a stub is shorter than three stations
+                q = np.stack([c.p[k + step * i] + c.n[k + step * i] * o for i in (0, on) for o in (-3, 0, 3)])
+                g = self.ground(q).reshape(2, 3).mean(1) + 0.02
+                same = self.delivered(c, [k, k + step * on])  # on a bridge or in a tunnel the ground there is not the road
+                g = g if same is None else same
+                out.append((c, end, g[0], (g[1] - g[0]) / (on * c.ds)))
         self.log(" ", len(out), "road ends on squares that are there already")
         return out
+
+    def delivered(self, c, at):
+        """Heights of a motorway or slip road at these stations in the earlier part (`--pin`) that has the same road there, or None."""
+        if c.kind not in ("main", "link"):
+            return None
+        ids = {f"w{c.ways[c.way[i]][0]}" for i in at}
+        for o in self.earlier:
+            if o.kind in ("main", "link") and any(w["id"] in ids for w in o.ways):
+                s, lat, off = o.local(c.p[at])
+                if (np.abs(lat) < 1.5).all() and (off < 0.01).all():
+                    return o.val("h", s)
+        return None
 
     def corners(self):
         """Stations of roads that only brush an old square: the paving reaches into it, or the line cuts its corner. Its ground is the height there."""
@@ -403,7 +523,8 @@ class Corridor:
             hi[mm] = np.minimum(hi[mm], y[on] - sink[on] + up[on])
             lo[mm] = np.maximum(lo[mm], y[on] - sink[on] - 0.02 - down[on])
             tube = tu & (off < 3) & (out < 12) & tunnels  # a tunnel is a cut with steep sides, and `lids` closes the hill over it
-            hi[m[tube]] = np.minimum(hi[m[tube]], y[tube] - SINK + 9 * np.maximum(0, out[tube] - 3.2))  # flat to 1.2 m outside the paving on any place of the 2 m grid
+            steep = np.maximum(9, (h0[m[tube]] - y[tube]) / 4)  # under a high hill as steep as it takes to be out of it before the lid ends
+            hi[m[tube]] = np.minimum(hi[m[tube]], y[tube] - SINK + steep * np.maximum(0, out[tube] - 3.2))  # flat to 1.2 m outside the paving on any place of the 2 m grid
             u = br & (out < 2.5)  # nothing pokes through a deck
             hi[m[u]] = np.minimum(hi[m[u]], y[u] - ch.THICK[c.kind] - 0.4)
         # rounded where a slope meets the natural ground, and a little hollow at the foot of a bank
@@ -446,6 +567,9 @@ class Corridor:
         region = self.region
         core = region.buffer(-12)
         shapely.prepare(core)
+        strip = self.old.intersection(region.buffer(me.OVER - 0.5))  # over the border: closes the holes there (Soup.over)
+        both = shapely.union_all([region, strip])
+        shapely.prepare(both)
         self.shape = {}
         for c in self.live:
             fine = np.zeros(len(c.s), bool)  # where the surface is not flat across: beside old squares and where roads run together
@@ -470,7 +594,7 @@ class Corridor:
                 build = c.bridge[K[:-1]] | c.bridge[K[1:]]
             s = c.s[K]
             plain = shapely.contains(core, quad)
-            build &= shapely.intersects(region, quad)
+            build &= shapely.intersects(both, quad)
             cutters = {}
             for o, s0, s1 in ties:
                 m = np.flatnonzero((s[1:] >= s0) & (s[:-1] <= s1))
@@ -511,11 +635,10 @@ class Corridor:
                     g = g if g.is_valid else shapely.make_valid(g)
                     if cut is not None:
                         g = g.difference(cut)
-                    if not plain[k]:
-                        g = g.intersection(region)
-                    v = me.cap(g)
-                    if len(v):
-                        tr.append(v.reshape(-1, 3, 2))
+                    for part in ([g] if plain[k] else [g.intersection(region), g.intersection(strip)]):
+                        v = me.cap(part)
+                        if len(v):
+                            tr.append(v.reshape(-1, 3, 2))
                 if len(tr):
                     f = np.concatenate(tr).reshape(-1, 2)
                     ss, lat, _ = c.local(f)
@@ -540,7 +663,7 @@ class Corridor:
                 k = np.arange(i0, i1)
                 if len(k) < 3:
                     continue
-                L, R = c.wl[k].max() + 9, c.wr[k].max() + 9
+                L, R = c.wl[k].max() + LID, c.wr[k].max() + LID
                 lat = np.linspace(-L, R, int(np.ceil((L + R) / 3)) + 1)
                 q = c.p[k][:, None] + c.n[k][:, None] * lat[None, :, None]
                 natural = self.ground.state(q)
@@ -551,13 +674,13 @@ class Corridor:
                         if t not in closed:
                             closed[t] = self.terrain(t, tunnels=False)
                         natural[m] = bil(closed[t], (q[m] - [a * T, b * T]) / 2)
-                tube = (lat > -L + 5) & (lat < R - 5)
+                tube = (lat > -L + LID - 4) & (lat < R - LID + 4)
                 h = np.where(tube, np.maximum(natural, c.h[k][:, None] + 5.6), natural) + 0.04
                 for o in self.live:  # but never through a road above it
                     if o is not c and o.kind in ("main", "link", "road") and shapely.distance(o.line(), c.line()) < 30:
                         s, _, off = o.local(q.reshape(-1, 2))
                         yo = o.val("h", s)
-                        m = (off < 0.01) & (o.inside(q.reshape(-1, 2)) > -3.2) & ~o.flag("tunnel", s) & ~o.flag("bridge", s)
+                        m = (off < 0.01) & (o.inside(q.reshape(-1, 2)) > -4.5) & ~o.flag("tunnel", s) & ~o.flag("bridge", s)
                         h = np.where(m.reshape(h.shape), np.minimum(h, yo.reshape(h.shape) - 0.08), h)
                 P = np.stack([q[..., 0], h, q[..., 1]], 2)
                 a, b, d, f = P[:-1, :-1], P[:-1, 1:], P[1:, :-1], P[1:, 1:]
@@ -566,7 +689,7 @@ class Corridor:
                 for o in self.live:  # the other tube's lid is there already
                     if o.i < c.i and o.tunnel.any() and shapely.distance(o.line(), c.line()) < 40:
                         s, l2, off = o.local(mid)
-                        keep &= ~(o.flag("tunnel", s) & (off < 0.01) & (l2 > -o.val("wl", s) - 7) & (l2 < o.val("wr", s) + 7)).reshape(keep.shape)
+                        keep &= ~(o.flag("tunnel", s) & (off < 0.01) & (l2 > -o.val("wl", s) - LID + 2) & (l2 < o.val("wr", s) + LID - 2)).reshape(keep.shape)
                 # nor a slope across a carriageway in front of its own portal (tubes side by side begin some metres apart)
                 u = np.linspace(0, 1, 4)
                 at = np.concatenate([(a * (1 - v) + b * v) * (1 - w) + (d * (1 - v) + f * v) * w for v in u for w in u]).reshape(-1, 3)
@@ -575,6 +698,7 @@ class Corridor:
                         s, _, off = o.local(at[:, [0, 2]])
                         up = at[:, 1] - o.val("h", s)
                         bad = (off < 0.01) & (o.inside(at[:, [0, 2]]) > -0.6) & (up > -0.02) & (up < 4.6) & ~o.flag("bridge", s)
+                        bad &= o.val("h", s) < c.val("h", c.local(at[:, [0, 2]])[0]) + 5.5  # a street on the hill needs the lid under it
                         keep &= ~bad.reshape(16, *keep.shape).any(0)
                 tri = np.concatenate([np.stack([a, b, d], 2)[keep], np.stack([d, b, f], 2)[keep]])
                 soup.add("bank_grass", tri, tri[..., [0, 2]], up=True)
@@ -1052,6 +1176,22 @@ class Corridor:
         return near, cls, fd
 
     # ------------------------------------------------------------------ plants
+    def closed(self, t, h):
+        """The ground of a square with the hills over its tunnels: what one sees from above."""
+        if t not in self.shut:
+            i, j = map(int, t.split("_"))
+            cell = shapely.box(i * T - 20, j * T - 20, i * T + T + 20, j * T + T + 20)
+            self.shut[t] = self.terrain(t, tunnels=False) if any(self.chains[k].tunnel.any() for k in self.tree.query(cell, "intersects")) else h
+        return self.shut[t]
+
+    @staticmethod
+    def beside(c, q, over):
+        """Metres from points to the paving of a chain; deep in a tunnel, 15 m and more behind the portal, what `over` makes of them."""
+        d = -c.inside(q)
+        deep = ndi.binary_erosion(c.tunnel, iterations=max(1, int(15 / c.ds)), border_value=1)
+        s = c.local(q)[0]
+        return np.where(deep[np.clip(np.rint(s / c.ds).astype(int), 0, len(c.s) - 1)], over(d), d)
+
     def plants(self, t, h):
         i, j = map(int, t.split("_"))
         x0, z0 = i * T, j * T
@@ -1071,7 +1211,7 @@ class Corridor:
         for k in self.tree.query(cell.buffer(150), "intersects"):
             c = self.chains[k]
             if c.kind in ("main", "link", "road"):
-                near = np.where(True, np.minimum(near, -c.inside(q)), near)
+                near = np.minimum(near, self.beside(c, q, lambda d: 30 + np.maximum(d, 0) / 2))
         # verge trees along the road where the map says nothing: most German motorways run between them
         clump = np.sin(q[:, 0] / 37 + np.sin(q[:, 1] / 23) * 1.7) + np.sin(q[:, 1] / 29 + np.sin(q[:, 0] / 41) * 1.3) + rng.normal(0, 0.25, len(q))
         bank = (near > 6) & (near < 22) & (clump > 0.35)
@@ -1090,7 +1230,7 @@ class Corridor:
         if len(q) > 2600:
             o = np.argsort(near)[:2600]
             q, near = q[o], near[o]
-        y = bil(h, (q - [x0, z0]) / 2) if len(q) else np.zeros(0)
+        y = bil(self.closed(t, h), (q - [x0, z0]) / 2) if len(q) else np.zeros(0)
         rec = bytearray(struct.pack("<I", len(q)))
         rows = []
         for (x, z), yy, d in zip(q, y, near):
@@ -1114,7 +1254,7 @@ class Corridor:
             if c.kind in ("main", "link", "road"):
                 m = np.flatnonzero(np.isfinite(c.tree.query(b, distance_upper_bound=45)[0]))
                 if len(m):
-                    d[m] = np.minimum(d[m], -c.inside(b[m]))
+                    d[m] = np.minimum(d[m], self.beside(c, b[m], lambda v: np.where(v < 16, 0, v)))  # the game sets bushes on the ground: that is a trench over a tunnel
         b, c2 = (lambda m: (b[m], c2[m]))((d > 4) & (d < 17))
         # undergrowth: closes the edge of a wood, thinner inside it
         more = []
@@ -1134,7 +1274,7 @@ class Corridor:
                 if self.chains[k].kind in ("main", "link", "road"):
                     m = np.flatnonzero(np.isfinite(self.chains[k].tree.query(more, distance_upper_bound=140)[0]))
                     if len(m):
-                        d[m] = np.minimum(d[m], -self.chains[k].inside(more[m]))
+                        d[m] = np.minimum(d[m], self.beside(self.chains[k], more[m], lambda v: np.where(v < 16, 0, v)))
             more = more[(d > 5) & (d < 90)]
             more = more[rng.permutation(len(more))[:900]]
             b, c2 = np.concatenate([b[:700], more]), np.concatenate([c2[:700], rng.uniform(1.05, 1.9, len(more))])
@@ -1177,7 +1317,7 @@ class Corridor:
                 n, lw, wl, wr = ch.section(t)
                 r = {"id": f"w{wid}", "class": t["highway"], **({"name": t["name"]} if t.get("name") else {}), **({"ref": t["ref"]} if t.get("ref") else {}), "surface": "asphalt", "surfaceTagged": True,
                      "width": round(n * lw + 0.55, 1), "widthFrom": "lanes", "lanes": int(n)}
-                if t.get("oneway") in ("yes", "1", "true") or t["highway"].startswith("motorway") or t.get("junction") == "roundabout":
+                if t.get("oneway") in ("yes", "1", "true") or (t["highway"].startswith("motorway") and t.get("oneway") != "no") or t.get("junction") == "roundabout":
                     r["oneway"] = True
                 v = ch.num(t.get("maxspeed"))
                 if v:
@@ -1200,6 +1340,10 @@ class Corridor:
                         if part.geom_type != "LineString" or part.length < 0.15:
                             continue
                         l = np.round(np.asarray(part.coords), 1)
+                        for e in (0, -1):  # an end a few centimetres beyond the square is still that end: the next way starts there
+                            for p in (pts[0], pts[-1]):
+                                if np.hypot(*(l[e] - p)) < 0.3:
+                                    l[e] = np.round(p, 1)
                         out[tile]["roads"].append(r | ({"cut": True} if part.length < line.length - 0.01 else {}) | {"line": [v if v % 1 else int(v) for v in l.ravel().tolist()]})
         for q in range(len(self.uses)):
             use, g, oid, t = self.uses[q]
@@ -1223,11 +1367,11 @@ class Corridor:
             (out / d).mkdir(parents=True)
         (out / "houses" / "kit").symlink_to((self.world / "houses" / "kit").resolve())
         t0 = time.time()
-        self.wires, self.moved = [], {}
+        self.wires, self.moved, self.shut = [], {}, {}
         self.prepare_areas()
         self.load_net() if a.net else self.roads()
         self.log(f"roads {time.time() - t0:.0f} s")
-        soup = me.Soup(self.tiles)
+        soup = me.Soup(self.tiles, self.have, self.a.world)
         self.ribbons(soup)
         ring = {f"{i + dx}_{j + dz}" for i, j in (map(int, t.split("_")) for t in self.tiles) for dx in (-1, 0, 1) for dz in (-1, 0, 1)} & self.every
         heights = {t: self.terrain(t) for t in [*self.tiles, *sorted(ring - set(self.tiles))]}
@@ -1250,6 +1394,9 @@ class Corridor:
             small.save(d / "ground_far.webp", quality=60, method=6)
             cls.save(d / "surface.png", optimize=True)
             trees, rows = self.plants(t, h)
+            if self.closed(t, h) is not h:  # for tunnel_check.py
+                (out / "parts" / t).mkdir(parents=True, exist_ok=True)
+                np.save(out / "parts" / t / "closed.npy", self.closed(t, h))
             (d / "trees.bin").write_bytes(trees)
             (d / "shrubs.bin").write_bytes(self.low)
             (d / "furniture.json").write_text(json.dumps({"invented": True, "points": []}))
@@ -1266,7 +1413,7 @@ class Corridor:
             entries.append({"id": t, "ix": i, "iz": j, "x0": i * T, "z0": j * T, "minY": round(float(h.min()), 2), "maxY": round(float(h.max()), 2), "buildings": 0, "tris": nt,
                             "files": {f.name: f.stat().st_size for f in sorted(d.iterdir())}, "treeSpecies": [],
                             "counts": {k: len(dd[k]) for k in ("roads", "water", "barriers", "rails", "areas", "points", "pois", "entrances", "names")} | {"trees": len(rows), "shrubs": struct.unpack("<I", self.low[:4])[0], "furniture": 0, "raised": 0}})
-            far.append(overview(out / "overview", t, h, small, rows, data[t]["water"]))
+            far.append(overview(out / "overview", t, self.closed(t, h), small, rows, data[t]["water"]))
             size = sum(f.stat().st_size for f in d.iterdir()) + sum(f.stat().st_size for f in b.iterdir())
             self.log(f"{t}: {sum(tris.values())} triangles, {nt} solid, {len(rows)} trees, {size / 1e3:.0f} kB")
         water = [{"id": w["id"], "tile": t, "kind": "water", "y": round(float(np.median(bil(heights[t], (np.array(w["rings"][0]).reshape(-1, 2) - [int(v) * T for v in t.split("_")]) / 2))) - 0.1, 2), "rings": w["rings"]} for t in self.tiles for w in data[t]["water"]]
@@ -1327,12 +1474,13 @@ if __name__ == "__main__":
     ap.add_argument("--net", type=Path)
     ap.add_argument("--align", type=Path)
     ap.add_argument("--solve", action="store_true")
+    ap.add_argument("--pin", type=Path, action="append", default=[], help="alignment.json of the motorways this part goes on from")
     ap.add_argument("--more", help="squares to add, to close holes")
     a = ap.parse_args()
     if not a.align and not a.solve:
         if a.out is None:
             ap.error("--out is needed to bake")
-        a.inputs = [p for p in (a.world, a.strip, *a.dgm, a.stretches, a.net) if p]
+        a.inputs = [p for p in (a.world, a.strip, *a.dgm, a.stretches, a.net, *a.pin) if p]
         own_folder.check(a.out, a.inputs, "corridor")  # before the long reading
     if a.align:  # only the lines, for the builders of the other layers
         k = Corridor(a)

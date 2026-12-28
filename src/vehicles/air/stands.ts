@@ -6,7 +6,7 @@ import list from '@region/content/air/stands.json';
 
 export interface Stand {
   id: string;
-  kind: 'helicopter' | 'plane';
+  kind: string;
   name: string;
   x: number;
   z: number;
@@ -25,13 +25,14 @@ export class Stands {
   private empty = new Set<string>();
   private ready = new Set<string>();
 
-  constructor(private yard: Harbour, private places: readonly Stand[] = STANDS) {}
+  /** `mark` begins the ids of what stands there: they are saved with the game. */
+  constructor(private yard: Harbour, private places: readonly Stand[] = STANDS, private mark = 'luft-') {}
 
   update(me: { x: number; z: number }, dt: number): void {
     if ((this.wait -= dt) > 0) return;
     this.wait = 0.5;
     for (const s of this.places) {
-      const id = `luft-${s.id}`;
+      const id = `${this.mark}${s.id}`;
       const d = Math.hypot(s.x - me.x, s.z - me.z);
       const here = this.yard.has(id);
       if (d > GOES) {

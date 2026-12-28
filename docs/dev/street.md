@@ -36,7 +36,7 @@ too unless the address turns one off (`?off=weather`).
 | The getaway van | `flucht/` | One more kind of job (`jobs/kind.ts`), switch `jobFlucht`. `places.ts`: the three jobs, the homes, the yards, each job with a `teaser`; one without ground stays away until its tiles are there. `getaway.ts`: the rules, pure; the biggest job, driven clean, pays about two won races of the career's level. `index.ts`: van, crew, bell, police. The robbery is never shown and nobody is hurt; victims are invented. |
 | The door to vehicles, traffic and weather | `door.ts` | Made in `main.ts`; the only place that knows `Player`, `Cheats`, traffic and weather. |
 | Everything together | `index.ts` | Marks in the world, the E key, lists, the race session, saving (section `street`). |
-| Tuning, nitro, paint | `tuning.ts` | Stages for engine, tyres, brakes and nitro per owned kind, twelve paints. Applied as factors on the car that exists (`Car.power`, `Car.brakeBoost`, `Car.gripAt`, own paint materials), again after every fetch. Nitro: Shift (action `sprint`) in the car. |
+| Tuning, nitro, paint | `tuning.ts` | Stages for engine, tyres, brakes and nitro per owned kind, twelve paints, six colours for the wheels (materials named `rim`). Applied as factors on the car that exists (`Car.power`, `Car.brakeBoost`, `Car.gripAt`, own paint materials), again after every fetch. Nitro: Shift (action `sprint`) in the car. |
 
 The tuning workshop (`TUNER` in `catalogue.ts`) has two places in order of preference; where the first is outside the
 loaded world, it stands at the second.
@@ -50,7 +50,7 @@ Owned vehicles have fixed ids: `auto-1` for the Kombi one starts with, `own-<kin
 Stars are the stages of `blaulicht`, drawn as stars (`#pursuit.stars`). The part reports two offences to it:
 `blech` for a hard crash and `auffaellig` for far too fast or racing (counts only in front of a patrol).
 
-Weather: the player's car feels it through `Car.gripAt` as before; rivals take `door.weather(x, z).grip`
+Weather: the player's vehicle feels it through `Car.weatherAt` (how strongly: `CAR.weatherGrip`); rivals take `door.weather(x, z).grip`
 every frame, and the list at a race's start says when the road is wet.
 
 ## Known gaps

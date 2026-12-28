@@ -1,5 +1,7 @@
 // The weather's rules: forecast by day and season, order and pace of a change, ground, grip, sight.
+import { Mesh, PerspectiveCamera, type ShaderMaterial } from 'three';
 import { describe, expect, it } from 'vitest';
+import { Falling } from '../../src/world/weather/fall';
 import { Forecast, dateOf, seasonOf, snowChance } from '../../src/world/weather/forecast';
 import { fillHollows } from '../../src/world/weather/hollows';
 import { WeatherSim, type WeatherValues } from '../../src/world/weather/sim';
@@ -121,6 +123,26 @@ describe('a mild winter on the lower Rhine', () => {
     expect(new Forecast(3, start).stateAt(14)).toBe('fair');
   });
   it('leaves the roads wet more often than dry', () => expect(wet / all).toBeGreaterThan(0.52));
+});
+
+describe('puddles that grow (switch `puddlesGrow`)', () => {
+  const after = (s: WeatherSim, seconds: number): number => {
+    for (let i = 0; i < seconds * 2; i++) s.step(0.5);
+    return s.now.puddles;
+  };
+  it('rise over minutes of rain and shrink slowly afterwards', () => {
+    const s = settled('overcast');
+    s.grows = true;
+    s.set('rain');
+    const [three, six, twelve] = [after(s, 180), after(s, 180), after(s, 360)];
+    expect(three).toBeGreaterThan(0.1);
+    expect(three).toBeLessThan(0.45);
+    expect(six).toBeGreaterThan(three + 0.2);
+    expect(twelve).toBe(1);
+    s.set('overcast');
+    expect(after(s, 300)).toBeGreaterThan(0.5);
+    expect(after(s, 1500)).toBe(0);
+  });
 });
 
 describe('change of weather', () => {
@@ -245,6 +267,23 @@ describe('what others read', () => {
     expect(soundWish(settled('rain').now, at).beds.map((b) => b.id)).toContain('bed_rain_light');
     expect(soundWish(settled('snow').now, at).steps).toBe('step_snow');
     expect(soundWish(settled('rain').now, { ...at, roof: true }).beds[0]!.gain).toBeLessThan(soundWish(settled('rain').now, at).beds[0]!.gain);
+  });
+});
+
+describe('rain and snow', () => {
+  it('have every shader drawn once and unseen while the game loads, in dry weather too', () => {
+    const f = new Falling({ rain: 10, snow: 10, splashes: 10, sheets: 2 });
+    f.update(new PerspectiveCamera(), 0, 0, { x: 0, z: 0 }, 0.1, 0.001);
+    const meshes = f.group.children as Mesh[];
+    const shown = meshes.filter((m) => m.visible);
+    const shader = (m: Mesh): string => (m.material as ShaderMaterial).vertexShader + (m.material as ShaderMaterial).fragmentShader;
+    expect(new Set(shown.map(shader))).toEqual(new Set(meshes.map(shader)));
+    for (const m of shown) {
+      expect((m.material as ShaderMaterial).uniforms.strength!.value).toBe(0);
+      m.onAfterRender(...([] as unknown as Parameters<Mesh['onAfterRender']>));
+    }
+    f.update(new PerspectiveCamera(), 0, 0, { x: 0, z: 0 }, 0.1, 0.001);
+    expect(meshes.some((m) => m.visible)).toBe(false);
   });
 });
 

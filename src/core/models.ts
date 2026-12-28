@@ -9,6 +9,7 @@ import { dataUrl } from './base';
 import { sharePictures, withoutFile } from './gltf';
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { figureOf } from '../people/cast';
 import type { Figure } from '../people/figure';
@@ -18,6 +19,7 @@ import { makeCarPlaceholder, makePersonPlaceholder } from './placeholders';
 import { letGo } from '../vehicles/let-go';
 import { dressVehicle } from '../vehicles/paint';
 import { refit, withCabin } from '../vehicles/file-cabins';
+import { bodyFile, bodyUrl, FineBodies, hasBody, isBody } from '../vehicles/bodies';
 import { isOn } from './switches';
 
 /** The meshes that bend with joints. */
@@ -31,6 +33,9 @@ function skinsOf(root: THREE.Object3D): THREE.SkinnedMesh[] {
 
 /** Sets how brightly a lamp of a vehicle file glows. */
 const glow = (m: THREE.MeshStandardMaterial, level: number): void => void (m.emissiveIntensity = level * ((m.userData.nightIntensity as number | undefined) ?? 1));
+
+/** A car that is not in the vehicle pack but has a body of its own (src/vehicles/bodies/). */
+const packOf = (id: string): VehicleModelDef | null => (hasBody(id) ? { file: `vehicles/${id}.near.glb`, wheels: ['wheel_fl', 'wheel_fr', 'wheel_rl', 'wheel_rr'] } : null);
 
 export type Motion = 'idle' | 'walk' | 'run' | 'sprint' | 'jump' | 'drive';
 const MOTIONS: Motion[] = ['idle', 'walk', 'run', 'sprint', 'jump', 'drive'];
@@ -122,9 +127,14 @@ export interface VehicleModel {
   setLamp(name: string, level: number): void;
 }
 
+/** What a part wears, by name; the wheels for themselves, for they can have a colour of their own. */
+const wornKey = (o: THREE.Object3D, m: THREE.Material): string => (o.name.startsWith('wheel_') ? `wheel ${m.name}` : m.name);
+
 export class Models {
   private manifest: ModelManifest = { people: {}, vehicles: {}, props: {} };
-  private loader = new GLTFLoader();
+  private loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  /** Once a picture: which cars are near enough for their fine shape. */
+  readonly fine = new FineBodies();
   private files = new Map<string, Promise<GLTF | null>>();
 
   /** The people pack (switches `figures`, `walkers` and `cyclists`); empty while all are off. */
@@ -249,19 +259,22 @@ export class Models {
         for (const m of lamps.get(name) ?? []) glow(m, level);
       },
     };
-    const def = this.manifest.vehicles[id] ?? this.manifest.vehicles['default'];
+    const def = this.manifest.vehicles[id] ?? packOf(id) ?? this.manifest.vehicles['default'];
     if (def) {
-      void this.file(def.file).then((gltf) => {
-        if (!gltf) return;
-        const scene = withCabin(def.file, gltf.scene).clone(true);
-        const s = def.scale ?? 1;
+      const file = bodyFile(def.file, 'near');
+      const s = def.scale ?? 1;
+      // lamps: own copy of each lamp material per vehicle, so one car can brake alone
+      const own = new Map<THREE.Material, THREE.MeshStandardMaterial>();
+      /** A copy of the file's scene for this one car; `worn`: what a shape before it had on, by name (paint, plate, lamps). */
+      const copyFor = (from: THREE.Object3D, worn?: ReadonlyMap<string, THREE.Material>): THREE.Object3D => {
+        const scene = from.clone(true);
         scene.scale.setScalar(s);
         scene.updateMatrixWorld(true);
-        // lamps: own copy of each lamp material per vehicle, so one car can brake alone
-        const own = new Map<THREE.Material, THREE.MeshStandardMaterial>();
         scene.traverse((o) => {
           const mesh = o as THREE.Mesh;
           if (!mesh.isMesh || Array.isArray(mesh.material)) return;
+          const same = worn?.get(wornKey(mesh, mesh.material));
+          if (same) return void (mesh.material = same);
           const name = mesh.material.userData.night as string | undefined;
           if (!name) return;
           let copy = own.get(mesh.material);
@@ -274,7 +287,21 @@ export class Models {
           }
           mesh.material = copy;
         });
-        const wheels = (def.wheels ?? []).map((name) => scene.getObjectByName(name)).filter((w) => w !== undefined);
+        return scene;
+      };
+      const wheelsOf = (scene: THREE.Object3D): THREE.Object3D[] => (def.wheels ?? []).map((name) => scene.getObjectByName(name)).filter((w) => w !== undefined);
+      /** Out of the file's own tree, so the Player can place it in vehicle coordinates. */
+      const loose = (w: THREE.Object3D): THREE.Object3D => {
+        w.removeFromParent();
+        w.position.set(0, 0, 0);
+        w.rotation.set(0, 0, 0);
+        w.scale.multiplyScalar(s);
+        return w;
+      };
+      void this.file(file).then((gltf) => {
+        if (!gltf) return;
+        const scene = copyFor(withCabin(file, gltf.scene));
+        const wheels = wheelsOf(scene);
         letGo(model.root, true); // the stand-in
         model.root.clear();
         model.body.clear();
@@ -294,29 +321,57 @@ export class Models {
           // without four wheels of their own in the file the Player still gets four objects to place
           const holder = new THREE.Group();
           const w = wheels.length === 4 ? wheels[i] : null;
-          if (w) {
-            // out of the file's own tree, so the Player can place it in vehicle coordinates
-            w.removeFromParent();
-            w.position.set(0, 0, 0);
-            w.rotation.set(0, 0, 0);
-            w.scale.multiplyScalar(s);
-            holder.add(w);
-          }
+          if (w) holder.add(loose(w));
           model.root.add(holder);
           model.wheels.push(holder);
         }
         model.fromFile = true;
+        if (isBody(file)) this.refine(model, scene, gltf.scene, bodyFile(def.file, 'fine'), copyFor, (next) => wheelsOf(next).map(loose));
       });
     }
     return model;
   }
 
+  /** Lets a car change between its near and its fine shape; whoever keeps something about its shape goes by `body.children[0]`. */
+  private refine(model: VehicleModel, first: THREE.Object3D, near: THREE.Object3D, file: string, copyFor: (from: THREE.Object3D, worn: ReadonlyMap<string, THREE.Material>) => THREE.Object3D, wheelsOf: (scene: THREE.Object3D) => THREE.Object3D[]): void {
+    let shown = first;
+    let fine: THREE.Object3D | null = null;
+    let asked = false;
+    this.fine.add({
+      root: model.root,
+      fine: false,
+      ready: () => {
+        if (!asked) void this.file(file).then((g) => (fine = g?.scene ?? null));
+        asked = true;
+        return fine !== null;
+      },
+      show(on) {
+        const worn = new Map<string, THREE.Material>();
+        for (const part of [shown, ...model.wheels]) part.traverse((o) => {
+          const m = (o as THREE.Mesh).material as THREE.Material | undefined;
+          if (m && !Array.isArray(m) && !worn.has(wornKey(o, m))) worn.set(wornKey(o, m), m);
+        });
+        const next = copyFor(on ? fine! : near, worn);
+        next.getObjectByName('contact_shadow')?.removeFromParent(); // the first one stays on the ground
+        const wheels = wheelsOf(next);
+        shown.removeFromParent();
+        model.body.add(next);
+        model.body.children.unshift(model.body.children.pop()!);
+        model.wheels.forEach((holder, i) => void (holder.clear(), wheels[i] && holder.add(wheels[i])));
+        shown = next;
+        this.fine = on;
+      },
+    });
+  }
+
   /** The shapes of a vehicle as in its files, near and far, not to be changed: for traffic, which draws many at once. */
   async vehicleLevels(id: string): Promise<{ near: THREE.Object3D; far: THREE.Object3D } | null> {
-    const def = this.manifest.vehicles[id];
-    if (!def?.far) return null;
-    const [near, far] = await Promise.all([this.file(def.file), this.file(def.far)]);
-    return near && far ? { near: near.scene, far: far.scene } : null;
+    const def = this.manifest.vehicles[id] ?? packOf(id);
+    if (!def) return null;
+    const far = isBody(bodyFile(def.file, 'far')) ? def.file : def.far;
+    if (!far) return null;
+    const [near, plain] = await Promise.all([this.file(bodyFile(def.file, 'near')), this.file(bodyFile(far, 'far'))]);
+    return near && plain ? { near: near.scene, far: plain.scene } : null;
   }
 
   /** The detail levels of a prop or tree that have a file, nearest first; empty = no usable file. */
@@ -336,10 +391,25 @@ export class Models {
     return out;
   }
 
+  /** Until no file is on its way any more, of vehicles and of people; at most `limit` milliseconds. */
+  async settled(limit: number): Promise<void> {
+    const until = performance.now() + limit;
+    for (let known = -1; ; ) {
+      const files = [...this.files.values(), ...this.figures.filesAsked()];
+      if (files.length === known) return;
+      known = files.length;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      await Promise.race([Promise.all(files), new Promise((r) => (timer = setTimeout(r, Math.max(0, until - performance.now()))))]);
+      clearTimeout(timer);
+      if (performance.now() >= until) return;
+      await new Promise((r) => setTimeout(r)); // whoever waited for them asks for more, or builds
+    }
+  }
+
   private file(path: string): Promise<GLTF | null> {
     let p = this.files.get(path);
     if (!p) {
-      p = this.loader.loadAsync(`${this.base}/${path}`).then((g) => (path.startsWith('vehicles/') ? sharePictures(g) : g)).then((g) => refit(path, dressVehicle(path, withoutFile(g)))).catch((err: unknown) => {
+      p = this.loader.loadAsync(isBody(path) ? bodyUrl(path) : `${this.base}/${path}`).then((g) => (path.startsWith('vehicles/') || isBody(path) ? sharePictures(g) : g)).then((g) => refit(path, dressVehicle(path, withoutFile(g)))).catch((err: unknown) => {
         console.warn(`models: could not load ${path}, keeping the placeholder`, err);
         return null;
       });

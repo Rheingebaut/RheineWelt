@@ -1,0 +1,14 @@
+{
+ "about": "Mouths for tools/bake/full_area/tunnel_mouth.py. floors: way of the tube and the stretch, metres along it from the mouth inwards, whose floor is drawn straight (twice the same: stays); before: the open road that leads to each tube; street: the way above, its width halved, metres along it and right heights at both ends; firm: ground lower than this belongs to the open cut; bumps: x, z, radius.",
+ "mouths": [
+  {"name": "Rheinalleetunnel, west", "box": [-8930, -8900, -8790, -8790],
+   "floors": {"w556711646": [0, 92], "w556711642": [650.9, 553]},
+   "before": {"w556711646": "w556711616", "w556711642": "w556711638"},
+   "street": {"way": "w157966979", "half": 3.0, "from": [0.5, 37.27], "to": [114.9, 37.5], "firm": 35.4}},
+  {"name": "Rheinalleetunnel, east", "box": [-8345, -8560, -8285, -8495],
+   "floors": {"w556711646": [652.7, 652.7], "w556711642": [0, 0]},
+   "before": {"w556711646": "w556711623", "w556711642": "w556711619"}},
+  {"name": "open road east of the Rheinalleetunnel", "box": [-7975, -8420, -7950, -8385], "floors": {},
+   "bumps": [[-7964, -8394, 2.5], [-7961, -8408, 2.5]]}
+ ]
+}

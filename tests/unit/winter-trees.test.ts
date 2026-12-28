@@ -16,9 +16,9 @@ function cards(n: number): THREE.BufferGeometry {
 }
 
 describe('winter trees', () => {
-  it('are bare from 10 November to 31 March, over New Year', () => {
+  it('are bare from 16 November to 31 March, over New Year', () => {
     const on = (month: number, day: number) => bareOn({ month, day });
-    expect([on(11, 9), on(11, 10), on(12, 25), on(1, 1), on(3, 31), on(4, 1), on(7, 1)]).toEqual([false, true, true, true, true, false, false]);
+    expect([on(11, 15), on(11, 16), on(12, 25), on(1, 1), on(3, 31), on(4, 1), on(7, 1)]).toEqual([false, true, true, true, true, false, false]);
   });
 
   it('keep whole cards, and the longest boughs first', () => {

@@ -1,0 +1,20 @@
+{
+  "id": "promenade-ski",
+  "title": "Ski-Sprint am Schlossturm",
+  "text": "Lastwagen haben Schnee aus der Halle auf die Rheinpromenade gebracht: eine weiße Runde vom Burgplatz nach Süden und zurück, geschossen wird vor dem Schlossturm. Am Startbogen gibt es Ski und ein Gewehr für jeden, der sich traut.",
+  "days": [
+    "2005-10-22"
+  ],
+  "hours": [11, 17],
+  "ahead": 3,
+  "after": 1.5,
+  "place": [-6647, -8378],
+  "radius": 380,
+  "minutes": 25,
+  "part": "skiRiver",
+  "closed": {
+    "areas": [
+      [-6672, -8462, -6590, -8462, -6590, -8398, -6634, -8398, -6634, -8372, -6676, -8226, -6714, -8226, -6672, -8372]
+    ]
+  }
+}

@@ -40,7 +40,7 @@ export const STYLES: Readonly<Record<Class, Style>> = {
   bus: { look: GREEN, wheel: { r: 0.235, rim: 0.0155, spokes: [0.3, Math.PI - 0.3, DOWN], pad: [0.13, 0.13], lean: 1.05 }, dials: 'pair', revs: [3, 2.4], ratio: 3.8, eye: [0.44, 0.52], down: 0.17, gloves: SKIN, sleeve: 0x28344e },
 };
 
-const RACE = ['proto_silver', 'flat_twelve', 'gt_sixties'];
+const RACE = ['proto_silver', 'flat_twelve', 'gt_sixties', 'proto_hybrid_v4', 'proto_hybrid_v6', 'proto_hybrid_v8'];
 const SMALL = ['hatch', 'mini_retro', 'car_small_a', 'car_small_b', 'car_hatch_b', 'hatch_2000'];
 const VANS = ['van', 'car_van_a', 'rettungswagen'];
 

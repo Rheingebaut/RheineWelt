@@ -12,14 +12,14 @@ import { startNumber } from './start-number';
 import { amber, both, colourOf, grow, lampSet, lens, mirror, one, wipers, type Colours } from './car-parts';
 
 type Options = { colour?: number };
-const metal = (color: number, roughness: number, metalness: number): THREE.MeshStandardMaterial => (roughness < 0.5 ? new CarMetal({ color, roughness, metalness }) : new THREE.MeshStandardMaterial({ color, roughness, metalness }));
+export const metal = (color: number, roughness: number, metalness: number): THREE.MeshStandardMaterial => (roughness < 0.5 ? new CarMetal({ color, roughness, metalness }) : new THREE.MeshStandardMaterial({ color, roughness, metalness }));
 /** Bare carbon: floor, wings, diffuser. */
-const CARBON = metal(0x141518, 0.4, 0.2);
+export const CARBON = metal(0x141518, 0.4, 0.2);
 const RED = metal(0xb3121a, 0.18, 0);
 /** What lies behind the glass of a lamp. */
-const SMOKED = metal(0x3a3f43, 0.06, 0.4);
-const GUNMETAL = metal(0x5a5e62, 0.3, 0.8);
-const SUEDE = metal(0x1a1a1c, 0.9, 0);
+export const SMOKED = metal(0x3a3f43, 0.06, 0.4);
+export const GUNMETAL = metal(0x5a5e62, 0.3, 0.8);
+export const SUEDE = metal(0x1a1a1c, 0.9, 0);
 const [WHITE, INK] = [metal(0xe9e8e2, 0.2, 0), metal(0x121315, 0.4, 0)];
 
 export const RACER_COLOURS = {
@@ -37,10 +37,10 @@ function livery(id: keyof typeof STRIPES, wanted?: number): { paint: THREE.Mater
 }
 /** Two of them as low as these were leaned back in their seats: the figure tips about the floor below its hips. */
 const LYING = 0.3;
-const lyingDriver = (v: VehicleView): VehicleView => Object.assign(v, { rider: (person: THREE.Object3D) => void person.rotateX(LYING) });
+export const lyingDriver = (v: VehicleView): VehicleView => Object.assign(v, { rider: (person: THREE.Object3D) => void person.rotateX(LYING) });
 
 /** Wheel on one central nut. */
-function centreLock(o: Parameters<typeof alloyWheel>[0], nut: THREE.Material): THREE.Group {
+export function centreLock(o: Parameters<typeof alloyWheel>[0], nut: THREE.Material): THREE.Group {
   if (isOn('carRims')) return alloyWheel({ tread: 'slick', dish: 0.045, ...o, nut });
   const wheel = alloyWheel(o);
   const s = new Sketch();
@@ -51,10 +51,10 @@ function centreLock(o: Parameters<typeof alloyWheel>[0], nut: THREE.Material): T
 
 /** A wing right across the car: `deep` from its nose at `z` to its trailing edge, hollow side up. */
 const AERO: readonly P2[] = [[0, 0.03], [0.06, 0.08], [0.3, 0.1], [0.65, 0.17], [1, 0.32], [1, 0.29], [0.65, 0.08], [0.3, -0.03], [0.08, -0.03]];
-const wing = (s: Sketch, mat: THREE.Material, z: number, y: number, deep: number, width: number): void => void s.slab(mat, AERO.map(([u, v]) => [z + u * deep, y + v * deep] as const), width);
+export const wing = (s: Sketch, mat: THREE.Material, z: number, y: number, deep: number, width: number): void => void s.slab(mat, AERO.map(([u, v]) => [z + u * deep, y + v * deep] as const), width);
 
 /** A long smooth hump on the deck: over z half its width and its top; `foot` = where its sides end. */
-function hump(s: Sketch, mat: THREE.Material, o: { x?: number; z: P2; half: readonly P2[]; top: readonly P2[]; foot: number; lean?: number; cuts?: Cut[]; round?: number }): void {
+export function hump(s: Sketch, mat: THREE.Material, o: { x?: number; z: P2; half: readonly P2[]; top: readonly P2[]; foot: number; lean?: number; cuts?: Cut[]; round?: number }): void {
   const [half, top] = [curve(o.half), curve(o.top)];
   const round = o.round ?? 3;
   shell(s, {

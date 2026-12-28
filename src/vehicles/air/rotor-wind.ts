@@ -39,7 +39,7 @@ export function stirs(ground: { name: string; wet: number; snow: number }): { du
 
 interface Options {
   scene: THREE.Scene;
-  world: { surfaceAt(x: number, z: number): number };
+  world: { surfaceAt(x: number, z: number, y?: number): number };
   player: { readonly mode: 'foot' | 'car'; readonly car: Car | null };
   weather: { getWeather(): { wet: number; snowCover: number } };
   /** Share of the clouds that is made, by picture quality. */
@@ -75,7 +75,7 @@ export class RotorWind {
     if ((this.look -= dt) <= 0) {
       this.look = 0.1;
       const w = this.o.weather.getWeather();
-      this.name = SURFACE_CLASSES[this.o.world.surfaceAt(p.x, p.z)] ?? 'unknown';
+      this.name = SURFACE_CLASSES[this.o.world.surfaceAt(p.x, p.z, p.y - c.rideHeight - c.height)] ?? 'unknown';
       this.up = stirs({ name: this.name, wet: w.wet, snow: w.snowCover });
     }
     const share = this.o.share() * s * dt;

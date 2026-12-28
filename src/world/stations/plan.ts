@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import type { BoxCollision, PostCollision } from '../../core/types';
 import data from '@region/content/traffic/rails/stations.json';
+import { fitOf, ownKind, solidFit } from './benrath/plan';
 import { arrives, cutsFree, inCut, lifted, wallFoot } from './ways';
 
 export type Kind = 'board' | 'clock' | 'case' | 'shelter' | 'bench' | 'bin' | 'lamp' | 'low';
@@ -33,6 +34,8 @@ export interface Platform {
   edges: { side: number; line: number[] }[];
   /** Kind, t, u, and what it looks at: 0 = along the axis, 90 = to the right. */
   items: [Kind, number, number, number][];
+  /** The upper steps of stairs from a passage of the underground, whose flights end lower: t, u of that end, direction, width, number, run of a step, height there. */
+  steps?: number[][];
   /** Ways down at the ends: t, u, 1 = onward or −1 = back, width, length, height above sea level of the foot. */
   ramps: [number, number, number, number, number, number][];
 }
@@ -103,6 +106,29 @@ export function sides(p: Platform, ring: readonly number[], hole = false): [t: n
   return out;
 }
 
+/** Where the upper steps reach the platform, in the middle. */
+const stepsEnd = ([t, u, dt, du, , n, run]: readonly number[]): [number, number] => [t! + dt! * n! * run!, u! + du! * n! * run!];
+/** So far the walls of an opening go down, into the ground of the world. */
+const SHAFT = 1.5;
+
+/** The upper steps: their slabs with the upright under each, and the slope that carries him. */
+export function flights(p: Platform): { treads: [P3, P3, P3, P3][]; risers: [P3, P3, P3, P3][]; slope: Tri[] } {
+  const out = { treads: [] as [P3, P3, P3, P3][], risers: [] as [P3, P3, P3, P3][], slope: [] as Tri[] };
+  for (const f of p.steps ?? []) {
+    const [t, u, dt, du, wide, n, run, low] = f as [number, number, number, number, number, number, number, number];
+    const top = topAt(p, stepsEnd(f)[0]);
+    const at = (d: number, side: number, y: number): P3 => [t + dt * d - (du * side * wide) / 2, y, u + du * d + (dt * side * wide) / 2];
+    for (let i = 0; i < n; i++) {
+      const [y0, y1] = [low + ((top - low) * i) / n, low + ((top - low) * (i + 1)) / n];
+      out.risers.push([at(i * run, 1, y0), at(i * run, -1, y0), at(i * run, -1, y1), at(i * run, 1, y1)]);
+      out.treads.push([at(i * run, -1, y1), at((i + 1) * run, -1, y1), at((i + 1) * run, 1, y1), at(i * run, 1, y1)]);
+    }
+    const [a, b, c, d] = [at(-0.1, -1, low), at(-0.1, 1, low), at(n * run, 1, top), at(n * run, -1, top)];
+    for (const q of [[a, b, c], [a, c, d]] as Tri[]) out.slope.push(up(q) ? q : [q[0], q[2], q[1]]);
+  }
+  return out;
+}
+
 /** The sides of a hole that need a wall: not where a stair arrives, and none round a lift, which has a housing. */
 export function guarded(p: Platform, hole: readonly number[], inner: boolean): ReturnType<typeof sides> {
   const n = hole.length / 2;
@@ -110,14 +136,15 @@ export function guarded(p: Platform, hole: readonly number[], inner: boolean): R
   const middle = worldOf(p, t, u);
   if (lifted(middle.x, middle.z)) return [];
   return sides(p, hole, inner).filter(([a, b, c, d]) => {
+    if (p.steps?.some((f) => Math.hypot((a + c) / 2 - stepsEnd(f)[0], (b + d) / 2 - stepsEnd(f)[1]) < 0.3)) return false;
     const [from, to] = [worldOf(p, a, b), worldOf(p, c, d)];
     const long = Math.hypot(to.x - from.x, to.z - from.z) || 1;
     return !arrives((from.x + to.x) / 2, (from.z + to.z) / 2, (to.x - from.x) / long, (to.z - from.z) / long);
   });
 }
 
-/** The walls under the edge, and those round the stairs. */
-export function walls(p: Platform): Tri[] {
+/** The walls under the edge, and those round the stairs (or not, where a railing stands there). */
+export function walls(p: Platform, parapet = true): Tri[] {
   const out: Tri[] = [];
   const wall = (list: ReturnType<typeof sides>, up: number, down: number): void => {
     for (const [t, u, t2, u2] of list) {
@@ -145,7 +172,7 @@ export function walls(p: Platform): Tri[] {
     }
   }
   // seen from the platform and from the stairs
-  for (const h of p.holes) for (const inner of [true, false]) wall(guarded(p, h, inner), PARAPET, 0);
+  if (parapet) for (const h of p.holes) for (const inner of [true, false]) wall(guarded(p, h, inner), PARAPET, p.steps ? SHAFT : 0);
   return out;
 }
 
@@ -184,7 +211,15 @@ export function solids(p: Platform): { ground: Solid; walls: Solid; posts: PostC
   const r = ramps(p);
   const posts: PostCollision[] = [];
   const boxes: BoxCollision[] = [];
+  const fit = fitOf(p);
+  const more = fit && solidFit(p, fit);
+  if (more) {
+    posts.push(...more.posts);
+    boxes.push(...more.boxes);
+  }
   for (const [kind, t, u, turn] of p.items) {
+    // a mast stands where the lamp of the plan stands
+    if (fit && (kind === 'bench' || (ownKind(kind) && kind !== 'lamp'))) continue;
     const y = topAt(p, t);
     const rotation = headingOf(p) - (turn * Math.PI) / 180;
     const post = (side: number, radius: number, height: number): void => {
@@ -205,7 +240,7 @@ export function solids(p: Platform): { ground: Solid; walls: Solid; posts: PostC
   // an edge as high as the paving would catch the foot of who walks there
   const flush = ([t, y, u]: P3): P3 => [t, y > topAt(p, t) - 0.03 && y < topAt(p, t) + 0.03 ? y - 0.06 : y, u];
   const stops = [...walls(p), ...r.side].map((q) => q.map(flush) as Tri);
-  return { ground: mesh([...surface(p), ...r.top]), walls: mesh(stops), posts, boxes };
+  return { ground: mesh([...surface(p), ...r.top, ...flights(p).slope]), walls: mesh(more ? [...stops, ...more.roof] : stops), posts, boxes };
 }
 
 /** Grass keeps off it: circles along the platform. */

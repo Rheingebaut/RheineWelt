@@ -409,6 +409,27 @@ function bodyOf(mesh: THREE.SkinnedMesh, rest: THREE.Vector3[], byName: Map<stri
   return g;
 }
 
+export interface Fastenings {
+  head: THREE.Matrix4;
+  chest: THREE.Matrix4;
+}
+/** Where head and chest pieces of wear.ts hang on a figure with joints of its own, seen from those joints. `scene` = its simple body. */
+export function fastenings(scene: THREE.Object3D): Fastenings | null {
+  let body: THREE.SkinnedMesh | null = null;
+  scene.traverse((o) => {
+    if ((o as THREE.SkinnedMesh).isSkinnedMesh) body = o as THREE.SkinnedMesh;
+  });
+  if (!body) return null;
+  const { skeleton } = body as THREE.SkinnedMesh;
+  const byName = new Map(skeleton.bones.map((b, i) => [b.name, i]));
+  const rest = skeleton.boneInverses.map((m) => new THREE.Vector3().setFromMatrixPosition(m.clone().invert()));
+  const [head, chest] = [byName.get('Head')!, byName.get('Spine2')!];
+  return {
+    head: skeleton.boneInverses[head]!.clone().multiply(headOf(bodyOf(body, rest, byName), rest[head]!, byName)),
+    chest: skeleton.boneInverses[chest]!.clone().multiply(new THREE.Matrix4().setPosition(rest[chest]!)),
+  };
+}
+
 /** A frame at the joint of the head in which every head has the same size: crown at 0.235, sides at ±0.085, face at −0.1. */
 function headOf(g: THREE.BufferGeometry, at: THREE.Vector3, byName: Map<string, number>): THREE.Matrix4 {
   const [p, j] = [g.getAttribute('position'), g.getAttribute('aJoint')];

@@ -1,0 +1,16 @@
+{
+  "about": "How the stations are clad: panels = enamelled plates between steel ribs (1980s), stone = granite below, white plates above (2002). Sources: docs/transit-2005.md.",
+  "stations": {
+    "Heinrich-Heine-Allee": { "kind": "panels", "panel": "#dcbcab", "column": "#b4b8ba" },
+    "Oststraße": { "kind": "panels", "panel": "#e0d8bc", "column": "#8a4a42" },
+    "Steinstraße/Königsallee": { "kind": "panels", "panel": "#c3c7c6", "column": "#b4b8ba" },
+    "Hauptbahnhof": { "kind": "panels", "panel": "#dbd3c0", "column": "#b4b8ba", "dark": true, "upper": { "wall": "#ecd9ac", "floor": "#a5876a" } },
+    "Nordstraße": { "kind": "panels", "panel": "#d8b45a", "column": "#9a7c50" },
+    "Victoriaplatz/Klever Straße": { "kind": "panels", "panel": "#bdb25c", "column": "#b4b8ba" },
+    "Handelszentrum/Moskauer Straße": { "kind": "panels", "panel": "#d9b083", "column": "#b4b8ba" },
+    "Kettwiger Straße": { "kind": "panels", "panel": "#c0c4c4", "column": "#b4b8ba" },
+    "Ellerstraße": { "kind": "stone", "panel": "#e9eae6", "column": "#d9dad6" },
+    "Oberbilk S": { "kind": "stone", "panel": "#e4e5e1", "column": "#e2e2dc" },
+    "Oberbilker Markt/Warschauer Straße": { "kind": "stone", "panel": "#e4e5e1", "column": "#e2e2dc" }
+  }
+}

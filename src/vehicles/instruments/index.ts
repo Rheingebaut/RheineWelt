@@ -16,6 +16,7 @@ import { moped, moped_tuned } from './models/moped';
 import { motorbike } from './models/motorbike';
 import { muscle_v8 } from './models/muscle_v8';
 import { offroad } from './models/offroad';
+import { proto_hybrid_v4, proto_hybrid_v6, proto_hybrid_v8 } from './models/hybrids';
 import { flat_twelve, gt_sixties, proto_silver } from './models/racers';
 import { saloon_1997 } from './models/saloon_1997';
 import { saloon_2005, sport } from './models/saloon_2005';
@@ -35,6 +36,7 @@ export const CLUSTERS: Readonly<Record<string, Cluster>> = {
   hatch, hatch_2000, hatch_turbo, car_hatch_b: hatch_nineties, mini_retro, car_small_a: small_2000, car_small_b: small_nineties,
   saloon_80s, saloon_diesel, saloon_1997, saloon_v8, car_saloon_a: saloon_2005, sport,
   coupe_six, muscle_v8, wedge_v10, suv_turbo, offroad, car_suv_b: offroad, gt_track,
-  flat_twelve, gt_sixties, proto_silver,
+  flat_twelve, gt_sixties, proto_silver, proto_hybrid_v4, proto_hybrid_v6, proto_hybrid_v8,
   van, rettungswagen: van, car_van_a: van_small, lorry, tipper: lorry, bus, bus_12m: bus, motorbike, moped, moped_tuned,
+  crossover: hatch_2000, family_van: van_small, high_roof: van_small, crew_van: van, panel_van: van, parcel_van: van, motorhome: van, motorhome_alcove: van, sausage_van: van, tow_truck: lorry, tanker: lorry, dump_truck: lorry,
 };

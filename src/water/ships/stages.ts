@@ -62,10 +62,10 @@ export function pontoon(length: number, place: Rect, operator: Rect, seed: numbe
   return b;
 }
 
-/** The gangway, lying along −x from 0 (the pontoon) to `length` (the quay): two solid sides as girders, a deck, a shut gate at the quay. */
+/** The gangway, lying along −x from 0 (the pontoon) to `length` (the quay): two solid sides as girders, a deck. */
 export function gangway(length: number, operator: Rect): Built {
   const b = start();
-  const { shape: s, fine } = b;
+  const { shape: s } = b;
   const w = 1.15;
   s.box(-length / 2, -0.08, 0, length, 0.16, 2 * w, C.steel);
   for (const z of [-w, w]) {
@@ -85,15 +85,24 @@ export function gangway(length: number, operator: Rect): Built {
     if (z > 0) s.quad([m - k / 2, y0, o], [m + k / 2, y0, o], [m + k / 2, y1, o], [m - k / 2, y1, o], C.full, 0.6, operator);
     else s.quad([m + k / 2, y0, o], [m - k / 2, y0, o], [m - k / 2, y1, o], [m + k / 2, y1, o], C.full, 0.6, operator);
   }
-  for (const z of [-w, w]) s.box(-length + 0.2, 1.1, z, 0.12, 2.3, 0.12, C.dark);
-  for (let i = 0; i <= 8; i++) bar(fine, [-length + 0.2, 0.05, -w + (2 * w * i) / 8], [-length + 0.2, 2, -w + (2 * w * i) / 8], 0.025, C.dark);
-  for (const y of [0.15, 1.05, 2]) bar(s, [-length + 0.2, y, -w], [-length + 0.2, y, w], 0.035, C.dark);
   return b;
 }
 
-/** Lays the gangway, built `length` metres long, from the pontoon's edge to the shore, whatever the river does. */
+/** The shut gate on the quay, in the frame of the gangway with the shore at 0. It stays when the pontoon is towed away before high water. */
+export function gate(): Built {
+  const b = start();
+  const { shape: s } = b;
+  const [w, x] = [1.15, 0.2];
+  for (const z of [-w, w]) s.box(x, 1.1, z, 0.12, 2.3, 0.12, C.dark);
+  for (let i = 0; i <= 8; i++) bar(s, [x, 0.05, -w + (2 * w * i) / 8], [x, 2, -w + (2 * w * i) / 8], 0.025, C.dark);
+  for (const y of [0.15, 1.05, 2]) bar(s, [x, y, -w], [x, y, w], 0.035, C.dark);
+  b.solids.push({ x0: x - 0.3, x1: x + 0.15, y1: 2.2, z0: -1.25, z1: 1.25 });
+  return b;
+}
+
+/** Lays the gangway, built `length` metres long, from the pontoon's edge to the shore, whatever the river does; its shore end is kept clear of the water. */
 export function layGangway(mesh: THREE.Object3D, from: THREE.Vector3, shore: readonly [number, number, number], length: number): void {
-  const [dx, dy, dz] = [shore[0] - from.x, shore[1] - from.y, shore[2] - from.z];
+  const [dx, dy, dz] = [shore[0] - from.x, Math.max(shore[1], from.y - DECK + 0.35) - from.y, shore[2] - from.z];
   mesh.position.copy(from);
   mesh.rotation.set(0, Math.atan2(dz, -dx), -Math.atan2(dy, Math.hypot(dx, dz)), 'YXZ');
   mesh.scale.x = Math.hypot(dx, dy, dz) / length;

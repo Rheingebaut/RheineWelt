@@ -17,6 +17,9 @@ These rows of it are about files of this folder:
 | `content/traffic/rails/lines.json` | OpenStreetMap; heights Geobasis NRW | "Tracks, stops and speeds of tram 701 and S-Bahn S6" (Models, sounds, fonts) |
 | `content/traffic/rails/stations.json` | OpenStreetMap; heights Geobasis NRW; furniture placed by rule | "Platforms of the S-Bahn stations" (Models, sounds, fonts) |
 | `content/traffic/rails/ends.json` | OpenStreetMap; heights Geobasis NRW | "Tracks behind the last stops of the trams" (Models, sounds, fonts) |
+| `content/history/boards/` | own texts on facts from the sources named in each file; positions set by hand on OpenStreetMap | "History boards" (World data) |
+| `content/camp/pitches.json` | OpenStreetMap; ground, houses and trees Geobasis NRW | "Pitches of the long-term campers" (World data) |
+| `content/far/land.webp`, `content/far/land.json` | OpenStreetMap | "Far land" (World data) |
 | `docs/places.md` | OpenStreetMap | "Place names and coordinates" (World data) |
 
 Which files fall under the ODbL: [LICENSE-ODbL.md](LICENSE-ODbL.md).

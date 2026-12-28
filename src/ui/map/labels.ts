@@ -120,7 +120,7 @@ class Taken {
 
 /** Width in pixels up to the end of each letter; the font never changes. */
 const widths = new Map<string, number[]>();
-function endsOf(g: CanvasRenderingContext2D, s: Street): number[] {
+function endsOf(g: Pick<CanvasRenderingContext2D, 'font' | 'measureText'>, s: Street): number[] {
   let ends = widths.get(s.name);
   if (!ends) widths.set(s.name, (ends = [...s.name].map((_, i) => g.measureText(s.name.slice(0, i + 1)).width)));
   return ends;
@@ -139,7 +139,7 @@ function alongOf(s: Street): number[] {
 }
 
 /** Chooses which names fit at this zoom without covering each other. */
-export function layoutLabels(g: CanvasRenderingContext2D, zoom: number, places: PlaceLabel[], streets: Street[]): Labels {
+export function layoutLabels(g: Pick<CanvasRenderingContext2D, 'font' | 'measureText'>, zoom: number, places: PlaceLabel[], streets: Street[]): Labels {
   const taken = new Taken(); // pixels, origin = world origin
 
   const shownPlaces: PlaceLabel[] = [];

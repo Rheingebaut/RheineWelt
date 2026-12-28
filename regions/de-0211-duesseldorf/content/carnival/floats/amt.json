@@ -1,0 +1,55 @@
+{
+  "id": "amt",
+  "year": 2006,
+  "title": "Nummer ziehen",
+  "about": "Ein Beamter schläft auf Aktenbergen, die Schnecke bringt die nächste Nummer.",
+  "wagon": {"cloth": "#4a5a34", "deck": "#5a4632", "length": 7.6, "width": 2.6, "base": "#8a6a44"},
+  "signs": [
+    {"text": "SIE SIND NUMMER 8734. BITTE WARTEN!", "ink": "#2a2018", "ground": "#f0e2b8", "wide": 11.4, "frame": "#f3efe4", "edge": "#fff8e6", "h": 0.62, "at": [1.24, 0.36, 0], "turn": [0, 90, 0]},
+    {"text": "SIE SIND NUMMER 8734. BITTE WARTEN!", "ink": "#2a2018", "ground": "#f0e2b8", "wide": 11.4, "frame": "#f3efe4", "edge": "#fff8e6", "h": 0.62, "at": [-1.24, 0.36, 0], "turn": [0, -90, 0]}
+  ],
+  "palette": {"skin": "#efb793", "nose": "#e2543f", "white": "#fbf8f0", "black": "#1d1719", "red": "#d3262a", "gold": "#f0bb22", "blue": "#2b63b8", "paper": "#f3ecd8", "file": "#d9b066", "filed": "#a9793c", "desk": "#7a4a2a", "suit": "#5a6a80", "tie": "#c5221f", "stamp": "#8a2f26", "snail": "#c8a878", "shell": "#9a5a30", "hair": "#8d8a86"},
+  "parts": {
+    "kopf": [
+      {"as": "ball", "at": [0, 0.3, 0], "r": [0.43, 0.44, 0.42], "paint": "skin"},
+      {"as": "ball", "at": [0.22, 0.17, -0.27], "r": [0.17, 0.15, 0.15], "paint": "nose", "soft": 0.14, "twice": true},
+      {"as": "ball", "at": [0, 0.26, -0.47], "r": [0.12, 0.12, 0.12], "paint": "nose", "soft": 0.03},
+      {"as": "ball", "at": [0.44, 0.28, 0.02], "r": [0.08, 0.13, 0.1], "paint": "skin", "twice": true},
+      {"as": "ball", "at": [0.38, 0.42, 0.12], "r": [0.12, 0.16, 0.22], "paint": "hair", "soft": 0.04, "twice": true},
+      {"as": "limb", "a": [-0.2, 0.78, 0.0], "b": [0.25, 0.76, -0.05], "r": [0.05, 0.05], "paint": "hair", "soft": 0.02},
+      {"as": "limb", "a": [0.07, 0.42, -0.41], "b": [0.24, 0.4, -0.37], "r": [0.03, 0.03], "paint": "black", "soft": 0.01, "twice": true},
+      {"as": "ball", "at": [0, 0.05, -0.4], "r": [0.09, 0.1, 0.1], "paint": "black", "how": "cut", "soft": 0.02}
+    ]
+  },
+  "lumps": [
+    {"as": "box", "at": [0, 1.35, -0.6], "r": [2.2, 0.16, 1.5], "paint": "desk", "round": 0.04},
+    {"as": "box", "at": [0.85, 1.0, -0.6], "r": [0.4, 0.6, 1.3], "paint": "desk", "round": 0.04, "soft": 0.01, "twice": true},
+    {"as": "limb", "a": [0, 1.2, 0.55], "b": [0, 2.0, 0.35], "r": [0.62, 0.55], "paint": "suit"},
+    {"as": "limb", "a": [0.5, 2.0, 0.25], "b": [0.85, 1.72, -0.35], "r": [0.24, 0.2], "paint": "suit", "soft": 0.08, "twice": true},
+    {"as": "limb", "a": [0.85, 1.72, -0.35], "b": [0.3, 1.62, -0.8], "r": [0.2, 0.17], "paint": "suit", "soft": 0.08, "twice": true},
+    {"as": "ball", "at": [0.18, 1.62, -0.9], "r": [0.2, 0.13, 0.17], "paint": "skin", "soft": 0.04, "twice": true},
+    {"use": "kopf", "at": [0, 1.75, -0.35], "turn": [12, 0, 14], "size": 1.35},
+    {"as": "limb", "a": [0.0, 1.95, -0.22], "b": [0.02, 1.55, -0.05], "r": [0.12, 0.16], "paint": "tie", "soft": 0.02},
+    {"as": "box", "at": [0.78, 1.55, -1.05], "r": [0.42, 0.18, 0.32], "paint": "stamp", "round": 0.04},
+    {"as": "limb", "a": [0.78, 1.65, -1.05], "b": [0.78, 1.95, -1.05], "r": [0.08, 0.08], "paint": "stamp", "soft": 0.03},
+    {"as": "ball", "at": [0.78, 2.05, -1.05], "r": [0.16], "paint": "desk", "soft": 0.02},
+    {"as": "box", "at": [0, 0.92, 2.2], "r": [1.9, 0.27, 1.35], "paint": "filed", "round": 0.05, "turn": [0, 0, 0], "soft": 0.005},
+    {"as": "box", "at": [0.05, 1.21, 2.25], "r": [1.9, 0.27, 1.35], "paint": "file", "round": 0.05, "turn": [0, 5, 0], "soft": 0.005},
+    {"as": "box", "at": [-0.05, 1.5, 2.2], "r": [1.9, 0.27, 1.35], "paint": "filed", "round": 0.05, "turn": [0, -4, 0], "soft": 0.005},
+    {"as": "box", "at": [0.04, 1.79, 2.1500000000000004], "r": [1.9, 0.27, 1.35], "paint": "file", "round": 0.05, "turn": [0, 7, 0], "soft": 0.005},
+    {"as": "box", "at": [-0.04, 2.08, 2.24], "r": [1.9, 0.27, 1.35], "paint": "filed", "round": 0.05, "turn": [0, -6, 0], "soft": 0.005},
+    {"as": "box", "at": [0.02, 2.37, 2.2], "r": [1.9, 0.27, 1.35], "paint": "file", "round": 0.05, "turn": [0, 3, 0], "soft": 0.005},
+    {"as": "box", "at": [0, 2.6599999999999997, 2.23], "r": [1.9, 0.27, 1.35], "paint": "filed", "round": 0.05, "turn": [0, -8, 0], "soft": 0.005},
+    {"as": "box", "at": [0.05, 2.9499999999999997, 2.2], "r": [1.9, 0.27, 1.35], "paint": "file", "round": 0.05, "turn": [0, 6, 0], "soft": 0.005},
+    {"as": "box", "at": [-0.05, 3.2399999999999998, 2.2], "r": [1.9, 0.27, 1.35], "paint": "filed", "round": 0.05, "turn": [0, -3, 0], "soft": 0.005},
+    {"as": "box", "at": [0.35, 3.55, 2.1], "r": [1.0, 0.06, 0.75], "paint": "paper", "round": 0.02, "turn": [10, 20, 0]},
+    {"as": "limb", "a": [0, 0.9, -3.35], "b": [0, 0.88, -2.0], "r": [0.2, 0.14], "paint": "snail"},
+    {"as": "limb", "a": [0, 0.95, -3.3], "b": [0, 1.4, -3.45], "r": [0.18, 0.15], "paint": "snail", "soft": 0.08},
+    {"as": "limb", "a": [0.06, 1.5, -3.45], "b": [0.18, 1.85, -3.55], "r": [0.045, 0.04], "paint": "snail", "soft": 0.03, "twice": true},
+    {"as": "ball", "at": [0.19, 1.92, -3.56], "r": [0.09], "paint": "white", "soft": 0.01, "twice": true},
+    {"as": "ball", "at": [0.19, 1.93, -3.64], "r": [0.045], "paint": "black", "soft": 0.01, "twice": true},
+    {"as": "ball", "at": [0, 1.32, -2.5], "r": [0.32, 0.5, 0.5], "paint": "shell", "soft": 0.03},
+    {"as": "ring", "at": [0, 1.32, -2.5], "r": [0.33, 0.09], "paint": "file", "turn": [0, 0, 90], "soft": 0.02},
+    {"as": "ball", "at": [0.3, 1.32, -2.5], "r": [0.1, 0.14, 0.14], "paint": "file", "soft": 0.02, "twice": true}
+  ]
+}

@@ -7,6 +7,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { LAYER_DETAIL } from '../world/look';
 import type { InstanceLayer } from '../world/dressing/layer';
 import type { Placed } from '../world/dressing/catalogue';
+import { LAMP_AT, LampLook } from './lamp-look';
 import { phaseAt, walkAt, type ArmAt, type Phase, type SignalPlan } from './plan';
 
 export type Colour = 'red' | 'amber' | 'green';
@@ -63,6 +64,8 @@ export interface Kit {
   squares(): Iterable<readonly [string, readonly Placed[]]>;
   /** Puts out the lights painted on the posts. */
   lightsOut(): void;
+  /** The posts are the modelled ones, with dark glass of their own (signal-look.ts). */
+  modelledSignals?: boolean;
   layers: readonly Pick<InstanceLayer, 'has' | 'matrixOf' | 'reach'>[];
 }
 
@@ -79,7 +82,9 @@ interface Head {
 }
 
 export class Lenses {
+  /** The discs of the kit's posts; the modelled posts have `lamps` instead. */
   readonly mesh: THREE.InstancedMesh;
+  readonly lamps: LampLook | null;
   /** The posts of each square in the picture, and the list they were read from. */
   private squares = new Map<string, { objects: readonly Placed[]; heads: Head[] }>();
   private wait = 0;
@@ -98,6 +103,12 @@ export class Lenses {
     this.mesh.userData.shadow = 'none';
     this.mesh.layers.set(LAYER_DETAIL);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.lamps = kit.modelledSignals ? new LampLook(material) : null;
+  }
+
+  /** Lamps and discs in the picture. */
+  get drawn(): number {
+    return this.lamps?.drawn ?? this.mesh.count;
   }
 
   /** Posts that have lenses now. */
@@ -138,20 +149,27 @@ export class Lenses {
     this.wait = PAUSE;
     this.look();
     const { heads } = this;
-    this.reserve(heads.length * HEIGHTS.length);
+    if (this.lamps) this.lamps.begin();
+    else this.reserve(heads.length * HEIGHTS.length);
     let n = 0;
     for (const { id, arm } of heads) {
       // only posts whose tile is there, at the pose they have now
       const layer = this.kit.layers.find((l) => l.has(id));
       const post = layer?.matrixOf(id);
-      if (!layer || !post || Math.hypot(post.elements[12]! - eye.x, post.elements[14]! - eye.z) > FAR * layer.reach) continue;
+      if (!layer || !post) continue;
+      const metres = Math.hypot(post.elements[12]! - eye.x, post.elements[14]! - eye.z);
+      if (metres > FAR * layer.reach) continue;
       lensesAt(arm, this.plan.now).forEach((l, i) => {
-        this.mesh.setMatrixAt(n, this.m.multiplyMatrices(post, LENS_AT[i]!));
+        if (this.lamps && !l.lit) return;
+        this.m.multiplyMatrices(post, (this.lamps ? LAMP_AT : LENS_AT)[i]!);
         if (l.lit) this.c.setRGB(...LIT[l.colour], THREE.LinearSRGBColorSpace).multiplyScalar(1 / now(EXPOSURE.day, EXPOSURE.night));
         else this.c.copy(DARK[l.colour]).multiplyScalar(now(1, 0.1));
+        if (this.lamps) return this.lamps.put(i, this.m, this.c, metres);
+        this.mesh.setMatrixAt(n, this.m);
         this.mesh.setColorAt(n++, this.c);
       });
     }
+    this.lamps?.end();
     this.mesh.count = n;
     this.mesh.instanceMatrix.needsUpdate = true;
     if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;

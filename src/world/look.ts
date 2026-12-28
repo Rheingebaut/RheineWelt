@@ -20,19 +20,30 @@ import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { N8AOPass } from 'n8ao';
+import { dataUrl } from '../core/base';
+import { isOn } from '../core/switches';
+import { hourColours, lateShare, lum as light } from '../vendor/ruhrside/sky/light';
+import { CloudMap } from '../vendor/ruhrside/sky/map';
+import { GLOW_MIX, GLOW_PARS, GLOW_SHARE, Glow as ClearGlow } from './glow';
 import { surfaceClock } from './surfaces';
 import { FOG_FRAGMENT } from './weather/shading';
+import { wx } from './weather/uniforms';
+import { overThePatches } from './night/beams';
 import { NIGHT_EXPOSURE, dark } from './night/dark';
 import { fireShader } from './night/fire-light';
 import { headlightShader } from './night/headlight';
+import { addGroundContact } from './ground-contact';
 import { BANDS, ShadowBands, type BandSpec } from './shadow-bands';
+import { standIns } from './stand-ins';
+import { Glow, Sum } from './still';
+import { BORDER, SUN_RADIUS, shiftOf, type PhotoPlan, type Piece } from '../photo/plan';
 
 /**
  * The haze's glow towards the sun, for every material with fog: the sun's flat direction, and how much of the haze's colour
  * more there is that way. Plain objects on purpose: three.js copies vectors when it makes a material, these stay shared.
  */
-const hazeSunAt = { x: 0, y: 1 };
-const hazeSunTint = { x: 1, y: 1, z: 1 };
+export const hazeSunAt = { x: 0, y: 1 };
+export const hazeSunTint = { x: 1, y: 1, z: 1 };
 for (const uniforms of [THREE.UniformsLib.fog, ...Object.values(THREE.ShaderLib).map((s) => s.uniforms)] as Record<string, THREE.IUniform>[]) {
   if (uniforms.fogColor) Object.assign(uniforms, { hazeSunAt: { value: hazeSunAt }, hazeSunTint: { value: hazeSunTint } });
 }
@@ -75,10 +86,21 @@ const SUN_COLOUR = new THREE.Color(1.0, 0.955, 0.87);
 const EXPOSURE = 1.15;
 const GRADE_SATURATION = 1.22;
 const GRADE_CONTRAST = 0.18;
+/**
+ * The grade with `clearView`: more contrast than before, since no milk has to be fought through any more, by day and by night;
+ * and what counts as black: the tone curve never comes down to it by itself. The curve turns at a quarter of white
+ * (old: at half), so that shadows get deeper and the road in the middle stays as bright as it was.
+ */
+const CLEAR_CONTRAST = { day: 0.45, night: 0.2 } as const;
+const CLEAR_BLACK = { day: 0.0015, night: 0.0008 } as const;
 /** Haze: share of the far colour after 1 km is 1 − exp(−1000 · HAZE). */
 const HAZE = 0.00022;
 /** Colour of the sky right on the horizon as a share of the haze colour (2.5° above it): the far view ends in it. */
-export const skyEdge = { away: { value: new THREE.Vector3(1, 1, 1) }, sun: { value: new THREE.Vector3(1, 1, 1) } };
+export const skyEdge = { away: { value: new THREE.Vector3(1, 1, 1) }, sun: { value: new THREE.Vector3(1, 1, 1) }, red: { value: 0 } };
+/** For the shaders that use `HORIZON` (weather/horizon.ts). */
+export const edgeUniforms = { uEdgeAway: skyEdge.away, uEdgeSun: skyEdge.sun, uEdgeRed: skyEdge.red, uEdgeShare: wx.wxHazeSun };
+/** The sky picture (`scene.environment`) times this is the sky as one sees it at this moment: what window panes mirror. */
+export const skySeen = { value: 1 };
 /** Brightness of the analytic sky in our units (see file header). */
 const SKY_GAIN = 0.08;
 /** Share of the sky picture in the ambient light, and strength of the neutral bounce light. */
@@ -125,6 +147,8 @@ export interface LookBase {
   /** Height of the sun over the horizon and its bearing, degrees. */
   sunUp: number;
   sunBearing: number;
+  /** How high the sun really stands, also below the horizon; `sunUp` is the height the sky is drawn for. */
+  sunTrue: number;
   /** Strength of the sun's disc in the sky. */
   disc: number;
   /** Light of the sun, colour by colour, against the high sun the plants were made for. */
@@ -141,12 +165,18 @@ export interface LookParts {
   fog: THREE.FogExp2;
   bounce: THREE.HemisphereLight;
   output: OutputPass;
+  /** The map of the clouds (switch `fullClouds`), or null. */
+  clouds: CloudMap | null;
   sunLights(): readonly THREE.DirectionalLight[];
   base(): LookBase;
   /** Unit vector towards the lamp that throws the shadows. */
   readonly sunDirection: THREE.Vector3;
   /** The finished light of the last picture before tone mapping, or null on settings that do not keep it. */
   lastPicture(): THREE.Texture | null;
+  /** Milliseconds as performance.now(); stands still while a photo is drawn. */
+  now(): number;
+  /** World to picture for `lastPicture`, where that is not simply the picture before (photo mode); otherwise null. */
+  lastView(): THREE.Matrix4 | null;
   /** How far everything in the picture just drawn is; null before the first one. */
   depth(): THREE.DepthTexture | null;
 }
@@ -161,7 +191,28 @@ export interface LookExtension {
   dimSun(): boolean;
 }
 
+/** A photo being taken (src/photo/): the look draws the same moment many times and adds it up. */
+export interface Still {
+  /** One picture of the whole view at a modest size, number `i` of them. They give the glow and what puddles mirror. */
+  whole(sc: THREE.Scene, i: number): void;
+  /** All of those are drawn: from here on the pieces may be drawn. */
+  wholeDone(): void;
+  /** Picture number `i` of one piece; with 0 the piece begins anew. `w`, `h`: the size all pieces are drawn at. */
+  piece(sc: THREE.Scene, p: Piece, w: number, h: number, i: number): void;
+  /** The finished piece, `w` × `h` pixels of four bytes, the lowest row first. */
+  pixels(p: Piece, w: number, h: number): Uint8Array<ArrayBuffer>;
+  /** Everything as it was before. */
+  end(): void;
+}
+
+export type MirrorSlot = 'inner' | 'left' | 'right';
+/** Pixels: left, below, width, height of each mirror's part, and of the whole; a gap between them, so that none runs into the next. */
+const MIRROR_PARTS: Readonly<Record<MirrorSlot, readonly [number, number, number, number]>> = { inner: [0, 0, 384, 104], left: [0, 108, 208, 136], right: [212, 108, 172, 136] };
+const MIRROR_SHEET = [384, 244] as const;
+
 export interface Look {
+  /** Starts a photo with this camera. Until `end()` `render` draws a plain picture into nothing, for what has to be loaded and laid out. */
+  still(plan: PhotoPlan, camera: THREE.PerspectiveCamera): Still;
   /** Adds one extension; call it before the first picture. */
   extend(make: (parts: LookParts) => LookExtension): void;
   readonly viewDistance: number;
@@ -184,8 +235,17 @@ export interface Look {
   setPixelRatio(ratio: number): void;
   /** Haze off for pictures from far above. */
   setFog(on: boolean): void;
+  /**
+   * At the end of loading: builds the shaders of everything in the scene, seen or hidden, and of `more`, in the picture and in
+   * the shadows, and keeps them for good. The browser builds them side by side where it can. `progress` counts from 0 to 1.
+   */
+  warmUp(scene: THREE.Scene, camera: THREE.PerspectiveCamera, more: readonly THREE.Object3D[], progress: (share: number) => void): Promise<WarmUp>;
   /** Draws one picture. */
   render(scene: THREE.Scene, camera: THREE.PerspectiveCamera): void;
+  /** The one small picture all mirrors of the player's car share, and where in it each has its part (corner and size, 0 … 1). `size` = share of its usual pixels. */
+  mirrorSheet(size: number): { target: THREE.WebGLRenderTarget; place(slot: MirrorSlot): readonly number[] };
+  /** Draws what this camera sees into that part; call it after `render`. Light, shadows and shaders are those of the picture before. */
+  drawMirror(scene: THREE.Scene, camera: THREE.PerspectiveCamera, slot: MirrorSlot, size: number): void;
   stats(): LookStats;
   /** A time of day by name instead of the clock's (cheats, tests); null = back to the clock. It fades over, or at once with 'now'. */
   setPreset(preset: TimeOfDay | null, how?: 'now'): void;
@@ -197,6 +257,15 @@ export interface Look {
   setDebugView(mode: 'final' | 'ao' | 'noao'): void;
 }
 
+export interface WarmUp {
+  /** Different things looked at, shaders built for them, all there are now. */
+  things: number;
+  built: number;
+  programs: number;
+  /** Milliseconds: finding and handing over, waiting for the browser, the shadows. */
+  ms: { ask: number; wait: number; shadows: number };
+}
+
 type Hook = (shader: THREE.WebGLProgramParametersWithUniforms, renderer: THREE.WebGLRenderer) => void;
 interface Adopted {
   own: Hook | null;
@@ -206,8 +275,17 @@ interface Adopted {
 
 /** Layer of detailed meshes: seen by the camera and the nearest shadow band only. */
 export const LAYER_DETAIL = 4;
+/** Milliseconds the game waits for the browser to build shaders at most; the rest is ready a little later. */
+const WARM_LIMIT = 20_000;
 /** Layer of simple shadow stand-ins: seen by the far shadow bands only, never in the picture. */
 export const LAYER_SHADOW_FAR = 2;
+/** Layer of shadow stand-ins for thin things: seen by the nearest shadow band only, never in the picture. */
+export const LAYER_SHADOW_NEAR = 5;
+/**
+ * Layer of thicker stand-ins for thin things: seen by the middle shadow band only, never in the picture. The farthest
+ * band is too coarse for them, so where the bands run into each other their shadows fade out.
+ */
+export const LAYER_SHADOW_MIDDLE = 7;
 /** The far shadow bands are redrawn every so many pictures (index = band), or at once when the view turns away. */
 const SHADOW_EVERY = [1, 2, 4];
 
@@ -217,7 +295,7 @@ function isLit(m: THREE.Material): boolean {
 }
 
 /** Sets the unit vector towards a bearing and a height in degrees. World frame: x east, z south, y up. */
-function aim(v: THREE.Vector3, bearing: number, height: number): THREE.Vector3 {
+export function aim(v: THREE.Vector3, bearing: number, height: number): THREE.Vector3 {
   const [az, el] = [(bearing * Math.PI) / 180, (height * Math.PI) / 180];
   return v.set(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)).normalize();
 }
@@ -322,6 +400,10 @@ export function createLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene): L
     u.cloudElevation!.value = 0.5;
   }
   const skyUniforms = sky.material.uniforms as Record<string, THREE.IUniform>;
+  let quality: Quality = 'high';
+  const clouds = isOn('fullClouds')
+    ? new CloudMap(renderer, (size, half) => new THREE.WebGLRenderTarget(size, size, { type: half ? THREE.HalfFloatType : THREE.UnsignedByteType, depthBuffer: false }), dataUrl('/vendor/ruhrside/sky/cumulus.bin'), () => (quality === 'low' ? 0 : 1))
+    : null;
   const bounce = new THREE.HemisphereLight(new THREE.Color(0.92, 0.94, 1.0), new THREE.Color(0.5, 0.46, 0.38), BOUNCE);
 
   // Sky light and reflections: the same sky, without the sun's disc (the sun is its own
@@ -433,7 +515,6 @@ export function createLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene): L
   }
 
   // ── render targets and finishing passes ───────────────────────────────────────────
-  let quality: Quality = 'high';
   let auto = true;
   let spec = SPECS[quality];
   let cssW = 1;
@@ -449,6 +530,15 @@ export function createLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene): L
   let aoPass: InstanceType<typeof N8AOPass> | null = null;
   let aoCamera: THREE.Camera | null = null;
   let bloomPass: UnrealBloomPass | null = null;
+  /** Clear air instead of a veil: glow only round bright lights, mixed in; deeper blacks (glow.ts). */
+  const clearView = isOn('clearView');
+  const glow = clearView ? new ClearGlow() : null;
+  const glowMap = { value: null as THREE.Texture | null };
+  const glowNow = { value: new THREE.Vector2(GLOW_SHARE.day, 1) };
+  /** The part of the glow this picture shows, corner and size: all of it, but for the pieces of a photo. */
+  const glowPlace = { value: new THREE.Vector4(0, 0, 1, 1) };
+  /** Contrast and black point of the grade. */
+  const grade = { value: new THREE.Vector2(CLEAR_CONTRAST.day, CLEAR_BLACK.day) };
   const outputPass = new OutputPass();
   outputPass.renderToScreen = true;
   // a light grade after tone mapping: AgX alone comes out a little pale
@@ -458,55 +548,120 @@ export function createLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene): L
 				vec3 c = clamp( gl_FragColor.rgb, 0.0, 1.0 );
 				float l = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) );
 				c = mix( vec3( l ), c, ${GRADE_SATURATION.toFixed(3)} );
-				c = mix( c, c * c * ( 3.0 - 2.0 * c ), ${GRADE_CONTRAST.toFixed(3)} );
+				${
+      clearView
+        ? 'c = sqrt( clamp( ( c - gradeNow.y ) / ( 1.0 - gradeNow.y ), 0.0, 1.0 ) );\n\t\t\t\tc = mix( c, c * c * ( 3.0 - 2.0 * c ), gradeNow.x );\n\t\t\t\tc *= c;'
+        : `c = mix( c, c * c * ( 3.0 - 2.0 * c ), ${GRADE_CONTRAST.toFixed(3)} );`
+    }
 				gl_FragColor.rgb = c;
 			}
 			// color space`,
   );
+  if (clearView) {
+    outputPass.material.fragmentShader = outputPass.material.fragmentShader
+      .replace('uniform sampler2D tDiffuse;', `uniform sampler2D tDiffuse;\nuniform vec2 gradeNow;\n${GLOW_PARS}`)
+      .replace('// tone mapping', GLOW_MIX);
+    Object.assign(outputPass.material.uniforms, { glowMap, glowNow, glowPlace, gradeNow: grade });
+  }
 
   const pixelRatio = (): number => (ratioOverride > 0 ? ratioOverride : Math.min(window.devicePixelRatio || 1, spec.pixelRatio));
 
+  /** Only while a photo is taken. */
+  let still: StillState | null = null;
+  interface StillState {
+    /** All pictures of a photo show this moment, milliseconds as performance.now(); null while the view is still being laid out. */
+    time: number | null;
+    /** Size drawn at now, border included. */
+    width: number;
+    height: number;
+    shift: ReturnType<typeof shiftOf> | null;
+    /** The whole view, once it is there, and the way into it. */
+    mirror: THREE.Texture | null;
+    view: THREE.Matrix4;
+    /** A quality chosen meanwhile, for afterwards. */
+    quality: Quality | null;
+  }
+
+  const pictureTime = (): number => still?.time ?? performance.now();
+
   function buildTargets(): void {
     const pr = pixelRatio();
-    const w = Math.max(2, Math.round(cssW * pr));
-    const h = Math.max(2, Math.round(cssH * pr));
-    renderer.setPixelRatio(pr);
-    renderer.setSize(cssW, cssH, false);
+    const w = still ? still.width : Math.max(2, Math.round(cssW * pr));
+    const h = still ? still.height : Math.max(2, Math.round(cssH * pr));
+    if (!still) {
+      renderer.setPixelRatio(pr);
+      renderer.setSize(cssW, cssH, false);
+    }
 
     sceneTarget?.depthTexture?.dispose();
     sceneTarget?.dispose();
-    sceneTarget = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: spec.samples, depthBuffer: true });
-    sceneTarget.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
-    sceneTarget.depthTexture.format = THREE.DepthFormat;
+    sceneTarget = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: spec.samples, depthBuffer: true, stencilBuffer: true });
+    sceneTarget.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedInt248Type);
+    sceneTarget.depthTexture.format = THREE.DepthStencilFormat; // the stencil: night/beams.ts
 
     workTarget?.dispose();
     workTarget = spec.ao !== 'off' || spec.bloom ? new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false }) : null;
 
-    aoPass?.dispose?.();
-    aoPass = null;
-    aoCamera = null;
+    dropAo();
     bloomPass?.dispose();
-    bloomPass = spec.bloom ? new UnrealBloomPass(new THREE.Vector2(w, h), 0.16, 0.55, 1.05) : null;
+    if (!still) glow?.setSize(w, h); // a photo has one of its own
+    bloomPass = spec.bloom && !clearView ? new UnrealBloomPass(new THREE.Vector2(w, h), 0.16, 0.55, 1.05) : null;
   }
 
-  function ensureAo(sc: THREE.Scene, camera: THREE.Camera): void {
-    if (spec.ao === 'off' || !sceneTarget) return;
-    if (aoPass && aoCamera === camera) return;
-    aoPass?.dispose?.();
-    const p = new N8AOPass(sc, camera, sceneTarget.width, sceneTarget.height);
+  /** The pass itself lets go of nothing: its targets and shaders would stay behind with every change of size or quality. */
+  function dropAo(): void {
+    for (const part of Object.values(aoPass ?? {}) as (Partial<{ material: { dispose?(): void }; dispose(): void }> | null)[]) {
+      if (!part || typeof part.dispose !== 'function' || (part as unknown) === sceneTarget) continue;
+      part.material?.dispose?.();
+      part.dispose();
+    }
+    aoPass = null;
+    aoCamera = null;
+  }
+
+  function makeAo(sc: THREE.Scene, camera: THREE.Camera, target: THREE.WebGLRenderTarget, mode: 'Medium' | 'Low' | 'Performance', half: boolean): InstanceType<typeof N8AOPass> {
+    const p = new N8AOPass(sc, camera, target.width, target.height);
     p.beautyRenderTarget.dispose();
-    p.beautyRenderTarget = sceneTarget;
+    p.beautyRenderTarget = target;
     p.configuration.autoRenderBeauty = false;
     p.configuration.gammaCorrection = false;
     p.configuration.aoRadius = 2.2; // metres
     p.configuration.distanceFalloff = 1.0;
     p.configuration.intensity = 2.6;
-    p.configuration.halfRes = spec.ao === 'half';
-    p.setQualityMode(quality === 'high' ? 'Low' : 'Performance');
-    p.setSize(sceneTarget.width, sceneTarget.height);
+    p.configuration.halfRes = half;
+    p.setQualityMode(mode);
+    p.setSize(target.width, target.height);
     p.renderToScreen = false;
-    aoPass = p;
+    if (isOn('groundContact')) addGroundContact(p, camera);
+    return p;
+  }
+
+  function ensureAo(sc: THREE.Scene, camera: THREE.Camera): void {
+    if (spec.ao === 'off' || !sceneTarget) return;
+    if (aoPass && aoCamera === camera) return;
+    dropAo();
+    aoPass = makeAo(sc, camera, sceneTarget, still ? 'Medium' : quality === 'high' ? 'Low' : 'Performance', spec.ao === 'half');
     aoCamera = camera;
+  }
+
+  /**
+   * One mesh for each shader of the finishing passes, for every level. The passes are made anew with every change
+   * of level, size or camera; three.js finds their shaders again as long as one material with the same text was never let go.
+   * So the materials given here must not be disposed.
+   */
+  function passExamples(sc: THREE.Scene, camera: THREE.Camera): THREE.Mesh[] {
+    const speck = new THREE.WebGLRenderTarget(64, 64, { type: THREE.HalfFloatType });
+    speck.depthTexture = new THREE.DepthTexture(64, 64, THREE.UnsignedIntType);
+    const passes = [makeAo(sc, camera, speck, 'Performance', true), makeAo(sc, camera, speck, 'Low', true), ...(clearView ? [] : [new UnrealBloomPass(new THREE.Vector2(64, 64), 0.16, 0.55, 1.05)])];
+    const shape = new THREE.PlaneGeometry(2, 2);
+    const found = new Set<THREE.Material>();
+    const parts = passes.flatMap((p) => [...Object.values(p), ...Object.values((p as { depthMipAtlas?: object }).depthMipAtlas ?? {})]).flat();
+    for (const part of parts as (THREE.Material & { material?: THREE.Material; isWebGLRenderTarget?: boolean } | null)[]) {
+      if (part?.isWebGLRenderTarget) part.dispose();
+      const m = part?.isMaterial ? part : part?.material;
+      if (m?.isMaterial) found.add(m);
+    }
+    return [...found].map((m) => new THREE.Mesh(shape, m));
   }
 
   // ── sun and its cascaded shadows ──────────────────────────────────────────────────
@@ -588,14 +743,16 @@ export function createLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene): L
       l.shadow.radius = i === 0 ? 1.6 : 1.2;
       l.shadow.camera.layers.set(0);
       l.shadow.camera.layers.enable(i === 0 ? LAYER_DETAIL : LAYER_SHADOW_FAR);
+      if (i === 0) l.shadow.camera.layers.enable(LAYER_SHADOW_NEAR);
+      if (i === 1) l.shadow.camera.layers.enable(LAYER_SHADOW_MIDDLE);
       l.shadow.autoUpdate = i === 0;
     });
     for (const [m, a] of adopted) applyCsm(m, a);
     apply(now);
   }
 
-  /** Finds meshes that were added since the last picture and makes them part of the light. */
-  function adoptNew(sc: THREE.Scene): void {
+  /** Finds meshes that were added since the last picture and makes them part of the light. `examples`: they only stand in for others and have no place of their own. */
+  function adoptNew(sc: THREE.Object3D, examples = false): void {
     sc.traverse((o) => {
       const mesh = o as THREE.Mesh;
       const material = mesh.material ?? null;
@@ -603,6 +760,7 @@ export function createLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene): L
       seen.set(o, material);
       if (!mesh.isMesh) return;
       const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      if (!examples) overThePatches(mesh, mats); // a stand-in has the material of the paving too: marked, no lamp would light the ground
       const wish = mesh.userData.shadow as string | undefined;
       let lit = false;
       for (const m of mats) {
@@ -631,7 +789,7 @@ export function createLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene): L
   /** The lamps of the town in the haze over the roofs, seen all round the horizon at night. */
   const NIGHT_GLOW = new THREE.Color(0.03, 0.021, 0.016);
   const NIGHT_SKY = 0.035;
-  interface Time extends Omit<LookBase, 'preset' | 'day' | 'dusk' | 'night' | 'fog' | 'land' | 'sunBearing' | 'sunShare' | 'disc'> {
+  interface Time extends Omit<LookBase, 'preset' | 'day' | 'dusk' | 'night' | 'fog' | 'land' | 'sunBearing' | 'sunTrue' | 'sunShare' | 'disc'> {
     /** Neutral light from above and from below. */
     from: readonly [THREE.Color, THREE.Color];
     glow: THREE.Color;
@@ -649,6 +807,8 @@ export function createLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene): L
   /** A sun this low stands in the picture all day: its disc at full strength would bloom over half of it. */
   const LOW_DISC = 0.003;
   const NO_GLOW = new THREE.Color(0, 0, 0);
+  const EVEN = new THREE.Vector3(1, 1, 1);
+  const FULL = new THREE.Vector3();
   /**
    * Dusk: the sun has just gone behind the roofs in the south-west; the sky lights everything.
    * Night: a town at night is never black. Moon, sky and bounce light together show road, kerbs, parked cars
@@ -666,12 +826,14 @@ export function createLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene): L
   let calendarSun: { bearing: number; elevation: number } | null = null;
   let now: Light = null!;
   const NO_SHARE = new THREE.Color(1, 1, 1);
+  /** Where the sun stands at a dusk and in a night that are asked for by name. */
+  const TRUE_SUN = { dusk: -2, night: -16 } as const;
 
   /** The table above, with day and dusk as they are under the sun of this moment. */
   function phaseLight(preset: TimeOfDay, sunNow: { bearing: number; elevation: number } | null): Light {
     const t = TIMES[preset];
     const base: Light = {
-      ...t, preset, land: LAND, fog: fogOn, sunBearing: sunNow?.bearing ?? SUN_BEARING_DEG, sunShare: NO_SHARE, disc: preset === 'day' ? 1 : 0, blue: NO_GLOW,
+      ...t, preset, land: LAND, fog: fogOn, sunBearing: sunNow?.bearing ?? SUN_BEARING_DEG, sunTrue: preset === 'day' ? (sunNow?.elevation ?? SUN_ELEVATION_DEG) : TRUE_SUN[preset], sunShare: NO_SHARE, disc: preset === 'day' ? 1 : 0, blue: NO_GLOW,
       day: preset === 'day' ? 1 : 0, dusk: preset === 'dusk' ? 1 : 0, night: preset === 'night' ? 1 : 0, dark: LAMPS_AT[preset], lamp: { bearing: SUN_BEARING_DEG, elevation: SUN_ELEVATION_DEG },
     };
     if (!sunNow || preset === 'night') return base;
@@ -706,7 +868,7 @@ export function createLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene): L
     const moves = Math.abs(turn(a.lamp.bearing, b.lamp.bearing) - a.lamp.bearing) / k + Math.abs(a.lamp.elevation - b.lamp.elevation) > 2;
     const side = k < 0.5 ? a : b;
     return {
-      ...side, sunUp, sunBearing: turn(a.sunBearing, b.sunBearing),
+      ...side, sunUp, sunBearing: turn(a.sunBearing, b.sunBearing), sunTrue: line(a.sunTrue, b.sunTrue),
       day: line(a.day, b.day), dusk: line(a.dusk, b.dusk), night: line(a.night, b.night), dark: line(a.dark, b.dark),
       sun: moves ? side.sun * Math.abs(1 - 2 * k) : line(a.sun, b.sun), sunColour: moves ? side.sunColour : colour(a.sunColour, b.sunColour),
       lamp: moves ? side.lamp : { bearing: turn(a.lamp.bearing, b.lamp.bearing), elevation: line(a.lamp.elevation, b.lamp.elevation) },
@@ -735,6 +897,7 @@ export function createLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene): L
     light.exposure = EXPOSURE * (1 + (NIGHT_EXPOSURE - 1) * smooth(-1, -7.5, up));
     // a trace well before the first lamp: what the lamps need is made ready then, a little with every picture
     light.dark = Math.max(up < PREPARE_DEG ? 1e-4 : 0, 0.5 * Math.min(1, Math.max(0, (-0.3 - up) / 3.2)) + 0.5 * smooth(-4, -8.5, up));
+    light.sunTrue = up;
     light.preset = light.night > 0.5 ? 'night' : light.day > 0.5 ? 'day' : 'dusk';
     return light;
   }
@@ -765,8 +928,14 @@ export function createLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene): L
   }
   function wanted(): Light {
     // a wished day under a sun that is down is the photo's day
-    if (wish) return phaseLight(wish, calendarSun && calendarSun.elevation > 4 ? calendarSun : null);
-    return calendarSun ? clockLight(calendarSun) : phaseLight('day', null);
+    const t = wish ? phaseLight(wish, calendarSun && calendarSun.elevation > 4 ? calendarSun : null) : calendarSun ? clockLight(calendarSun) : phaseLight('day', null);
+    const late = clouds ? lateShare(t.sunTrue) : 0;
+    if (late > 0) {
+      // as bright as it was, in the colour the sky has there at this hour
+      const { horizon } = hourColours(t.sunTrue);
+      t.haze = t.haze.clone().lerp(horizon.multiplyScalar(light(t.haze) / light(horizon)), late);
+    }
+    return t;
   }
 
   /** Before each picture: the light of this moment. Only numbers change, never the number of lamps or a shader. */
@@ -801,11 +970,25 @@ export function createLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene): L
       skyEdge.away.value.fromArray(c.edgeAway);
       skyEdge.sun.value.fromArray(c.edgeSun);
     }
+    const late = clouds ? lateShare(t.sunTrue) : 0;
+    if (late > 0) {
+      // the haze towards the sun has the colour of the glowing band there, and the sky no edge of its own
+      const { horizon, warm } = hourColours(t.sunTrue);
+      // (the whole of it only in the sky: over a town seen from the air it would lie like a yellow filter)
+      const most = (a: number, b: number): number => Math.min(3, (a / b) ** 0.6);
+      hazeSunTint.x += (most(warm.r, horizon.r) - hazeSunTint.x) * late;
+      hazeSunTint.y += (most(warm.g, horizon.g) - hazeSunTint.y) * late;
+      hazeSunTint.z += (most(warm.b, horizon.b) - hazeSunTint.z) * late;
+      // right on the horizon it has that colour in full
+      skyEdge.away.value.lerp(EVEN, late);
+      skyEdge.sun.value.lerp(FULL.set(warm.r / horizon.r / hazeSunTint.x, warm.g / horizon.g / hazeSunTint.y, warm.b / horizon.b / hazeSunTint.z), late);
+    }
     for (const l of csm?.lights ?? []) {
       l.intensity = t.sun;
       l.color.copy(t.sunColour);
     }
     scene.environmentIntensity = t.env;
+    skySeen.value = t.bright;
     bounce.intensity = t.bounce;
     bounce.color.copy(t.from[0]);
     bounce.groundColor.copy(t.from[1]);
@@ -824,6 +1007,7 @@ export function createLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene): L
   follow();
 
   function applyQuality(q: Quality): void {
+    if (still) return void (still.quality = q);
     const before = spec;
     quality = q;
     spec = SPECS[q];
@@ -835,7 +1019,8 @@ export function createLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene): L
   // ── drawing one picture ───────────────────────────────────────────────────────────
   const clock = { t0: performance.now() };
 
-  function render(sc: THREE.Scene, camera: THREE.PerspectiveCamera): void {
+  /** Everything up to the finished light; returns where it is. */
+  function drawLight(sc: THREE.Scene, camera: THREE.PerspectiveCamera): THREE.WebGLRenderTarget {
     if (!sceneTarget) buildTargets();
     if (!csm || csmCamera !== camera) buildShadows(camera);
     const proj = `${camera.fov}|${camera.aspect}|${camera.near}|${camera.far}`;
@@ -848,11 +1033,14 @@ export function createLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene): L
     adoptNew(sc);
     camera.updateMatrixWorld();
     camera.layers.enable(LAYER_DETAIL);
-    csm!.update();
-    scheduleShadows();
+    if (still) stillShadows();
+    else {
+      csm!.update();
+      scheduleShadows();
+    }
 
     sky.position.copy(camera.position); // the sky stays centred on the viewer
-    skyUniforms.time!.value = (performance.now() - clock.t0) / 1000;
+    skyUniforms.time!.value = (pictureTime() - clock.t0) / 1000;
     surfaceClock.value = skyUniforms.time!.value;
     extension?.before(camera);
 
@@ -869,9 +1057,295 @@ export function createLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene): L
       picture = workTarget!;
       picturesOf = workTarget;
     }
+    return picture;
+  }
+
+  /** Share of the glow, contrast and black by the hour. */
+  function clearNow(): void {
+    const open = Math.min(1, Math.max(0, dark.open));
+    glowNow.value.set(GLOW_SHARE.day + (GLOW_SHARE.night - GLOW_SHARE.day) * open, renderer.toneMappingExposure);
+    grade.value.set(CLEAR_CONTRAST.day + (CLEAR_CONTRAST.night - CLEAR_CONTRAST.day) * open, CLEAR_BLACK.day + (CLEAR_BLACK.night - CLEAR_BLACK.day) * open);
+  }
+
+  // ── the mirrors of the player's car (src/player/inside/mirrors.ts) ──────────────────
+  let mirrors: THREE.WebGLRenderTarget | null = null;
+  function mirrorSheet(size: number): { target: THREE.WebGLRenderTarget; place(slot: MirrorSlot): readonly number[] } {
+    const [w, h] = MIRROR_SHEET.map((v) => Math.round(v * size)) as [number, number];
+    if (!mirrors) {
+      mirrors = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: true, stencilBuffer: true, generateMipmaps: false });
+      mirrors.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedInt248Type);
+      mirrors.depthTexture.format = THREE.DepthStencilFormat;
+      mirrors.texture.name = 'mirrors';
+    } else if (mirrors.width !== w || mirrors.height !== h) mirrors.setSize(w, h);
+    return { target: mirrors, place: (slot) => MIRROR_PARTS[slot].map((v, i) => v / MIRROR_SHEET[i % 2]!) };
+  }
+
+  function drawMirror(sc: THREE.Scene, camera: THREE.PerspectiveCamera, slot: MirrorSlot, size: number): void {
+    if (still || !csm) return;
+    const { target } = mirrorSheet(size);
+    const [x, y, w, h] = MIRROR_PARTS[slot].map((v) => Math.round(v * size)) as [number, number, number, number];
+    target.viewport.set(x, y, w, h);
+    target.scissor.set(x, y, w, h);
+    target.scissorTest = true;
+    camera.layers.enable(LAYER_DETAIL);
+    const was = { shadows: renderer.shadowMap.autoUpdate, moves: sc.matrixWorldAutoUpdate };
+    renderer.shadowMap.autoUpdate = sc.matrixWorldAutoUpdate = false;
+    try {
+      renderer.setRenderTarget(target);
+      renderer.render(sc, camera);
+    } finally {
+      renderer.setRenderTarget(null);
+      renderer.shadowMap.autoUpdate = was.shadows;
+      sc.matrixWorldAutoUpdate = was.moves;
+    }
+  }
+
+  function render(sc: THREE.Scene, camera: THREE.PerspectiveCamera): void {
+    const picture = drawLight(sc, camera);
+    if (still) return renderer.setRenderTarget(null);
     if (bloomPass && picture === workTarget) bloomPass.render(renderer, workTarget!, workTarget!, 0, false);
+    if (glow) {
+      glowMap.value = glow.render(renderer, picture.texture);
+      clearNow();
+    }
     outputPass.render(renderer, null as unknown as THREE.WebGLRenderTarget, picture, 0, false);
     renderer.setRenderTarget(null);
+  }
+
+  // ── a photo: many pictures of one moment (src/photo/, docs/dev/photo-mode.md) ────────
+  /** The shadow bands of a photo reach further and are finer; the near one stays where the fine shapes are. */
+  const STILL_BANDS: BandSpec = { cascades: [20, 90, 420], shadowMapSize: 4096, finer: 1 };
+  /** Longest side of the picture of the whole view, from which glow and mirror images come. */
+  const WHOLE = 1920;
+  const RAY = new THREE.Vector3();
+  const ACROSS = new THREE.Vector3();
+  const UP = new THREE.Vector3(0, 1, 0);
+
+  /** All bands anew, with the light from another point of the sun's disc: added up that is a soft edge, as wide as a real one. */
+  function stillShadows(): void {
+    const s = still!.shift;
+    RAY.copy(sunDirection);
+    if (s) {
+      ACROSS.crossVectors(UP, sunDirection).normalize();
+      const size = Math.tan(SUN_RADIUS);
+      RAY.addScaledVector(ACROSS, s.sunX * size).addScaledVector(ACROSS.cross(sunDirection), s.sunY * size).normalize();
+    }
+    csm!.lightDirection.copy(RAY).negate();
+    csm!.update();
+    for (const l of csm!.lights) l.shadow.needsUpdate = true;
+  }
+
+  function takeStill(plan: PhotoPlan, camera: THREE.PerspectiveCamera): Still {
+    if (still) throw new Error('look: a photo is being taken already');
+    const before = { spec, quality, layers: camera.layers.mask, radii: csm?.lights.map((l) => l.shadow.radius), masks: csm?.lights.map((l) => l.shadow.camera.layers.mask) };
+    const k = Math.min(1, WHOLE / Math.max(plan.width, plan.height));
+    const [W, H] = [Math.round(plan.width * k), Math.round(plan.height * k)];
+    const state: StillState = (still = { time: null, width: W, height: H, shift: null, mirror: null, view: new THREE.Matrix4(), quality: null });
+    spec = { pixelRatio: 1, samples: plan.sharp === 2 ? 2 : 4, ao: 'full', bloom: false, ...STILL_BANDS };
+    quality = 'high';
+    renderer.setPixelRatio(1);
+    renderer.setSize(W, H, false);
+    buildTargets();
+    buildShadows(camera);
+    csm!.lights.forEach((l, i) => {
+      l.shadow.radius = 1;
+      // the middle band is so fine here that the simple stand-ins would show
+      if (i === 1) {
+        l.shadow.camera.layers.disable(LAYER_SHADOW_FAR);
+        l.shadow.camera.layers.enable(LAYER_DETAIL);
+      }
+    });
+    const whole = new Sum(renderer, W, H);
+    // the clear glow is mixed in by the output pass, the old one is added by the sum
+    const clear = clearView ? new ClearGlow() : null;
+    clear?.setSize(W, H);
+    const old = clear ? null : new Glow(renderer, W, H, 0.16, 0.55, 1.05);
+    let glowing: THREE.Texture | null = null;
+    let sum: Sum | null = null;
+    const home = camera.position.clone();
+    const side = new THREE.Vector3();
+    const up = new THREE.Vector3();
+
+    /** The camera on its point of the lens, and the picture moved back so that what is in focus stays in place. */
+    function pose(i: number, fullH: number): [number, number] {
+      camera.position.copy(home);
+      if (!plan.focus) return [0, 0];
+      const s = shiftOf(i);
+      const r = plan.focus.opening / 2;
+      camera.updateMatrixWorld();
+      side.setFromMatrixColumn(camera.matrixWorld, 0);
+      up.setFromMatrixColumn(camera.matrixWorld, 1);
+      camera.position.addScaledVector(side, s.lensX * r).addScaledVector(up, s.lensY * r);
+      const pixels = fullH / 2 / Math.tan((camera.fov * Math.PI) / 360) / plan.focus.distance;
+      return [-s.lensX * r * pixels, s.lensY * r * pixels];
+    }
+
+    return {
+      whole(sc, i) {
+        if (i === 0) {
+          state.time = performance.now();
+          home.copy(camera.position);
+          whole.clear(renderer.toneMappingExposure);
+        }
+        const s = (state.shift = shiftOf(i));
+        const [dx, dy] = pose(i, H);
+        camera.setViewOffset(W, H, s.x + dx, s.y + dy, W, H);
+        const picture = drawLight(sc, camera);
+        whole.add(picture.texture, 0, 0, 1);
+      },
+      wholeDone() {
+        const light = whole.finish(null);
+        if (clear) glowMap.value = clear.render(renderer, light.texture);
+        else glowing = old!.of(light);
+        camera.position.copy(home);
+        camera.clearViewOffset();
+        camera.updateMatrixWorld();
+        state.view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+        state.mirror = light.texture;
+      },
+      piece(sc, p, w, h, i) {
+        const n = plan.sharp;
+        const [width, height] = [w * n + 2 * BORDER, h * n + 2 * BORDER];
+        if (state.width !== width || state.height !== height) {
+          Object.assign(state, { width, height });
+          buildTargets();
+          // whatever has a size in pixels (glow of lamps, rain) goes by the height of the canvas: it gets that of the whole picture
+          renderer.setSize(w, Math.min(16384, plan.height * n), false);
+        }
+        sum ??= new Sum(renderer, w, h);
+        if (i === 0) sum.clear(renderer.toneMappingExposure);
+        const s = (state.shift = shiftOf(i));
+        const [dx, dy] = pose(i, plan.height * n);
+        // moved by whole pixels as well, and read from where the piece then lies: what sticks to the screen averages out
+        camera.setViewOffset(plan.width * n, plan.height * n, p.x * n - BORDER - s.roamX + s.x + dx, p.y * n - BORDER - s.roamY + s.y + dy, width, height);
+        const picture = drawLight(sc, camera);
+        sum.add(picture.texture, BORDER + s.roamX, height - (BORDER + s.roamY) - h * n, n);
+      },
+      pixels(p, w, h) {
+        const place = [p.x / plan.width, 1 - (p.y + h) / plan.height, w / plan.width, h / plan.height] as const;
+        const light = sum!.finish(glowing, place);
+        glowPlace.value.set(...place);
+        clearNow();
+        // drops on the lens belong to the whole picture, not to every piece of it: a photo is taken without them
+        const lens = outputPass.material.uniforms.wxLens?.value as THREE.Vector4 | undefined;
+        if (lens) lens.x = 0;
+        renderer.setViewport(0, 0, w, h);
+        outputPass.render(renderer, null as unknown as THREE.WebGLRenderTarget, light, 0, false);
+        renderer.setViewport(0, 0, renderer.domElement.width, renderer.domElement.height);
+        const out = new Uint8Array(w * h * 4);
+        const gl = renderer.getContext();
+        gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, out);
+        return out;
+      },
+      end() {
+        if (still !== state) return;
+        still = null;
+        camera.position.copy(home);
+        camera.clearViewOffset();
+        camera.layers.mask = before.layers;
+        whole.dispose();
+        old?.dispose();
+        clear?.dispose();
+        glowMap.value = null;
+        glowPlace.value.set(0, 0, 1, 1);
+        sum?.dispose();
+        spec = before.spec;
+        quality = before.quality;
+        csm!.lightDirection.copy(sunDirection).negate();
+        csm!.lights.forEach((l, i) => {
+          l.shadow.radius = before.radii?.[i] ?? (i === 0 ? 1.6 : 1.2);
+          if (before.masks) l.shadow.camera.layers.mask = before.masks[i]!;
+        });
+        picturesOf = null;
+        buildTargets();
+        buildShadows(camera);
+        if (state.quality) applyQuality(state.quality);
+        renderer.setRenderTarget(null);
+      },
+    };
+  }
+
+  // ── the end of loading: every shader before the first of the game ──────────────────
+  /** A program without a user is deleted and has to be built again: each gets one user that never leaves. */
+  const kept = new WeakSet<object>();
+  const keepPrograms = (): void => {
+    for (const p of renderer.info.programs ?? []) {
+      if (kept.has(p)) continue;
+      kept.add(p);
+      p.usedTimes++;
+    }
+  };
+
+  async function warmUp(sc: THREE.Scene, camera: THREE.PerspectiveCamera, more: readonly THREE.Object3D[], progress: (share: number) => void): Promise<WarmUp> {
+    /** The loading screen moves on; not by pictures, which a hidden tab does not get. */
+    const rest = (ms = 0): Promise<void> => new Promise((r) => setTimeout(r, ms));
+    const programs = renderer.info.programs!;
+    const before = programs.length;
+    const ms = { ask: 0, wait: 0, shadows: 0 };
+    // sun, shadows and passes as they are while playing; the picture itself would build its shaders one by one
+    if (!csm || csmCamera !== camera || !sceneTarget) drawLight(sc, camera);
+    else adoptNew(sc);
+    const group = new THREE.Group();
+    group.name = 'once while loading';
+    group.add(...standIns([...sc.children, ...more]));
+    adoptNew(group, true);
+    const all = [...group.children] as THREE.Mesh[];
+    // 1. handed over in slices
+    let t = performance.now();
+    let slice = t;
+    const some = new THREE.Object3D();
+    for (let i = 0; i < all.length; i += 25) {
+      some.children = all.slice(i, i + 25); // their parent stays as it is
+      // some materials choose what they show just before they are drawn (vehicles/paint.ts)
+      for (const o of some.children as THREE.Mesh[]) (o.material as THREE.Material).onBeforeRender(renderer, sc, camera, o.geometry, o, null as unknown as THREE.Group);
+      renderer.setRenderTarget(sceneTarget);
+      renderer.compile(some, camera, sc);
+      renderer.setRenderTarget(null);
+      if (performance.now() - slice < 30) continue;
+      progress((0.5 * i) / all.length);
+      await rest();
+      slice = performance.now();
+    }
+    ms.ask = performance.now() - t;
+    // the finishing passes are drawn without lights, each into a picture
+    some.children = passExamples(sc, camera);
+    renderer.setRenderTarget(workTarget ?? sceneTarget);
+    renderer.compile(some, camera, new THREE.Scene());
+    renderer.setRenderTarget(null);
+    // 2. until the browser has built them
+    t = performance.now();
+    const ready = (p: THREE.WebGLProgram): boolean => (p as unknown as { isReady(): boolean }).isReady();
+    let open = programs.filter((p) => !ready(p));
+    const most = open.length;
+    while (open.length && performance.now() - t < WARM_LIMIT) {
+      progress(0.5 + 0.4 * (1 - open.length / most));
+      await rest(15);
+      open = open.filter((p) => !ready(p));
+    }
+    slice = performance.now();
+    for (const p of [...programs]) {
+      p.getUniforms(); // asked for with the first use otherwise, a few milliseconds each
+      p.getAttributes();
+      if (performance.now() - slice < 30) continue;
+      await rest();
+      slice = performance.now();
+    }
+    ms.wait = performance.now() - t;
+    // 3. the shadows: drawn once, for the far bands only, so that no picture is needed on the graphics card
+    t = performance.now();
+    progress(0.9);
+    group.clear();
+    group.add(...all.filter((o) => o.castShadow));
+    for (const o of group.children) o.layers.set(LAYER_SHADOW_FAR);
+    sc.add(group);
+    for (const b of bands) if (b) b.picture = -100;
+    drawLight(sc, camera);
+    renderer.setRenderTarget(null);
+    sc.remove(group);
+    ms.shadows = performance.now() - t;
+    keepPrograms();
+    progress(1);
+    return { things: all.length, built: programs.length - before, programs: programs.length, ms };
   }
 
   function measure(sc: THREE.Scene, camera: THREE.PerspectiveCamera, frames = 10): number {
@@ -886,14 +1360,17 @@ export function createLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene): L
   }
 
   return {
+    warmUp,
     extend(make) {
       extension = make({
-        renderer, scene, sky, fog, bounce, output: outputPass,
+        renderer, scene, sky, fog, bounce, output: outputPass, clouds,
         sunLights: () => csm?.lights ?? [],
         base: () => now,
         sunDirection,
         depth: () => sceneTarget?.depthTexture ?? null,
-        lastPicture: () => (picturesOf === workTarget ? (workTarget?.texture ?? null) : null),
+        lastPicture: () => still?.mirror ?? (picturesOf === workTarget ? (workTarget?.texture ?? null) : null),
+        now: pictureTime,
+        lastView: () => (still?.mirror ? still.view : null),
       });
       for (const [m, a] of adopted) applyCsm(m, a);
     },
@@ -905,7 +1382,7 @@ export function createLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene): L
     resize(width, height) {
       cssW = Math.max(1, width);
       cssH = Math.max(1, height);
-      buildTargets();
+      if (!still) buildTargets();
     },
     trySpec(part) {
       const before = spec;
@@ -936,6 +1413,7 @@ export function createLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene): L
       return chosen;
     },
     measure,
+    still: takeStill,
     setPixelRatio(ratio) {
       ratioOverride = ratio;
       buildTargets();
@@ -946,6 +1424,8 @@ export function createLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene): L
       fog.density = on ? HAZE : 0;
     },
     render,
+    mirrorSheet,
+    drawMirror,
     stats() {
       return {
         quality,
@@ -956,7 +1436,7 @@ export function createLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene): L
         shadowCascades: spec.cascades.length,
         shadowDistance: spec.cascades[spec.cascades.length - 1]!,
         ao: spec.ao,
-        bloom: spec.bloom,
+        bloom: clearView || spec.bloom,
         adoptedMaterials: adopted.size,
         measured: { ...measured },
         sky: skyInfo,

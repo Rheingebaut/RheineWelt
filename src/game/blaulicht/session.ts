@@ -18,7 +18,9 @@ import { kindOf } from '../../vehicles/kinds';
 import { Arrest, nearestStation, type Station } from './arrest';
 import { Shooting, type Shot, type Target } from './shots';
 import { Crew, type Entry, type Orders, type Quarry, type Report, type Unit } from './crew';
-import { DAY, DEEDS, Note, Pursuit, RULES, STAGE_NAMES, WITNESS, consequences, hitSomething, isDeed, starOf, witnessOf, type DeedId, type Look, type Senses, type Stage, type Witness } from './rules';
+import { bodyColour, describeVehicle, hasPlate, plateOf } from './describe';
+import { DAY, DEEDS, Note, Pursuit, RULES, Recognition, STAGE_NAMES, WITNESS, consequences, hitSomething, isDeed, starOf, witnessOf, type DeedId, type Look, type Senses, type Stage, type Witness } from './rules';
+import { poorSight, sightRange } from './sight';
 
 /** Place ids. A place outside the built area is left out, and used by itself once its tile exists. */
 const PLACES = {
@@ -38,8 +40,15 @@ const REDEEM = 1500;
 /** Cents to get a car off the pound after an arrest, and the hours one sits at the station. */
 const POUND = 7500;
 const HOURS = 5;
+/** Seconds without a patrol on its rounds after he came out. */
+const QUIET = 180;
 const WHEEL_NAMES = ['vorne links', 'vorne rechts', 'hinten links', 'hinten rechts'];
-const JACKETS = ['rote Jacke', 'blaue Jacke'] as const;
+/** The car the game starts with. */
+const STARTER = { key: 'auto-1:estate', plate: 'D-BX 0815' };
+/** Seconds after which the colour of the vehicle is read again. */
+const COLOUR_AGE = 0.5;
+/** What he wears, as it is drawn (src/people/cast.ts; without `figures` the older figure), and turned inside out. */
+const jackets = (): readonly [string, string] => [isOn('figures') ? 'dunkler Kapuzenpulli' : 'rote Jacke', 'blaue Jacke'];
 
 export interface SessionContext {
   events: Events;
@@ -57,9 +66,11 @@ export interface SessionContext {
   people(): (XZ & { id: string; shop: boolean })[];
   /** Ground off the road that is there to be driven on: no star for the lawn. */
   openGround?(x: number, z: number): boolean;
+  /** Rain 0..1 and the metres at which things are lost in haze; without it the air is always clear. */
+  weather?(): { rain: number; visibility: number };
   random?(): number;
   /** The free-roam game: which vehicles are his, and its clock. */
-  street?(): Pick<Street, 'owns' | 'later' | 'date'> | null;
+  street?(): Pick<Street, 'owns' | 'later' | 'date'> & Partial<Pick<Street, 'aboard'>> | null;
   /** The mark of the pound came or went. */
   tellMarks?(): void;
 }
@@ -72,7 +83,9 @@ interface BlaulichtSave {
   note: ReturnType<Note['toJSON']> | null;
   day: number;
   caught: number;
-  vehicle: { colour: string; plate: string } | null;
+  /** Plates that Lutz has changed, by vehicle (`Session.vehicleKey`). Saves before version 146 have `vehicle.plate` instead, for the vehicle of that moment. */
+  plates: Record<string, string>;
+  vehicle?: { plate?: unknown } | null;
   /** He has been told once what helps with one star. */
   told: boolean;
   /** The vehicle on the pound since an arrest; `own` = he may buy it out. */
@@ -90,8 +103,10 @@ export class Session implements PursuitApi {
   readonly crew: Crew;
   akte: string[] = [];
   jacket = 0;
-  /** What is painted on the vehicle; the paint shop changes it. */
-  vehicle = { colour: 'dunkelblau', plate: 'D-BX 0815' };
+  readonly recognition = new Recognition();
+  private plates: Record<string, string> = { [STARTER.key]: STARTER.plate };
+  /** From an old save: belongs to the first vehicle he is found in. */
+  private oldPlate: string | null = null;
   towed: number | null = null;
   caughtCount = 0;
   hidden: Hideout | null = null;
@@ -150,7 +165,7 @@ export class Session implements PursuitApi {
       : PLACES.entries.map(at).filter(inside).map((p) => ({ x: p.x, z: p.z, seconds: drive(p) }));
     const chokes = PLACES.chokes.map(at).filter(inside);
     this.hideouts = HIDEOUTS.filter((h) => inside(at(h.place)));
-    this.crew = new Crew({ roads: world, body: c.player.body, bounds: b, standAt: world.standAt, random: c.random ?? Math.random }, entries, chokes);
+    this.crew = new Crew({ roads: world, body: c.player.body, bounds: b, standAt: world.streetAt ?? world.standAt, random: c.random ?? Math.random }, entries, chokes);
     c.events.on('deed.done', ({ deed, x, z }) => {
       // "far too fast" there is a fixed 97 km/h, meant for the town: out here the limit of the road decides (`deeds`)
       if (deed === 'auffaellig' && c.player.getSpeed() > 27 && this.fastLimit(c.player.getPosition()) !== null) return;
@@ -182,6 +197,7 @@ export class Session implements PursuitApi {
     const witness: Witness | null = grave ? { kind: this.report_.seen ? 'police' : 'passerby', id: 'betroffen', x: spot.x, z: spot.z } : this.witness(deed, spot);
     if (!this.rules.deed(deed, { x: spot.x, z: spot.z }, witness)) return false;
     this.pause.set(deed, this.time + (grave ? 4 : 12));
+    if (grave || witness?.kind === 'police') this.recognition.sure();
     if (grave) {
       this.rules.note.see(this.look(), 20);
       this.pause.set('blech', this.time + 3); // the bang of the same blow
@@ -239,7 +255,7 @@ export class Session implements PursuitApi {
 
   // ---------------------------------------------------------------- saving
   save(): BlaulichtSave {
-    return { akte: this.akte, towed: this.towed, jacket: this.jacket, note: this.arranged || this.rules.note.empty ? null : this.rules.note.toJSON(), day: Math.round(this.day), caught: this.caughtCount, vehicle: this.vehicle, told: this.told, impound: this.impound };
+    return { akte: this.akte, towed: this.towed, jacket: this.jacket, note: this.arranged || this.rules.note.empty ? null : this.rules.note.toJSON(), day: Math.round(this.day), caught: this.caughtCount, plates: this.plates, told: this.told, impound: this.impound };
   }
   restore(raw: unknown): void {
     const s = recordOf(raw) as Partial<BlaulichtSave>;
@@ -250,7 +266,10 @@ export class Session implements PursuitApi {
     this.impound = s.impound && typeof s.impound.id === 'string' ? { id: s.impound.id, own: s.impound.own === true } : null;
     this.day = typeof s.day === 'number' ? s.day : 0;
     this.caughtCount = typeof s.caught === 'number' ? s.caught : 0;
-    if (s.vehicle && typeof s.vehicle.colour === 'string' && typeof s.vehicle.plate === 'string') this.vehicle = { ...s.vehicle };
+    this.plates = { [STARTER.key]: STARTER.plate };
+    for (const [key, plate] of Object.entries(recordOf(s.plates))) if (typeof plate === 'string') this.plates[key] = plate;
+    const old = recordOf(s.vehicle).plate;
+    this.oldPlate = typeof old === 'string' && old !== STARTER.plate ? old : null;
     if (s.note && typeof s.note.left === 'number') Object.assign(this.rules.note, s.note);
   }
 
@@ -275,17 +294,24 @@ export class Session implements PursuitApi {
     q.open = inVehicle && this.crew.out > 0 && this.fastLimit(q) !== null;
     this.routine(dt);
     this.crew.keen = this.rules.keen = this.job?.burden?.().keen ?? 1;
-    this.crew.conditions = { night: this.night, bad: false };
+    const air = this.c.weather?.();
+    this.crew.conditions = { night: this.night, bad: !!air && poorSight(air) };
     const r = (this.report_ = this.crew.update(dt, q, this.orders(p)));
     this.units = this.crew.units();
     this.boxes(dt);
     this.shoot(dt, q);
     this.deeds(dt, q);
-    if (r.contact) this.rules.contact();
+    if (r.contact) {
+      this.recognition.sure();
+      this.rules.contact();
+    }
+    const look = this.look();
+    const fits = this.rules.note.matches(look, r.distance);
+    const known = this.recognition.update(dt, r.seen, fits || this.rules.note.empty, r.distance, this.rules.keen);
     // with one star only whom they were told about: a stranger does not get on the note by driving past
-    if (r.seen && this.rules.phase !== 'ruhe' && this.rules.phase !== 'nachlauf' && (this.rules.phase !== 'unterwegs' || this.rules.alarm?.known)) this.rules.note.see(this.look(), r.distance, r.behind);
+    if (r.seen && known && this.rules.phase !== 'ruhe' && this.rules.phase !== 'nachlauf' && (this.rules.phase !== 'unterwegs' || this.rules.alarm?.known)) this.rules.note.see(look, r.distance, r.behind);
     this.rules.aergerIsHot = wallet.get('aerger') >= RULES.hot;
-    this.rules.update(dt, this.senses(dt, q, r));
+    this.rules.update(dt, this.senses(dt, q, r, known));
     this.tell();
     if ((this.viewIn -= dt) <= 0) {
       this.viewIn = 0.1;
@@ -349,7 +375,7 @@ export class Session implements PursuitApi {
     return this.patrolLeft > 0 && rules.phase !== 'nachlauf' ? { ...o, mode: 'patrol', radius: 320 } : o;
   }
 
-  private senses(dt: number, q: Quarry, r: Report): Senses {
+  private senses(dt: number, q: Quarry, r: Report, known: boolean): Senses {
     const w = this.rules.shouter;
     const eyes = { x: q.x, y: q.y + 1.4, z: q.z };
     const away = w ? apart(w, q) : Infinity;
@@ -363,7 +389,7 @@ export class Session implements PursuitApi {
       x: q.x, z: q.z, inVehicle: q.inVehicle, aerger: this.c.wallet.get('aerger'),
       witnessDistance: away,
       witnessSees: !!w && !q.hidden && away < 60 && (w.kind === 'police' ? r.seen : this.c.player.body.sees({ x: w.x, y: ground + 1.6, z: w.z }, eyes)),
-      seen: r.seen, coming: r.coming, matches: this.rules.note.matches(this.look()),
+      seen: r.seen && known, coming: r.coming, matches: this.rules.note.matches(this.look(), r.distance),
       slip: allowed ? false : q.inVehicle ? !this.signs(q).every((s) => s.ok) : running, fleeing: !allowed && this.away > 1.5, held: r.held,
     };
   }
@@ -376,7 +402,7 @@ export class Session implements PursuitApi {
     return [
       { text: limit === Infinity ? 'hier gilt kein Tempolimit' : `höchstens ${limit} fahren`, ok: (g?.kmh ?? 0) <= limit + 5 },
       { text: 'keine Handbremse, keine Hupe', ok: !(g?.handbrake && q.speed > 3) && this.time - (this.horns[this.horns.length - 1] ?? -9) > 1 },
-      { text: 'auf der Straße bleiben', ok: q.speed < 2 || this.c.world.gripAt(q.x, q.z) > 0.6 },
+      { text: 'auf der Straße bleiben', ok: q.speed < 2 || this.c.world.gripAt(q.x, q.z, q.y) > 0.6 },
     ];
   }
 
@@ -411,7 +437,7 @@ export class Session implements PursuitApi {
     if (!q.inVehicle || this.c.player.inAircraft) return; // it may roll on a meadow, and in the air no rule of the road holds
     if (!this.crashTold && drop > 4 && dt <= 0.11 && drop / Math.max(dt, 1 / 60) > 35) this.racket(q);
     const g = this.c.player.vehicleGauge();
-    this.lawn = this.c.world.gripAt(q.x, q.z) < 0.6 && q.speed > 4 && !this.c.openGround?.(q.x, q.z) ? this.lawn + dt : 0;
+    this.lawn = this.c.world.gripAt(q.x, q.z, q.y) < 0.6 && q.speed > 4 && !this.c.openGround?.(q.x, q.z) ? this.lawn + dt : 0;
     if (this.lawn > 1.2) this.report('rasen');
     if (this.report_.seen && (this.rules.phase === 'ruhe' || this.rules.phase === 'unterwegs') && g && (g.kmh > this.limit(q) + 25 || (g.handbrake && q.speed > 6))) this.report('auffaellig');
   }
@@ -450,8 +476,26 @@ export class Session implements PursuitApi {
 
   look(): Look {
     const car = this.c.player.mode === 'car';
-    const job = car ? this.job?.vehicle?.() : null;
-    return { clothes: JACKETS[this.jacket]!, vehicle: job || (car ? `Kombi, ${this.vehicle.colour}` : null), plate: car && !job ? this.vehicle.plate : null };
+    const clothes = jackets()[this.jacket]!;
+    if (!car) return { clothes, vehicle: this.c.street?.()?.aboard?.() ?? null, plate: null };
+    const job = this.job?.vehicle?.();
+    if (job) return { clothes, vehicle: job, plate: null };
+    const { vehicle, kind } = this.c.player.drawn();
+    const c = this.colour;
+    if (c.of !== vehicle || this.time - c.at >= COLOUR_AGE) this.colour = { of: vehicle, at: this.time, hex: bodyColour(vehicle) };
+    return { clothes, vehicle: describeVehicle(kind, this.colour.hex), plate: hasPlate(kind) ? this.plate() : null };
+  }
+  private colour: { of: unknown; at: number; hex: string | null } = { of: null, at: 0, hex: null };
+
+  /** The vehicle driven last, as paint and plate are kept for it: cheats put another kind under the same id. */
+  vehicleKey(): string {
+    const v = this.c.player.vehicleNow?.();
+    return v ? `${v.id}:${v.kind}` : STARTER.key;
+  }
+  plate(): string {
+    const key = this.vehicleKey();
+    if (this.oldPlate) [this.plates[key], this.oldPlate] = [this.oldPlate, null];
+    return this.plates[key] ?? plateOf(key);
   }
 
   /** Solid boxes for the cars, so that nobody drives through them. */
@@ -505,6 +549,8 @@ export class Session implements PursuitApi {
 
   private tellView(q: Quarry): void {
     const { rules } = this;
+    // a car that stands dark is hardly noticed, but the radar does not give that away
+    const reach = (kind: Unit['kind']): number => sightRange(kind === 'foot' ? 'foot' : 'car', this.crew.conditions, { lit: q.lit, parked: false, open: q.open });
     const quiet = rules.phase === 'ruhe' && !this.units.length;
     if (quiet) {
       if (!this.blank) this.c.events.emit('pursuit.view', { view: null });
@@ -513,7 +559,9 @@ export class Session implements PursuitApi {
     }
     this.blank = false;
     const s = rules.search;
+    const eyed = !this.recognition.known && this.report_.seen && (rules.hot || !!s);
     const [title, progress] = ((): [string, number | null] => {
+      if (eyed) return ['Sie schauen genauer hin', this.recognition.fill];
       if (rules.phase === 'gucken') return ['Ganz normal', rules.calm / RULES.calmSeconds];
       if (s) return [rules.spotted ? 'Sie haben dich gesehen' : 'Sie suchen dich', s.left / s.total];
       if (rules.phase === 'nachlauf') return [`Noch ${Math.ceil(rules.cooldown)} s ruhig bleiben`, rules.cooldown / RULES.cooldown];
@@ -525,7 +573,7 @@ export class Session implements PursuitApi {
         title, progress,
         signs: rules.phase === 'gucken' ? this.signs(q) : [],
         note: rules.note.lines(),
-        units: this.units.map((u) => ({ kind: u.kind, x: u.light?.on ? u.light.x : u.x, z: u.light?.on ? u.light.z : u.z, heading: u.heading, sees: u.sees, blue: u.blue })),
+        units: this.units.map((u) => ({ kind: u.kind, x: u.light?.on ? u.light.x : u.x, z: u.light?.on ? u.light.z : u.z, heading: u.heading, reach: reach(u.kind), sees: u.sees, blue: u.blue })),
         search: s && { x: s.x, z: s.z, radius: s.radius },
         last: s && { x: s.x, z: s.z },
       },
@@ -590,12 +638,12 @@ export class Session implements PursuitApi {
   }
 
   bagRows(): MenuItem[] {
-    const other = JACKETS[1 - this.jacket]!;
+    const other = jackets()[1 - this.jacket]!;
     const rows: MenuItem[] = [
       {
         id: 'jacket', label: 'Jacke wenden', detail: this.report_.seen ? 'Nicht, solange die gucken' : `innen ist sie anders: dann ${other}`, enabled: !this.report_.seen,
         run: () => {
-          const wanted = this.rules.note.clothes === JACKETS[this.jacket];
+          const wanted = this.rules.note.clothes === jackets()[this.jacket];
           this.jacket = 1 - this.jacket;
           if (this.c.player.mode === 'foot' && wanted) this.rules.vanish('andere Jacke');
           this.c.commit();
@@ -607,8 +655,9 @@ export class Session implements PursuitApi {
   }
 
   /** The paint shop is done with the car and nobody was watching. */
-  repainted(colour: string, plate: string): void {
-    this.vehicle = { colour, plate };
+  repainted(plate?: string): void {
+    if (plate) this.plates[this.vehicleKey()] = plate;
+    this.colour.of = null;
     this.rules.vanish('neue Farbe');
     this.c.commit();
   }
@@ -684,6 +733,7 @@ export class Session implements PursuitApi {
     if (a.phase !== 'over') return;
     this.arrest = null;
     this.dismiss();
+    this.onHisFeet();
     this.tell();
     this.tellView({} as Quarry);
     if (this.released) this.say(this.released, 9);
@@ -692,6 +742,26 @@ export class Session implements PursuitApi {
     if (this.arranged) this.finishArranged('caught');
   }
   private released = '';
+
+  /** Out of the station: the solids round the door are there by now. Where something shuts him in, a free spot beside it that is not on the road. */
+  private onHisFeet(): void {
+    const { player, world } = this.c;
+    if (player.mode === 'car') return;
+    const p = player.getPosition();
+    const open = (x: number, z: number): boolean => {
+      const y = world.standAt(x, z);
+      if (y === null) return false;
+      const ways = [0, 1, 2, 3, 4, 5, 6, 7].filter((k) => player.body.walks({ x, y: y + 0.9, z }, { x: x + Math.cos((k * Math.PI) / 4) * 1.3, y: y + 0.9, z: z + Math.sin((k * Math.PI) / 4) * 1.3 }));
+      return ways.length >= 4;
+    };
+    const onRoad = (x: number, z: number): boolean => {
+      const road = world.nearestRoad(x, z, { for: 'car', maxDistance: 12 });
+      return !!road && apart(road, { x, z }) < road.width / 2 + 0.5;
+    };
+    const spots = [p, ...[1.5, 3, 4.5, 6].flatMap((far) => [0, 1, 2, 3, 4, 5, 6, 7].map((k) => ({ x: p.x + Math.cos((k * Math.PI) / 4) * far, z: p.z + Math.sin((k * Math.PI) / 4) * far })))];
+    const free = spots.find((s) => open(s.x, s.z) && !onRoad(s.x, s.z)) ?? p;
+    player.teleport(free.x, free.z, player.getHeading()); // also down onto the ground
+  }
 
   private settleArrest(stage: Stage, price: ReturnType<typeof consequences>, car: { id: string; own: boolean } | null): void {
     const { player, wallet, content, world, events } = this.c;
@@ -718,9 +788,11 @@ export class Session implements PursuitApi {
     this.rules.reset();
     this.rules.note.clear();
     this.report_ = { ...this.report_, seen: false, held: false };
+    // nobody drives past or parks at the door for a while
+    this.patrolLeft = 0;
+    this.patrolIn = Math.max(this.patrolIn, QUIET);
     const inside = (s: XZ): boolean => world.standAt(s.x, s.z) !== null;
-    const own = content.places.get(PLACES.station);
-    const all: Station[] = [...stations, ...(own ? [{ id: 'benrath', name: own.name, x: own.x, z: own.z, facing: (-own.heading * 180) / Math.PI }] : [])].filter(inside);
+    const all: Station[] = stations.filter(inside);
     const home = content.place(PLACES.home);
     const out = all.length ? nearestStation(all, at) : null;
     if (out) player.teleport(out.x, out.z, (-out.facing * Math.PI) / 180);
@@ -805,7 +877,7 @@ export class Session implements PursuitApi {
     const { rules } = this;
     return {
       ...this.state(), units: this.units.map((u) => ({ id: u.id, kind: u.kind, x: u.x, y: u.y, z: u.z, speed: u.speed, sees: u.sees, light: u.light })), report: { ...this.report_ },
-      note: rules.note.lines(), search: rules.search, calm: rules.calm, slips: rules.slips, akte: this.akte, towed: this.towed, jacket: this.jacket, vehicle: this.vehicle, hidden: this.hidden?.id ?? null, caught: this.caughtCount, arrest: this.arrest?.phase ?? null, impound: this.impound, aiming: this.shooting.aiming,
+      note: rules.note.lines(), search: rules.search, calm: rules.calm, slips: rules.slips, akte: this.akte, towed: this.towed, jacket: this.jacket, look: this.look(), known: this.recognition.known, hidden: this.hidden?.id ?? null, caught: this.caughtCount, arrest: this.arrest?.phase ?? null, impound: this.impound, aiming: this.shooting.aiming,
     };
   }
 
@@ -836,6 +908,7 @@ const SHOUTS: Record<DeedId, string> = {
   schmiererei: '„Mach das weg! Sofort!“',
   klettern: '„Komm da runter!“',
   auffaellig: '„Wie fährst du denn?!“',
+  radklau: '„Ey! Mein Rad!“',
   fahrzeugklau: '„He! Das ist nicht deiner!“',
   mensch: '„Sag mal, hast du keine Augen im Kopf?! Hier laufen Leute!“',
   bruch: '„Was machst du da?!“',

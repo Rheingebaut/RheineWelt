@@ -1,0 +1,79 @@
+{
+ "id": "bank-at-the-bridge",
+ "tile": "-15_-16",
+ "about": "Goes on from the stretch north of it.",
+ "line": [
+  [
+   -7037.05,
+   -7669.5,
+   32.7,
+   6.6
+  ],
+  [
+   -7042.68,
+   -7662.34,
+   32.7,
+   6.6
+  ],
+  [
+   -7048.52,
+   -7655.15,
+   32.7,
+   6.6
+  ],
+  [
+   -7054.37,
+   -7648.02,
+   32.7,
+   6.6
+  ],
+  [
+   -7060.27,
+   -7640.87,
+   32.7,
+   6.6
+  ],
+  [
+   -7066.36,
+   -7633.79,
+   32.7,
+   6.6
+  ],
+  [
+   -7072.56,
+   -7626.9,
+   32.7,
+   6.6
+  ]
+ ],
+ "plain": true,
+ "lap": 4,
+ "foot": 32.7,
+ "edge": 32.6,
+ "water": 28.6,
+ "reach": 6.6,
+ "deck": 0,
+ "fall": 0,
+ "quayWall": false,
+ "wing": 0,
+ "trees": [],
+ "rail": true,
+ "kit": true,
+ "rocks": 12,
+ "bars": [],
+ "ships": [],
+ "flights": [],
+ "bollards": [],
+ "joins": [
+  "mannesmann-bank-south",
+  null
+ ],
+ "seams": [
+  false,
+  false
+ ],
+ "wings": [
+  false,
+  false
+ ]
+}

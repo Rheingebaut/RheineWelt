@@ -1,0 +1,11 @@
+{
+  "about": "The low wall between the upper promenade and the lawn on the way to the knee bridge (OSM w418146995; north of it straight on to the river wall), from north to south: x, z. `top` = height of the promenade, measured. `bed` = metres of our own lawn at its foot, over the ground that is dug out for the road tunnel. `apron` = where paving leads from it to the path at the water (the aerial picture shows a stage there, not the ground): from, to along the wall, and the stretch it meets. Railing, benches and lamps are invented in their places.",
+  "id": "mannesmann-wall",
+  "tile": "-14_-16",
+  "line": [[-6872.3, -7860.0], [-6881.4, -7843.1], [-6902.0, -7800.0], [-6920.0, -7762.0]],
+  "top": 35.84,
+  "bed": 4.6,
+  "apron": { "from": -3, "to": 17, "bank": "mannesmann-bank" },
+  "benches": [10, 28, 43, 58, 73, 88, 102],
+  "lamps": [5, 21, 36, 51, 66, 81, 96]
+}

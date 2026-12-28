@@ -108,7 +108,7 @@ describe('a flat tyre', () => {
 
 describe('the arrest', () => {
   it('stations: ids that stay, and the nearest is taken', () => {
-    expect(stations.map((s) => s.id)).toEqual(['wersten', 'oberbilk', 'mitte', 'oberkassel', 'eller', 'gerresheim']);
+    expect(stations.map((s) => s.id)).toEqual(['wersten', 'oberbilk', 'mitte', 'oberkassel', 'eller', 'gerresheim', 'benrath']);
     expect(nearestStation(stations, { x: -6000, z: -8500 }).id).toBe('mitte');
   });
   it('he stands beside the car, looking at it', () => {

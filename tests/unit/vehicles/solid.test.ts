@@ -1,8 +1,10 @@
 // What a car is for the physics against what one sees of it: nothing solid stands in the air.
+import { readFileSync } from 'node:fs';
 import { ConvexHull } from 'three/examples/jsm/math/ConvexHull.js';
 import * as THREE from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { initPhysics } from '../../../src/player/physics';
+import { readAmphibian } from '../../../src/vehicles/amphibian/shape';
 import { KINDS, STREET_KINDS, kindOf } from '../../../src/vehicles/kinds';
 import { cornersOf, SOLIDS } from '../../../src/vehicles/solids';
 import { drawnOf } from './drawn';
@@ -23,6 +25,10 @@ function surface(corners: number[]): THREE.Vector3[] {
 
 describe('the solid car', () => {
   beforeAll(initPhysics);
+  beforeAll(async () => {
+    const f = readFileSync('public/vendor/ruhrside/amphibie/amphibie.glb');
+    await readAmphibian(f.buffer.slice(f.byteOffset, f.byteOffset + f.byteLength) as ArrayBuffer);
+  });
 
   it.each(road.map((k) => k.id))('%s: stands nowhere more than 5 cm outside the drawn body, mirrors left out', (id) => {
     const drawn = drawnOf(kindOf(id));

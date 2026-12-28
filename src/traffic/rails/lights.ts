@@ -39,6 +39,8 @@ function crossed(graph: RoadGraph, path: RailPath): { s: number; square: number;
   const found: ReturnType<typeof crossed> = [];
   for (let i = 0; i + 1 < path.points.length; i++) {
     const [a, b] = [path.points[i]!, path.points[i + 1]!];
+    const under = path.line.under;
+    if (under && b.s > under[0]! && a.s < under[1]!) continue; // the streets lie above it
     const len = b.s - a.s;
     const [ux, uz] = [(b.x - a.x) / len, (b.z - a.z) / len];
     for (const r of roads.around((a.x + b.x) / 2, (a.z + b.z) / 2, len / 2 + 1)) {

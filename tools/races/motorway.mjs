@@ -1,6 +1,7 @@
 // Races on the motorways: ways, wide gates far apart and the speed trap, from a joined world that holds a baked motorway part.
-//   node tools/races/motorway.mjs <joined world with far/> <work folder with solids/> [--alignment f] [--runs <list of motorway_plan.py>] [--out <the region's content/races/motorway.json>]
-// What to make is in tools/races/motorway.json of the region. The way is the game's own (its route finder on the stored road facts), so what is
+//   node tools/races/motorway.mjs <joined world with far/> <work folder with solids/> [--alignment f,f] [--runs <list of motorway_plan.py>] [--out <the region's content/races/motorway.json>] [--only <id>] [--unseen]
+// --only: this one course is made anew, the others of the list stay. --unseen: laid from the files, without looking at the road (no solids needed); marked `unchecked`.
+// What to make is in tools/races/motorway.json of the region (`ordinary`: numbers of ordinary roads a run may use between two motorways; `gates`: places for the gates instead of even shares). The way is the game's own (its route finder on the stored road facts), so what is
 // measured here is what is driven there. Heights, lanes and hard shoulder of a gate come from the alignment where the point lies
 // on it (docs/dev/motorway.md), else from the solids and the width of the road. Writes the list, prints every fault, ends with 1 if there is one.
 import { existsSync, readFileSync, readlinkSync, writeFileSync } from 'node:fs';
@@ -16,7 +17,9 @@ const G = await gameModules(work, ['/src/world/heightgrid.ts', '/src/world/dress
 const spec = json(`${regionDir('.')}/tools/races/motorway.json`), r1 = (v) => Math.round(v * 10) / 10, r2 = (v) => Math.round(v * 100) / 100;
 
 // ---- the network as the served game builds it
-const m = json(`${world}/manifest.json`), ground = new Ground(world, `${work}/solids`, G);
+const m = json(`${world}/manifest.json`), unseen = rest.includes('--unseen'), only = option('--only');
+// --unseen: the course alone, from the alignment and the route finder; the road itself is not looked at
+const ground = unseen ? { drive: (l) => l.map((p) => ({ ...p, step: 0, hump: 0, hit: null })), ground: () => null, floors: () => [] } : new Ground(world, `${work}/solids`, G);
 const far = await G.Far.read(world, m, async (f) => ({ json: async () => json(f), arrayBuffer: async () => bytes(f) }));
 if (!far) throw new Error('the world has no far/ that fits its squares: run tools/far.mjs');
 const data = m.tiles.map((t) => ({ id: t.id, roads: far.maps.get(t.id)?.roads ?? [] }));
@@ -28,28 +31,49 @@ net.addSolids({ boxes: [], posts: [], bounds: { x0, x1, z0, z1 } });
 const Line = lineOn(G.Line, net);
 
 // ---- the alignment: beside the folder a square that is no part of the city links to
-const alignment = option('--alignment') ?? m.tiles.map((t) => { try { return resolve(dirname(readlinkSync(`${world}/tiles/${t.id}`)), '../alignment.json'); } catch { return ''; } }).find((f) => f && existsSync(f));
-if (!alignment) throw new Error('no alignment.json: give --alignment');
-const A = json(alignment), ways = A.lines.filter((l) => l.kind === 'main' || l.kind === 'link');
-const turn = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
-/** The place on a line of the alignment under a point of the way: the nearest that runs the same way, within half a lane or so. */
-function onAlignment(x, z, ux, uz) {
-  let best = null;
-  for (const l of ways) for (let k = 0; k + 1 < l.x.length; k++) {
-    const d = Math.hypot(l.x[k] - x, l.z[k] - z);
-    if (d > 6 || (best && d >= best.d)) continue;
-    const [dx, dz] = [l.x[k + 1] - l.x[k], l.z[k + 1] - l.z[k]], n = Math.hypot(dx, dz) || 1;
-    if ((dx * ux + dz * uz) / n > 0.9) best = { l, k, d, off: (x - l.x[k]) * (-dz / n) + (z - l.z[k]) * (dx / n) };
-  }
-  return best;
+// (several parts that go on from one another: all of theirs, with their own numbers kept apart)
+const beside = m.tiles.map((t) => { try { return resolve(dirname(readlinkSync(`${world}/tiles/${t.id}`)), '../alignment.json'); } catch { return ''; } });
+const alignments = option('--alignment')?.split(',') ?? [...new Set(beside)].filter((f) => f && existsSync(f));
+if (!alignments.length) throw new Error('no alignment.json: give --alignment');
+const A = { lines: [], meets: [] };
+for (const [n, f] of alignments.entries()) {
+  const a = json(f), id = (i) => i + n * 100000;
+  A.lines.push(...a.lines.map((l) => ({ ...l, id: id(l.id), part: n })));
+  A.meets.push(...a.meets.map((q) => ({ ...q, lines: q.lines.map((e) => ({ ...e, line: id(e.line) })) })));
 }
+/** Which part a square comes from: where two parts both know a carriageway, only the line of the one whose road lies there counts. */
+const partOf = new Map(m.tiles.map((t, i) => [t.id, alignments.indexOf(beside[i])]));
+const lineBy = new Map(A.lines.map((l) => [l.id, l]));
+const ways = A.lines.filter((l) => l.kind === 'main' || l.kind === 'link');
+const turn = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+/**
+ * The place on a line of the alignment under a point of the way: the nearest that runs the same way, within half a lane or so.
+ * `last`: the line it was on a moment before; it stays there until another is clearly nearer, else it jumps to and fro where a slip road runs beside.
+ */
+function onAlignment(x, z, ux, uz, last = null) {
+  let best = null, same = null;
+  const part = partOf.get(`${Math.floor(x / 500)}_${Math.floor(z / 500)}`) ?? -1;
+  for (const l of ways) if (part < 0 || l.part === part) for (let k = 0; k + 1 < l.x.length; k++) {
+    const d = Math.hypot(l.x[k] - x, l.z[k] - z);
+    if (d > 6 || (best && d >= best.d && (l !== last || (same && d >= same.d)))) continue;
+    const [dx, dz] = [l.x[k + 1] - l.x[k], l.z[k + 1] - l.z[k]], n = Math.hypot(dx, dz) || 1;
+    if ((dx * ux + dz * uz) / n <= 0.9) continue;
+    const here = { l, k, d, off: (x - l.x[k]) * (-dz / n) + (z - l.z[k]) * (dx / n) };
+    if (l === last && (!same || d < same.d)) same = here;
+    if (!best || d < best.d) best = here;
+  }
+  return same && Math.abs(same.off) < Math.abs(best.off) + 2 ? same : best;
+}
+
+/** Height of whatever road of the alignment is nearest, for a course that is laid without looking at the road. */
+const levelOf = (p) => { let d = 100, y = 0; for (const l of A.lines) if (l.kind !== 'rail' && l.kind !== 'path') for (let k = 0; k < l.x.length; k++) { const e = (l.x[k] - p.x) ** 2 + (l.z[k] - p.z) ** 2; if (e < d) { d = e; y = l.y[k]; } } return y; };
 
 const heading = (s, forward) => Math.atan2(forward ? s.bx - s.ax : s.ax - s.bx, -(forward ? s.bz - s.az : s.az - s.bz));
 /** The point of the network a wish of the list means. */
 function find(p) {
   let best = null;
-  for (const s of net.segments) {
-    if (!/^motorway/.test(s.road.class) || Math.min(s.ax, s.bx) > p.x + 150 || Math.max(s.ax, s.bx) < p.x - 150 || Math.min(s.az, s.bz) > p.z + 150 || Math.max(s.az, s.bz) < p.z - 150) continue;
+  for (const s of near(p.x, p.z)) {
+    if (Math.min(s.ax, s.bx) > p.x + 150 || Math.max(s.ax, s.bx) < p.x - 150 || Math.min(s.az, s.bz) > p.z + 150 || Math.max(s.az, s.bz) < p.z - 150) continue;
     if (p.ref && s.road.ref !== p.ref) continue;
     if (turn(heading(s, true), (p.deg * Math.PI) / 180) > 0.7) continue;
     const t = Math.max(0, Math.min(1, ((p.x - s.ax) * (s.bx - s.ax) + (p.z - s.az) * (s.bz - s.az)) / (s.len * s.len))), x = s.ax + (s.bx - s.ax) * t, z = s.az + (s.bz - s.az) * t, d = Math.hypot(x - p.x, z - p.z);
@@ -72,10 +96,14 @@ function steady(sets, least) {
   });
 }
 
+/** Numbers of ordinary roads a run may use between two motorways (`ordinary`). */
+let ordinary = new Set();
 const out = [], problems = [], say = (id, w) => { problems.push(`${id}: ${w}`); console.log(`  FAULT ${w}`); };
 for (const run of [...spec.runs, ...(option('--runs') ? json(option('--runs')) : [])]) {
   const every = run.gateEvery ?? spec.gateEvery, least = run.gateLeast ?? spec.gateLeast;
+  if (only && run.id !== only) continue;
   console.log(run.id);
+  ordinary = new Set(run.ordinary ?? []);
   const wishes = [run.start, ...run.over, run.finish], via = wishes.map(find);
   if (via.some((v) => !v)) { say(run.id, `no carriageway at ${wishes.filter((_, i) => !via[i]).map((p) => `(${p.x}, ${p.z}) ${p.ref}`)}`); continue; }
   const corners = [];
@@ -97,6 +125,7 @@ for (const run of [...spec.runs, ...(option('--runs') ? json(option('--runs')) :
   };
   let astray = 0, widest = 0;
   for (const p of pts) { const q = segAt(p); if (!q) { astray++; continue; } widest = Math.max(widest, q.d); const k = q.s.road.ref ?? 'Verbindung'; roads.set(k, (roads.get(k) ?? 0) + L / pts.length); }
+  if (astray && unseen) { let was = ''; for (const p of pts) if (!segAt(p)) { const r = net.nearestRoad(p.x, p.z, { for: 'car', maxDistance: 15 }), k = r ? `${r.class} ${r.ref ?? r.name ?? ''}` : 'no road'; if (k !== was) console.log(`    ${Math.round(p.x)}, ${Math.round(p.z)}: ${was = k}`); } }
   if (astray) { say(run.id, `${astray} points of the way are not on a motorway, first (${pts.filter((p) => !segAt(p)).slice(0, 1).map((p) => `${Math.round(p.x)}, ${Math.round(p.z)}`)})`); continue; } // the way is broken somewhere: no race
 
   // ---- driven, wheel by wheel; and once more in every lane and on the hard shoulder's edge of the right one
@@ -111,14 +140,19 @@ for (const run of [...spec.runs, ...(option('--runs') ? json(option('--runs')) :
   };
   const drive = look(pts, 'the race line');
   // lanes and edges at a point of the way, metres right (+) and left (−) of it
-  const across = (p) => {
-    const a = onAlignment(p.x, p.z, p.ux, p.uz), q = segAt(p);
+  const across = (p, last) => {
+    const a = onAlignment(p.x, p.z, p.ux, p.uz, last), q = segAt(p);
     if (a) {
       const lanes = a.l.lanes[a.k], w = a.l.laneWidth[a.k], from = a.l.laneLeft ? -a.l.laneLeft[a.k] : (-lanes * w) / 2; // from the line, left edge of the lanes
-      return { left: -a.l.left[a.k] - a.off, right: a.l.right[a.k] - a.off, lanes, laneWidth: w, from: from - a.off, y: a.l.y[a.k], alignment: true };
+      return { left: -a.l.left[a.k] - a.off, right: a.l.right[a.k] - a.off, lanes, laneWidth: w, from: from - a.off, y: a.l.y[a.k], alignment: true, line: a.l };
     }
     if (!q) return null;
-    const s = q.s, off = ((p.x - s.ax) * -(s.bz - s.az) + (p.z - s.az) * (s.bx - s.ax)) / s.len, lanes = s.road.lanes ?? 1, half = s.road.width / 2;
+    const s = q.s, mine = s.road.oneway ? 0 : 1, off = ((p.x - s.ax) * -(s.bz - s.az) + (p.z - s.az) * (s.bx - s.ax)) / s.len, all = s.road.lanes ?? 1, half = s.road.width / 2;
+    if (mine) { // two ways on one road: the race keeps to its own half
+      const lanes = Math.max(1, Math.floor(all / 2)), w = Math.min(3.75, half / lanes);
+      return { left: -off, right: half - off, whole: -half - off, lanes, laneWidth: r2(w), from: -off, y: null, alignment: false }; // a gate stands across all of it
+    }
+    const lanes = all;
     const w = Math.min(3.75, (half * 2) / lanes);
     return { left: -half - off, right: half - off, lanes, laneWidth: r2(w), from: (-lanes * w) / 2 - off, y: null, alignment: false };
   };
@@ -127,6 +161,7 @@ for (const run of [...spec.runs, ...(option('--runs') ? json(option('--runs')) :
   const levelAt = (q) => { let d = Infinity, y = 0; for (const p of drive) { const e = (p.x - q.x) ** 2 + (p.z - q.z) ** 2; if (e < d) { d = e; y = p.y; } } return y; };
   /** Is there road under every wheel, at the height of the race line? */
   const carried = (q) => {
+    if (unseen) return true;
     const y = levelAt(q);
     return [-0.8, 0, 0.8].every((d) => { const [x, z] = [q.x - q.uz * d, q.z + q.ux * d]; return [ground.ground(x, z) ?? -99, ...ground.floors(x, z)].some((v) => Math.abs(v - y) < 1); });
   };
@@ -150,9 +185,15 @@ for (const run of [...spec.runs, ...(option('--runs') ? json(option('--runs')) :
   // ---- gates: far apart, across all lanes and the shoulder, well clear of where carriageways part or meet
   const forks = [];
   { let was = null; pts.forEach((p, i) => { const q = segAt(p), k = q && `${q.s.road.class}|${q.s.road.ref ?? ''}`; if (was !== null && k !== was) forks.push((i / (pts.length - 1)) * L); was = k; }); }
-  for (const j of A.meets) for (const e of j.lines) { const l = A.lines[e.line]; if (!l || !ways.includes(l)) continue; const k = Math.min(l.x.length - 1, Math.round(e.at / l.step)); pts.forEach((p, i) => { if (Math.hypot(p.x - l.x[k], p.z - l.z[k]) < 2.2) forks.push((i / (pts.length - 1)) * L); }); }
+  for (const j of A.meets) for (const e of j.lines) { const l = lineBy.get(e.line); if (!l || !ways.includes(l)) continue; const k = Math.min(l.x.length - 1, Math.round(e.at / l.step)); pts.forEach((p, i) => { if (Math.hypot(p.x - l.x[k], p.z - l.z[k]) < 2.2) forks.push((i / (pts.length - 1)) * L); }); }
   const clear = (s) => forks.every((f) => Math.abs(f - s) >= spec.forkClear);
-  const n = Math.max(1, Math.round(L / every)), spots = [];
+  const n = run.gates ? 0 : Math.max(1, Math.round(L / every)), spots = [];
+  for (const g of run.gates ?? []) { // gates by place: the nearest clear one on the way
+    const near_ = onWay({ x: g.x, z: g.z });
+    let found = null;
+    for (let d = 0; d <= 700 && found === null; d += 10) for (const c of [near_.s + d, near_.s - d]) if (found === null && clear(c) && c - (spots.at(-1) ?? 0) >= least && L - c >= least) found = c;
+    if (found === null) say(run.id, `no clear place for the gate ${g.name}`); else spots.push(found);
+  }
   for (let i = 1; i < n; i++) { // the nearest clear place to an even share
     const s = (L * i) / n;
     let found = null;
@@ -163,9 +204,9 @@ for (const run of [...spec.runs, ...(option('--runs') ? json(option('--runs')) :
   const gates = spots.map((s) => {
     const p = at(s), c = across(p), road = drive.reduce((a, b) => (Math.hypot(b.x - p.x, b.z - p.z) < Math.hypot(a.x - p.x, a.z - p.z) ? b : a));
     if (!c) { say(run.id, `no lanes known at gate ${Math.round(s)} m`); return null; }
-    if (c.alignment && Math.abs(c.y - road.y) > 0.15) say(run.id, `gate at ${Math.round(s)} m: alignment ${c.y.toFixed(2)}, solid road ${road.y.toFixed(2)}`);
-    const [left, right] = [c.left + spec.gateMargin, c.right - spec.gateMargin], mid = lateral(p, (left + right) / 2);
-    return { s: Math.round(s), x: r2(mid.x), z: r2(mid.z), y: r2(road.y), deg: Math.round(((Math.atan2(p.ux, -p.uz) * 180) / Math.PI + 360) % 360), width: r1(right - left), lanes: c.lanes };
+    if (!unseen && c.alignment && Math.abs(c.y - road.y) > 0.15) say(run.id, `gate at ${Math.round(s)} m: alignment ${c.y.toFixed(2)}, solid road ${road.y.toFixed(2)}`);
+    const [left, right] = [(c.whole ?? c.left) + spec.gateMargin, c.right - spec.gateMargin], mid = lateral(p, (left + right) / 2);
+    return { s: Math.round(s), x: r2(mid.x), z: r2(mid.z), y: r2(unseen ? c.y ?? levelOf(p) : road.y), deg: Math.round(((Math.atan2(p.ux, -p.uz) * 180) / Math.PI + 360) % 360), width: r1(right - left), lanes: c.lanes };
   }).filter(Boolean);
 
   // ---- the trap: the gate with the longest gentle way before it (a car still gains speed there)
@@ -194,8 +235,10 @@ for (const run of [...spec.runs, ...(option('--runs') ? json(option('--runs')) :
   // the lanes along it: from how many metres on; left edge of the leftmost lane (metres right of the race line); how many; how wide
   const lanes = [];
   const spoilt = (at, side) => bad.some((b) => Math.abs(b.s - at) < 70 && Math.abs(b.side - side) < 1.5);
+  let on = null;
   const sets = whole.points.map((q, i) => {
-    const c = across(q);
+    const c = across(q, on);
+    on = c?.line ?? null;
     if (c) while (c.lanes > 1 && spoilt(i * 3, c.from + c.laneWidth / 2)) { c.from += c.laneWidth; c.lanes--; }
     if (c) while (c.lanes > 1 && spoilt(i * 3, c.from + (c.lanes - 0.5) * c.laneWidth)) c.lanes--;
     return c;
@@ -209,17 +252,24 @@ for (const run of [...spec.runs, ...(option('--runs') ? json(option('--runs')) :
     const c = across(at(0)); run.grid = c && { side: r2(c.from + (c.lanes - 0.5) * c.laneWidth), width: r1(c.right - c.left), lanes: c.lanes };
   }
   const tight = pts.reduce((a, b) => (b.radius < a.radius ? b : a));
-  const { start, over, finish, runout, grid, ...own } = run;
-  out.push({ ...own, via: via.map((v) => [v.x, v.z]), after, runout: Math.round(runout_), length: Math.round(L), step: r1(worst.step), hump: r1(worst.hump), bend: Math.round(tight.radius), streets: [...roads.keys()].filter((k) => k !== 'Verbindung'), class: 'motorway', size: 'wide', grid, lanes, gates, trap });
+  const { start, over, finish, runout, grid, ordinary: _, gates: wished, ...own } = run;
+  out.push({ ...own, ...(unseen ? { unchecked: true } : {}), via: via.map((v) => [v.x, v.z]), after, runout: Math.round(runout_), length: Math.round(L), step: r1(worst.step), hump: r1(worst.hump), bend: Math.round(tight.radius), streets: [...roads.keys()].filter((k) => k !== 'Verbindung'), class: 'motorway', size: 'wide', grid, lanes, gates, trap });
   console.log(`  ${Math.round(L)} m, ${[...roads].map(([k, v]) => `${k} ${Math.round(v)} m`).join(', ')}; race line up to ${widest.toFixed(1)} m beside the middle; step ${worst.step.toFixed(1)} cm, hump ${worst.hump.toFixed(1)} cm; tightest bend ${Math.round(tight.radius)} m at (${Math.round(tight.x)}, ${Math.round(tight.z)}); ${Math.round(run_)} m behind the finish`);
   for (const g of gates) console.log(`    gate ${String(g.s).padStart(5)} m  (${g.x}, ${g.y}, ${g.z})  ${g.width} m wide, ${g.lanes} lanes${g.kmh ? `, about ${g.kmh} km/h` : ''}${gates.indexOf(g) === trap ? '  <- TRAP' : ''}`);
+}
+if (only) { // the other courses stay as they are
+  const list = existsSync(OUT) ? json(OUT) : [], k = list.findIndex((c) => c.id === only);
+  if (!out.length) { console.log(`${only}: no course made, the list stays as it was`); process.exit(1); }
+  list.splice(k < 0 ? list.length : k, k < 0 ? 0 : 1, out[0]);
+  out.splice(0, out.length, ...list);
 }
 writeFileSync(OUT, `[\n${out.map((c) => `  ${JSON.stringify(c)}`).join(',\n')}\n]\n`);
 console.log(`${out.length} motorway races in ${OUT}, ${problems.length} faults`);
 process.exit(problems.length ? 1 : 0);
 
-/** Pieces of motorway round a point. */
+/** Pieces of motorway round a point, and of the ordinary roads this run may use. */
 function near(x, z) {
-  near.cells ??= (() => { const c = new Map(); for (const s of net.segments) if (/^motorway/.test(s.road.class)) for (let i = Math.floor(Math.min(s.ax, s.bx) / 50) - 1; i <= Math.floor(Math.max(s.ax, s.bx) / 50) + 1; i++) for (let j = Math.floor(Math.min(s.az, s.bz) / 50) - 1; j <= Math.floor(Math.max(s.az, s.bz) / 50) + 1; j++) { const k = `${i},${j}`, l = c.get(k); if (l) l.push(s); else c.set(k, [s]); } return c; })();
-  return near.cells.get(`${Math.floor(x / 50)},${Math.floor(z / 50)}`) ?? [];
+  const turned = (s) => ({ ...s, ax: s.bx, az: s.bz, bx: s.ax, bz: s.az, a: s.b, b: s.a });
+  near.cells ??= (() => { const c = new Map(); for (const s of net.segments) if (/^motorway/.test(s.road.class) || s.road.ref) for (const v of s.road.oneway || /^motorway/.test(s.road.class) ? [s] : [s, turned(s)]) for (let i = Math.floor(Math.min(s.ax, s.bx) / 50) - 1; i <= Math.floor(Math.max(s.ax, s.bx) / 50) + 1; i++) for (let j = Math.floor(Math.min(s.az, s.bz) / 50) - 1; j <= Math.floor(Math.max(s.az, s.bz) / 50) + 1; j++) { const k = `${i},${j}`, l = c.get(k); if (l) l.push(v); else c.set(k, [v]); } return c; })();
+  return (near.cells.get(`${Math.floor(x / 50)},${Math.floor(z / 50)}`) ?? []).filter((s) => /^motorway/.test(s.road.class) || ordinary.has(s.road.ref));
 }

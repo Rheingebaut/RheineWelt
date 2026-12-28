@@ -17,7 +17,7 @@
 
 Found with these tools on one Mac; the reasons hold elsewhere, the sizes may not.
 
-- **Fewer different shaders beat preparing them.** Building all of them at the title only moved the wait there and made it longer. Vehicle paint had split into eight shaders by accident (different sets of maps, coloured per car or not, a weather kind guessed from roughness); one common set brought it down to two.
+- **Fewer different shaders beat preparing them**, and what is left is prepared at the end of loading ([warm-up.md](warm-up.md)). An earlier try to build all of them at the title only moved the wait there and made it longer; since then there are far fewer. Vehicle paint had split into eight shaders by accident (different sets of maps, coloured per car or not, a weather kind guessed from roughness); one common set brought it down to two.
 - **A change of quality must only change values.** A different number of shadow bands per level renamed every lit shader, so each change built all of them anew, at the very moment the game was already slow.
 - **Rapier's `World.step()` in the JavaScript wrapper walked all solids, twice.** It looks for torn soft bodies, which the game does not have; with 40,000 solids that cost 9 ms a step. `src/player/physics.ts` switches the search off (`mapNewSoftBodies`).
 - **One measurement at the start cannot choose the quality:** the same machine gave twice the time under load. The choice is corrected while playing instead.

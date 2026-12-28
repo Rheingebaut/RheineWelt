@@ -102,7 +102,7 @@ export function shadeUnder(f: Footprint, y = 0.02): THREE.Mesh {
 
 /** Puts the calculated shade in the place of the painted one in the file of a car. */
 export function shadeFile(path: string, scene: THREE.Object3D): void {
-  if (!isOn('carShade') || !/\/(car|van|bus)_/.test(path)) return;
+  if (!isOn('carShade') || !/\/(car|van|bus)_|^bodies\//.test(path)) return;
   const old = scene.getObjectByName(NAME) as THREE.Mesh | undefined;
   if (!old) return;
   scene.updateMatrixWorld(true);

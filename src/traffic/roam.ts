@@ -4,6 +4,7 @@
 import type { Bounds } from '../core/types';
 import type { Bus } from './bus';
 import type { Lanes, Path } from './lanes';
+import type { StopAhead } from './rails/ride/stops';
 import { extent, servicePath, type LineData } from './service';
 import type { Service, Surroundings } from './sim';
 
@@ -35,6 +36,10 @@ const VAIN = 8;
 /** Places looked at in one go: every one costs a way. */
 const TRIES = 2;
 const STEP = 15;
+/** Metres a bus makes in a second on average, stops and lights included. */
+export const BUS_PACE = 4.5;
+/** Metres before the end of its line where a bus has no stop any more: there it drives away. */
+const LAST = 20;
 
 interface Run {
   bus: Bus;
@@ -53,6 +58,11 @@ class Line {
   wait = 0;
   /** What it covers. */
   private box: Bounds;
+
+  /** The last stop a bus really serves. */
+  get last(): string | undefined {
+    return this.data.stops.filter((q) => q.s < this.length - LAST).at(-1)?.name;
+  }
 
   constructor(readonly data: CityLine) {
     let [x, z, s] = [0, 0, 0];
@@ -126,6 +136,8 @@ export class CityBuses {
     put(way: Way, from: number, fresh: boolean): Bus | null;
     /** A new way for this bus, which stands exactly on it. */
     onto(bus: Bus, way: Way): void;
+    /** Puts this bus at a stop of this way at once; false = not now. */
+    place?(bus: Bus, way: Way, stop: Service['stops'][number]): boolean;
     has(bus: Bus): boolean;
     leave(bus: Bus): void;
   }) {
@@ -137,7 +149,38 @@ export class CityBuses {
     const { x0, x1, z0, z1 } = extent(piece.line);
     const { all, junction } = this.o.lanes;
     const reach = (a: number, b: number, c: number, d: number): boolean => Math.max(a, b) > c - 5 && Math.min(a, b) < d + 5;
-    return servicePath(piece, { all: all.filter((e) => reach(e.ax, e.bx, x0, x1) && reach(e.az, e.bz, z0, z1)), junction }, this.o.tracks);
+    const way = servicePath(piece, { all: all.filter((e) => reach(e.ax, e.bx, x0, x1) && reach(e.az, e.bz, z0, z1)), junction }, this.o.tracks);
+    if (way) {
+      const { last } = line;
+      if (last === undefined) delete way.service.last;
+      else way.service.last = last; // that of the line, not of the piece
+    }
+    return way;
+  }
+
+  /** The stops ahead of this bus on its whole line, also where no road is read yet; null = it is none of these buses. */
+  ahead(bus: Bus): StopAhead[] | null {
+    const r = this.runs.find((o) => o.bus === bus);
+    if (!r) return null;
+    const { line } = r;
+    const near = line.near(bus.x, bus.z, 60).filter((p) => p.s > r.from - 40 && p.s < r.to + 40);
+    if (!near.length) return [];
+    const { s } = near.reduce((a, b) => (b.away < a.away ? b : a));
+    const here = bus.staying > 0 ? bus.service!.stops[0]?.name : undefined;
+    return line.data.stops.filter((q) => q.s > s && q.s < line.length - LAST && !(q.name === here && q.s < s + 60)).map((q) => ({ name: q.name, s: q.s, seconds: (q.s - s) / BUS_PACE, ...line.at(q.s) }));
+  }
+
+  /** Puts it at a stop farther on: asked again until the roads there are read. */
+  bring(bus: Bus, stop: Pick<StopAhead, 's' | 'name' | 'x' | 'z'>): boolean {
+    const r = this.runs.find((o) => o.bus === bus);
+    if (!r || !this.o.place || !this.o.known(stop.x, stop.z)) return false;
+    const [from, to] = [this.readTo(r.line, stop.s, BEHIND, -1), this.readTo(r.line, stop.s, AHEAD, 1)];
+    if (to - from < BEHIND) return false;
+    const way = this.way(r.line, from, to);
+    const at = way?.service.stops.find((q) => q.name === stop.name);
+    if (!way || !at || !this.o.place(bus, way, at)) return false;
+    Object.assign(r, { from, to, retry: 2 });
+    return true;
   }
 
   /** As far as the roads are read and open, from there on. A bus that comes to such an end leaves its line and drives out of sight (`driveOn`). */
@@ -224,7 +267,7 @@ export class CityBuses {
     for (let i = this.runs.length - 1; i >= 0; i--) {
       const { bus } = this.runs[i]!;
       if (this.o.has(bus)) {
-        if (Math.hypot(bus.x - env.x, bus.z - env.z) < GONE || env.sees(bus.x, bus.z)) continue;
+        if (bus.carries || Math.hypot(bus.x - env.x, bus.z - env.z) < GONE || env.sees(bus.x, bus.z)) continue;
         this.o.leave(bus);
       }
       this.runs.splice(i, 1);

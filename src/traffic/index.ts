@@ -1,6 +1,7 @@
 // Moving traffic in the running game (switch `traffic`): connects the simulation with the roads, the
 // physics, the player and the picture.
 import * as THREE from 'three';
+import { isOn } from '../core/switches';
 import type { SoundBank } from '../audio/world/bank';
 import { Grid } from '../core/grid';
 import type { Models } from '../core/models';
@@ -16,23 +17,31 @@ import { BIKES, KINDS, LORRIES } from './kinds';
 import { HAULAGE } from './haulage';
 import { createMotorway, type Motorway } from './motorway';
 import { MOST as ON_MOTORWAY } from './motorway/sim';
+import { withoutClosed, type Shut } from './motorway/closed';
 import type { NetFile } from './motorway/net';
 import { Lanes, type Clear, type Edge, type EdgeNet, type RoadGraph } from './lanes';
 import cityData from '@region/content/traffic/city-lines.json';
 import data from '@region/content/traffic/lines.json';
 import railData from '@region/content/traffic/rails/lines.json';
 import tramData from '@region/content/traffic/tram-lines.json';
+import underData from '@region/content/underground/lines.json';
 import { RailPath, type RailLine } from './rails/path';
+import { departures } from './rails/departures';
 import { RailRuns } from './rails/runs';
-import type { Train } from './rails/train';
+import { masts } from '../world/underground/tubes';
+import type { StopAhead } from './rails/ride/stops';
+import { Train } from './rails/train';
 import { RailSounds } from './rails/sounds';
+import { TrainSounds, type Aboard as InTrain } from './rails/sound';
+import { wx } from '../world/weather/uniforms';
 import type { SignalPlan } from '../signals/plan';
 import { boxesOf } from '../vehicles/boxes';
-import { under, type Closure } from './closure';
-import { CityBuses, type Way } from './roam';
+import type { Closure } from './closure';
+import { BUS_PACE, CityBuses, type Way } from './roam';
 import { driveOn, extent, servicePath, type LineData } from './service';
+import type { Stock } from './stock/parts';
 import { StockView } from './stock/view';
-import { TrafficSim, boxDistance, type Body, type Person, type Surroundings, type Vehicle } from './sim';
+import { TrafficSim, boxDistance, type Body, type Person, type Service, type Surroundings, type Vehicle } from './sim';
 import { PEOPLE } from './street';
 import { Taking, type Links } from './taken';
 import { TrafficView } from './view';
@@ -46,8 +55,6 @@ const MOTORWAY: Record<Quality, number> = { low: 0.6, medium: 0.85, high: 1 };
 const BUS_EVERY = 150;
 /** … and at the latest so long after one was taken from the line. */
 const BUS_AGAIN = 20;
-/** Metres a line's bus makes in a second on average, stops and lights included. */
-const BUS_PACE = 4.5;
 /** Share of the buses with a joint. */
 const LONG = 0.7;
 /** From here on haze and size hide what comes and goes. */
@@ -79,12 +86,14 @@ export type Traffic = ReturnType<typeof createTraffic>;
 const UNDER = 3;
 
 /** The 701 and the S6 of 2005, and the trams of the north as they run today (tools/traffic/rails.py). */
-const RAIL_LINES = [...railData.lines, ...tramData.lines] as RailLine[];
+const RAIL_LINES = [...railData.lines, ...tramData.lines, ...(isOn('underground') ? underData.lines : [])] as RailLine[];
 
 export function createTraffic(o: {
   scene: THREE.Scene; camera: THREE.PerspectiveCamera; world: World; player: Player; models: Models; quality(): Quality;
   /** False: no cars and buses, only what others put on the roads (src/cyclists) and on the rails. */
   cars?: boolean;
+  /** Exits and entries of the motorways that are closed for good (src/world/closed-exits/). */
+  closedExits?: readonly Shut[];
   /** Where the world's files lie; without it the motorways' lanes (manifest `motorwayLanes`) are not read. */
   base?: string;
   /** Trams 701 and 705 and the S-Bahn S6. */
@@ -93,7 +102,7 @@ export function createTraffic(o: {
   lights?: SignalPlan | null;
   sounds?(): SoundBank | null;
   /** The player's hand in the cab of a tram: before and after a step (rails/drive.ts). */
-  cab?: { driven(): boolean; drive(dt: number): void; after(dt: number): void } | null;
+  cab?: { driven(): boolean; drive(dt: number): void; after(): void; where?(): InTrain | null } | null;
 }) {
   const cars = o.cars ?? true;
   const { camera, world, player } = o;
@@ -109,7 +118,7 @@ export function createTraffic(o: {
   const lanes = new Lanes(graph, world.bounds, cars ? clearOf(physics, world.standAt, HALF, stream ? RAPIER.QueryFilterFlags.ONLY_FIXED : undefined) : undefined, cars && stream ? (b) => stream.solidIn(b) : undefined, stream ? [...stay].flatMap((id) => graph.segmentsOf!(id)) : undefined);
   /** Streets closed for a while, for an event. */
   let closed: readonly Closure[] = [];
-  const keepsOut = (c: Closure) => (e: Edge): boolean => !under(e.road) && c.crosses(e.ax, e.az, e.bx, e.bz);
+  const keepsOut = (c: Closure) => (e: Edge): boolean => c.closes(e);
   /** Who is told, with the tiles that stay, and what is still to do for tiles that came, one an update: a whole tile at once would be felt. */
   const nets: { net: EdgeNet; stay: ReadonlySet<string> }[] = [];
   const looks: (() => void)[] = [];
@@ -150,7 +159,7 @@ export function createTraffic(o: {
   graph.nodes.forEach((n, i) => {
     if (marks.around(n.x, n.z, 2).some((p) => Math.hypot(p.x - n.x, p.z - n.z) < 2)) crossings.add(i);
   });
-  const sim = new TrafficSim(lanes, KINDS, world.roughStandAt, crossings);
+  const sim = new TrafficSim(lanes, KINDS, world.laneGroundAt, crossings);
   sim.lights = o.lights ?? null;
   if (cars) [sim.heavies, sim.bikes] = [LORRIES, BIKES];
   if (cars) sim.freeForCar = clearOf(physics, world.standAt, HALF, RAPIER.QueryFilterFlags.ONLY_FIXED);
@@ -166,7 +175,7 @@ export function createTraffic(o: {
     void fetch(`${o.base}/${lanesFile}`)
       .then((r) => (r.ok ? (r.json() as Promise<NetFile>) : Promise.reject(new Error(`${r.status}`))))
       .then((file) => {
-        motorway = createMotorway(file, sim, (x, z) => there.has(`${Math.floor(x / tileSize)}_${Math.floor(z / tileSize)}`));
+        motorway = createMotorway(withoutClosed(file, o.closedExits ?? []), sim, (x, z) => there.has(`${Math.floor(x / tileSize)}_${Math.floor(z / tileSize)}`));
         motorway.setHour(hour);
         motorway.setShare(share);
         lanes.giveAway(motorway.sim.net.covers());
@@ -174,12 +183,14 @@ export function createTraffic(o: {
       .catch((e) => console.warn('traffic: no lanes for the motorways:', e));
   }
   const stock = new StockView(o.scene, world.roadLiftAt);
-  const rails = o.rails ? new RailRuns(sim, RAIL_LINES, (x, z) => world.isLoaded(x, z)) : null;
+  let parked: readonly Stock[] = [];
+  const rails = o.rails ? new RailRuns(sim, RAIL_LINES, (x, z) => world.isLoaded(x, z), Math.random, undefined, isOn('underground') ? masts() : []) : null;
   rails?.obey(o.lights ?? null, graph);
   const railSounds = rails && o.sounds ? new RailSounds(o.sounds) : null;
+  const trainSounds = rails && o.sounds && isOn('trainSound') ? new TrainSounds(o.sounds, { trackOf: (t) => rails.trackOf(t), shared: (t) => rails.shared.sides.get(t.path) ?? [] }) : null;
   // tried once now, because a line marks the junctions it needs
   // also without trams: on one line down the middle of that street the buses would meet head-on
-  const tracks = RAIL_LINES.filter((l) => l.kind === 'tram').map((l) => new RailPath(l));
+  const tracks = RAIL_LINES.filter((l) => l.kind === 'tram' && !l.under).map((l) => new RailPath(l));
   const lines = busLines.filter((l) => servicePath(l, lanes, tracks));
   const wait = lines.map((_, i) => (i * BUS_EVERY) / lines.length);
   const lineOf = new WeakMap<Vehicle, number>();
@@ -228,11 +239,11 @@ export function createTraffic(o: {
   });
 
   /** In the picture and not behind a house. A little more than what is seen, so that nothing pops up at the edge. */
-  const sees = (x: number, z: number): boolean => {
+  const sees = (x: number, z: number, at: number | null = null): boolean => {
     const eye = camera.position;
     const away = Math.hypot(x - eye.x, z - eye.z);
     if (away > SIGHT) return false;
-    const y = (world.roughStandAt(x, z) ?? eye.y) + 1.5;
+    const y = (at ?? world.roughStandAt(x, z) ?? eye.y) + 1.5;
     sphere.center.set(x, y, z);
     sphere.radius = 7;
     if (!frustum.intersectsSphere(sphere)) return false;
@@ -260,9 +271,9 @@ export function createTraffic(o: {
       if (!way) return void (wait[i] = Infinity);
       const v = new Bus(Math.random() < LONG ? LONG_BUS : BUS, way.path, way.service);
       lookAside(v, way, 0, START); // also under the bus itself
-      v.place(0, world.roughStandAt);
+      v.place(0, world.laneGroundAt);
       const taken = sim.vehicles.some((k) => Math.hypot(k.x - v.x, k.z - v.z) < 25) || env.bodies.some((b) => Math.hypot(b.x - v.x, b.z - v.z) < 25) || env.people.some((q) => Math.hypot(q.x - v.x, q.z - v.z) < 12);
-      if (taken || v.boxes().some((b) => sim.onCourse(b.x, b.z)) || env.sees(v.x, v.z) || Math.hypot(v.x - env.x, v.z - env.z) < 45) return void (wait[i] = 2);
+      if (taken || v.boxes().some((b) => sim.onCourse(b.x, b.z)) || env.sees(v.x, v.z, v.y) || Math.hypot(v.x - env.x, v.z - env.z) < 45) return void (wait[i] = 2);
       sim.enter(v);
       lineOf.set(v, i);
       wait[i] = BUS_EVERY;
@@ -272,13 +283,31 @@ export function createTraffic(o: {
   /** A bus on its way already, `from` metres along; null = somebody is there. */
   const putBus = (way: Way, from: number, env: Surroundings): Bus | null => {
     const v = new Bus(Math.random() < LONG ? LONG_BUS : BUS, way.path, way.service, from);
-    v.place(0, world.roughStandAt);
+    v.place(0, world.laneGroundAt);
     const boxes = v.boxes();
     const near = (b: Body, room: number): boolean => Math.hypot(b.x - v.x, b.z - v.z) < 45 && boxes.some((q) => gapBetween(q, b) < room);
     if (boxes.some((b) => sim.onCourse(b.x, b.z)) || sim.vehicles.some((k) => k.boxes().some((b) => near(b, 5))) || env.bodies.some((b) => near(b, 5)) || env.people.some((q) => boxes.some((b) => boxDistance(b, q.x, q.z) < 6))) return null;
     lookAside(v, way);
     sim.enter(v);
     return v;
+  };
+
+  /** The player waits in the dark for the streets of another place. */
+  let hurry = false;
+  /** The player's bus stands at this stop of this way at once; cars that are there drive on elsewhere. */
+  const placeBus = (bus: Bus, way: Way, stop: Service['stops'][number]): boolean => {
+    if ((hurry = looks.length > 0)) return false; // what stands in the lanes there is not known yet
+    if (way.path !== bus.path) {
+      Object.assign(bus, { path: way.path, lineEnd: Infinity });
+      lookAside(bus, way, stop.s);
+    } else asides.get(bus)?.update(stop.s, Infinity);
+    Object.assign(bus, { taken: null, narrow: [] });
+    bus.service!.stops = way.service.stops.filter((q) => q.s >= stop.s).map((q) => ({ ...q }));
+    bus.jumpTo(stop.s - bus.nose, world.laneGroundAt);
+    bus.staying = stop.stay;
+    const boxes = bus.boxes();
+    for (const v of [...sim.vehicles]) if (v !== bus && !v.kind.rail && v.boxes().some((b) => boxes.some((q) => gapBetween(q, b) < 3))) sim.leave(v);
+    return true;
   };
 
   // all other lines, only round the player
@@ -293,7 +322,7 @@ export function createTraffic(o: {
     quiet: (x, z) => x > inMiddle.x0 - 20 && x < inMiddle.x1 + 20 && z > inMiddle.z0 - 20 && z < inMiddle.z1 + 20,
     put: (way, from, fresh) => {
       const v = putBus(way, from, around!);
-      if (!v || fresh || !v.boxes().some((b) => around!.sees(b.x, b.z))) return v;
+      if (!v || fresh || !v.boxes().some((b) => around!.sees(b.x, b.z, v.y))) return v;
       sim.leave(v);
       return null;
     },
@@ -303,6 +332,7 @@ export function createTraffic(o: {
       bus.service!.stops = way.service.stops.filter((q) => q.s > next);
       lookAside(bus, way);
     },
+    place: placeBus,
     has: (bus) => sim.vehicles.includes(bus),
     leave: (bus) => sim.leave(bus),
   }) : null;
@@ -327,6 +357,9 @@ export function createTraffic(o: {
       }
     });
   };
+
+  let [onCall, own]: (typeof sim.giveWay)[] = [null, null];
+  const heed = (): void => void (sim.giveWay = onCall || own ? () => own?.() ?? onCall?.() ?? null : null);
 
   return {
     sim,
@@ -377,7 +410,8 @@ export function createTraffic(o: {
       const [was, now] = [closed, list];
       closed = list;
       const { roughStandAt } = world;
-      sim.closed = list.length ? (x, z, y) => list.some((c) => c.inside(x, z)) && (y === null || y > (roughStandAt(x, z) ?? y) - UNDER) : null;
+      const stops = list.filter((c) => !c.forGood);
+      sim.closed = stops.length ? (x, z, y) => stops.some((c) => c.inside(x, z)) && (y === null || y > (roughStandAt(x, z) ?? y) - UNDER) : null;
       for (const { net } of nets) {
         for (const c of was) if (!now.includes(c)) net.openAgain(c.id);
         for (const c of now) if (!was.includes(c)) net.closeFor(c.id, keepsOut(c));
@@ -387,7 +421,9 @@ export function createTraffic(o: {
       rails?.close(forTrams.length ? (x, z) => forTrams.some((c) => c.inside(x, z)) : null);
     },
     /** An ambulance on a call (asked often, null = none): cars ahead of it in its direction pull to the right and slow down. */
-    giveWay: (siren: typeof sim.giveWay): void => void (sim.giveWay = siren),
+    giveWay: (siren: typeof sim.giveWay): void => void ((onCall = siren), heed()),
+    /** The siren the player switches himself (src/siren/): it goes before the one of a job. */
+    setSiren: (siren: typeof sim.giveWay): void => void ((own = siren), heed()),
     /** Only those rivals. */
     rivals: (): readonly Body[] => others(),
     /** Boxes for people that `near` does not have: rivals, and places of cars taken this moment. */
@@ -405,8 +441,37 @@ export function createTraffic(o: {
     /** The trams and trains near the player, and the track one of them runs on: for the cab (rails/drive.ts). */
     trains: () => rails?.trains ?? [],
     trackOf: (t: Train) => rails?.trackOf(t) ?? null,
+    /** Do the signals in the tunnel show red? By their places, `x z`. */
+    tunnelRed: (): Set<string> => new Set((rails?.tracks ?? []).flatMap((k) => (k.line.under ? k.signals.filter((m) => m.light() === 'red').map((m) => `${m.x} ${m.z}`) : []))),
+    /** A single sound at the player's train, in the room it is in; and what the trains sound like now. */
+    railShot: (id: string, gain?: number, rate?: number): void => void (trainSounds?.works ? trainSounds.shot(id, gain, rate) : o.sounds?.()?.shot(id, gain, rate)),
+    railSound: () => trainSounds?.state() ?? null,
+    /** Trains that only stand there and are drawn with the others (src/world/main-station/). */
+    park: (list: readonly Stock[]): void => void (parked = list),
+    /** The next trains of the light rail or the railway at a stop, for its boards. */
+    departures: (stop: string) => (rails ? departures(rails, stop) : []),
     /** The player's tram at the end of a loop goes on as this one of the other direction; null = it is not there. */
     turn: (t: Train) => rails?.turn(t) ?? null,
+    /** For whoever rides along (rails/ride/): what he can get into, the stops ahead of it, and being at one of them at once. */
+    ride: {
+      vehicles: (): (Train | Bus)[] => [...(rails?.trains ?? []), ...sim.vehicles.filter((v) => v instanceof Bus)],
+      ahead(v: Train | Bus): StopAhead[] {
+        if (v instanceof Train) return rails?.ahead(v) ?? [];
+        const front = v.s + v.nose;
+        return cityBuses?.ahead(v) ?? v.service!.stops.slice(v.staying > 0 ? 1 : 0).map((q) => {
+          const p = { x: 0, z: 0, y: null as number | null };
+          v.path.at(q.s, p);
+          return { name: q.name ?? '', s: q.s, seconds: Math.max(0, q.s - front) / BUS_PACE, x: p.x, z: p.z };
+        });
+      },
+      /** Asked every picture until it says true: a bus has to wait for the roads there. */
+      bring(v: Train | Bus, stop: StopAhead): boolean {
+        if (v instanceof Train) return rails?.forward(v, stop) ?? false;
+        if (cityBuses?.runs.some((r) => r.bus === v)) return cityBuses.bring(v, stop);
+        const at = v.service!.stops.find((q) => Math.abs(q.s - stop.s) < 1);
+        return !!at && placeBus(v, { path: v.path, service: { ...v.service!, stops: [...v.service!.stops] } }, at);
+      },
+    },
     /** Vehicles in the street that stand or crawl (up to 10 km/h; patrol cars only standing) with their body within `r` metres. No trams, no trains. */
     takeable: (x: number, z: number, r: number) => taking.takeable(x, z, r),
     /** Takes this one out of the traffic; its driver gets out. null = it has moved on, or he cannot get out. */
@@ -420,7 +485,8 @@ export function createTraffic(o: {
     near: (x: number, z: number, radius: number) => sim.near(x, z, radius),
     update(dt: number): void {
       if (dt <= 0) return;
-      looks.shift()?.();
+      for (let i = hurry ? 8 : 1; i > 0; i--) looks.shift()?.();
+      hurry = false;
       camera.updateMatrixWorld();
       frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
       taking.update(dt);
@@ -448,7 +514,7 @@ export function createTraffic(o: {
         fresh = filled;
       }
       addBuses(dt, env);
-      motorway?.update(dt, me, own[0] ?? null, [...others(), ...otherBodies], jumped, MOTORWAY[o.quality()]);
+      motorway?.update(dt, me, own[0] ?? null, [...others(), ...otherBodies], jumped, MOTORWAY[o.quality()], sim.giveWay?.() ?? null);
       sim.vehicles.forEach(keepClear);
       rails?.update(dt, env, night, !running || jumped);
       if (fresh) spreadBuses(env); // when the trams have their places
@@ -463,13 +529,18 @@ export function createTraffic(o: {
       const n = Math.ceil(dt / 0.034);
       for (let i = 0; i < n; i++) sim.step(dt / n, env);
       bodies.update(sim, me, own, dt);
-      o.cab?.after(dt);
-      if (rails) railSounds?.update(rails.trains, me, dt);
+      o.cab?.after();
+      if (rails && trainSounds?.works) trainSounds.update(rails.trains, { x: me.x, y: me.y, z: me.z, yaw: player.cam.yaw, aboard: o.cab?.where?.() ?? null, within: player.cam.firstPerson(), wet: wx.wxGround.value.x }, dt);
+      else if (rails) railSounds?.update(rails.trains, me, dt);
+    },
+    /** Metres to which vehicles are drawn in full; null = as in the game (a photo asks for more). */
+    showFull(metres: number | null): void {
+      view.fullWithin = metres ?? null;
     },
     draw(dt: number): void {
       view.update(sim.vehicles, camera, dt, motorway?.far);
-      stock.update([...sim.vehicles.filter((v) => v instanceof Bus), ...(rails?.trains ?? [])], camera);
-      if (dt <= 0) railSounds?.hush();
+      stock.update([...sim.vehicles.filter((v) => v instanceof Bus), ...(rails?.trains ?? []), ...parked], camera);
+      if (dt <= 0) (railSounds?.hush(), trainSounds?.hush());
     },
     state: () => ({
       ...sim.count, vehicles: sim.vehicles.length, bodies: bodies.size, ...view.stats, stock: stock.stats, night,

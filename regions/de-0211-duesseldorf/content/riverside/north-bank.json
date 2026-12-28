@@ -1,0 +1,23 @@
+{
+ "id": "north-bank",
+ "tile": "-14_-19",
+ "about": "The path over the stone bank before the car park north of the bridge at the concert hall, from north to south.",
+ "line": [
+  [-6624.47, -9150.15, 32.57, 3.3],
+  [-6623.93, -9138.03, 32.57, 3.3],
+  [-6623.55, -9125.88, 32.57, 3.3],
+  [-6623.31, -9113.74, 32.57, 3.3],
+  [-6623.16, -9101.61, 32.57, 3.3],
+  [-6623.07, -9089.48, 32.57, 3.3],
+  [-6623.0, -9077.36, 32.57, 3.3],
+  [-6622.94, -9065.24, 32.57, 3.3],
+  [-6622.9, -9053.22, 32.57, 3.3],
+  [-6622.89, -9041.02, 32.57, 3.3],
+  [-6622.87, -9028.82, 32.57, 3.3],
+  [-6622.87, -9016.78, 32.57, 3.3],
+  [-6622.91, -9004.65, 32.57, 3.3],
+  [-6622.94, -9000.0, 32.57, 3.3]
+ ],
+ "plain": true, "keeps": true, "foot": 32.57, "edge": 32.51, "water": 28.4, "reach": 3.3, "deck": 0, "fall": 0, "quayWall": false, "wing": 0, "trees": [], "rail": true, "kit": true, "rocks": 9, "paving": "slabs",
+ "bars": [], "ships": [], "flights": [], "bollards": [], "joins": [null, "north-bank-south"], "seams": [true, false], "wings": [false, false], "gates": [[88.5, 92.3]]
+}

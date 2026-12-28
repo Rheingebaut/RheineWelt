@@ -55,7 +55,7 @@ function street(at: { x: number; z: number }, all = false, rails = false) {
   /** Cars taken out of the traffic, standing where they were. */
   const stolen: (Body & { y: number })[] = [];
   const player = { physics: town.physics, roadNetwork: town.net, mode: 'foot', car: null, flying: false, getPosition: () => t.me, cars: () => stolen.map((b) => ({ car: { position: () => b, heading: () => b.heading, forwardSpeed: () => b.speed, frame: { half: { x: b.halfWidth, z: b.halfLength } } } })), addObstacles: () => {} } as unknown as Player;
-  const world = { bounds: town.manifest.bounds, standAt: town.standAt, roughStandAt: town.standAt, roadLiftAt: () => 0, mapTiles: town.data, isLoaded: (x: number, z: number) => town.standAt(x, z) !== null, surfaceAt: () => 0 } as unknown as World;
+  const world = { bounds: town.manifest.bounds, standAt: town.standAt, roughStandAt: town.standAt, laneGroundAt: town.standAt, roadLiftAt: () => 0, mapTiles: town.data, isLoaded: (x: number, z: number) => town.standAt(x, z) !== null, surfaceAt: () => 0 } as unknown as World;
   const models = { vehicleLevels: async () => null } as unknown as Models;
   const signals: SignalLights | null = all ? createSignals({ scene: t.scene, world, player }) : null;
   const traffic = createTraffic({ scene: t.scene, camera: t.camera, world, player, models, quality: () => 'medium', rails, lights: signals?.plan ?? null });
@@ -601,7 +601,10 @@ describe('people and moving cars', () => {
       for (const v of buses()) for (const o of s.traffic.sim.vehicles) if (o !== v && Math.abs(o.y - v.y) < 2.5) for (const a of v.boxes()) for (const b of o.boxes()) expect(gapBetween(a, b)).toBeGreaterThan(0.5);
     }
     const seen: Record<string, [number, number]> = {};
-    for (let i = 0; i < 60 * 240; i++) {
+    const offered = (what: RegExp): number => Object.entries(seen).reduce((n, [k, [, got]]) => n + (what.test(k) ? got : 0), 0);
+    const wanted = [/^bus_12m/, /^bus_18m/, /stop$/];
+    // which length comes next is chance, three in ten are short: four minutes, and on until both have stood somewhere
+    for (let i = 0; i < 60 * 240 || (wanted.some((w) => !offered(w)) && i < 60 * 1500); i++) {
       s.step();
       if (i % 30) continue;
       for (const v of buses()) {
@@ -615,9 +618,8 @@ describe('people and moving cars', () => {
       }
     }
     note('buses offered', seen);
-    // which of them comes to a stop in these minutes is chance; both stand somewhere, and at least one at a stop
-    const offered = (what: RegExp): number => Object.entries(seen).reduce((n, [k, [, got]]) => n + (what.test(k) ? got : 0), 0);
-    for (const what of [/^bus_12m/, /^bus_18m/, /stop$/]) expect(offered(what), `${what}`).toBeGreaterThan(0);
+    // both stand somewhere, and at least one at a stop
+    for (const what of wanted) expect(offered(what), `${what}`).toBeGreaterThan(0);
     for (const [asked, got] of Object.values(seen)) expect(got / asked).toBeGreaterThan(0.9);
     const long = buses().find((v) => v.kind.id === 'bus_18m')!;
     long.shock = 9;

@@ -86,7 +86,7 @@ Checked in the code on 25 December 2026. Search for the name; no line numbers he
 | `world/dressing/quarter.ts` | streets that are kept clean | content |
 | `world/dressing/place-cars.ts` | more parked cars near Benrath station | content |
 | `world/dressing/sign-facts.ts` | falls back to `public/models/signs/south` | region or world |
-| `ui/map/data.ts`, `cheats/extras.ts` | labels of palace, park and sights | content |
+| `ui/map/data.ts` | labels of palace, park and sights | content |
 | `ui/map/index.ts`, `ui/screens.ts` | credit to Geobasis NRW. **Legally needed for this data, and wrong for others** | the world's `credits` |
 
 Beyond names there are German habits without a table yet: German texts in the code of the interface, right-hand traffic, German signs, markings, traffic lights and plates, euros, Christmas markets.

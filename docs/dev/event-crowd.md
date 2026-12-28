@@ -7,7 +7,7 @@
 | `crowd/index.ts` | `Crowds.make(figures, options)`, `lot(name, people)`, `update(dt, camera)` once per picture |
 | `crowd/moves.ts` | what people do: a clip of the figures' pack with limbs aimed over it (`Move`, `Aim`) |
 | `crowd/costumes.ts`, `crowd/wear.ts` | who goes as what; hats, wigs, capes, instruments, sewn from simple bodies (`Sewing`) |
-| `sculpt.ts` | figures from lumps that melt into each other, written as data |
+| `sculpt.ts` | figures from lumps that melt into each other, written as data; ask for them with `carve(figure, cell)` (`carve.ts`): it works in a worker, one figure takes 0.5 to 2 s |
 | `paint.ts` | one mesh and one material for everything painted that does not walk; boards with letters |
 | `confetti.ts` | scraps of paper in the air |
 
@@ -38,6 +38,10 @@ size)) % 1`. Whoever has a part to play gets `star: true` and keeps the finest b
 ## The player among them
 
 `crowds.aside(player.getPosition())` once per picture: people on his floor step aside where he walks; `null` = nobody does.
+
+## The same pieces on other figures
+
+`fastenings(scene)` in `crowd/moves.ts` says where head and chest pieces hang on a figure with joints of its own; `src/game/events/carnival/streetwear.ts` puts them on the walkers. `FigureLibrary.posed` is called when all figures have their pose, right before the picture.
 
 ## Cost
 

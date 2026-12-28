@@ -1,16 +1,19 @@
 // The small round map at the bottom left. It turns so that the direction the camera looks along
-// points up. The ground is painted once into an off-screen picture (streets, water, green,
-// railway); per frame that picture is only moved and turned, and the few symbols are put on top.
+// points up. The ground (streets, water, green, railway) is a picture painted beside the game (pictures.ts);
+// per frame it is only moved and turned, and the few symbols are put on top. The next one is asked for
+// before he comes to its edge; until it is there the old one stays.
 import type { Events, PursuitView } from '../../core/events';
 import type { Bounds } from '../../core/types';
 import { h, show } from '../dom';
 import { FONT, INK, LAND } from '../look';
 import { stickToRim, toPicture, type MapView } from './geometry';
-import { Painter } from './paint';
+import type { Picture } from './drawing';
+import { LAND as GROUND_COLOUR, Painter } from './paint';
 import { drawPursuit } from './pursuit';
 import { drawRivals } from './rivals';
 import { strokeRoute, type MapState } from './state';
-import { RANGE, rangeFor } from './range';
+import { nearStops, RANGE, rangeFor } from './range';
+import type { MapMark } from './data';
 import { COLORS, COURSE, drawPlayer, drawStar, drawSymbol, KINDS, MANY_KINDS, spread, type SymbolKind } from './symbols';
 
 const SIZE = 208; // CSS pixels of the canvas
@@ -19,7 +22,9 @@ const RIM = R - 13; // where symbols outside the radar stick
 /** How strongly the legs of a race beyond the next point are drawn. */
 const LEGS = [0.75, 0.5, 0.3];
 /** Painted ground: pixels per metre, the longest side in metres before only a part is painted at a time, and the least from the player to its edge. In a race the map reaches farther: more ground, coarser. */
-const GROUND = { usual: { scale: 1.6, most: 1500, margin: RANGE.fast + 15 }, race: { scale: 0.8, most: 3000, margin: RANGE.race + 15 } };
+const GROUND = { usual: { scale: 1.6, most: 1200, margin: RANGE.fast + 15 }, race: { scale: 0.8, most: 3000, margin: RANGE.race + 15 } };
+/** Metres before that at which the next picture is asked for: two seconds of a fast car. */
+const AHEAD = 140;
 
 /** The symbols that stay during a race. */
 const RACING: readonly SymbolKind[] = ['goal', 'way', 'car'];
@@ -35,7 +40,8 @@ export function createRadar(events: Events, state: MapState): Radar {
   const el = h('div', { id: 'radar' }, canvas);
   const g = canvas.getContext('2d')!;
   let painter: Painter | null = null;
-  let ground: { canvas: HTMLCanvasElement; view: Bounds; of: (typeof GROUND)['usual'] } | null = null;
+  let ground: { picture: Picture; view: Bounds; of: (typeof GROUND)['usual'] } | null = null;
+  let asked = false;
   /** A race runs or is counted down. */
   const groundNow = (): (typeof GROUND)['usual'] => (state.course ? GROUND.race : GROUND.usual);
   let range = RANGE.foot;
@@ -45,6 +51,7 @@ export function createRadar(events: Events, state: MapState): Radar {
   let drawn: { kind: SymbolKind; x: number; y: number; stuck: boolean; star?: boolean }[] = [];
   let routes: string[] = [];
   let rivals: ReturnType<typeof drawRivals> = [];
+  /** `groundMs` = from asking for the ground to having it. */
   const cost = { pictures: 0, skipped: 0, total: 0, worst: 0, groundMs: 0, groundPainted: 0 };
 
   // Always on screen. Out of the way only while something has the whole screen (the pause; the
@@ -73,35 +80,34 @@ export function createRadar(events: Events, state: MapState): Radar {
   events.on('arcade.start', (a) => (arcade = a.world !== true));
   events.on('arcade.close', () => (arcade = false));
 
-  function paintGround(x: number, z: number): void {
-    const { data } = state;
-    if (!data) return;
+  function askGround(x: number, z: number): void {
+    const { data, pictures } = state;
+    if (!data || !pictures || asked || !Number.isFinite(x + z)) return;
+    asked = true;
     const t = performance.now();
-    painter ??= new Painter(data);
     const b = data.bounds;
     const of = groundNow();
     /** The whole area, or as much as fits around the player. */
     const span = (lo: number, hi: number, at: number): [number, number] => (hi - lo + 2 * of.margin <= of.most ? [lo - of.margin, hi + of.margin] : [at - of.most / 2, at + of.most / 2]);
     const [x0, x1] = span(b.x0, b.x1, x);
     const [z0, z1] = span(b.z0, b.z1, z);
-    const c = ground?.canvas ?? document.createElement('canvas');
-    c.width = Math.round((x1 - x0) * of.scale);
-    c.height = Math.round((z1 - z0) * of.scale);
-    const p = c.getContext('2d')!;
-    painter.paintHatch(p, c.width, c.height);
-    p.scale(of.scale, of.scale);
-    p.translate(-x0, -z0);
-    painter.paint(p, of.scale, { x0, x1, z0, z1 }, { simple: true, main: of === GROUND.race });
-    ground = { canvas: c, view: { x0, x1, z0, z1 }, of };
-    cost.groundMs = performance.now() - t;
-    cost.groundPainted++;
+    const view = { x0, x1, z0, z1 };
+    void pictures.round({ box: view, scale: of.scale, main: of === GROUND.race }).then((picture) => {
+      if (ground && 'close' in ground.picture) ground.picture.close();
+      ground = { picture, view, of };
+      asked = false;
+      cost.groundMs = performance.now() - t;
+      cost.groundPainted++;
+      last = '';
+      if (!el.hidden && !arcade) draw(); // also when nothing moves
+    });
   }
-  // while loading, not in the first picture of the game
+  let stops: MapMark[] = [];
   events.on('area.ready', () => {
-    const b = state.data!.bounds;
-    paintGround((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2);
+    const data = state.data!;
+    painter = new Painter({ ...data, streets: [], rails: [], water: [], areas: [], blocks: [] }); // the tunnels
+    stops = data.marks.filter((m) => m.kind === 'stop');
     const dpr = resize();
-    g.drawImage(ground!.canvas, 0, 0, SIZE, SIZE);
     for (const k of KINDS) for (const size of [18, 21]) drawSymbol(g, k, 20, 20, size, dpr);
     void createImageBitmap(canvas).then((picture) => picture.close()); // makes the browser really paint all of it now
   });
@@ -129,7 +135,8 @@ export function createRadar(events: Events, state: MapState): Radar {
     const { view: v } = ground;
     const { margin } = ground.of;
     const b = state.data.bounds;
-    return (x - v.x0 < margin - 1 && v.x0 > b.x0) || (v.x1 - x < margin - 1 && v.x1 < b.x1) || (z - v.z0 < margin - 1 && v.z0 > b.z0) || (v.z1 - z < margin - 1 && v.z1 < b.z1);
+    const near = margin + AHEAD;
+    return (x - v.x0 < near && v.x0 > b.x0) || (v.x1 - x < near && v.x1 < b.x1) || (z - v.z0 < near && v.z0 > b.z0) || (v.z1 - z < near && v.z1 < b.z1);
   }
 
   function draw(): void {
@@ -146,7 +153,7 @@ export function createRadar(events: Events, state: MapState): Radar {
       return;
     }
     last = now;
-    if (outgrown(me.x, me.z)) paintGround(me.x, me.z);
+    if (outgrown(me.x, me.z)) askGround(me.x, me.z);
 
     const m = SIZE / 2;
     const view: MapView = { cx: me.x, cz: me.z, scale: R / range, up: me.view, ox: m, oy: m };
@@ -156,13 +163,18 @@ export function createRadar(events: Events, state: MapState): Radar {
     g.beginPath();
     g.arc(m, m, R, 0, 7);
     g.clip();
-    if (ground) {
-      const { view: v, canvas: c } = ground;
+    {
       g.globalAlpha = 0.86; // slightly see-through
+      const v = ground?.view;
+      if (!v || me.x - range < v.x0 || me.x + range > v.x1 || me.z - range < v.z0 || me.z + range > v.z1) {
+        // just after a jump: plain land for the moment, never a hole
+        g.fillStyle = GROUND_COLOUR;
+        g.fillRect(0, 0, SIZE, SIZE);
+      }
       g.translate(m, m);
       g.rotate(me.view);
       g.scale(view.scale, view.scale);
-      g.drawImage(c, v.x0 - me.x, v.z0 - me.z, v.x1 - v.x0, v.z1 - v.z0);
+      if (ground && v) g.drawImage(ground.picture, v.x0 - me.x, v.z0 - me.z, v.x1 - v.x0, v.z1 - v.z0);
       if (below > 0 && painter) {
         // in a tunnel: the town above fades back, the tunnel comes forward
         g.globalAlpha = 0.72 * below;
@@ -208,8 +220,7 @@ export function createRadar(events: Events, state: MapState): Radar {
     // in a race only what belongs to it: shops and stops would lie on the course
     const racing = state.course !== null;
     const list = spread(state.marks().filter((k) => (racing ? RACING.includes(k.kind) : !MANY_KINDS.includes(k.kind) || near(k))).map(at), 17);
-    const stops = (racing ? [] : state.data.marks).filter((k) => k.kind === 'stop').map((k) => ({ ...at(k), d: Math.hypot(k.x - me.x, k.z - me.z) }));
-    stops.sort((a, b) => a.d - b.d).forEach((s, i) => (i === 0 || s.d < (range * RIM) / R) && list.push(s));
+    if (!racing) for (const s of nearStops(stops, me, (range * RIM) / R)) list.push(at(s));
     drawn = [];
     for (const k of list.reverse()) {
       const p = stickToRim(k, { x: m, y: m }, RIM);
@@ -233,7 +244,8 @@ export function createRadar(events: Events, state: MapState): Radar {
     drawPlayer(g, m, m, me.view - me.heading, 20);
   }
 
-  events.on('player.moved', () => {
+  events.on('player.moved', ({ x, z }) => {
+    if (!ground) askGround(x, z); // while loading, not in the first picture of the game
     if (el.hidden || arcade) return;
     const before = cost.skipped;
     const t = performance.now();

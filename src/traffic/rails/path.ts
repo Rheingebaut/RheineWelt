@@ -5,6 +5,10 @@ import { Path, type Edge } from '../lanes';
 export interface RailLine {
   ref: string;
   kind: 'tram' | 'sbahn';
+  /** Seconds between two trains, if not as usual (runs.ts). */
+  every?: number;
+  /** Metres from, to: there it runs below the ground, and no street crosses it. */
+  under?: number[];
   to: string;
   /** Metres along the way where the middle of the train stands; `side` = where the platform is, seen in the direction of travel, if the map has one. */
   stops: { name: string; s: number; side?: 'left' | 'right' }[];
@@ -61,8 +65,8 @@ export class RailPath extends Path {
   }
 
   /** Where the front of a train of this length belongs at each stop. */
-  marks(length: number): { name: string; s: number }[] {
-    return this.line.stops.map((p) => ({ name: p.name, s: Math.min(this.length - 2, Math.max(length + 2, p.s + length / 2)) }));
+  marks(length: number): { name: string; s: number; side?: 'left' | 'right' }[] {
+    return this.line.stops.map((p) => ({ name: p.name, side: p.side, s: Math.min(this.length - 2, Math.max(length + 2, p.s + length / 2)) }));
   }
 }
 

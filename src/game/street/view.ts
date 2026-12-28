@@ -1,5 +1,6 @@
 // What the free-roam game adds to the picture: a mark at every place where something can be done
 // (a short column of light with a ring), the rivals' cars, and smoke from a sick engine.
+import { warmLater } from '../../core/warm';
 import * as THREE from 'three';
 import type { Models } from '../../core/models';
 import type { GroundAt } from '../../core/types';
@@ -8,15 +9,34 @@ import type { VehicleView } from '../../vehicles/view';
 import { CarLamps } from '../../world/night/car-lamps';
 import { lampOn } from '../../world/night/dark';
 import { unlit } from '../../world/night/unlit';
+import { nowhere } from '../../world/weather/warm';
 import type { Smoke } from './damage';
 import { BOARD, type Bend } from './races/line';
 import { isFromFile, type RivalLook } from './races/lineup';
-import { plateLook } from '../../vehicles/sketch';
+import { SILVER } from '../../vehicles/rims';
+import { MAT, plateLook } from '../../vehicles/sketch';
 import { wear } from '../../vehicles/street';
 
 export const COLOURS = { tuner: 0xff8a2a, race: 0xffd23e, drift: 0xff6fd0, duel: 0xff5a46, garage: 0x58d68d, dealer: 0x7fc8ff, gate: 0xffe14a, finish: 0xffffff } as const;
 
 const glow = (color: number, opacity: number): THREE.MeshBasicMaterial => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, fog: false });
+
+/** What comes into sight only near by, in a race or after a purchase, named for the warm-up at the end of loading. */
+export function warmMarks(): void {
+  warmLater('marks, race boards, garage sign, dark glass', () => {
+    const map = new THREE.DataTexture(new Uint8Array(4), 1, 1);
+    const pane = new THREE.Mesh(nowhere({ normal: 3, uv: 2, color: 4 }), MAT.glass);
+    darkGlass(pane);
+    return [
+      // the column and the ring of a mark; the gates of a race (game/beacon.ts) have a ring without normals
+      new THREE.Mesh(nowhere({ normal: 3, uv: 2, color: 4 }), Object.assign(glow(0, 0), { vertexColors: true })),
+      ...[nowhere({ normal: 3, uv: 2 }), nowhere()].map((g) => new THREE.Mesh(g, glow(0, 0))),
+      new THREE.InstancedMesh(nowhere({ uv: 2 }), new THREE.MeshBasicMaterial({ map, side: THREE.DoubleSide, fog: false }), 1),
+      new THREE.Mesh(nowhere({ normal: 3, uv: 2 }), new THREE.MeshBasicMaterial({ map, fog: false })),
+      pane,
+    ];
+  });
+}
 
 /** A standing mark: seen from a few hundred metres, out of the way close up. */
 export class Mark {
@@ -46,6 +66,7 @@ export class Mark {
     this.ring.rotation.x = -Math.PI / 2;
     this.ring.position.y = 0.12;
     this.column.renderOrder = this.ring.renderOrder = 5;
+    this.column.userData.guide = this.ring.userData.guide = true; // not in photos
     this.root.add(this.column, this.ring);
     this.root.position.set(x, y, z);
     scene.add(this.root);
@@ -190,6 +211,30 @@ export function repaint(root: THREE.Object3D, hex: string): number {
     }
     m.color.set(hex);
     n++;
+  });
+  return n;
+}
+
+/** Gives the wheels of one vehicle a colour of their own; cheap to call again. Steel wheels without a bright part take it on their disc. */
+export function repaintRims(wheel: THREE.Object3D, hex: string): number {
+  const has = (name: string): boolean => {
+    let found = false;
+    wheel.traverse((o) => void (found ||= ((o as THREE.Mesh).material as THREE.Material | undefined)?.name === name));
+    return found;
+  };
+  const disc = has('rim') ? 'rim' : has('trim') ? 'trim' : 'plastic';
+  let n = 0;
+  wheel.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh || Array.isArray(mesh.material)) return;
+    let m = mesh.material as THREE.MeshStandardMaterial;
+    if (m.name !== disc && m !== SILVER && !m.userData['ownRim']) return;
+    n++;
+    if (m.userData['ownRim'] === hex) return;
+    if (!m.userData['ownRim']) mesh.material = m = m.clone();
+    m.userData = { ...m.userData, ownRim: hex };
+    m.color.set(hex);
+    if (disc === 'plastic') m.color.multiplyScalar(5); // it lies on the dark colour of the points
   });
   return n;
 }
@@ -395,6 +440,8 @@ export function garageShed(x: number, y: number, z: number, heading: number, awa
 /** The nitro at the exhaust: a short cold flame that streams back from the car and flickers. Two crossed sheets of light, nothing left behind on the road. */
 export class NitroFlame {
   private root = new THREE.Group();
+  /** One for each pipe, at most four. */
+  private jets = [0, 1, 2, 3].map(() => new THREE.Group());
   private time = 0;
   private strength = 0;
 
@@ -424,26 +471,35 @@ export class NitroFlame {
     const sheet = new THREE.PlaneGeometry(0.42, 1);
     sheet.translate(0, -0.5, 0); // the hot end at the origin, the tail towards -y
     sheet.rotateX(-Math.PI / 2); // … which becomes +z: behind a car that looks towards -z
-    for (const roll of [0, Math.PI / 2]) {
-      const m = new THREE.Mesh(sheet, mat);
-      m.rotation.z = roll;
-      m.renderOrder = 6;
-      this.root.add(m);
+    for (const jet of this.jets) {
+      for (const roll of [0, Math.PI / 2]) {
+        const m = new THREE.Mesh(sheet, mat);
+        m.rotation.z = roll;
+        m.renderOrder = 6;
+        jet.add(m);
+      }
+      this.root.add(jet);
     }
     this.root.visible = false;
     scene.add(this.root);
   }
 
-  /** `at`: the end of the exhaust; `heading`: the car's. null = off (it dies away in a moment). */
-  update(dt: number, at: { x: number; y: number; z: number } | null, heading = 0): void {
+  /** `at`: where the car stands, on the road; `heading`: its own; `pipes`: the ends of its exhaust, in its frame. null = off (it dies away in a moment). */
+  update(dt: number, at: { x: number; y: number; z: number } | null, heading = 0, pipes: readonly (readonly number[])[] = []): void {
     this.time += dt;
     this.strength += ((at ? 1 : 0) - this.strength) * Math.min(1, dt * (at ? 18 : 9));
     if (at) {
-      this.root.position.set(at.x, at.y + 0.12, at.z);
+      this.root.position.set(at.x, at.y, at.z);
       this.root.rotation.y = heading;
+      this.jets.forEach((jet, i) => {
+        const pipe = pipes[i];
+        jet.visible = !!pipe;
+        if (pipe) jet.position.set(pipe[0]!, pipe[1]!, pipe[2]!);
+      });
     }
     this.root.visible = this.strength > 0.03;
     const flick = 0.85 + 0.15 * Math.sin(this.time * 61) * Math.sin(this.time * 23.7);
-    this.root.scale.set(this.strength * flick, this.strength * flick, this.strength * (1.5 + 0.5 * flick));
+    const thin = this.strength * flick * (this.jets[1]!.visible ? 0.75 : 1);
+    for (const jet of this.jets) jet.scale.set(thin, thin, this.strength * (1.5 + 0.5 * flick));
   }
 }

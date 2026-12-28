@@ -14,7 +14,8 @@ export default defineConfig({
     baseURL: `http://127.0.0.1:${port}`,
     viewport: { width: 1440, height: 810 },
     channel: 'chromium',
-    launchOptions: { args: [...(process.platform === 'darwin' ? ['--use-angle=metal'] : []), '--enable-gpu', '--ignore-gpu-blocklist'] },
+    // The browser's crash reporter outlives it and keeps its output open; Playwright then waits for ever after the last test.
+    launchOptions: { args: ['--disable-crashpad-for-testing', ...(process.platform === 'darwin' ? ['--use-angle=metal'] : []), '--enable-gpu', '--ignore-gpu-blocklist'] },
   },
   webServer: {
     command: 'pnpm dev',

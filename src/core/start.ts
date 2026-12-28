@@ -9,12 +9,13 @@ export const groundIn = (m: Pick<Manifest, 'tiles' | 'tileSize'>) => (p: XZ): bo
   m.tiles.some((t) => p.x >= t.x0 && p.x < t.x0 + m.tileSize && p.z >= t.z0 && p.z < t.z0 + m.tileSize);
 
 function withStart(c: GameConfig, s: StartDef): GameConfig {
-  const { welcome: _w, besideRace: _b, ...rest } = c;
+  const { welcome: _w, besideRace: _b, titleView: _t, ...rest } = c;
   return {
     ...rest,
     startPlace: s.startPlace,
     vehicles: c.vehicles.map((v, i) => (i ? v : { ...v, place: s.vehiclePlace })),
     ...(s.welcome !== undefined && { welcome: s.welcome }),
+    ...(s.intro !== undefined && { intro: s.intro }),
     ...(s.besideRace && { besideRace: true }),
   };
 }

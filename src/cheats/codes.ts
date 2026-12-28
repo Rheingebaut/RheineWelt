@@ -16,15 +16,21 @@ export const MEANT = 3;
 /** Letters whose keys do something at once that disturbs (get in, map, back to the road, pause, view, radio); no word may have them among its first letters. */
 export const DISTURBING = 'emrpvbnt';
 
+/** The key of the camera begins many words: it waits this long, seconds, for the next letter before the camera comes out. */
+export const LATE = { letter: 'k', wait: 0.45 } as const;
+
 export class WordReader {
   private typed = '';
+  /** The last key was the camera's and may go on as a word: the game gets it later (`due`), or not at all. */
+  private held = false;
   private at = -Infinity;
 
   constructor(private codes: () => readonly Code[]) {}
 
   /** One key (`KeyboardEvent.key`). `take` = keep it from the game; `hit` = the word is complete. */
-  key(key: string, now: number): { take: boolean; hit: string | null } {
+  key(key: string, now: number): { take: boolean; hit: string | null; late?: boolean; due?: boolean } {
     const letter = key.toLowerCase();
+    const held = this.held;
     if (!/^[a-zäöüß]$/.test(letter)) {
       if (key.length === 1) this.typed = '';
       return { take: false, hit: null }; // Shift and the like do not interrupt
@@ -37,12 +43,24 @@ export class WordReader {
     while (this.typed && !words.some((c) => c.word!.startsWith(this.typed))) this.typed = this.typed.slice(1);
     const hit = words.find((c) => c.word === this.typed);
     const take = this.typed.length >= MEANT;
+    const late = letter === LATE.letter && !take && this.typed.length > 0;
+    // it did not go on as a word after all
+    const due = held && this.typed.length < 2;
+    this.held = late;
     if (hit) this.typed = '';
-    return { take, hit: hit?.id ?? null };
+    return { take: take || late, hit: hit?.id ?? null, ...(late && { late }), ...(due && { due }) };
+  }
+
+  /** Nothing came after the key that waits: true = the game gets it now. */
+  release(): boolean {
+    const was = this.held;
+    this.held = false;
+    return was;
   }
 
   reset(): void {
     this.typed = '';
+    this.held = false;
   }
 }
 

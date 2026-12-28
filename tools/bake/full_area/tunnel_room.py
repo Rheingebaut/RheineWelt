@@ -9,7 +9,7 @@ by side) move together. Wanted: NEED between a floor and what lies over it (SLAB
 above, which may go up itself), no grade above STEEP unless it is that steep already, and as little change and as few kinks as possible: a
 linear programme. What cannot be had stays as `short`.
 
-    uv run tools/bake/full_area/tunnel_room.py --world <world> --out <addition>
+    uv run tools/bake/full_area/tunnel_room.py --world <world> --out <addition> [--race] [--within=x0,z0,x1,z1]
 
 Writes only what changes, in the world's paths: the heights of the vertices of floors, walls, ceilings, lamps and lines in
 bridges/<t>/bridges.glb and tiles/<t>/buildings_col.bin, the dug out ground (tiles/<t>/height.bin, `drops` in bridges/<t>/edit.json), the
@@ -35,8 +35,13 @@ sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parents[1])]
 import drive_check as dc
 
 NEED, SLAB, STEEP, ONE = 4.56, 0.12, 0.14, 1.3
+PARTED = 1.5  # metres between the edges of two roads from which on each may have its own height
+CLIMB = 0.1  # a road shorter than its difference in height over this cannot come down to a join
+RULE = 5000.0  # cost of breaking a rule of slope or kink, or a join: only where they contradict each other
 BEND = 0.025  # change of slope per metre that a bus still takes at 50 km/h
 CREST = 0.008  # the same for a car at 120 km/h that must not take off
+RACE = 0.0045  # the same at 165 km/h (--race)
+EASY, EASY_COST = 0.06, 40.0  # with --race a slope beyond this costs as well: else a road stays down in a dip it no longer needs
 COST = [0, 4.0, 0.05, 2.0, 600.0, 600.0, 1000.0]  # in the order of plan()'s unknowns
 EDGE = 1.5
 PLENTY = 0.5  # of NEED: the last half metre is worth less than a gentle crest
@@ -97,7 +102,73 @@ def load(world):
     return tubes, n
 
 
-def plan(tubes, n):
+def joined(tubes, p, y, owner, half, tree):
+    """Slip roads that end on the line of another tunnel join it, whatever their level tag says: sample -> (sample, next, share of the next) of
+    the other road, from the join back to where the two lie apart. A road of its own height further on is no join, nor is a stub that is too
+    short to get there. Two roads that start as one at a fork and never cross part side by side: neither goes over the other there."""
+    pairs, ends = {}, set()
+
+    def beside(t, u, step):
+        out = {}
+        for i in t.i[::step]:
+            d = np.hypot(*(u.p - p[i]).T)
+            if d.min() > half[i] + u.half + PARTED:
+                break
+            a = min(int(d.argmin()), len(d) - 2)
+            if a and d[a - 1] < d[a + 1]:
+                a -= 1
+            e1 = u.p[a + 1] - u.p[a]
+            out[int(i)] = (int(u.i[a]), int(u.i[a + 1]), float(np.clip((p[i] - u.p[a]) @ e1 / max(e1 @ e1, 1e-9), 0, 1)))
+        return out
+
+    for k, t in enumerate(tubes):
+        for e, step in ((t.i[0], 1), (t.i[-1], -1)):
+            near = [j for j in tree.query_ball_point(p[e], 1.6) if owner[j] != k]
+            for o in {owner[j] for j in near if owner[j] > k and abs(y[j] - y[e]) < 0.35}:
+                u = tubes[o]
+                end = min((0, -1), key=lambda q: np.hypot(*(u.p[q] - p[e])))
+                a, b = t.p[:: step][: 15][-1] - p[e], (u.p if end == 0 else u.p[::-1])[:15][-1] - p[e]
+                if np.hypot(*(u.p[end] - p[e])) > 1.6 or min(t.L, u.L) < 15 or a @ b < 0.7 * np.hypot(*a) * np.hypot(*b):
+                    continue
+                if LineString(t.p[::step][3:]).intersects(LineString((u.p if end == 0 else u.p[::-1])[3:])):
+                    continue
+                by = beside(t, u, step)
+                if max(abs(y[i] - y[j]) for i, (j, _, _) in by.items()) > ONE:
+                    print(f"{t.id} and {u.id} part side by side from {p[e].round(1).tolist()} on for {len(by)} m")
+                    pairs.update(by)
+            if not near or any(abs(y[j] - y[e]) < ONE for j in near):
+                continue  # nothing there, or it goes on at its own height
+            u = tubes[owner[min(near, key=lambda j: np.hypot(*(p[j] - p[e])))]]
+            if LineString(u.p).distance(shapely.Point(p[e])) > 0.3:
+                continue
+            other = y[u.i[np.hypot(*(u.p - p[e]).T).argmin()]]
+            if abs(y[e] - other) > CLIMB * t.L:
+                print(f"{t.id} is too short to join {u.id} at {p[e].round(1).tolist()}: {t.L:.0f} m for {abs(y[e] - other):.2f} m of height")
+                continue
+            print(f"{t.id} joins {u.id} at {p[e].round(1).tolist()}: {y[e]:.2f} and {other:.2f} m so far")
+            ends.add(int(e))
+            pairs.update(beside(t, u, step))
+    return pairs, ends
+
+
+def follow(tubes, p, y, tree, owner):
+    """Where one tube goes on as another: (sample before, last, first, next), so that the bend there counts as well."""
+    out = []
+    for k, t in enumerate(tubes):
+        for a, z in ((t.i[1], t.i[0]), (t.i[-2], t.i[-1])):
+            for j in tree.query_ball_point(p[z], 0.7):
+                u = tubes[owner[j]]
+                if owner[j] <= k or j not in (u.i[0], u.i[-1]) or abs(y[j] - y[z]) > 0.35:
+                    continue
+                b = u.i[1] if j == u.i[0] else u.i[-2]
+                e, f = p[z] - p[a], p[b] - p[j]
+                if e @ f > 0.85 * np.hypot(*e) * np.hypot(*f):
+                    out.append((int(a), int(z), int(j), int(b)))
+    return out
+
+
+def plan(tubes, n, race=False, within=None, why=False):
+    CREST_ = RACE if race else CREST
     y = np.concatenate([t.y for t in tubes])
     p = np.concatenate([t.p for t in tubes])
     owner = np.concatenate([np.full(len(t.i), k) for k, t in enumerate(tubes)])
@@ -107,42 +178,60 @@ def plan(tubes, n):
     nn = np.concatenate([t.n for t in tubes])
     cross = shapely.linestrings(np.stack([p - nn * (half - 0.2)[:, None], p + nn * (half - 0.2)[:, None]], 1))
     tree = cKDTree(p)
+    for t in tubes:
+        t.snap = set()
+    pair, join = joined(tubes, p, y, owner, half, tree) if race else ({}, set())
+    for e in join:
+        tubes[owner[e]].snap.add(int(e - tubes[owner[e]].i[0]))
+    for i, (j, _, _) in pair.items():  # the floor of the road that joins was the lid of the other
+        a, b = (i, j) if y[i] < y[j] else (j, i)
+        if y[b] - y[a] > ONE:
+            top[a] = top[b]
+    zone = {(owner[i], j) for i, js in pair.items() for j in js[:2]} | {(owner[js[0]], i) for i, js in pair.items()}
     ties, over = set(), []
     for i in range(n):
         near = [j for j in tree.query_ball_point(p[i], 2 * 9.5 + 0.4) if owner[j] != owner[i]]
         best, low = {}, {}  # of every other tube: the nearest sample; the lowest whose floor crosses this ceiling
         for j in near:
+            if (owner[i], j) in zone or (owner[j], i) in zone:
+                continue
             d = np.hypot(*(p[i] - p[j]))
             if y[j] - y[i] >= 2.4 and y[j] > roof[i] - 0.1 and shapely.distance(cross[i], cross[j]) < 0.5 and y[j] < low.get(owner[j], (9e9,))[0]:
                 low[owner[j]] = (y[j], j)
             if d < half[i] + half[j] + 0.4 and d < best.get(owner[j], (9e9,))[0]:
                 best[owner[j]] = (d, j)
         for d, j in best.values():
+            if race and d > 0.5 and abs((p[i] - p[j]) @ np.array([nn[j][1], -nn[j][0]])) > 0.7:
+                continue  # ahead of the other road's end, not beside it
             apart = abs(y[i] - y[j])  # floors at different heights that only touch at the edge are not one road
             if apart < 0.35 or (apart < ONE and d < half[i] + half[j] - EDGE) or (apart < 2.4 and d < 1):
                 ties.add((min(i, j), max(i, j)))
         over += [(i, j) for _, j in low.values()]
     # ends: held where no other tube goes on
-    held = [e for t in tubes for e in (t.i[0], t.i[-1]) if not any(owner[j] != owner[e] and abs(y[j] - y[e]) < ONE for j in tree.query_ball_point(p[e], 1.6))]
+    held = [e for t in tubes for e in (t.i[0], t.i[-1]) if e not in join and not any(owner[j] != owner[e] and abs(y[j] - y[e]) < ONE for j in tree.query_ball_point(p[e], max(1.6, half[e]) if race else 1.6))]
     rows, cols, vals, rhs = [], [], [], []
     m = 0
 
-    def le(terms, b):
+    label = []
+
+    def le(terms, b, what=""):
         nonlocal m
+        label.append((what, terms[0][0] % n))
         for c, v in terms:
             rows.append(m); cols.append(c); vals.append(v)
         rhs.append(b)
         m += 1
-    # shift d, headroom missing up to PLENTY, |d|, kink of the shift, bend beyond BEND, crest beyond CREST, headroom missing beyond PLENTY
-    D, SH, AB, K, BE, CR, S2 = (k * n for k in range(7))
+    # shift d, headroom missing up to PLENTY, |d|, kink of the shift, bend beyond BEND, crest beyond CREST, headroom missing beyond PLENTY, slope beyond EASY, slope and kink beyond the
+    # rule, join missed upwards and downwards
+    D, SH, AB, K, BE, CR, S2, GR, SL, KI, JU, JD = (k * n for k in range(12))
     for i in range(n):
         le([(D + i, 1), (AB + i, -1)], 0)
         le([(D + i, -1), (AB + i, -1)], 0)
         if np.isfinite(top[i]):
-            le([(D + i, 1), (SH + i, -1), (S2 + i, -1)], top[i] - SLAB - NEED - y[i])
+            le([(D + i, 1), (SH + i, -1), (S2 + i, -1)], top[i] - SLAB - NEED - y[i], "ceiling")
     lifted = {}
     for i, j in over:
-        le([(D + i, 1), (D + j, -1), (SH + i, -1), (S2 + i, -1)], y[j] - SLAB - NEED - y[i])
+        le([(D + i, 1), (D + j, -1), (SH + i, -1), (S2 + i, -1)], y[j] - SLAB - NEED - y[i], "road over")
         lifted.setdefault(i, []).append(j)
     for t in tubes:
         w = np.maximum(np.diff(t.s), 0.05)
@@ -151,8 +240,11 @@ def plan(tubes, n):
         gs = np.convolve(np.pad(g, 3, mode="edge"), np.ones(7) / 7, "valid") if len(g) else g
         for k in range(len(w)):
             a, b, lim = t.i[k], t.i[k + 1], max(abs(gs[k]), STEEP) + 0.002
-            le([(D + b, 1 / w[k]), (D + a, -1 / w[k])], lim - gs[k])
-            le([(D + b, -1 / w[k]), (D + a, 1 / w[k])], lim + gs[k])
+            le([(D + b, 1 / w[k]), (D + a, -1 / w[k]), (SL + a, -1)], lim - gs[k], "steepest up")
+            le([(D + b, -1 / w[k]), (D + a, 1 / w[k]), (SL + a, -1)], lim + gs[k], "steepest down")
+            if race:
+                le([(D + b, 1 / w[k]), (D + a, -1 / w[k]), (GR + a, -1)], EASY - g[k])
+                le([(D + b, -1 / w[k]), (D + a, 1 / w[k]), (GR + a, -1)], EASY + g[k])
             if k:
                 z, q = t.i[k - 1], w[k - 1]
                 terms = [(D + b, 1 / w[k]), (D + a, -1 / w[k] - 1 / q), (D + z, 1 / q)]
@@ -160,28 +252,66 @@ def plan(tubes, n):
                 le([(c, -v) for c, v in terms] + [(K + a, -1)], 0)
                 now = g[k] - g[k - 1]
                 room = max(0.02, abs(now) + 0.02)
-                le(terms, room)
-                le([(c, -v) for c, v in terms], room)
+                le(terms + [(KI + a, -1)], room, "kink")
+                le([(c, -v) for c, v in terms] + [(KI + a, -1)], room, "kink")
                 le(terms + [(BE + a, -1)], BEND - now)
-                le([(c, -v) for c, v in terms] + [(CR + a, -1)], CREST + now)
+                le([(c, -v) for c, v in terms] + [(CR + a, -1)], CREST_ + now)
                 le([(c, -v) for c, v in terms] + [(BE + a, -1)], BEND + now)
+    for a, z, j, b in follow(tubes, p, y, tree, owner) if race else []:
+        q, w = (max(float(np.hypot(*(p[c] - p[e]))), 0.3) for c, e in ((z, a), (b, j)))
+        now = (y[b] - y[j]) / w - (y[z] - y[a]) / q
+        terms = [(D + b, 1 / w), (D + j, -1 / w), (D + z, -1 / q), (D + a, 1 / q)]
+        le(terms + [(BE + z, -1)], BEND - now)
+        le([(c, -v) for c, v in terms] + [(CR + z, -1)], CREST_ + now)
+        ties.add((min(z, j), max(z, j)))
     ties = sorted(ties)
-    eq = coo_matrix((np.tile([1, -1], len(ties)), (np.repeat(np.arange(len(ties)), 2), np.array(ties).ravel())), (len(ties), 7 * n)) if ties else None
-    cost = np.repeat(COST, n)
-    lo, hi = np.r_[np.full(n, -4.0), np.zeros(6 * n)], np.r_[np.full(n, 4.0), np.full(n, PLENTY), np.full(5 * n, 60.0)]
+    E, eq = [], []
+    for i, j in ties:
+        E.append([(i, 1), (j, -1)])
+        eq.append(0.0)
+    for i, (j, k, f) in pair.items():
+        E.append([(i, 1), (j, f - 1), (k, -f), (JU + i, -1), (JD + i, 1)])
+        eq.append((1 - f) * y[j] + f * y[k] - y[i])
+    Aeq = coo_matrix(([v for e in E for _, v in e], ([k for k, e in enumerate(E) for _ in e], [c for e in E for c, _ in e])), (len(E), 12 * n)).tocsr() if E else None
+    cost = np.repeat([*COST[:5], COST[5] * (5 if race else 1), COST[6], EASY_COST, RULE, RULE, RULE, RULE], n)
+    if race:  # nobody races on the narrow service roads beside
+        cost[CR : CR + n] = np.where(half > 3.2, 10000.0, 60.0)
+    far = 7.0 if race else 4.0
+    lo, hi = np.r_[np.full(n, -far), np.zeros(11 * n)], np.r_[np.full(n, far), np.full(n, PLENTY), np.full(10 * n, 60.0)]
     lo[held], hi[held] = 0, 0
-    r = linprog(cost, A_ub=coo_matrix((vals, (rows, cols)), (m, 7 * n)).tocsr(), b_ub=rhs, A_eq=eq.tocsr() if eq is not None else None, b_eq=np.zeros(len(ties)) if ties else None, bounds=np.stack([lo, hi], 1), method="highs")
+    if not race:
+        hi[SL:] = 0
+    if within:  # tunnels that lie wholly outside stay as they are
+        x0, z0, x1, z1 = within
+        for t in tubes:
+            if not ((t.p >= (x0, z0)) & (t.p <= (x1, z1))).all(1).any():
+                lo[t.i], hi[t.i] = 0, 0
+    r = linprog(cost, A_ub=coo_matrix((vals, (rows, cols)), (m, 12 * n)).tocsr(), b_ub=rhs, A_eq=Aeq, b_eq=eq or None, bounds=np.stack([lo, hi], 1), method="highs")
     if r.status:
         raise SystemExit(r.message)
     d = r.x[:n]
     new = y + d
+    if why:
+        at = [i for i in range(n) if r.x[CR + i] > 0.001 and lo[i] < hi[i]]
+        print("crests left:", [(tubes[owner[i]].id, *p[i].round().tolist(), round(float(r.x[CR + i]), 4)) for i in at])
+        close = {j for q in cKDTree(p).query_ball_point(p[at], 45) for j in q} if at else set()
+        held_by = [(abs(v), what, i) for v, (what, i) in zip(r.ineqlin.marginals, label) if what and abs(v) > 5 and i in close]
+        held_by += [(abs(v), "join" if len(e) > 2 else "tie", e[0][0]) for v, e in zip(r.eqlin.marginals, E) if abs(v) > 5 and e[0][0] in close]
+        held_by += [(abs(v), "end held or moved as far as allowed", i) for v, i in zip(r.lower.marginals[:n] + r.upper.marginals[:n], range(n)) if abs(v) > 5 and i in close]
+        for v, what, i in sorted(held_by, reverse=True)[:60]:
+            print(f"  why: {what} {v:.0f} {tubes[owner[i]].id} {p[i].round(1).tolist()} y {y[i]:.2f}{d[i]:+.2f} top {top[i]:.2f}")
+    for name, k in (("slope", SL), ("kink", KI), ("join", JU), ("join", JD)):
+        for i in np.flatnonzero(r.x[k : k + n] > 0.002):
+            print(f"rule broken: {name} of {tubes[owner[i]].id} at {p[i].round(1).tolist()} by {r.x[k + i]:.3f}")
     lim = np.fmax(top - SLAB, np.where(np.isfinite(top), roof, -np.inf))
     for i, js in lifted.items():
         lim[i] = min(lim[i], min(new[j] for j in js) - SLAB)
     for t in tubes:
         t.d, t.lim = d[t.i], lim[t.i]
         t.roof2 = np.where(np.isfinite(t.roof), np.minimum(np.maximum(t.y + t.d + NEED, t.roof), t.lim), np.nan)
-    return {"over": over, "ties": ties, "held": held}
+        if within and not hi[t.i].any() and not lo[t.i].any():
+            t.d, t.roof2 = np.zeros(len(t.i)), t.roof.copy()
+    return {"over": over, "ties": [*ties, *pair], "held": held}
 
 
 class Shift:
@@ -218,6 +348,8 @@ class Shift:
             mix = lambda z: z[k] * (1 - f) + z[m] * f
             y, h = mix(t.y), v[a, 1]
             tries = []
+            if k in t.snap and f < 0.3 and -0.15 < h - y < 0.6 and (kind is None or kind.startswith(("road_asphalt", "mark_line"))):
+                tries.append((0.0, 0.2, y + mix(t.d) + (0.01 if (kind or "").startswith("mark") else 0.0) - h))  # its last edge may stand off
             if kind is None or kind.startswith(("road_asphalt", "pave_slabs", "mark_line")):
                 tries.append((abs(h - y) if not -0.03 < h - y < 0.11 else 0.0, 0.2, mix(t.d)) if not beside else (abs(h - y) + 0.05 + 0.02 * beside, 0.2, mix(t.d)))
             if beside:
@@ -373,12 +505,15 @@ def main():
     a = argparse.ArgumentParser()
     a.add_argument("--world", type=Path, required=True)
     a.add_argument("--out", type=Path, required=True)
+    a.add_argument("--race", action="store_true", help="roads that join in the map join in height, crests gentle enough for a race, also where one tube goes on as the next")
+    a.add_argument("--within", type=lambda v: [float(k) for k in v.split(",")], help="x0,z0,x1,z1: only tunnels that touch this box move")
+    a.add_argument("--why", action="store_true", help="say what holds the crests that are left")
     a.add_argument("--seal", action="store_true", help="only write the sizes and FILES.txt again")
     a = a.parse_args()
     if a.seal:
         return seal(a.world, a.out)
     tubes, n = load(a.world)
-    info = plan(tubes, n)
+    info = plan(tubes, n, a.race, a.within, a.why)
     print(f"{len(tubes)} tubes, {n} m; {len(info['held'])} ends held, {len(info['ties'])} ties, {len(info['over'])} crossings")
     for t in sorted(tubes, key=lambda t: np.nanmin(np.r_[t.roof2 - t.y - t.d, 99])):
         free, was = t.roof2 - t.y - t.d, t.roof - t.y

@@ -44,7 +44,8 @@ export interface End {
 export interface Out {
   /** Cents in the hand. */
   pay(cents: number, label: string): void;
-  say(text: string, seconds?: number): void;
+  /** `desk`: the screen on a train's desk shows it already. */
+  say(text: string, seconds?: number, desk?: boolean): void;
   /** One sound of the pack, once (family name in public/audio). */
   sound?(name: string, gain?: number): void;
   /** What the police know of this job. Who sets it takes it back in `dispose` (null), and nobody else does. */

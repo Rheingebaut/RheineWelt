@@ -1,10 +1,12 @@
 // The river wall itself: masonry with its openings, the vaulted rooms, parapet, stairs, paving, the clock tower.
 // Bank frame: x along the wall from north to south, y up, z out to the river.
-import { FLIGHT, ROOM, type Bank } from './bank';
+import { isOn } from '../../core/switches';
+import { FLIGHT, HEAD, ROOM, type Bank } from './bank';
+import { crane } from './crane';
 import { FACE, layer, SIGN, signRect } from './look';
-import { gaps, holes, RAILS, stretches, type Hole } from './plan';
+import { gaps, holes, lowStones, RAILS, stretches, type Hole } from './plan';
 import { rgb, type Paint, type Rgb, type Shape, type V } from './shape';
-import { across, ends, wing, WING, wings } from './solids';
+import { across, ends as past, RISE_WALL, wing, WING, wings } from './solids';
 
 const paint = (name: Parameters<typeof layer>[0], size: number, colour = '#ffffff'): Paint => ({ layer: layer(name), size, colour: rgb(colour) });
 const bright = (p: Paint, colour: Rgb): Paint => ({ ...p, colour });
@@ -29,6 +31,10 @@ export const P = {
   faces: paint('faces', 1),
   posters: paint('posters', 1),
   fans: paint('fans', 3.2, '#e2dcd2'),
+  /** Reddish paving of the promenade at the parliament and the tower. */
+  red: bright(paint('setts', 1.6), [1.05, 0.66, 0.54]),
+  /** Short grass in the colour of the lawns of the tiles. */
+  lawn: bright(paint('asphalt', 3), [0.72, 0.92, 0.58]),
 };
 export const plain = (colour: string): Paint => paint('plain', 2, colour);
 export const wood = (colour: string): Paint => paint('wood', 1.1, colour);
@@ -58,16 +64,18 @@ function ground(m: Shape, b: Bank): void {
   };
   // the last half metre is the edge stone's; where the quay goes over into a square there is none
   const joined = b.data.joined ?? 0;
-  for (const [s0, s1, stone] of [[0, joined, 0], [joined, L, 0.55]] as const) if (s1 > s0) net(s0, s1, (s) => across(b, s, b.data.steps ? [b.data.steps.depth, 12, 14, 16] : [0, 1.1, 2.2, 3.6, 5, 6.4, 7.8, 9.2, 10.6, 12, 13.8, 15.5], stone), (_, to) => (to < 2.4 && b.data.reach > 9 ? P.setts : P.asphalt));
-  for (const [s0, s1] of ends(b)) net(s0, s1, (s) => across(b, s, [-3, 0, 2, 4, 6, 8, 10, 12, 15], 0), (d) => (d < 10 ? P.setts : P.asphalt));
+  const pieces = b.data.rise ? b.open.map((o) => [o.from, o.to, 0.55, o.inner] as const) : ([[0, joined, 0, 0], [joined, L, 0.55, 0]] as const);
+  for (const [s0, s1, stone, inner] of pieces) if (s1 > s0) net(s0, s1, (s) => across(b, s, b.data.steps ? [b.data.steps.depth, 12, 14, 16] : [0, 1.1, 2.2, 3.6, 5, 6.4, 7.8, 9.2, 10.6, 12, 13.8, 15.5], stone, inner), (d, to) => (b.data.paving === 'red' ? (d > b.wide(L) - 2.8 ? P.setts : P.red) : b.data.paving === 'slabs' ? P.slabs : b.data.paving === 'setts' || (to < 2.4 && b.data.reach > 9) ? P.setts : P.asphalt));
+  for (const [s0, s1] of past(b)) net(s0, s1, (s) => across(b, s, [-3, 0, 2, 4, 6, 8, 10, 12, 15], 0), (d) => (d < 10 ? P.setts : P.asphalt));
   for (const [a, c] of stretches(joined, L, [], 4)) edge(a, c);
-  for (const [a, c] of stretches(0, L, [], 4)) {
+  if (!b.data.plain) for (const [a, c] of stretches(0, L, [], 4)) {
     // the promenade over the rooms or the tunnel
     const e = b.data.deck;
     const strip = (d0: number, d1: number, paint: Paint): void => m.quad([a, b.deck(a, d0), d0], [c, b.deck(c, d0), d0], [c, b.deck(c, d1), d1], [a, b.deck(a, d1), d1], paint);
     strip(b.data.steps ? 0 : -0.3, -1.5, P.setts);
-    strip(-1.5, -Math.min(e, 6.4), b.data.paving ? P.fans : P.slabs);
-    if (e > 6.5) strip(-6.4, -e, b.data.paving ? P.fans : P.gravel);
+    const waves = Math.min(e, b.data.waves ?? 6.4);
+    strip(-1.5, -waves, b.data.paving ? P.fans : P.slabs);
+    if (e > waves + 0.1) strip(-waves, -e, b.data.paving ? P.fans : P.gravel);
     m.quad([c, b.deck(c, -e) - 0.4, -e], [a, b.deck(a, -e) - 0.4, -e], [a, b.deck(a, -e), -e], [c, b.deck(c, -e), -e], P.ashlar);
   }
 
@@ -81,7 +89,18 @@ function ground(m: Shape, b: Bank): void {
     if (b.data.quayWall) {
       m.quad([a, b.data.water - 2, wa - 0.08], [c, b.data.water - 2, wc - 0.08], [c, yc - 0.5, wc - 0.08], [a, ya - 0.5, wa - 0.08], P.basalt);
       // stones at its foot, down into the water
-      m.quad([a, b.data.water - 1, wa + 5.5], [c, b.data.water - 1, wc + 5.5], [c, b.data.water + 0.9, wc - 0.08], [a, b.data.water + 0.9, wa - 0.08], P.basalt);
+      const [toe, up] = [b.data.toe ?? 5.5, (b.data.toe ?? 5.5) > 4 ? 0.9 : 0.3];
+      const stone = b.data.loose ? P.rocks : P.basalt;
+      // they stay above the level of the ground almost to their end: a pale strip of shore would lie before them
+      const [flat, y0, y1] = b.data.keeps ? [toe * 0.8, b.data.water + 0.14, b.data.water + up] : [0, 0, b.data.water + up];
+      if (flat) m.quad([a, y0, wa + flat], [c, y0, wc + flat], [c, y1, wc - 0.08], [a, y1, wa - 0.08], stone);
+      const steps: [number, number][] = [[flat || -0.08, flat ? y0 : y1], ...lowStones(b.data).map(([d, y]): [number, number] => [d, b.data.water + y])];
+      for (let k = 1; k < steps.length; k++) {
+        const [[d0, h0], [d1, h1]] = [steps[k - 1]!, steps[k]!];
+        // laid on along the slope, or a steep part would smear the picture
+        const [u, v] = [Math.hypot(d1 - d0, h1 - h0) / stone.size, d0 / stone.size];
+        m.quad([a, h1, wa + d1], [c, h1, wc + d1], [c, h0, wc + d0], [a, h0, wa + d0], stone, 0, [a / stone.size, v + u, c / stone.size, v]);
+      }
     }
     if (b.data.rocks) {
       const n = Math.round(b.data.rocks / 1.5);
@@ -91,13 +110,148 @@ function ground(m: Shape, b: Bank): void {
       };
       const mid = (a + c) / 2;
       for (let k = 0; k < n; k++) for (const [p, q] of [[a, mid], [mid, c]] as const) m.quad(at(p, k + 1), at(q, k + 1), at(q, k), at(p, k), P.rocks, 0, [p / P.rocks.size, (k + 1) / 2.27, q / P.rocks.size, k / 2.27]);
+      lowStones(b.data).forEach(([d1, y1], k, all) => {
+        const [d0, y0] = k ? all[k - 1]! : [b.data.rocks, null];
+        const top = (s: number): number => (y0 === null ? at(s, n)[1] : b.data.water + y0);
+        m.quad([a, b.data.water + y1, wa + d1], [c, b.data.water + y1, wc + d1], [c, top(c), wc + d0], [a, top(a), wa + d0], P.rocks);
+      });
     }
+  }
+}
+
+/** What years of lorries, floods and repairs leave on a quay: fields of slabs, joints, patches, stains, rings in the edge stone, a gutter of setts. */
+function worn(m: Shape, b: Bank): void {
+  const L = b.length;
+  const busy = (s0: number, s1: number, d0: number, d1: number): boolean =>
+    [s0, (s0 + s1) / 2, s1].some((s) => d1 > b.wide(s) - 0.7 || (b.riseAt(s, d0) !== null && d0 < b.data.rise!.wide + 0.3)) || b.data.flights.some((f) => d0 < FLIGHT.wide + 0.6 && s1 > f.top - 14 && s0 < f.top + 14);
+  const flat = (s0: number, s1: number, d0: number, d1: number, paint: Paint, up = 0.016): void => {
+    if (s0 < 0.2 || s1 > L - 0.2 || d0 < 0.1 || busy(s0, s1, d0, d1)) return;
+    for (const [a, c] of stretches(s0, s1, [], 2)) {
+      const y = (s: number, d: number): number => b.floor(s, d) + up;
+      // in strips across, as the floor itself bends there
+      for (const [p, q] of stretches(d0, d1, [], 1.6)) m.quad([a, y(a, q), q], [c, y(c, q), q], [c, y(c, p), p], [a, y(a, p), p], paint);
+    }
+  };
+  const r = (k: number): number => (((Math.sin(k * 12.9898 + L) * 43758.5453) % 1) + 1) % 1;
+  const narrow = b.data.plain ? 0.9 : 2.6;
+  const tar = { ...P.asphalt, colour: rgb('#4e4b47') };
+  const FIELD = 9;
+  for (let s = FIELD, k = 0; s < L; s += FIELD, k++) {
+    // a joint of tar across the quay, a little beside the straight line
+    for (let d = narrow; d < 26; d += 1.6) if (d + 1.6 < b.wide(s) - 0.7) flat(s + 0.03 * Math.sin(d * 2 + k), s + 0.07 + 0.03 * Math.sin(d * 2 + k), d, d + 1.6, tar);
+    if (b.data.plain) continue;
+    // every third field is of concrete slabs, laid before the asphalt
+    if (k % 3 === 1) for (let i = 0; i < 3; i++) for (let j = 0; j < 7; j++) {
+      const [s0, d0] = [s + i * 3 + 0.04, 3 + j * 2.4 + 0.04];
+      flat(s0, s0 + 2.92, d0, d0 + 2.32, { ...P.plain, size: 5, colour: rgb(['#8f8a7f', '#87827a', '#958f83', '#8b857a'][Math.floor(r(k * 40 + i * 7 + j) * 4)]!) }, 0.012);
+    }
+  }
+  // the gutter along the quay, with a drain every now and then
+  const gutter = (s: number): number => b.wide(s) - (b.data.plain ? 1.5 : 3.4);
+  for (const [a, c] of stretches(0.3, L - 0.3, [], 4)) {
+    const [p, q] = [gutter(a), gutter(c)];
+    if (busy(a, c, Math.min(p, q), Math.max(p, q) + 0.4)) continue;
+    const y = (s: number, d: number): number => b.floor(s, d) + 0.018;
+    m.quad([a, y(a, p + 0.4), p + 0.4], [c, y(c, q + 0.4), q + 0.4], [c, y(c, q), q], [a, y(a, p), p], P.setts);
+  }
+  for (let s = 13; s < L - 3; s += 27) flat(s, s + 0.5, gutter(s) - 0.02, gutter(s) + 0.4, plain('#2b2d2e'), 0.024);
+  // patches of newer and older asphalt, and dark stains
+  for (let k = 0; k < L / 5; k++) {
+    const [s, d] = [r(k) * L, narrow + r(k + 300) * (b.wide(r(k) * L) - narrow - 3)];
+    const [w, h] = [0.8 + r(k + 500) * 2.6, 0.6 + r(k + 700) * 1.3];
+    if (k % 2) flat(s, s + w, d, d + h, { ...P.asphalt, colour: rgb(['#8d8780', '#bdb5a8', '#7c7772'][k % 3]!) }, 0.02);
+    else {
+      const [cx, cy] = [Math.min(L - 1.6, Math.max(1.6, s)), d + 0.9];
+      const o = 0.35 + r(k + 900) * 0.6;
+      if (cx < 1.6 || busy(cx - o, cx + o, cy - o, cy + o) || cy < o + 0.2) continue;
+      const at = (i: number): V => {
+        const [t, q] = [(i / 9) * 2 * Math.PI, o * (0.7 + 0.3 * r(k * 9 + (i % 9)))];
+        return [cx + Math.sin(t) * q, b.floor(cx + Math.sin(t) * q, cy + Math.cos(t) * q * 0.7) + 0.022, cy + Math.cos(t) * q * 0.7];
+      };
+      for (let i = 0; i < 9; i++) m.tri([cx, b.floor(cx, cy) + 0.022, cy], at(i), at(i + 1), { ...P.asphalt, colour: rgb('#6f6a63') });
+    }
+  }
+}
+
+/** Iron rings let into the edge stone. */
+function rings(m: Shape, b: Bank): void {
+  const L = b.length;
+  for (let s = 6; s < L - 3; s += 12) {
+    if (b.gates.some(([p, q]) => s > p - 0.5 && s < q + 0.5)) continue;
+    const [d, y] = [b.wide(s) - 0.62, b.floor(s, b.wide(s)) + 0.03];
+    const at = (k: number): V => [s + Math.sin((k / 8) * 2 * Math.PI) * 0.13, y, d - 0.16 + Math.cos((k / 8) * 2 * Math.PI) * 0.13];
+    for (let k = 0; k < 8; k++) m.rod(at(k), at(k + 1), 0.016, plain('#2b2d2e'), 4);
+  }
+}
+
+/** Where a high quay ends, the slope beside it lies lower than its paving: the wall turns the corner. */
+function ends(m: Shape, b: Bank): void {
+  for (const [s, on] of [[0, !b.data.joins?.[0] && !b.data.head], [b.length, !b.data.joins?.[1]]] as const) if (on) {
+    const [w, y, y0] = [b.wide(s), b.floor(s, b.wide(s)) + 0.1, b.data.water - 2];
+    m.quad([s, y0, 0], [s, y0, w], [s, y, w], [s, y, 0], P.ashlar);
+    m.quad([s, y0, w], [s, y0, 0], [s, y, 0], [s, y, w], P.ashlar);
+  }
+}
+
+/** The half round at the northern end: paving, wall, coping and railing, and the steps down behind it. */
+function head(m: Shape, b: Bank): void {
+  const [r, y, low] = [b.wide(0) / 2, b.data.foot, b.data.head!.low - 0.6];
+  const steel = plain('#767d80');
+  const at = (k: number, by: number, h: number): V => [-Math.sin((k / 20) * Math.PI) * (r + by), h, r - Math.cos((k / 20) * Math.PI) * (r + by)];
+  for (let k = 0; k < 20; k++) {
+    m.tri([0, y, r], at(k, -0.4, y), at(k + 1, -0.4, y), P.red);
+    m.quad(at(k, 0, low), at(k + 1, 0, low), at(k + 1, 0, y - 0.2), at(k, 0, y - 0.2), P.ashlar);
+    m.quad(at(k, 0.04, y - 0.2), at(k + 1, 0.04, y - 0.2), at(k + 1, 0.04, y + 0.08), at(k, 0.04, y + 0.08), P.pale);
+    m.quad(at(k, 0.04, y + 0.08), at(k + 1, 0.04, y + 0.08), at(k + 1, -0.42, y + 0.08), at(k, -0.42, y + 0.08), P.pale);
+    m.quad(at(k + 1, -0.42, y - 0.02), at(k, -0.42, y - 0.02), at(k, -0.42, y + 0.08), at(k + 1, -0.42, y + 0.08), P.pale);
+    for (const h of [0.35, 0.65, 1]) m.rod(at(k, -0.2, y + h), at(k + 1, -0.2, y + h), h === 1 ? 0.03 : 0.018, steel, h === 1 ? 6 : 4);
+    m.rod(at(k, -0.2, y), at(k, -0.2, y + 1), 0.026, steel, 5);
+  }
+  const n = HEAD.steps(b);
+  const [rise, run] = [(y - b.data.head!.low) / n, HEAD.long(b) / n];
+  const w = -HEAD.wide;
+  for (let k = 0; k < n; k++) {
+    const [a, h] = [HEAD.top - k * run, y - (k + 1) * rise];
+    m.quad([a - run, h, 0], [a, h, 0], [a, h, w], [a - run, h, w], P.pale);
+    m.quad([a, h, 0], [a, h, w], [a, h + rise, w], [a, h + rise, 0], P.ashlar);
+    m.quad([a, h, w], [a, h, 0], [a, h + rise, 0], [a, h + rise, w], P.ashlar);
+    for (const d of [0, w]) {
+      m.quad([a - run, low, d], [a, low, d], [a, h + 0.2, d], [a - run, h + 0.2, d], P.ashlar);
+      m.quad([a, low, d], [a - run, low, d], [a - run, h + 0.2, d], [a, h + 0.2, d], P.ashlar);
+    }
+  }
+  const end = HEAD.top - n * run;
+  for (const d of [-0.12, w + 0.12]) {
+    for (const h of [0.5, 0.95]) m.rod([HEAD.top, y + h, d], [end, b.data.head!.low + h, d], 0.022, steel, 5);
+    for (let k = 0; k <= 4; k++) m.rod([HEAD.top + ((end - HEAD.top) * k) / 4, y + ((b.data.head!.low - y) * k) / 4, d], [HEAD.top + ((end - HEAD.top) * k) / 4, y + ((b.data.head!.low - y) * k) / 4 + 0.95, d], 0.02, steel, 4);
+  }
+}
+
+/** Rails let into the paving, each beside its groove. */
+function tracks(m: Shape, b: Bank): void {
+  for (const c of b.data.tracks ?? []) for (const e of [-0.7175, 0.7175]) for (const [d0, d1, paint] of [[c + e - 0.035, c + e + 0.035, plain('#8a8f90')], [c + e + 0.035, c + e + 0.085, plain('#2c2a28')]] as const)
+    for (const [a, q] of stretches(0, b.length, [], 6)) m.quad([a, b.floor(a, d1) + 0.016, d1], [q, b.floor(q, d1) + 0.016, d1], [q, b.floor(q, d0) + 0.016, d0], [a, b.floor(a, d0) + 0.016, d0], paint);
+}
+
+/** Piles of steel that hold a pontoon in the stream, in pairs, high enough for a flood. */
+function piles(m: Shape, b: Bank): void {
+  if (isOn('ships')) for (const [s, off] of b.data.piles ?? []) for (const e of [0, 0.75]) {
+    const d = b.wide(s!) + off! + e;
+    const top = b.data.water + 7;
+    m.turned(s!, d, [[0.24, b.data.water - 3], [0.24, top], [0, top + 0.02]], 9, plain('#5f4638'));
+    m.turned(s!, d, [[0.255, top - 1.2], [0.255, top - 0.5]], 9, plain('#e6e3da'));
   }
 }
 
 /** A steel railing at the edge of the quay. */
 function railing(m: Shape, b: Bank): void {
   const steel = plain('#767d80');
+  // ladders down to the water at its lowest
+  if (b.data.kit && b.data.quayWall) for (let s = 18; s < b.length - 4; s += 40) {
+    const [d, y1, y0] = [b.wide(s) + 0.1, b.floor(s, b.wide(s)), b.data.water - 1.9];
+    for (const e of [-0.22, 0.22]) m.rod([s + e, y0, d], [s + e, y1, d], 0.025, steel, 4);
+    for (let y = y0 + 0.2; y < y1; y += 0.3) m.rod([s - 0.22, y, d], [s + 0.22, y, d], 0.016, steel, 4);
+  }
   const at = (s: number, h: number): V => [s, b.floor(s, b.wide(s)) + h, b.wide(s) - 0.28];
   for (const [a, c] of stretches(b.data.joined ?? 0, b.length, b.gates, 2.4)) {
     for (const h of [0.35, 0.65, 1.0]) m.rod(at(a, h), at(c, h), h === 1 ? 0.03 : 0.018, steel, h === 1 ? 6 : 4);
@@ -298,6 +452,49 @@ function flights(m: Shape, b: Bank): void {
   }
 }
 
+/** The ramp from the quay up to the promenade with its wall and railing, the rooms under its level end, and the steps there. */
+function ramp(m: Shape, b: Bank): void {
+  if (!b.data.rise) return;
+  const { from, up, to, wide, stair } = b.data.rise;
+  const y = (s: number): number => b.riseAt(s, wide)!;
+  const low = b.data.foot - 0.4;
+  const steel = plain('#6c7376');
+  for (const [a, c] of [...stretches(from, up, [], 2), ...stretches(up, to, [], 2)]) {
+    m.quad([a, b.riseAt(a, wide)!, wide], [c, b.riseAt(c, wide)!, wide], [c, b.riseAt(c, 0)!, 0], [a, b.riseAt(a, 0)!, 0], a < up - 0.01 ? P.asphalt : P.slabs);
+    m.quad([a, low, wide], [c, low, wide], [c, y(c), wide], [a, y(a), wide], P.basalt);
+    if (y(a) - b.floor(a, wide) < 0.12) continue;
+    m.block(a, c, wide - RISE_WALL, wide + 0.05, [y(a), y(c)], [y(a) + 0.3, y(c) + 0.3], P.pale, 'ulr');
+    for (const h of [0.5, 0.7]) m.rod([a, y(a) + h, wide - 0.15], [c, y(c) + h, wide - 0.15], 0.013, steel, 4);
+    m.rod([a, y(a) + 1, wide - 0.15], [c, y(c) + 1, wide - 0.15], 0.03, steel, 6);
+    m.rod([a, y(a) + 0.28, wide - 0.15], [a, y(a) + 1, wide - 0.15], 0.022, steel, 5);
+  }
+  // windows of the rooms below, dark, in frames of dressed stone; a door at the end
+  for (let s = up - 5, k = 0; s < to - 2; s += 3.1, k++) {
+    const [f, door] = [b.floor(s, wide), k % 4 === 3];
+    const [y0, y1, w] = [f + (door ? 0 : 0.8), f + 2.15, door ? 0.55 : 1.05];
+    m.block(s - w - 0.16, s + w + 0.16, wide, wide + 0.07, [y0 - 0.16, y0 - 0.16], [y1 + 0.16, y1 + 0.16], P.ashlar, 'u');
+    m.quad([s - w, y0, wide + 0.075], [s + w, y0, wide + 0.075], [s + w, y1, wide + 0.075], [s - w, y1, wide + 0.075], door ? wood('#4b5b52') : plain('#1d2a30'), door ? 0 : 0.35);
+    if (!door) m.block(s - 0.03, s + 0.03, wide + 0.075, wide + 0.1, [y0, y0], [y1, y1], plain('#8d9496'), 'ub');
+  }
+  // the end: wall with a parapet, and the open steps before it
+  const top = b.top(to);
+  m.quad([to, low, wide], [to, low, 0], [to, top, 0], [to, top, wide], P.basalt);
+  m.block(to - RISE_WALL, to, 0.4, wide + 0.05, [top, top], [top + 0.9, top + 0.9], P.pale, 'u');
+  m.block(to - RISE_WALL - 0.05, to + 0.05, 0.35, wide + 0.1, [top + 0.88, top + 0.88], [top + 1.02, top + 1.02], P.pale, '');
+  const n = b.steps({ top: to });
+  const [s1, step] = [to + stair, (top - b.floor(to + stair / 2, n * FLIGHT.run)) / n];
+  for (let k = 0; k < n; k++) {
+    const [d, t] = [k * FLIGHT.run, top - (k + 1) * step];
+    m.quad([to, t, d], [s1, t, d], [s1, t + step, d], [to, t + step, d], P.ashlar);
+    m.quad([to, t, d + FLIGHT.run], [s1, t, d + FLIGHT.run], [s1, t, d], [to, t, d], P.pale);
+    m.block(s1, s1 + RISE_WALL, d, d + FLIGHT.run, [low, low], [t + 0.9, t + 0.9], P.basalt, 'u');
+    m.block(s1 - 0.04, s1 + RISE_WALL + 0.04, d, d + FLIGHT.run, [t + 0.9, t + 0.9], [t + 1.02, t + 1.02], P.pale, '');
+  }
+  // paving between the lowest step and the open quay
+  const end = n * FLIGHT.run;
+  if (end < wide) m.quad([to, b.floor(to, wide) + 0.005, wide], [s1, b.floor(s1, wide) + 0.005, wide], [s1, b.floor(s1, end) + 0.005, end], [to, b.floor(to, end) + 0.005, end], P.setts);
+}
+
 /** A square body between two heights; `w` its widths there. */
 function taper(m: Shape, x: number, z: number, y0: number, w0: number, y1: number, w1: number, p: Paint, top = false): void {
   const c = (w: number, y: number, i: number): V => [x + (i === 1 || i === 2 ? w : -w) / 2, y, z + (i < 2 ? w : -w) / 2];
@@ -413,9 +610,18 @@ function lanes(m: Shape, b: Bank): void {
 export function buildBank(m: Shape, b: Bank): void {
   ground(m, b);
   if (b.data.steps) steps(m, b), sides(m, b);
-  else wall(m, b);
+  else if (!b.data.plain) wall(m, b);
   if (b.data.rail) railing(m, b);
+  if (b.data.kit && !b.data.paving) worn(m, b);
+  if (b.data.kit) rings(m, b);
+  if (b.data.head) head(m, b);
+  for (const q of b.lapped()) m.quad(...q, P.asphalt);
+  if (b.data.keeps && b.data.quayWall) ends(m, b);
+  tracks(m, b);
+  for (const s of b.data.cranes ?? []) crane(m, b, s);
+  piles(m, b);
   flights(m, b);
+  ramp(m, b);
   clock(m, b);
   lanes(m, b);
 }

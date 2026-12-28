@@ -2,6 +2,7 @@
 // has an engine that follows its speed and load, and tyres, from its side of the listener, with the
 // pitch rising as it comes and falling as it goes. Trams and trains have src/traffic/rails/sounds.ts.
 import { kindOf } from '../../vehicles/kinds';
+import { newCar } from '../../vehicles/new-cars';
 import type { LoopVoice, SoundBank } from './bank';
 import { Gearbox, engineMix } from './rules';
 
@@ -63,7 +64,11 @@ const TRAFFIC: Record<string, Voicing> = {
 const COACH: Voicing = { engine: 'engine_bus', pitch: 1, loud: 0.9, tyres: 1, top: 24, reach: 120 };
 
 /** Null for what has sounds of its own (bicycles) or none. */
-export const voicingOf = (kind: string): Voicing | null => TRAFFIC[kind] ?? (kind.startsWith('bus') ? COACH : null);
+export const voicingOf = (kind: string): Voicing | null => TRAFFIC[kind] ?? (kind.startsWith('bus') ? COACH : ofNewCar(kind));
+function ofNewCar(kind: string): Voicing | null {
+  const c = newCar(kind);
+  return c?.engine ? { ...(c.drive === 'truck' ? COACH : EVERYDAY), engine: c.engine, pitch: c.pitch ?? 1 } : null;
+}
 
 /** Louder and higher than the street. Without a known kind, two rivals still do not sound the same. */
 export function rivalVoicing(kind: string | undefined, seat: number): Voicing {

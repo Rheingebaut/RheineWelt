@@ -1,0 +1,20 @@
+{
+ "id": "marina-south",
+ "tile": "-15_-15",
+ "about": "The low quay of the marina before the bank with the trees, from its end westwards.",
+ "line": [
+  [-7397.63, -7409.03, 32.86, 4.2],
+  [-7407.78, -7402.74, 32.86, 4.2],
+  [-7418.31, -7397.1, 32.86, 4.2],
+  [-7428.74, -7391.49, 32.86, 4.2],
+  [-7438.84, -7386.06, 32.86, 4.2],
+  [-7450.16, -7380.19, 32.86, 4.2],
+  [-7460.05, -7374.77, 32.86, 4.2],
+  [-7470.42, -7369.19, 32.86, 4.2],
+  [-7480.9, -7363.75, 32.86, 4.2],
+  [-7491.19, -7358.17, 32.86, 4.2],
+  [-7500.0, -7353.44, 32.86, 4.2]
+ ],
+ "plain": true, "keeps": true, "foot": 32.86, "edge": 32.8, "water": 28.8, "reach": 4.2, "deck": 0, "fall": 0, "quayWall": true, "wing": 0, "trees": [], "rail": true, "kit": true, "rocks": 0, "paving": "setts", "toe": 5.5,
+ "bars": [], "ships": [], "flights": [], "bollards": [9.0, 35.0, 61.0, 87.0], "joins": [null, "marina-south-west"], "seams": [false, false], "wings": [false, false]
+}

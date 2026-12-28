@@ -31,4 +31,11 @@ describe('kinds of people shown in detail', () => {
     expect(k.leave(IDLE + 1)).toEqual(['a']);
     expect(k.size).toBe(1);
   });
+
+  it('keeps a kind that somebody else holds, for as long as he does', () => {
+    const k = new NearKinds();
+    full(k);
+    expect(k.leave(IDLE * 2, (f) => f === 'k0')).not.toContain('k0');
+    expect(k.leave(IDLE * 2)).toEqual(['k0']);
+  });
 });

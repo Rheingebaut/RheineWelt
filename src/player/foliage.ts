@@ -70,6 +70,15 @@ export class Foliage {
     return this.at(x, z).some((k) => k.shape === 'cylinder' && k.y1 > y + 1 && Math.hypot(x - k.x, z - k.z) < k.radius);
   }
 
+  /** All leaves in the squares that a circle touches. */
+  near(x: number, z: number, reach: number): Set<KeepOut> {
+    const out = new Set<KeepOut>();
+    for (let cx = Math.floor((x - reach) / CELL); cx <= Math.floor((x + reach) / CELL); cx++) {
+      for (let cz = Math.floor((z - reach) / CELL); cz <= Math.floor((z + reach) / CELL); cz++) for (const k of this.cells.get(`${cx}_${cz}`) ?? []) out.add(k);
+    }
+    return out;
+  }
+
   private at(x: number, z: number): readonly KeepOut[] {
     return this.cells.get(`${Math.floor(x / CELL)}_${Math.floor(z / CELL)}`) ?? [];
   }

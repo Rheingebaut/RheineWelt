@@ -223,12 +223,12 @@ export class Crew {
     this.queue.push({ left: this.cars.length || nth ? 6 * (nth + 1) : entry.seconds, bike, block });
   }
 
-  /** The nearest way in that is not in front of the player's eyes. */
+  /** The nearest way in that is not in front of the player's eyes; when he stands at the only one, a road some streets off. */
   private entryFor(q: XZ): Entry {
     const d = (e: Entry): number => apart(e, q);
     const far = this.entries.filter((e) => d(e) >= LIMITS.spawnFar);
     const best = [...(far.length ? far : this.entries)].sort((a, b) => (far.length ? d(a) - d(b) : d(b) - d(a)))[0]!;
-    return (d(best) > LIMITS.tooFar && this.around(q)) || best;
+    return ((!far.length || d(best) > LIMITS.tooFar) && this.around(q)) || best;
   }
 
   /** The station is far away: a car that was out in the quarter anyway comes along a road some streets off. */

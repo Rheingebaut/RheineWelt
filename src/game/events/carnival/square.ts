@@ -52,6 +52,9 @@ export function* buildSquare(kit: Kit, route: Route, o: { keep?: readonly Keep[]
   kit.solid(desk, [-1.5, 1.5], [0, 2.4], DESK.high + 2.4);
   yield;
 
+  furniture.push(...kit.stalls(def.square.stalls, people, random));
+  yield;
+
   // barriers on both sides of the way, except where the grandstand has its own rail
   const fence = kit.workshop();
   const [first, last] = [route.near(from[0]!, from[1]!).metres, route.near(to[0]!, to[1]!).metres];

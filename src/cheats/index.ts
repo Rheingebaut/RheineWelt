@@ -15,7 +15,7 @@ import type { Player } from '../player/player';
 import { h } from '../ui/dom';
 import { SURFACE_CLASSES } from '../world/surfaces';
 import type { World } from '../world/world';
-import { ComboReader, WordReader, type Code } from './codes';
+import { ComboReader, WordReader, type Code, LATE } from './codes';
 import { kindOf, KINDS, type VehicleKind } from '../vehicles/kinds';
 import { Extras } from './extras';
 import { boatSpot, standSpot, vehicleFits, vehicleSpot, type Land, type VehicleSpot } from './spots';
@@ -55,9 +55,13 @@ const ARROWS: Partial<Record<PadButton, string>> = { up: '↑', down: '↓', lef
 export class Cheats {
   readonly land: Land;
   private list: Cheat[] = [];
-  /** Flying, jumping, money and the rest. */
+  /** Repair, money and the rest. */
   readonly extras: Extras;
   private words = new WordReader(() => this.all());
+  /** The camera's key waits for the next letter of a word. */
+  private camera: ReturnType<typeof setTimeout> | undefined;
+  /** The camera is out: it reads the keys itself, and the same one puts it away. */
+  private photographing = false;
   private combos = new ComboReader(() => this.all());
 
   constructor(readonly ctx: CheatContext) {
@@ -72,13 +76,17 @@ export class Cheats {
     this.addToPauseMenu();
     this.extras = new Extras(this);
 
+    ctx.events.on('photo.camera', ({ on }) => (this.photographing = on));
     // before the game's own handler: the rest of a word that is clearly meant does not reach it
     window.addEventListener(
       'keydown',
       (e) => {
         if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
         if (!this.listening()) return this.words.reset();
-        const { take, hit } = this.words.key(e.key, performance.now() / 1000);
+        const { take, hit, late, due } = this.words.key(e.key, performance.now() / 1000);
+        if (/^[a-zäöüß]$/i.test(e.key)) clearTimeout(this.camera);
+        if (due) player.input.trigger('photo');
+        if (late) this.camera = setTimeout(() => this.words.release() && this.listening() && player.input.trigger('photo'), LATE.wait * 1000);
         if (take) {
           e.preventDefault();
           e.stopImmediatePropagation();
@@ -113,7 +121,7 @@ export class Cheats {
   /** Words and combinations count: the game runs and nobody else has the input. */
   private listening(): boolean {
     const { input } = this.ctx.player;
-    return input.takesKeys() && input.context() === 'world';
+    return !this.photographing && input.takesKeys() && input.context() === 'world';
   }
 
   // ---------------------------------------------------------------- using them
@@ -180,7 +188,6 @@ export class Cheats {
       note: this.mark(),
       rows: () => [
         { id: 'cheat-vehicles', label: 'Fahrzeug hinstellen', detail: `${KINDS.size} zur Auswahl, ${this.ctx.player.mode === 'car' ? 'vor deine Nase' : 'direkt vor dir'}`, enabled: true, run: () => this.openVehicles() },
-        { id: 'cheat-places', label: 'Hinspringen zu …', detail: `${this.extras.places().length} Orte, das Fahrzeug kommt mit`, enabled: true, run: () => this.extras.openPlaces() },
         ...this.list.map((c) => this.row(c)),
       ],
     });
@@ -207,7 +214,7 @@ export class Cheats {
   }
 
   // ---------------------------------------------------------------- vehicles
-  /** The point on the ground the player stands on, drives over or flies above. */
+  /** The point on the ground the player stands on or drives over. */
   private feet(): Vec3 {
     const { player } = this.ctx;
     if (player.mode === 'car' && player.car) {

@@ -3,7 +3,7 @@
 import { GUIDE } from '../../core/guide-colours';
 import { INK } from '../look';
 
-export type SymbolKind = 'way' | 'goal' | 'car' | 'race' | 'circuit' | 'checkpoint' | 'speedtrap' | 'duel' | 'drift' | 'garage' | 'dealer' | 'tuner' | 'delivery' | 'taxi' | 'ambulance' | 'line' | 'flucht' | 'air' | 'camp' | 'jump' | 'trail' | 'event' | 'shop' | 'stop' | 'food' | 'store' | 'health' | 'public' | 'sight';
+export type SymbolKind = 'way' | 'goal' | 'car' | 'race' | 'circuit' | 'checkpoint' | 'speedtrap' | 'duel' | 'drift' | 'garage' | 'dealer' | 'tuner' | 'delivery' | 'taxi' | 'ambulance' | 'fire' | 'line' | 'flucht' | 'air' | 'camp' | 'amphibian' | 'jump' | 'trail' | 'event' | 'history' | 'shop' | 'stop' | 'food' | 'store' | 'health' | 'public' | 'sight';
 
 export const COLORS = {
   ...GUIDE, // as the arrows on the road (src/game/route.ts)
@@ -37,6 +37,7 @@ export const SYMBOLS: Record<SymbolKind, Look> = {
   delivery: { title: 'Lieferdienst', color: '#2fd6c4', shape: 'square', ink: INK, glyph: 'M5.2 8.4 Q12 4.4 18.8 8.4 L12 19.2 Z M9.6 9 A1.3 1.3 0 1 0 9.61 9 Z M14 9.4 A1.3 1.3 0 1 0 14.01 9.4 Z M12 13 A1.2 1.2 0 1 0 12.01 13 Z' },
   taxi: { title: 'Taxistand', color: '#f3e3a4', shape: 'square', ink: INK, glyph: 'M9.6 5.4 H14.4 V7.6 H9.6 Z M6 13 L8 8.6 H16 L18 13 V17.4 H16 V16 H8 V17.4 H6 Z M9 10 L8 12.6 H16 L15 10 Z' },
   ambulance: { title: 'Rettungswache', color: '#ff6a5e', shape: 'square', ink: '#fff', glyph: 'M10.4 6 H13.6 V10.4 H18 V13.6 H13.6 V18 H10.4 V13.6 H6 V10.4 H10.4 Z' },
+  fire: { title: 'Feuerwache', color: '#d8321f', shape: 'square', ink: '#fff', glyph: 'M12.4 4.6 C13.2 8 17.4 9.8 17.4 14 A5.4 5.4 0 0 1 6.6 14 C6.6 11.6 8 10.6 8.6 8.8 C9.8 9.4 10.4 10.4 10.4 11.4 C11.8 9.8 12.6 7.4 12.4 4.6 Z M12 12.6 C11.4 14 10 14.6 10 16.2 A2 2 0 0 0 14 16.2 C14 14.6 12.6 14 12 12.6 Z' },
   line: { title: 'Buslinie fahren', color: '#8fd17a', shape: 'square', ink: INK, glyph: 'M8 6.8 H16 A1.6 1.6 0 0 1 17.6 8.4 V15.6 H16.4 V17.4 H14.4 V15.6 H9.6 V17.4 H7.6 V15.6 H6.4 V8.4 A1.6 1.6 0 0 1 8 6.8 Z M8 8.6 V12 H16 V8.6 Z' },
   flucht: { title: 'Fahrer gesucht', color: '#8f7bd8', shape: 'square', ink: '#fff', glyph: 'M5 8 A1.2 1.2 0 0 1 6.2 6.8 H14.6 L18.6 11.2 V16 H17.4 A2 2 0 0 1 13.4 16 H10.2 A2 2 0 0 1 6.2 16 H5 Z M13.2 8.4 V11.4 H16.8 L14 8.4 Z' },
   air: { title: 'Hubschrauber und Flugzeuge', color: '#ffe9d0', shape: 'square', ink: '#a8321f', glyph: 'M5 6.6 H19 V8 H12.8 V9.4 H14 A4 4 0 0 1 17.6 13.4 A1.8 1.8 0 0 1 15.8 15.2 H10.4 A3.4 3.4 0 0 1 7.6 13 L5 12.4 V10 L8 10.6 L11.2 9.4 V8 H5 Z M8 16.6 H17 V17.8 H8 Z' },
@@ -44,6 +45,8 @@ export const SYMBOLS: Record<SymbolKind, Look> = {
   trail: { title: 'Radstrecke mit Schanzen', color: '#8fd14f', shape: 'square', ink: INK, glyph: 'M4.4 7 H6.2 V11.2 Q10.6 11.4 13 14 L19.6 11.2 V13.4 L13.2 18 H4.4 Z M15.4 5.4 L19.6 5.4 L19.6 9.6 L18.2 8.2 L14.6 10.6 L13.6 9.2 L16.9 6.9 Z' },
   event: { title: 'Heute in der Stadt', color: '#ff5fa2', shape: 'disc', ink: '#fff', glyph: 'M12 5.6 L13.8 10 L18.4 10.3 L14.8 13.3 L16 17.9 L12 15.4 L8 17.9 L9.2 13.3 L5.6 10.3 L10.2 10 Z' },
   camp: { title: 'Zeltplatz', color: '#c8e06a', shape: 'square', ink: INK, glyph: 'M11.2 5.4 H12.8 L20 18.2 H4 Z M12 11 L9 16.6 H15 Z' },
+  amphibian: { title: 'Amphibienauto', color: '#bfe9ee', shape: 'square', ink: '#1f5f69', glyph: 'M4.4 9.4 H9 L10.6 6.4 H12 L11 9.4 H19.6 L18.4 13 H16.8 A2 2 0 0 0 13 13 H10.4 A2 2 0 0 0 6.6 13 H5.6 Z M4 15.4 Q6 13.9 8 15.4 T12 15.4 T16 15.4 T20 15.4 V17.2 Q18 18.7 16 17.2 T12 17.2 T8 17.2 T4 17.2 Z' },
+  history: { title: 'Geschichtstafel', color: '#d5e4dc', shape: 'square', ink: INK, glyph: 'M7 5 H17 V15.4 H13 V19 H11 V15.4 H7 Z M8.8 7.2 V8.6 H15.2 V7.2 Z M8.8 9.8 V11.2 H15.2 V9.8 Z M8.8 12.2 V13.4 H13 V12.2 Z' },
   way: { title: 'Wegpunkt', color: COLORS.way, shape: 'diamond', ink: '#fff', glyph: 'M12 7.5 L16.5 12 L12 16.5 L7.5 12 Z' },
   goal: { title: 'Ziel', color: COLORS.goal, shape: 'disc', ink: INK, glyph: 'M8 6 H9.8 V18.5 H8 Z M10.6 6.4 L17.5 9.4 L10.6 12.6 Z' },
   car: { title: 'Dein Auto', color: '#e5503c', shape: 'square', ink: '#fff', glyph: 'M6 13 L8 8.2 H16 L18 13 V17 H16 V15.6 H8 V17 H6 Z M9 9.7 L8 12.4 H16 L15 9.7 Z' },

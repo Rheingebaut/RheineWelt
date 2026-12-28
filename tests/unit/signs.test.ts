@@ -77,6 +77,17 @@ describe.runIf(real)('signs in the streets', () => {
     return { ...n, u };
   };
 
+  it('gives a tram stop away from every road its post, beside the track', () => {
+    const rails = m.tiles.flatMap((t) => read<TileData>(join(dir, `tiles/${t.id}/data.json`)).rails ?? []);
+    const withRails = tiles.map((t, i) => ({ ...t, rails: i ? [] : rails }));
+    const stops = planDressing({ tiles: withRails, edges: world.edges, surface, standAt: world.standAt, decks, kit, cars, signs: { faces: atlas.faces, facts, words: '' } }, { plots: true, wear: false, parked: false, stops: true }).objects.filter((o) => o.model === 'sign-stop-post');
+    const trams = tiles.flatMap((t) => t.points).filter((p) => p.kind === 'tram_stop' && !p.underground);
+    const bare = trams.filter((p) => !stops.some((o) => o.id.split('@')[0] === p.id && Math.hypot(o.x - p.x, o.z - p.z) < 12));
+    console.log(`${stops.length} stop signs, ${trams.length} tram stops, without a sign: ${bare.map((p) => p.name).join(', ')}`);
+    expect(bare).toEqual([]);
+    expect(stops.filter((o) => surface.touches(o.x, o.z, 0.2, [Surface.lane, Surface.track])).map(where)).toEqual([]);
+  }, 60000);
+
   // for tools/signs/picture.py
   if (real && process.env.SIGNS_DUMP) writeFileSync(process.env.SIGNS_DUMP, JSON.stringify(posts));
 
@@ -164,7 +175,7 @@ describe.runIf(real)('signs in the streets', () => {
     const at = (q: typeof o): THREE.Matrix4 => new THREE.Matrix4().compose(new THREE.Vector3(q.x, q.y, q.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(q.pitch ?? 0, q.rotation, -(q.roll ?? 0), 'YXZ')), new THREE.Vector3(1, 1, 1));
     inside.addKit(new Map(), {});
     for (const l of look.plates) inside.layer(new InstanceLayer(l.name, l.models, { name: 'iRect', size: 4 }), (p) => plateItems(p.objects, book, l.words, at) as Iterable<never>);
-    inside.layer(new InstanceLayer('sign posts', look.posts), (p) => postItems(p.objects, at) as Iterable<never>);
+    inside.layer(new InstanceLayer('sign posts', look.posts), (p) => postItems(p.objects, at, book) as Iterable<never>);
     for (const { layer, items } of inside.make) {
       layer.add('', [...items(small)]);
       layer.reveal('');

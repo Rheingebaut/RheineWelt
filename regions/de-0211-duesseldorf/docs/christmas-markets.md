@@ -24,7 +24,7 @@ where is taken from pages of 2010 to 2025 and may be younger than the game. Plac
 
 What only a photograph shows (mugs, bottles, baubles and figures of real shape, heaped baskets, price cards, needles, cables, litter,
 heaters, a pram, bulbs along the houses) is in
-`src/world/market/photo.ts`. It is off while playing; `Markets.forPhoto(true)` puts it up for a picture.
+`src/world/market/photo.ts`. It is off while playing; a photo (`docs/dev/photo-mode.md`) puts it up by itself, `Markets.forPhoto(true)` does it for other pictures.
 
 ## Place by place
 

@@ -13,7 +13,9 @@ them under the same licence.
 | `content/traffic/rails/lines.json`, `content/traffic/rails/ends.json`, `content/traffic/rails/stations.json` | tracks, stops and platforms; the heights are from Geobasis NRW (dl-de/zero-2-0) |
 | `content/races/candidates.json`, `content/races/carriageway.json`, `content/races/motorway.json` | courses found on the mapped road network, with street names; widths measured in the street geometry made from it |
 | `content/places/*.json`, `docs/places.md` | names and coordinates of real places |
+| `content/camp/pitches.json` | outlines and lanes of the camp sites, along which the pitches are laid |
+| `content/far/land.webp`, `content/far/land.json` | woods, built-up land and water of the wider area, 50 m a point |
 | `content/water/moorings.json` | positions of mapped marinas and boat clubs |
 
-Made by hand on the same map, listed here to be on the safe side: `content/races/hand.json`, `content/market/places.json`,
-`content/barriers.json`, `content/pickups/*.json`, `content/air/stands.json`, `tools/races/*.json`.
+Made by hand on the same map, listed here to be on the safe side: `content/races/hand.json`, `content/market/places.json`, `content/history/boards/*.json` (positions),
+`content/barriers.json`, `content/pickups/*.json`, `content/camp/residents.json`, `content/air/stands.json`, `tools/races/*.json`.

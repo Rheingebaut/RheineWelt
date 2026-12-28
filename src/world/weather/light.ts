@@ -2,13 +2,18 @@
 // works the weather into them once per picture — sun, sky, clouds, sky light, haze, exposure.
 // look.ts stays the owner; this is the only other file that touches those objects.
 import * as THREE from 'three';
-import type { LookParts } from '../look';
+import { SKY_GLSL, cloudUniforms, closedOf, coverOf, lightClouds, lum, hourColours, thickOf } from '../../vendor/ruhrside/sky/light';
+import type { CloudState } from '../../vendor/ruhrside/sky/map';
+import { SUN_BEARING_DEG, SUN_ELEVATION_DEG, aim, edgeUniforms, hazeSunAt, hazeSunTint, skyEdge, type LookParts } from '../look';
+import { HORIZON, redOf } from './horizon';
 import type { WeatherValues } from './sim';
 import { MIST_DENSITY, MIST_HEIGHT, hazeDensity } from './states';
 import { wx } from './uniforms';
 
 type Target = THREE.WebGLCubeRenderTarget;
 
+/** The wind blows from the north-west to the south-east. */
+export const WIND = { x: 0.8, z: 0.6 } as const;
 /** Seconds a new sky light takes to replace the old one. */
 const BLEND = 1.6;
 
@@ -17,29 +22,48 @@ const NIGHT_CLOUD = new THREE.Color(0.0106, 0.0111, 0.0126);
 const NIGHT_ROOFS = new THREE.Color(0.0182, 0.0162, 0.0158);
 const NIGHT_FOG = new THREE.Color(0.0145, 0.0175, 0.0225);
 
-const SKY_PARS = /* glsl */ `
+/** How far the sky is covered for the full clouds, from the cover of the sky's own clouds: 0 a clear day, 1 closed. */
+export const covered = (cloud: number): number => Math.min(1, Math.max(0, (cloud - 0.24) / 0.6)) ** 1.6;
+/** Metres the clouds move for each second of `cloudTime`. */
+const CLOUD_WAY = 11;
+/** The most of the sun one of these clouds takes when it stands before it. */
+const SHADE = 0.55;
+
+/** The sky with its closed ceiling, which is even behind the full clouds: they bring its folds. */
+const skyPars = (full: boolean): string => /* glsl */ `
 uniform vec4 wxCeiling; // rgb of the closed ceiling at the zenith, a = share
 uniform vec3 wxHorizon; // colour of the haze
 uniform vec4 wxVeil;    // x haze over the horizon, y ground fog up to the top, z share of haze in the clear sky, w lightning
 uniform vec3 wxFlashAt; uniform vec2 wxDrift;
+${HORIZON}
+uniform vec2 hazeSunAt; uniform vec3 hazeSunTint;
+// the last step: over the horizon the sky goes over into what the haze over the land closes to
+vec3 wxMeet( vec3 c, vec3 dir ) {
+  float up = max( dir.y, 0.0 ), toSun = max( dot( normalize( dir.xz + 1e-4 ), hazeSunAt ), 0.0 );
+  return mix( c, horizonHaze( wxHorizon, hazeSunTint, toSun ), exp( - up * 40.0 ) ) * lowRed( uEdgeRed * exp( - up * 11.0 ), toSun );
+}
 vec3 wxSky( vec3 c, vec3 dir ) {
   float up = max( dir.y, 0.0 );
   if ( wxCeiling.a > 0.001 ) {
     // a low, ragged layer in front of an even one
     vec2 q = dir.xz / ( up + 0.16 );
-    float a = noise( q * 1.3 + wxDrift, 0.0 ), b = noise( q * 3.1 + wxDrift * 1.7 + 5.0, 0.0 ), d = noise( q * 7.3 + wxDrift * 2.3, 1.0 );
-    float rag = a * 0.55 + b * 0.32 + d * 0.16;
+    ${full ? 'float rag = 0.0;' : `float a = noise( q * 1.3 + wxDrift, 0.0 ), b = noise( q * 3.1 + wxDrift * 1.7 + 5.0, 0.0 ), d = noise( q * 7.3 + wxDrift * 2.3, 1.0 );
+    float rag = a * 0.55 + b * 0.32 + d * 0.16;`}
     float tone = 1.0 + rag * 0.34 * smoothstep( 0.02, 0.3, up );
     // an overcast sky is brightest overhead
     vec3 grey = mix( wxHorizon, wxCeiling.rgb * tone, smoothstep( 0.0, 0.45, up ) );
     float torn = clamp( wxCeiling.a * 1.5 - 0.25 + rag * 0.5, 0.0, 1.0 );
     c = mix( c, grey, wxCeiling.a > 0.97 ? 1.0 : torn * smoothstep( 0.0, 0.08, wxCeiling.a ) );
   }
+  ${full ? 'c = overcast( c, dir );' : ''}
   if ( wxVeil.w > 0.0 ) c += vec3( 0.75, 0.8, 1.0 ) * wxVeil.w * ( 0.35 + 1.9 * pow( max( dot( dir, wxFlashAt ), 0.0 ), 6.0 ) );
   float veil = max( wxVeil.z * exp( - up * 9.0 ), 1.0 - exp( - wxVeil.y / max( up, 0.012 ) - wxVeil.x / max( up, 0.02 ) ) );
   return mix( c, wxHorizon, dir.y <= 0.0 ? max( veil, step( 0.02, wxVeil.x + wxVeil.y ) ) : veil );
 }
 `;
+
+const DISC = 'vec3 texColor = skyInscatter + L0 * 0.04 + sundiscColor;';
+const LAST = 'gl_FragColor = vec4( texColor * skyGain, 1.0 );';
 
 export class WeatherLight {
   private u = {
@@ -77,14 +101,27 @@ export class WeatherLight {
   private haze = new THREE.Color();
   private ceiling = new THREE.Color();
   private tmp = new THREE.Color();
+  /** The full clouds (switch `fullClouds`). */
+  private full = cloudUniforms();
+  private cloudState: CloudState = { eye: new THREE.Vector3(), high: 0, wind: { x: 0, z: 0 }, light: this.full.uLightDir.value, cover: 0.2, thick: 1500, age: 0, rain: 0 };
+  private sunAt = new THREE.Vector3();
+  private moonAt = aim(new THREE.Vector3(), SUN_BEARING_DEG, SUN_ELEVATION_DEG);
+  /** Share of the sun that the cloud before it takes now, and where that goes. */
+  private shade = 0;
+  private hides = 0;
+  private asked = 0;
 
   constructor(private p: LookParts) {
     const m = p.sky.material;
+    const full = p.clouds !== null;
+    if (full && !m.fragmentShader.includes(DISC)) console.warn('weather: the sky shader has changed, the low sun has no disc');
     m.fragmentShader = m.fragmentShader
-      .replace('void main() {', `${SKY_PARS}\nvoid main() {`)
-      .replace('gl_FragColor = vec4( texColor * skyGain, 1.0 );', 'gl_FragColor = vec4( wxSky( texColor * skyGain, direction ), 1.0 );');
-    if (!m.fragmentShader.includes('wxSky( texColor')) console.warn('weather: the sky shader has changed, clouds stay as they are');
-    Object.assign(m.uniforms, this.u);
+      .replace('void main() {', `${full ? SKY_GLSL : ''}${skyPars(full)}\nvoid main() {`)
+      // the disc goes on top of the colours of the hour
+      .replace(full ? DISC : '', full ? 'vec3 texColor = skyInscatter + L0 * 0.04;' : '')
+      .replace(LAST, full ? 'gl_FragColor = vec4( wxMeet( wxSky( lateSky( texColor * skyGain, direction ) + sundiscColor * skyGain, direction ), direction ), 1.0 );' : 'gl_FragColor = vec4( wxMeet( wxSky( texColor * skyGain, direction ), direction ), 1.0 );');
+    if (!/wxSky\( (texColor|lateSky)/.test(m.fragmentShader)) console.warn('weather: the sky shader has changed, clouds stay as they are');
+    Object.assign(m.uniforms, this.u, edgeUniforms, { hazeSunAt: { value: hazeSunAt }, hazeSunTint: { value: hazeSunTint } }, p.clouds ? { ...this.full, ...p.clouds.uniforms } : {});
     m.needsUpdate = true;
     this.skyU = m.uniforms as Record<string, THREE.IUniform>;
     this.pmrem = new THREE.PMREMGenerator(p.renderer);
@@ -98,17 +135,18 @@ export class WeatherLight {
     this.bakeScene.add(this.bakeSky, this.floor);
   }
 
-  /** `eyeY`, `groundY`: heights of the camera and of the ground below it. `interval`: least seconds between two bakes. */
-  update(v: WeatherValues, flash: number, strikeBearing: number, eyeY: number, groundY: number, dt: number, interval: number, jump: boolean): void {
+  /** `eye`, `groundY`: the camera, and the height of the ground below it. `interval`: least seconds between two bakes. */
+  update(v: WeatherValues, flash: number, strikeBearing: number, eye: THREE.Vector3, groundY: number, dt: number, interval: number, jump: boolean): void {
     const b = this.p.base();
     const u = this.u;
+    const eyeY = eye.y;
     const { day, dusk, night } = b;
     const mix = (x: number, y: number, k: number): number => x + (y - x) * k;
     // how bright the sky as a whole is at this time of day, against noon
     const level = b.bright;
 
     // fair weather: single clouds pass in front of the sun
-    const passing = v.cloud > 0.4 && v.grey < 0.5 ? smooth(0.15, 0.6, Math.sin(this.cloudTime * 0.11) * Math.sin(this.cloudTime * 0.047 + 1)) * smooth(0.4, 0.55, v.cloud) * 0.6 : 0;
+    const passing = this.p.clouds ? this.shade : v.cloud > 0.4 && v.grey < 0.5 ? smooth(0.15, 0.6, Math.sin(this.cloudTime * 0.11) * Math.sin(this.cloudTime * 0.047 + 1)) * smooth(0.4, 0.55, v.cloud) * 0.6 : 0;
     const sun = v.sun * (1 - passing);
     for (const l of this.p.sunLights()) {
       l.intensity = b.sun * sun;
@@ -150,8 +188,9 @@ export class WeatherLight {
     this.cloudTime += dt * speed;
     u.wxDrift.value.set(this.cloudTime * 0.0105, this.cloudTime * 0.0079);
     this.skyU.time!.value = this.cloudTime;
-    this.skyU.cloudCoverage!.value = v.cloud;
+    this.skyU.cloudCoverage!.value = this.p.clouds ? 0 : v.cloud;
     this.skyU.cloudDensity!.value = 0.5 + 0.35 * v.grey;
+    if (this.p.clouds) this.drawClouds(v, b, eye, groundY, dt, jump);
     // a disc behind closed cloud would shine through the haze
     this.skyU.showSunDisc!.value = smooth(0.3, 0.9, sun) * b.disc;
 
@@ -170,10 +209,29 @@ export class WeatherLight {
     this.skyLight(v, sun, b, dt, interval, jump);
   }
 
+  private drawClouds(v: WeatherValues, b: ReturnType<LookParts['base']>, eye: THREE.Vector3, groundY: number, dt: number, jump: boolean): void {
+    const c = covered(v.cloud);
+    const el = b.sunTrue;
+    aim(this.sunAt, b.sunBearing, el);
+    lightClouds(this.full, el, c, this.ceiling, lum(b.haze) / lum(hourColours(el).horizon), this.sunAt, this.moonAt);
+    skyEdge.red.value = redOf(el, c);
+    this.full.uMist.value = smooth(0.1, 0.8, v.mist);
+    const s = this.cloudState;
+    s.eye.copy(eye);
+    s.high = eye.y - groundY;
+    s.wind = { x: this.cloudTime * CLOUD_WAY * WIND.x, z: this.cloudTime * CLOUD_WAY * WIND.z };
+    Object.assign(s, { cover: coverOf(c), thick: thickOf(c), age: this.cloudTime, rain: v.rain });
+    this.p.clouds!.update(s, dt);
+    const most = SHADE * (1 - closedOf(c)) * smooth(0, 14, el);
+    if (most <= 0) this.hides = 0;
+    else if (jump || ++this.asked % 4 === 0) this.hides = this.p.clouds!.before(this.sunAt, s) * most;
+    this.shade = jump ? this.hides : this.shade + (this.hides - this.shade) * (1 - Math.exp(-0.5 * dt));
+  }
+
   /** Sky light and reflections follow the sky in steps, and every step fades in. */
   private skyLight(v: WeatherValues, sun: number, b: ReturnType<LookParts['base']>, dt: number, interval: number, jump: boolean): void {
     this.sinceBake += dt;
-    const now = [(b.haze.r / b.bright) * 0.35, (b.haze.b / b.bright) * 0.35, b.sunUp / 40, (b.sunBearing / 120) * (1 - b.night), v.cloud, v.grey, v.dense * 1.5, v.mist * 0.5, v.snowCover * 0.6, sun * 0.25];
+    const now = [(b.haze.r / b.bright) * 0.35, (b.haze.b / b.bright) * 0.35, b.sunUp / 40, (b.sunBearing / 120) * (1 - b.night), v.cloud, v.grey, v.dense * 1.5, v.mist * 0.5, v.snowCover * 0.6, sun * 0.25, this.p.clouds?.ready ? 1 : 0];
     const off = this.bakedFor.length ? now.reduce((m, x, i) => Math.max(m, Math.abs(x - this.bakedFor[i]!)), 0) : 1;
     if (this.blended >= 1 && (jump || (off > 0.07 && this.sinceBake > interval))) {
       if (off < 0.01) return;
@@ -207,6 +265,8 @@ export class WeatherLight {
     this.u.wxVeil.value.w = 0;
     this.u.wxCeiling.value.multiplyScalar(scale).setW(v.grey);
     this.u.wxHorizon.value.multiplyScalar(scale);
+    this.full.uSkyLevel.value = scale;
+    this.full.uEnv.value = 1;
     this.floor.material.color.copy(b.land).multiplyScalar(0.2 + 0.55 * sun).lerp(this.tmp.setRGB(0.5, 0.54, 0.6, THREE.LinearSRGBColorSpace), v.snowCover * 0.8);
     const made = this.pmrem.fromScene(this.bakeScene, 0, 0.1, 200, { size: 128 }) as unknown as Target;
     u.showSunDisc!.value = keep.disc;
@@ -214,6 +274,8 @@ export class WeatherLight {
     this.u.wxVeil.value.w = keep.flash;
     this.u.wxCeiling.value.multiplyScalar(1 / scale).setW(v.grey);
     this.u.wxHorizon.value.multiplyScalar(1 / scale);
+    this.full.uSkyLevel.value = 1;
+    this.full.uEnv.value = 0;
     if (!this.env) {
       // one target for good: a new one would make every material look its program up again
       this.env = made;
@@ -227,6 +289,17 @@ export class WeatherLight {
     }
     this.next = made;
     this.blended = 0;
+  }
+
+  /** The shader that lays one sky light over another, before the first change of weather needs it. */
+  warm(): void {
+    const r = this.p.renderer;
+    const was = r.getRenderTarget();
+    const speck = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
+    r.setRenderTarget(speck);
+    r.render(this.blit as unknown as THREE.Scene, this.blitCamera.children[0] as THREE.PerspectiveCamera);
+    r.setRenderTarget(was);
+    speck.dispose();
   }
 
   private copy(from: Target, to: Target, share: number): void {

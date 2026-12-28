@@ -10,11 +10,76 @@ import shapely
 TILE = 500
 
 
+# metres over the border to a finished square, and how far under its paving. A triangle belongs to the square of its middle: across a
+# carriageway that meets the border at an angle the gap reaches 10 m into the finished square. Only the gaps are filled: further in, both
+# surfaces can lie 10 cm apart, and the end of the strip would be a step
+OVER, UNDER = 14.0, 0.012
+
+
+class Floor:
+    """The solid surfaces of finished squares."""
+
+    def __init__(self, world):
+        self.world, self.squares = world, {}
+
+    def square(self, t):
+        if t not in self.squares:
+            f, tri = self.world / "tiles" / t / "buildings_col.bin", np.zeros((0, 3, 3))
+            if f.exists():
+                b = f.read_bytes()
+                nv, nt = struct.unpack("<II", b[:8])
+                tri = np.frombuffer(b, "<f4", nv * 3, 8).reshape(-1, 3)[np.frombuffer(b, "<u4", nt * 3, 8 + nv * 12)].reshape(-1, 3, 3).astype(float)
+                n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+                tri = tri[np.abs(n[:, 1]) > 0.7 * np.linalg.norm(n, axis=1).clip(1e-9)]  # walls and rails are no floor
+            self.squares[t] = tri, shapely.STRtree(shapely.polygons(tri[:, :, [0, 2]]))
+        return self.squares[t]
+
+    def height(self, q, y, reach=0.4):
+        """The highest such surface at points (n, 2) that lies at most `reach` above or below the heights y; nan where none does."""
+        out = np.full(len(q), np.nan)
+        c = np.floor(q / TILE).astype(int)
+        for a in np.unique(np.concatenate([c + d for d in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1))]), axis=0):
+            tri, tree = self.square(f"{a[0]}_{a[1]}")
+            if not len(tri):
+                continue
+            i, k = tree.query(shapely.points(q), "intersects")
+            n = np.cross(tri[k, 1] - tri[k, 0], tri[k, 2] - tri[k, 0])
+            h = tri[k, 0, 1] - ((q[i, 0] - tri[k, 0, 0]) * n[:, 0] + (q[i, 1] - tri[k, 0, 2]) * n[:, 2]) / n[:, 1]
+            m = np.abs(h - y[i]) < reach
+            np.fmax.at(out, i[m], h[m])
+        return out
+
+    def near(self, q, y, far):
+        """Which points (n, 2) have such a surface within `far` metres, at most 1 m above or below the heights y."""
+        out = np.zeros(len(q), bool)
+        c = np.floor(q / TILE).astype(int)
+        for a in np.unique(np.concatenate([c + (i, j) for i in (-1, 0, 1) for j in (-1, 0, 1)]), axis=0):
+            tri, tree = self.square(f"{a[0]}_{a[1]}")
+            if len(tri):
+                i, k = tree.query(shapely.points(q), "dwithin", distance=far)
+                out[i[np.abs(tri[k, :, 1].mean(1) - y[i]) < 1]] = True
+        return out
+
+    def ground(self, q, y):
+        """The ground of finished squares at points (n, 2); y where there is none."""
+        out, c = y.copy(), np.floor(q / TILE).astype(int)
+        for a in np.unique(c, axis=0):
+            f = self.world / "tiles" / f"{a[0]}_{a[1]}" / "height.bin"
+            if f.exists():
+                h, m = np.fromfile(f, "<f4").reshape(251, 251), (c == a).all(1)
+                u = ((q[m] - a * TILE) / 2).clip(0, 249.999)
+                (i, j), (x, z) = np.floor(u).astype(int).T, (u % 1).T
+                out[m] = (h[j, i] * (1 - x) + h[j, i + 1] * x) * (1 - z) + (h[j + 1, i] * (1 - x) + h[j + 1, i + 1] * x) * z
+        return out
+
+
 class Soup:
     """Triangles by (square, kind) and the solid ones by square."""
 
-    def __init__(self, tiles):
-        self.tiles = set(tiles)
+    def __init__(self, tiles, beside=(), world=None):
+        """`beside`: finished squares around. Their paving is cut in triangles at other places than ours, so that at the border holes would stay
+        where neither side has one: ours reach over it, a little lower than the paving that lies there. `world`: where these squares are."""
+        self.tiles, self.beside, self.floor = set(tiles), set(beside), Floor(world) if world else None
         self.d, self.col = defaultdict(list), defaultdict(list)
 
     def add(self, kind, pos, uv=None, mask=None, solid=True, up=False, draw=True):
@@ -37,13 +102,49 @@ class Soup:
         c = np.floor(pos.mean(1)[:, [0, 2]] / TILE).astype(int)
         for k in np.unique(c, axis=0):
             t = f"{k[0]}_{k[1]}"
-            if t not in self.tiles:
-                continue
             m = (c == k).all(1)
+            if t not in self.tiles:
+                if t in self.beside and kind.startswith(("road_", "mark_")):
+                    self.over(kind, np.concatenate([pos[m], np.repeat(nrm[m][:, None], 3, 1), uv[m], mask[m]], 2), draw, solid)
+                continue
             if draw:
                 self.d[t, kind].append(np.concatenate([pos[m], np.repeat(nrm[m][:, None], 3, 1), uv[m], mask[m]], 2))
             if solid:
                 self.col[t].append(pos[m])
+
+    def over(self, kind, v, draw, solid):
+        if self.floor:
+            p = v[:, :, :3]
+            mid = p.mean(1)
+            q = (mid[:, None] + (np.concatenate([p, (p + p[:, [1, 2, 0]]) / 2, mid[:, None]], 1) - mid[:, None]) * 0.95).reshape(-1, 3)
+            open_ = np.isnan(self.floor.height(q[:, [0, 2]], q[:, 1])).reshape(-1, 7).any(1)
+            v, mid = v[open_], mid[open_]
+            # a street of the old city is the ground itself: down to it, else the end of the strip is a step
+            bare = np.flatnonzero(~self.floor.near(mid[:, [0, 2]], mid[:, 1], 8)) if len(v) else []
+            if len(bare):
+                v, w = v.copy(), v[bare].reshape(-1, v.shape[2])
+                own = shapely.union_all([shapely.box(i * TILE, j * TILE, (i + 1) * TILE, (j + 1) * TILE) for i, j in {
+                    (int(x) + a, int(z) + b) for x, z in np.unique(np.floor(mid[:, [0, 2]] / TILE), axis=0) for a in (-1, 0, 1) for b in (-1, 0, 1)} if f"{i}_{j}" in self.tiles])
+                f = np.minimum(shapely.distance(shapely.points(w[:, [0, 2]]), own) / 6, 1)
+                w[:, 1] = w[:, 1] * (1 - f) + (self.floor.ground(w[:, [0, 2]], w[:, 1]) + UNDER) * f
+                v[bare] = w.reshape(-1, 3, v.shape[2])
+                v = np.delete(v, bare[(f.reshape(-1, 3) >= 1).all(1)], 0)
+            if not len(v):
+                return
+        v = v.copy()
+        v[:, :, 1] -= UNDER
+        mid, left = v[:, :, [0, 2]].mean(1), np.ones(len(v), bool)
+        for d in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)):
+            c = np.floor((mid + np.array(d) * OVER) / TILE).astype(int)
+            for k in np.unique(c[left], axis=0):
+                t = f"{k[0]}_{k[1]}"
+                if t in self.tiles:
+                    m = left & (c == k).all(1)
+                    left &= ~m
+                    if draw:
+                        self.d[t, kind].append(v[m])
+                    if solid:
+                        self.col[t].append(v[m][:, :, :3])
 
     def quads(self, kind, a, b, ok=None, u=(0, 1), s=None, both=False, **k):
         """Between two lines of points (n, 3): a to the left of b in the direction of the line = seen from above."""

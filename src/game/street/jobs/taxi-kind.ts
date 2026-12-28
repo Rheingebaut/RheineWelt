@@ -47,7 +47,7 @@ export function taxiJobs(world: Roads & { mapTiles?: readonly unknown[] }, { her
       const run = cabin.open();
       return run && { hint: `${e} – Taxi fahren`, run };
     },
-    places: RANKS.map((r) => ({ id: r.id, name: `Taxistand ${r.name}`, x: r.x, z: r.z })),
+    places: RANKS.filter((r) => !r.cut).map((r) => ({ id: r.id, name: `Taxistand ${r.name}`, x: r.x, z: r.z })),
     vehicle: {
       is: (kind) => kind.includes('taxi'), place: { id: 'taxi', name: 'Dein Taxi', x: 0, z: 0 },
       carry: () => (done === cabin.taxi() ? null : row(null)),

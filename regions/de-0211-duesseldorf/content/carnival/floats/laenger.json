@@ -1,0 +1,53 @@
+{
+  "id": "laenger",
+  "year": 2006,
+  "title": "Dreiundachtzig Meter",
+  "about": "Der Fernsehturm streckt dem Dom der Nachbarstadt die Zunge heraus: Er ist 83 Meter länger.",
+  "wagon": {"cloth": "#a11d2a", "deck": "#5a4632", "length": 7.6, "width": 2.6, "base": "#3f6ea8"},
+  "signs": [
+    {"text": "NA, NACHBAR? 83 METER LÄNGER!", "ink": "#ffffff", "ground": "#a11d2a", "wide": 11.4, "frame": "#f3efe4", "edge": "#3a0608", "h": 0.62, "at": [1.24, 0.36, 0], "turn": [0, 90, 0]},
+    {"text": "NA, NACHBAR? 83 METER LÄNGER!", "ink": "#ffffff", "ground": "#a11d2a", "wide": 11.4, "frame": "#f3efe4", "edge": "#3a0608", "h": 0.62, "at": [-1.24, 0.36, 0], "turn": [0, -90, 0]}
+  ],
+  "palette": {"skin": "#efb793", "nose": "#e2543f", "white": "#fbf8f0", "black": "#1d1719", "red": "#d3262a", "gold": "#f0bb22", "blue": "#2b63b8", "stone": "#8b8578", "dark": "#5d584f", "shaft": "#e4e2da", "pod": "#c9ced2", "tongue": "#e8596a", "tear": "#5aa9dc", "green": "#6fae52"},
+  "parts": {
+    "froh": [
+      {"as": "ball", "at": [0.2, 0.2, -0.02], "r": [0.17, 0.22, 0.12], "paint": "white", "soft": 0.02, "twice": true},
+      {"as": "ball", "at": [0.17, 0.17, -0.12], "r": [0.075, 0.1, 0.06], "paint": "black", "soft": 0.01, "twice": true},
+      {"as": "ball", "at": [0, -0.02, -0.08], "r": [0.13, 0.12, 0.14], "paint": "nose", "soft": 0.03},
+      {"as": "ball", "at": [0, -0.3, -0.02], "r": [0.34, 0.17, 0.16], "paint": "black", "how": "cut", "soft": 0.02},
+      {"as": "box", "at": [0, -0.22, 0.02], "r": [0.42, 0.09, 0.1], "paint": "white", "round": 0.02, "soft": 0.01},
+      {"as": "limb", "a": [0.06, 0.46, -0.06], "b": [0.36, 0.52, -0.04], "r": [0.045, 0.045], "paint": "black", "soft": 0.01, "twice": true}
+    ],
+    "sauer": [
+      {"as": "ball", "at": [0.2, 0.2, -0.02], "r": [0.17, 0.22, 0.12], "paint": "white", "soft": 0.02, "twice": true},
+      {"as": "ball", "at": [0.17, 0.17, -0.12], "r": [0.075, 0.1, 0.06], "paint": "black", "soft": 0.01, "twice": true},
+      {"as": "ball", "at": [0, -0.02, -0.08], "r": [0.13, 0.12, 0.14], "paint": "nose", "soft": 0.03},
+      {"as": "ring", "at": [0, -0.42, -0.02], "r": [0.2, 0.05], "paint": "black", "turn": [90, 0, 0], "soft": 0.01},
+      {"as": "ball", "at": [0, -0.56, -0.02], "r": [0.3, 0.15, 0.14], "paint": "nose", "soft": 0.05},
+      {"as": "limb", "a": [0.08, 0.56, -0.06], "b": [0.38, 0.44, -0.02], "r": [0.045, 0.045], "paint": "black", "soft": 0.01, "twice": true}
+    ]
+  },
+  "lumps": [
+    {"as": "limb", "a": [0, 0.8, -1.7], "b": [0, 2.6, -1.7], "r": [0.42, 0.3], "paint": "shaft"},
+    {"as": "ball", "at": [0, 2.75, -1.7], "r": [0.86, 0.72, 0.86], "paint": "pod", "soft": 0.12},
+    {"as": "ring", "at": [0, 2.95, -1.7], "r": [0.82, 0.08], "paint": "red", "soft": 0.02},
+    {"as": "limb", "a": [0, 3.3, -1.7], "b": [0, 3.95, -1.7], "r": [0.3, 0.1], "paint": "shaft", "soft": 0.06},
+    {"as": "ball", "at": [0, 4.0, -1.7], "r": [0.12], "paint": "red", "soft": 0.02},
+    {"use": "froh", "at": [0.0, 2.78, -2.5], "size": 1.15},
+    {"as": "ball", "at": [0.05, 2.12, -2.72], "r": [0.17, 0.3, 0.12], "paint": "tongue", "turn": [25, 0, 0], "soft": 0.03},
+    {"as": "limb", "a": [0.32, 1.9, -1.7], "b": [0.95, 2.1, -2.0], "r": [0.14, 0.12], "paint": "shaft", "soft": 0.05, "twice": true},
+    {"as": "ball", "at": [1.05, 2.22, -2.05], "r": [0.17, 0.2, 0.17], "paint": "white", "soft": 0.03, "twice": true},
+    {"as": "box", "at": [0, 1.35, 1.75], "r": [1.5, 1.3, 2.2], "paint": "stone", "round": 0.06},
+    {"as": "box", "at": [0, 2.05, 1.95], "r": [1.05, 0.6, 1.8], "paint": "dark", "round": 0.08, "turn": [0, 0, 45], "soft": 0.02},
+    {"as": "box", "at": [0.42, 1.75, 0.75], "r": [0.66, 2.1, 0.66], "paint": "stone", "round": 0.05, "soft": 0.02, "twice": true},
+    {"as": "limb", "a": [0.42, 2.75, 0.75], "b": [0.42, 3.35, 0.75], "r": [0.34, 0.05], "paint": "dark", "soft": 0.03, "twice": true},
+    {"as": "limb", "a": [0.14, 2.7, 0.47], "b": [0.14, 2.98, 0.47], "r": [0.08, 0.02], "paint": "stone", "soft": 0.02, "twice": true},
+    {"as": "limb", "a": [0.7, 2.7, 0.47], "b": [0.7, 2.98, 0.47], "r": [0.08, 0.02], "paint": "stone", "soft": 0.02, "twice": true},
+    {"as": "limb", "a": [0.7, 2.7, 1.03], "b": [0.7, 2.98, 1.03], "r": [0.08, 0.02], "paint": "stone", "soft": 0.02, "twice": true},
+    {"use": "sauer", "at": [0, 1.85, 0.38], "size": 1.1},
+    {"as": "ball", "at": [0.33, 1.6, 0.24], "r": [0.08, 0.13, 0.07], "paint": "tear", "soft": 0.01},
+    {"as": "limb", "a": [0.8, 1.5, 1.3], "b": [1.0, 0.95, 1.3], "r": [0.09, 0.13], "paint": "dark", "soft": 0.03, "twice": true},
+    {"as": "limb", "a": [0.8, 1.5, 1.9], "b": [1.0, 0.95, 1.9], "r": [0.09, 0.13], "paint": "dark", "soft": 0.03, "twice": true},
+    {"as": "limb", "a": [0.8, 1.5, 2.5], "b": [1.0, 0.95, 2.5], "r": [0.09, 0.13], "paint": "dark", "soft": 0.03, "twice": true}
+  ]
+}

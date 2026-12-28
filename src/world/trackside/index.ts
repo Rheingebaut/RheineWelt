@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import type { Physics } from '../../player/physics';
 import type { World } from '../world';
-import { buildSquare } from './build';
+import { buildSquare, redLamp } from './build';
 import { tracksideMaterial } from './look';
 import { squares, SQUARE, type Square } from './plan';
 
@@ -15,6 +15,9 @@ const GOES = 320;
 export class Trackside {
   readonly group = new THREE.Group();
   readonly squares: { q: Square; id: string; root: THREE.Group | null }[] = squares().map((q) => ({ q, id: `trackside ${q.x0} ${q.z0}`, root: null }));
+
+  /** The red lamps of the signals before the player's train. */
+  private lamps: THREE.Mesh[] = [];
 
   constructor(scene: THREE.Scene, private world: World, private physics: Physics, private anisotropy = 4) {
     this.group.name = 'trackside';
@@ -32,6 +35,25 @@ export class Trackside {
         this.raise(s);
         built = true;
       }
+    }
+  }
+
+  /** These main signals show red (src/traffic/rails/blocks.ts); all others are green, as they are built. */
+  red(at: readonly { x: number; z: number; dx: number; dz: number }[]): void {
+    for (let i = 0; i < Math.max(at.length, this.lamps.length); i++) {
+      const p = at[i];
+      const y = p ? this.world.groundAt(p.x, p.z) : null;
+      if (p && y !== null && !this.lamps[i]) {
+        const mesh = new THREE.Mesh(this.lamps[0]?.geometry ?? redLamp(), tracksideMaterial(this.world.night, this.anisotropy));
+        mesh.userData.shadow = 'receive';
+        this.group.add((this.lamps[i] = mesh));
+      }
+      const mesh = this.lamps[i];
+      if (!mesh) return;
+      mesh.visible = y !== null;
+      if (!p || y === null) continue;
+      mesh.position.set(p.x, y, p.z);
+      mesh.rotation.y = Math.atan2(p.dx, p.dz);
     }
   }
 

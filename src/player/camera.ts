@@ -9,6 +9,9 @@ import { G_BUILDING, G_GROUND, G_KERB, G_KERB_FACE, Physics } from './physics';
 /** Radians per pixel of mouse movement. */
 export const SENSITIVITY = 0.0023;
 
+/** Metres the camera keeps from a wall at least; what the picture cuts off right before it is nearer than that. */
+const WALL = 0.16;
+
 export class FollowCamera {
   /** Direction the camera looks, as a heading: 0 = north, positive = left. */
   yaw = 0;
@@ -20,6 +23,8 @@ export class FollowCamera {
   stretch = 1;
   /** 1 = stays out of tree crowns, 0 = flies through (at speed under an avenue the camera must not jump at every tree). */
   shyOfLeaves = 1;
+  /** On a train: a bridge it has just passed below does not pull the camera in with a jerk, only softly. */
+  soft = false;
   private current = 5.5;
   private idle = 10;
   /** Driving: seconds without looking around until the camera swings behind the car, and how fast. */
@@ -85,11 +90,12 @@ export class FollowCamera {
 
     if (want > 0.3) {
       const hit = this.physics.castRay(focus.x, focus.y, focus.z, bx, by, bz, want + 0.4, G_GROUND | G_KERB | G_KERB_FACE | G_BUILDING);
-      if (hit !== null) want = Math.max(0.5, hit - 0.35);
+      // never through the wall, not even with one's back against it: from behind walls cannot be seen, only the windows in them
+      if (hit !== null) want = Math.max(Math.min(0.5, hit - WALL), hit - 0.35);
       if (this.shyOfLeaves > 0) want += (this.physics.foliage.clear(focus, { x: bx, y: by, z: bz }, want) - want) * this.shyOfLeaves;
     }
     // pull in at once, ease back out
-    if (snap || want < this.current) this.current = want;
+    if (snap || (want < this.current && !this.soft)) this.current = want;
     else this.current += (want - this.current) * Math.min(1, dt * 4);
 
     const cam = this.camera;
@@ -103,6 +109,11 @@ export class FollowCamera {
     } else {
       cam.lookAt(this.target);
     }
+  }
+
+  /** A wall has pushed it into the figure: that would be seen from the inside. */
+  tight(): boolean {
+    return this.distance > 0.3 && this.current < 0.45;
   }
 
   firstPerson(): boolean {

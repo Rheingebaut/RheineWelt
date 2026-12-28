@@ -18,6 +18,8 @@ export interface Kitchen {
   street?: string;
   x: number;
   z: number;
+  gate?: readonly number[];
+  cut?: boolean;
 }
 
 export const KITCHENS = data.kitchens as readonly Kitchen[];
@@ -28,6 +30,10 @@ export interface Spot {
   invented?: string;
   /** Where its mark stands. */
   street?: string;
+  /** The same as a point [x, z] on a way one can drive: the forecourt of a hospital that lies far from its street. */
+  gate?: readonly number[];
+  /** No road leads to it yet: the squares of the town around it are not built. Left out until then. */
+  cut?: boolean;
   x: number;
   z: number;
 }

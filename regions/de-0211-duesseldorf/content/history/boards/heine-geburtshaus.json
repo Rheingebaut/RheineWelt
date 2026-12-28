@@ -1,0 +1,17 @@
+{
+  "id": "heine-geburtshaus",
+  "title": "Heinrich Heine",
+  "when": "geboren 1797",
+  "x": -6366,
+  "z": -8334,
+  "to": 354,
+  "text": [
+    "Im Hinterhaus dieses Grundstücks wurde 1797 Heinrich Heine geboren. Er wurde einer der bekanntesten Dichter deutscher Sprache. Das alte Haus steht nicht mehr.",
+    "Heine kam aus einer jüdischen Familie. Er schrieb Liebesgedichte, aber auch scharfen Spott über Könige, Zensur und blinden Gehorsam. 1831 zog er nach Paris, auch weil er in Preußen angefeindet wurde. 1833 wurden seine Schriften in Preußen verboten, 1835 im ganzen Deutschen Bund. Er starb 1856 in Paris.",
+    "Seine Geburtsstadt ehrte ihn spät: 1963 bekam die Heinrich-Heine-Allee seinen Namen, 1988 die Universität."
+  ],
+  "sources": [
+    "Wikipedia: Heinrich Heine; Heine Haus (Düsseldorf); Geschichte der Stadt Düsseldorf"
+  ],
+  "review": "draft"
+}

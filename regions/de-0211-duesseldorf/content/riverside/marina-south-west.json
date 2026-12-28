@@ -1,0 +1,12 @@
+{
+ "id": "marina-south-west",
+ "tile": "-16_-15",
+ "about": "Goes on from marina-south.",
+ "line": [
+  [-7500.0, -7353.44, 32.86, 4.2],
+  [-7512.38, -7347.12, 32.86, 4.2],
+  [-7523.03, -7341.86, 32.86, 4.2]
+ ],
+ "plain": true, "keeps": true, "foot": 32.86, "edge": 32.8, "water": 28.8, "reach": 4.2, "deck": 0, "fall": 0, "quayWall": true, "wing": 0, "trees": [], "rail": true, "kit": true, "rocks": 0, "paving": "setts", "toe": 5.5,
+ "bars": [], "ships": [], "flights": [], "bollards": [9.0], "joins": ["marina-south", null], "seams": [false, false], "wings": [false, false]
+}

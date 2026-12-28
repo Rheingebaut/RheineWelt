@@ -49,11 +49,14 @@ export function onGround({ manifest: m }: Roads, a: { x: number; z: number }, b:
 
 /**
  * Where a place meets its street: the middle of its house may lie nearer to a yard behind than to the street it
- * is named after. A little off the middle of the road, on the side of the house.
+ * is named after. A little off the middle of the road, on the side of the house. A street before a service way of the
+ * same name: that one may lead through the house. `gate`: the place says itself where on a way one stops for it.
  */
-export function atStreet(world: Roads, place: { x: number; z: number; street?: string }, reach = 300): { x: number; z: number } {
+export function atStreet(world: Pick<Roads, 'roadSpots'>, place: { x: number; z: number; street?: string; gate?: readonly number[] }, reach = 300): { x: number; z: number } {
+  if (place.gate) return { x: place.gate[0]!, z: place.gate[1]! };
   const spots = world.roadSpots(place.x, place.z, { for: 'car', maxDistance: reach });
-  const r = spots.find((s) => s.name && s.name === place.street) ?? spots.find((s) => s.name && CLASSES.test(s.class));
+  const own = spots.filter((s) => s.name && s.name === place.street);
+  const r = own.find((s) => CLASSES.test(s.class)) ?? own[0] ?? spots.find((s) => s.name && CLASSES.test(s.class));
   if (!r) return { x: place.x, z: place.z };
   const d = Math.hypot(place.x - r.x, place.z - r.z) || 1;
   const off = Math.min(1, d);

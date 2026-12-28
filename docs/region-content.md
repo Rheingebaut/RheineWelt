@@ -54,6 +54,7 @@ prints `[51.160862, 6.873977]`.
 | `jobs/places.json`, `jobs/avoid.json`, `jobs/lines.json` | kitchens, taxi ranks, hospitals, goals; spots to avoid; bus turns for the job | `tools/jobs/*.py` | no |
 | `traffic/lines.json`, `traffic/city-lines.json`, `traffic/tram-lines.json`, `traffic/rails/` | buses and trams of the traffic | `tools/traffic/` | no |
 | `phone.json` | contacts and messages | hand | no |
+| `history/boards/`, `history/awards.json` | history boards with text and sources, titles for reading them ([history.md](dev/history.md)) | hand | no |
 | `air/stands.json`, `air/winch.json`, `water/moorings.json`, `market/places.json` | helicopters and planes, containers for the winch, boats, Christmas markets | hand | no |
 | `camp/sites.json`, `camp/campers.json`, `waterside/fish.json`, `waterside/waters.json` | camp sites, the fish of river and lake, the names of the waters | hand | no |
 
@@ -395,6 +396,8 @@ If you change prizes or levels in `content/career.json`, run the economy tool as
 | `water/moorings.json` | `{id, name, x, z, bow?}`. `bow` = compass degrees of the nose at a jetty; without it the boat lies along the bank | `tests/unit/water.test.ts`: every mooring in the world floats and can be reached |
 | `camp/sites.json` | `{id, name, x, z, water}`. `x`, `z` = the fire; `water` = compass degrees from there to the water. Flat, dry ground that a car can reach | `tests/play/camping.spec.ts` drives to every site |
 | `camp/campers.json` | `lettering`: plain capitals on the side of the camping estate's roof tent, the same in every build. `stands`: `{id, name, x, z, nose, tent?}`, where one stands ready; `nose` = compass degrees, `tent: "brown"` = the brown shell | `tests/unit/vehicles/camper.test.ts` reads it; look at each place in the game |
+| `camp/residents.json` | The long-term campers: per camp site its name (`name` invented, `real` for private builds), `board`, `kiosk`, `wash` as `[x, z, compass]`, `flags` as `[x, z]`, `strollers` = people on its lanes; `text` = lettering. `camp/pitches.json` beside it is **written by** the region's `tools/camp/pitches.py` | `tests/unit/campers.test.ts` |
+| `hall/cars.json` | `stands`: `{id, kind, x, z, nose}`, the special cars that stand locked in one place; `kind` = id in `src/vehicles/kinds.ts`, `nose` = compass degrees | `tests/unit/street/hall.test.ts`; look at the places in the game |
 | `waterside/fish.json` | `{id, name, kg: [small, largest], in: ["river", "lake"], when?: "night" or "day", often, pull, shape: {slim, back, belly, fins}, word}`. `often` = against the others, `pull` = 1 for a perch, `word` = what is said when it is caught | `tests/unit/street/waterside.test.ts` |
 | `air/stands.json` | `{id, kind: "helicopter" or "plane", name, x, z, nose}` | no test for the places; look. A plane needs a free runway ahead |
 | `air/winch.json` | `containers`: `{id, x, z, nose}`, light containers the helicopter can carry; `zones`: `{id, x, z, r}`, places that `winch.set_down` names when a load comes to rest there | no test for the places; look |

@@ -18,7 +18,8 @@ function setUp(deck: typeof DECK | null) {
   const world = { isSolid: () => solid, deckPoint: () => deck, roadSpots: () => [{ x: 510, z: 510, heading: 0 }], prepare: async () => ((solid = true), () => {}) };
   const extras = Object.create(Extras.prototype) as InstanceType<typeof Extras>;
   Object.assign(extras, { jumps: 0, cheats: { land: {}, say: (t: string) => said.push(t), done: () => {}, ctx: { player, world, game: { cheat: { people: () => [] } } } } });
-  return { said, at: () => at, go: () => (extras as unknown as { jumpPrepared(p: object): Promise<void> }).jumpPrepared({ x: 500, z: 500 }) };
+  const cheat = (marked: object | null): void => (Object.assign(extras, { marked }), void (extras as unknown as { jumpToMark(): null }).jumpToMark());
+  return { said, cheat, at: () => at, go: () => (extras as unknown as { jumpPrepared(p: object): Promise<void> }).jumpPrepared({ x: 500, z: 500 }) };
 }
 
 describe('a far map jump in a car', () => {
@@ -44,6 +45,18 @@ describe('a far map jump in a car', () => {
     found.spot = UNDER;
     await vi.advanceTimersByTimeAsync(1000);
     expect(t.at()).toMatchObject({ x: 520, z: 505 });
+  });
+
+  it('the cheat goes to the way-point, and asks for one when there is none', async () => {
+    found.spot = null;
+    const t = setUp(DECK);
+    t.cheat(null);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(t.at()).toMatchObject({ x: 0, z: 0 });
+    expect(t.said).toEqual(['Setz erst einen Wegpunkt auf der Karte']);
+    t.cheat({ x: 500, z: 500 });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(t.at()).toMatchObject({ x: 500, y: 40, z: 500 });
   });
 
   it('no room for good: back where he came from', async () => {

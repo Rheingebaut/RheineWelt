@@ -1,5 +1,5 @@
 {
-  "_help": "Hand-edited. building id -> any of: colour [r,g,b] sRGB 0..1, material (render, brick, clinker, concrete), kind (house, block, townhouse, public, work, hall, garage, shed, plain), landmark true/false, roof [r,g,b]. Wins over everything the generator decides.",
+  "_help": "Hand-edited. building id -> any of: colour [r,g,b] sRGB 0..1, material (render, brick, clinker, concrete), kind (house, block, townhouse, public, work, hall, garage, shed, plain), landmark true/false, roof [r,g,b], old = house or new (old-town front or later building), grid [r,g,b] (old town: framework of beams in that colour). Wins over everything the generator decides.",
   "DENW20AL00000kBh": {"colour": [0.89, 0.71, 0.66], "material": "render", "landmark": true, "roof": [0.29, 0.29, 0.32]},
   "DENW20AL00000kAY": {"colour": [0.89, 0.71, 0.66], "material": "render", "landmark": true, "roof": [0.29, 0.29, 0.32]},
   "DENW20AL00000kBc": {"colour": [0.89, 0.71, 0.66], "material": "render", "landmark": true, "roof": [0.29, 0.29, 0.32]},
@@ -7,5 +7,24 @@
   "DENW20AL00000kB0": {"colour": [0.88, 0.64, 0.29], "material": "render", "landmark": true, "roof": [0.4, 0.29, 0.24]},
   "DENW20AL00000kBa": {"colour": [0.88, 0.64, 0.29], "material": "render", "landmark": true, "roof": [0.4, 0.29, 0.24]},
   "DENW20AL00000kBb": {"colour": [0.88, 0.64, 0.29], "material": "render", "landmark": true, "roof": [0.4, 0.29, 0.24]},
-  "DENW20AL00000iLY": {"colour": [0.42, 0.32, 0.28], "material": "clinker", "landmark": true}
+  "DENW20AL00000iLY": {"colour": [0.42, 0.32, 0.28], "material": "clinker", "landmark": true},
+  "DENW20AL0000Va7w": {"kind": "home"},
+  "DENW20AL00009SkM": {"kind": "home"},
+  "DENW20AL00009Snt": {"kind": "home"},
+  "DENW20AL00009SnJ": {"kind": "home"},
+  "DENW20AL00009SnP": {"kind": "home"},
+  "DENW20AL00009TPx": {"kind": "public"},
+  "DENW20AL00009TPy": {"kind": "public"},
+  "DENW20AL00009Sv6": {"material": "clinker", "colour": [0.42, 0.32, 0.27]},
+  "DENW20AL00009Swp": {"material": "clinker", "colour": [0.42, 0.32, 0.27]},
+  "DENW20AL0000Zhcc": {"colour": [0.55, 0.53, 0.49], "material": "concrete", "lower": 0.6},
+  "DENW20AL0000KEES": {"material": "concrete", "colour": [0.66, 0.63, 0.57]},
+  "DENW20AL00009SEh": {"material": "brick", "colour": [0.44, 0.34, 0.29], "roof": [0.30, 0.25, 0.22]},
+  "DENW20AL00009SEi": {"material": "brick", "colour": [0.44, 0.34, 0.29], "roof": [0.30, 0.25, 0.22]},
+  "DENW20AL00009SEj": {"material": "brick", "colour": [0.44, 0.34, 0.29], "roof": [0.30, 0.25, 0.22]},
+  "DENW20AL00009SzY": {"material": "render", "colour": [0.91, 0.90, 0.86], "roof": [0.30, 0.25, 0.22]},
+  "DENW20AL00009TOo": {"kind": "townhouse", "material": "brick", "colour": [0.45, 0.34, 0.29], "roof": [0.25, 0.27, 0.29]},
+  "DENW20AL00009SGm": {"old": "house", "material": "clinker", "colour": [0.34, 0.26, 0.23], "grid": [0.88, 0.87, 0.82]},
+  "DENW20AL00009SGn": {"old": "house", "material": "clinker", "colour": [0.34, 0.26, 0.23], "grid": [0.88, 0.87, 0.82]},
+  "DENW20AL00009Scd": {"old": "house", "material": "brick", "colour": [0.5, 0.33, 0.27]}
 }

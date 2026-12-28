@@ -1,5 +1,6 @@
 // The police motorbike and its officer: a white tourer with a green band, a high screen, cases and blue lights; he sits
 // upright with his hands on the grips and his boots on the rests, puts a foot down at a stop and leans with it in bends.
+import { whitePoints } from '../../vehicles/paint';
 import * as THREE from 'three';
 import type { Models } from '../../core/models';
 import { painted } from '../../core/shapes';
@@ -80,6 +81,7 @@ function machine() {
   const frame = s.build('frame');
   // the screen: bent round the front, leaning back
   const screen = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.29, 0.42, 20, 1, true, Math.PI - 0.85, 1.7), MAT.glass);
+  whitePoints(screen.geometry); // as the glass wants them: without, it is black and a shader of its own
   screen.position.set(0, 1.27, -0.36);
   screen.rotation.x = 0.36;
   screen.renderOrder = 1;

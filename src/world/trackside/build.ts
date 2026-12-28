@@ -23,6 +23,15 @@ export interface Built {
   posts: PostCollision[];
 }
 
+/** What lies over the lamps of a main signal that shows red: its foot at 0, facing −z. */
+export function redLamp(): THREE.BufferGeometry {
+  const s = new Shape(PICTURE.white).place(0, 0, 0);
+  const y = 5.6 - 0.65 + 0.4;
+  s.box(0.17, y, -0.07, 0.16, 0.16, 0.05, rgb(0x2c2f31));
+  s.box(-0.17, y, -0.07, 0.15, 0.15, 0.05, [1, 0.06, 0.03], 7);
+  return s.geometry();
+}
+
 export function buildSquare(q: Square, base: number, groundAt: GroundAt): Built {
   const signs = new Shape(PICTURE.white);
   const posts: PostCollision[] = [];

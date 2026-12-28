@@ -10,10 +10,12 @@ export interface WayWorld {
   groundAt(x: number, z: number): number | null;
   /** Ground or raised pavement. */
   standAt(x: number, z: number): number | null;
+  /** Does somebody at this height (left out: on the ground) stand in a road tunnel, with its lid above? People walk on the lid only, on a way that knows its height. */
+  dug?(x: number, z: number, y?: number): boolean;
   /** Can a person stand there without touching a wall, post, hedge or bench? `y`: the floor there. */
   free(x: number, z: number, y: number): boolean;
   /** Water, a building or a railway bed: nobody walks there even if a line on the map does. */
-  forbidden(x: number, z: number): boolean;
+  forbidden(x: number, z: number, y?: number): boolean;
   /** Between the rails of a tram or railway: one crosses there, but does not walk along. */
   onTrack(x: number, z: number): boolean;
 }
@@ -115,7 +117,8 @@ export function* planWay(w: WayWorld, from: { x: number; z: number }, to: { x: n
       const z = a.z + dz * t;
       const deck = a.y !== null && b.y !== null ? a.y + ((b.y - a.y) * t) / len : null;
       // to the right of the way is (−dz, dx)
-      if (deck !== null) spots.push({ x: x - dz * 0.5 * side, z: z + dx * 0.5 * side, y: deck, crossing: driven }); // nobody walks along the bridge of a street
+      const [bx, bz] = [x - dz * 0.5 * side, z + dx * 0.5 * side];
+      if (deck !== null) spots.push(w.dug?.(bx, bz, deck) ? null : { x: bx, z: bz, y: deck, crossing: driven }); // nobody walks along the bridge of a street
       else if (driven) spots.push(pavementBeside(w, x, z, -dz * side, dx * side, width));
       else spots.push(onPath(w, x, z, -dz * side, dx * side, width));
       if (spots.length % 4 === 0) yield;
@@ -127,9 +130,8 @@ export function* planWay(w: WayWorld, from: { x: number; z: number }, to: { x: n
 }
 
 function stand(w: WayWorld, x: number, z: number): number | null {
-  if (w.forbidden(x, z)) return null;
   const y = w.standAt(x, z);
-  return y !== null && w.free(x, z, y) ? y : null;
+  return y !== null && !w.dug?.(x, z) && !w.forbidden(x, z, y) && w.free(x, z, y) ? y : null;
 }
 
 /** The middle of the walkable strip beside a carriageway, on the wanted side. */

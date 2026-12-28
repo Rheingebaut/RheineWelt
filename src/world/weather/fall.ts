@@ -4,6 +4,7 @@
 // crown is not drawn: each one asks the map of shelter.ts.
 import * as THREE from 'three';
 import { SHELTER_GLSL, wx } from './uniforms';
+import { warmTwin } from './warm';
 
 /** Box round the camera, metres. */
 const BOX = new THREE.Vector3(26, 15, 26);
@@ -223,6 +224,8 @@ export class Falling {
       this.sheets.push(m);
       this.group.add(m);
     }
+    // nothing is seen of them: their strength is still 0
+    this.group.add(...[this.rain, this.snow, this.splash, this.sheets[0]!].map((m) => warmTwin(m)));
   }
 
   setBudget(b: FallBudget): void {

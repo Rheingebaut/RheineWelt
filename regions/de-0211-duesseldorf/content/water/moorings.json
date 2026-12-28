@@ -1,7 +1,7 @@
 [
-  {"id": "marina-1", "name": "Marina Düsseldorf", "x": -7612.6, "z": -7312.5, "bow": 63},
-  {"id": "marina-2", "name": "Marina Düsseldorf", "x": -7574.7, "z": -7342.9, "bow": 61},
-  {"id": "marina-3", "name": "Marina Düsseldorf", "x": -7527.6, "z": -7356.7, "bow": 63},
+  {"id": "marina-1", "name": "Marina Düsseldorf", "x": -7614.4, "z": -7326.7, "bow": 63},
+  {"id": "marina-2", "name": "Marina Düsseldorf", "x": -7572.1, "z": -7349.9, "bow": 59},
+  {"id": "marina-3", "name": "Marina Düsseldorf", "x": -7536.1, "z": -7363.3, "bow": 243},
   {"id": "medienhafen", "name": "Hafenspitze am Medienhafen", "x": -7666, "z": -7499},
   {"id": "altstadt", "name": "Rheinufer Altstadt", "x": -7212, "z": -7965},
   {"id": "volmerswerth", "name": "Rheinufer Volmerswerth", "x": -6518, "z": -3936},

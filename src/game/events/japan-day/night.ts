@@ -1,4 +1,5 @@
 // The fireworks at night: they run on their own for who only watches, or the player fires them at the desk (desk.ts).
+import { streetOf } from '../../../world/lids';
 import * as THREE from 'three';
 import site from '@region/content/japan-day/site.json';
 import plan from '@region/content/japan-day/fireworks.json';
@@ -113,7 +114,7 @@ export class Fireworks implements EventPart {
 
   shoot(cue: Cue, good: number, at = cue.at): void {
     if (Math.abs(this.t - at) < 0.6) this.loud(cue, good, at - this.t);
-    this.ground.y = this.c.world.standAt(this.ground.x, this.ground.z) ?? 30;
+    this.ground.y = streetOf(this.c.world)(this.ground.x, this.ground.z) ?? 30;
     for (const s of fire(PLAN, cue, at, this.ground, PICTURE_NAMES, good)) this.sky.light(s);
   }
 
@@ -145,7 +146,7 @@ export class Fireworks implements EventPart {
   /** Behind the desk, the head up: the racks, the river and the lit town below, the sky above. */
   private view(): CameraPose {
     const d = site.desk;
-    const y = (this.c.world.standAt(d.x, d.z) ?? 30) + 1.9;
+    const y = (streetOf(this.c.world)(d.x, d.z) ?? 30) + 1.9;
     const heading = compassToHeading(d.to);
     return { x: d.x + Math.sin(heading) * 1.9, y, z: d.z + Math.cos(heading) * 1.9, heading, pitch: 0.62, fov: 72 };
   }

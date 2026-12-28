@@ -7,7 +7,7 @@
     uv run tools/bake/motorway/roadside/space.py <stretch folder> [<folder with the roadside's files>]
 
 Reads parts/<square>/roadside.npz and roadside/<square>.json, not what roadside.py thinks it made. Only the closed lanes of
-roadworks may hold something. Prints `IN A ROAD'S SPACE` with the place and ends with 1 where something is found; roadside.py
+roadworks and the closures at the edge of the world (closed.py) may hold something. Prints `IN A ROAD'S SPACE` with the place and ends with 1 where something is found; roadside.py
 runs it at its end, for its log.
 """
 import json
@@ -23,6 +23,8 @@ from check import LOW  # noqa: E402
 from lines import Stretch  # noqa: E402
 
 CLEAR = 4.5  # metres over a road that must be clear: the limit of ../check.py. What is put up keeps to a little more (`ROOM` in way.py)
+LOWEST, HIGHEST = -0.45, 1.05  # the rails' solid from the road: src/world/motorway/guard.ts
+CLOSURE = ["rail_white", "works_yellow", "bearing", "galvanised", "solid", "sign", "sign post"]  # what closed.py puts on the road, up to 3 m high
 INSIDE = 0.2  # metres into a paving that count: rails stand on its very edge
 
 
@@ -64,6 +66,14 @@ def things(folder, t):
                 if len(z[k]):
                     add(points(z[k][:, :, :3].astype(float)), k.removeprefix("draw:"))
     d = json.loads(g.read_text()) if g.exists() else {}
+    high = {(g, i) for g, a, b in d.get("raised", []) for i in range(a, b + 1)}
+    for j, g in enumerate(d.get("guard", [])):  # the rails' solid, as guard.ts makes it: its front and its back
+        g = np.array(g[2:], float).reshape(-1, 5)
+        n = np.stack([g[:, 3], 0 * g[:, 3], g[:, 4]], 1)
+        low = np.array([0.0 if (j, i) in high else LOWEST for i in range(len(g))])
+        for off in (0.08, -0.05):
+            a, b = (g[:, :3] + n * off + np.outer(h, (0, 1, 0)) for h in (low, 0 * low + HIGHEST))
+            add(points(np.concatenate([np.stack([a[:-1], b[:-1], a[1:]], 1), np.stack([b[:-1], b[1:], a[1:]], 1)])), "rail body")
     for s in d.get("signs", []):
         c, n = np.cos(s["r"]), np.sin(s["r"])
         for a, high, _ in s["posts"]:
@@ -79,7 +89,8 @@ def things(folder, t):
 def main(stretch, folder):
     st, found = Stretch(stretch), []
     f = folder / "roadside-lines.json"
-    works = json.loads(f.read_text())["works"] if f.exists() else []
+    lines = json.loads(f.read_text()) if f.exists() else {}
+    works, closed = lines.get("works", []), lines.get("closed", [])
     for t in st.tiles:
         P, what = things(folder, t)
 
@@ -107,6 +118,9 @@ def main(stretch, folder):
             for w in works:
                 if w["line"] == c.i:
                     bad &= ~((s > w["taperFrom"] - 5) & (s < w["openAt"] + 5) & (lat > 0))
+            for w in closed:
+                if w["line"] == c.i:
+                    bad &= ~((s > w["from"] - 1) & (s < w["to"] + 1) & np.isin(what[k], CLOSURE) & (dy < 3))
             if bad.any():
                 j = np.flatnonzero(bad)[int(inside[bad].argmax())]
                 found.append((c.i, c.kind, t, round(float(s[j])), P[k[j]].round(1).tolist(), float(dy[j]), float(inside[j]), dict(Counter(what[k[bad]].tolist()))))

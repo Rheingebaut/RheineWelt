@@ -3,9 +3,20 @@
 // gutters, balconies ...). Copied from tools/assets/buildings-viewer/src/buildings.ts.
 // Formats: docs/contracts/world.md.
 // Light and shadows come from look.ts by themselves; `userData.shadow` says who casts.
+import { isOn } from '../core/switches';
+import { covered, NONE } from './boulevard/covers';
 import { LAMP_NOW, dark } from './night/dark';
+import { EVENING, FAR_GLOW, HOME_ROOM, WHERE, WHO, setEvening } from './night/evening';
 import * as THREE from 'three';
+import { finerDoorThings } from './finer/bins';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { SECTIONS } from './riverside/fronts/plan';
+import { deepenFronts } from './house-depth';
+import { kitDepth, shadeBelow, wallDepth } from './house-depth/look';
+import { depthKit } from './house-depth/parts';
+import { dressFronts, onTheList, type FrontData } from './fronts';
+import { kitPictures, loadFronts, wallLayers } from './fronts/look';
+import { calmHouses, type Around } from './house-families';
 import { LAYER_DETAIL } from './look';
 import { farCaster, meshesOf, wallMaterial, type WallLook } from './meshes';
 import type { Passages } from './passages';
@@ -15,7 +26,7 @@ import { breathe } from './tiles/pace';
 type ChunkInfo = { box: [number[], number[]] | null; nearTris: number; instTris: number; farTris: number; parts: [string, number, number][] };
 type Index = { tile: string; recordBytes: number; chunks: Record<string, ChunkInfo> };
 type MatMeta = WallLook & { size: [number, number]; normalSize: [number, number] };
-export type Chunk = { id: string; box: THREE.Box3; near: THREE.Group; far: THREE.Group };
+export type Chunk = { id: string; box: THREE.Box3; near: THREE.Group; far: THREE.Group; swapped?: boolean };
 
 const UV = 256; // texture coordinates are stored in 1/256 m
 
@@ -27,12 +38,13 @@ float bn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
 // ---------------------------------------------------------------- walls and roofs
 export async function loadHouseMaterials(base: string, maxAnisotropy: number): Promise<Record<string, THREE.Material>> {
   const meta = (await (await fetch(`${base}/materials.json`)).json()) as Record<string, MatMeta>;
+  if (isOn('houseFronts')) await loadFronts();
   const out: Record<string, THREE.Material> = {};
   await Promise.all(Object.entries(meta).map(async ([name, m]) => {
     const mat = await wallMaterial(base, name, m, maxAnisotropy);
     for (const [t, s] of [[mat.map!, m.size], [mat.normalMap!, m.normalSize]] as const) t.repeat.set(1 / (UV * s[0]), 1 / (UV * s[1]));
     if (name === 'render') mat.normalScale.set(0.55, 0.55);
-    weather(mat, ['tiles', 'slate', 'gravel', 'bitumen'].includes(name));
+    weather(mat, ['tiles', 'slate', 'gravel', 'bitumen'].includes(name), name);
     out[name] = mat;
   }));
   const trim = new THREE.MeshStandardMaterial({ roughness: 0.7, vertexColors: true });
@@ -43,7 +55,7 @@ export async function loadHouseMaterials(base: string, maxAnisotropy: number): P
 }
 
 /** Splash dirt at the foot of walls and slow stains, so large faces are not one flat colour. */
-function weather(mat: THREE.MeshStandardMaterial, roof: boolean): void {
+function weather(mat: THREE.MeshStandardMaterial, roof: boolean, name = ''): void {
   mat.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vUp; varying vec3 vW;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n#ifdef USE_MAP\n vUp = uv.y / ${UV}.0;\n#else\n vUp = 9.;\n#endif\n vW = (modelMatrix * vec4(position, 1.)).xyz;`);
@@ -59,6 +71,9 @@ function weather(mat: THREE.MeshStandardMaterial, roof: boolean): void {
           diffuseColor.rgb *= 1. - .27 * smoothstep(.12, .55, run) * exp(-max(under, 0.) * .85) * step(under, 19.);`} }`)
       // plaster, brick and tiles are dusty: without this they glare white at flat angles
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor *= .3; material.specularColorBlended *= .3; material.specularF90 = .25;');
+    const deep = !!mat.map && isOn('deepFronts');
+    if (deep) wallDepth(s, name, roof, UV);
+    if (!roof && isOn('houseFronts')) wallLayers(s, UV, deep); // where a front has layers they win
   };
   mat.customProgramCacheKey = () => `weather${roof}${!!mat.map}`;
 }
@@ -80,6 +95,7 @@ const farDark = { get value() { return dark.value; } };
 /** Far level: a window grid computed from uv, so it needs no texture and does not shimmer; at night some windows are lit. */
 function farMaterial(): THREE.Material {
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.9, vertexColors: true });
+  const evening = isOn('eveningWindows');
   mat.onBeforeCompile = (s) => {
     s.uniforms.uDark = farDark;
     s.uniforms.uClock = surfaceClock;
@@ -104,7 +120,10 @@ function farMaterial(): THREE.Material {
           diffuseColor.rgb = mix(mix(diffuseColor.rgb, vec3(.55), whole), pane, glass);
           farGlass = glass; farTiny = tiny;
         }`)
-      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${FAR_LIT}`);
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${evening ? FAR_GLOW : FAR_LIT}`);
+    if (!evening) return;
+    s.uniforms.uEvening = EVENING;
+    s.fragmentShader = s.fragmentShader.replace('float farDice(', `${WHO}\nfloat farDice(`);
   };
   return mat;
 }
@@ -159,9 +178,17 @@ vec3 room(vec3 p, vec3 rd, float seed, vec2 wh, out float lit) {
   return mix(col, cloth * fold * .55, cover);
 }`;
 
+/** The light behind a pane; the switch `eveningWindows` puts another in its place. */
+const ROOM_LIGHT = /* glsl */ `float lit; vec3 r = room(vL, normalize(vL - vCamL), vSeed + .003, vWH, lit);
+          float tone = fract(vSeed * 57.7), power = .5 + fract(vSeed * 83.1);
+          vec3 lamp = tone > .9 ? vec3(1.6, 2.4, 4.2) : mix(vec3(5.5, 3.1, 1.3), vec3(4.6, 3.6, 2.3), tone); // 1 in 10 is a television
+          if (vPF.y > .5) { r = shopRoom(vL, normalize(vL - vCamL), step(1.5, vPF.y)); lit = .7; lamp = vec3(3.4, 3.1, 2.6); kitGlow = r * .35; }
+          diffuseColor.rgb = r; kitGlow += r * lit * power * lampNow(uNight, fract(vSeed * 71.3)) * lamp;`;
+
 /** Every window and shop sign has its own moment in the dusk. */
 function kitMaterial(night: { value: number }, signs: THREE.Texture): THREE.Material {
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.55 });
+  const evening = isOn('eveningWindows');
   mat.onBeforeCompile = (s) => {
     s.uniforms.uNight = night;
     s.uniforms.uSigns = { value: signs };
@@ -177,11 +204,7 @@ function kitMaterial(night: { value: number }, signs: THREE.Texture): THREE.Mate
         vec3 kitGlow = vec3(0.);
         bool glass = vKind > 2.5 && vKind < 3.5;
         if (glass) {
-          float lit; vec3 r = room(vL, normalize(vL - vCamL), vSeed + .003, vWH, lit);
-          float tone = fract(vSeed * 57.7), power = .5 + fract(vSeed * 83.1);
-          vec3 lamp = tone > .9 ? vec3(1.6, 2.4, 4.2) : mix(vec3(5.5, 3.1, 1.3), vec3(4.6, 3.6, 2.3), tone); // 1 in 10 is a television
-          if (vPF.y > .5) { r = shopRoom(vL, normalize(vL - vCamL), step(1.5, vPF.y)); lit = .7; lamp = vec3(3.4, 3.1, 2.6); kitGlow = r * .35; }
-          diffuseColor.rgb = r; kitGlow += r * lit * power * lampNow(uNight, fract(vSeed * 71.3)) * lamp;
+          ${ROOM_LIGHT}
         } else {
           diffuseColor.rgb = vOwn * vT;
           if (vKind > 5.5) { // shop sign: one word, 26 cm high, light on dark or dark on light
@@ -198,6 +221,26 @@ function kitMaterial(night: { value: number }, signs: THREE.Texture): THREE.Mate
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += kitGlow;')
       .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
         if (glass) { material.specularColor = vec3(.13); material.specularColorBlended = vec3(.13); } // two panes, four faces`);
+    const deep = isOn('deepFronts');
+    if (evening) {
+      s.uniforms.uEvening = EVENING;
+      s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nflat varying vec4 vHome;\n${NOISE}`).replace(KIT_PLACE, `${KIT_PLACE}\n${WHERE}`);
+      s.fragmentShader = s.fragmentShader.replace(ROOM, `${ROOM}\nflat varying vec4 vHome;\n${WHO}\n${HOME_ROOM}`)
+      .replace(ROOM_LIGHT, `vec3 look = normalize(vL - vCamL); float up = lampNow(uNight, fract(vHome.y * 71.3));
+          if (vPF.y > .5) { // a shop or a café
+            bool service = vPF.y > 1.5; float open = tradeLit(vHome, service);
+            vec3 r = shopRoom(vL, look, service ? 1. : 0.);
+${deep ? '            r = display(r, vL, look, service ? 1. : 0., vSeed, vWH);\n' : ''}            vec3 lamp = vHome.z > .8 ? vec3(1.9, 2.2, 2.5) : vec3(2.6, 2.1, 1.4);
+            diffuseColor.rgb = r; kitGlow = r * open * ${deep ? '.16' : '.35'} * (1. - up) + open * up * (service ? cafeGlow(vL, look, r) : r * lamp);
+          } else {
+            vec3 r, g; homeRoom(vL, look, vSeed + .003, vHome, vWH, step(.2 + .4 * vHome.x, uNight), r, g);
+            diffuseColor.rgb = r; kitGlow = g * homeLit(vHome.xy) * up;
+          }`);
+      // no pane stands quite straight: each mirrors its own piece of the sky, slightly bent; the fronts with depth do that themselves
+      if (!deep) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif (glass) normal = normalize(normal + vec3((vHome.y - .5) * .035 + vL.x / vWH.x * .02, (vHome.w - .5) * .035 + (vL.y / vWH.y - .5) * .02, 0.));');
+    }
+    if (deep) kitDepth(s);
+    if (isOn('houseFronts')) kitPictures(s, evening);
   };
   return mat;
 }
@@ -213,6 +256,7 @@ function dirtMaterial(): THREE.Material {
         float edge = smoothstep(.0, .5, 1. - abs(vS.x) / (vSz.x * .5 + .05)) * .4 + smoothstep(.12, .0, abs(abs(vS.x) - vSz.x * .5)) * .9; // strongest at the sill ends
         float run = bn(vec2(vS.x * 19. + vPS.y * 300., vS.y * 1.1)) * .7 + bn(vec2(vS.x * 55., vS.y * 2.)) * .3;
         diffuseColor.a = vPS.x * .5 * edge * smoothstep(.25, .8, run) * pow(1. - clamp(vS.y / vSz.y, 0., 1.), 1.5);`);
+    if (isOn('deepFronts')) shadeBelow(s);
   };
   return mat;
 }
@@ -223,6 +267,14 @@ function kitDepthMaterial(): THREE.Material {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 _anchor; attribute vec4 iSize;').replace('#include <begin_vertex>', KIT_PLACE);
   };
   return m;
+}
+
+const atRiver = new Set(Object.values(SECTIONS).flatMap((walls) => walls.map((w) => w.house)));
+/** Houses whose fronts are built by hand (at the river, on the boulevard): the fronts with depth leave them alone. */
+function handMade({ id, ring }: { id: string; ring: number[] }): boolean {
+  if (isOn('riverside') && atRiver.has(id)) return true;
+  if (!isOn('boulevard')) return false;
+  return ring.some((x, i) => i % 2 === 0 && covered((x + ring[(i + 2) % ring.length]!) / 2, -Infinity, (ring[i + 1]! + ring[(i + 3) % ring.length]!) / 2));
 }
 
 export class Houses {
@@ -238,6 +290,8 @@ export class Houses {
   triangles = 0;
   /** The parts all houses share; their buffers outlive every tile. */
   readonly kit = new Map<string, THREE.BufferGeometry>();
+  /** Letter boxes and bell plates are real shapes (../finer/bins.ts) and throw a shadow on the wall. */
+  private boxShadows = false;
   private kitMat!: THREE.Material;
   private dirtMat = dirtMaterial();
   private depthMat = kitDepthMaterial();
@@ -249,7 +303,7 @@ export class Houses {
   }
 
   async loadKit(): Promise<void> {
-    const [gltf, signs] = await Promise.all([this.loader.loadAsync(`${this.base}/kit/kit.glb`), new THREE.TextureLoader().loadAsync(`${this.base}/kit/signs.webp`)]);
+    const [gltf, signs, finer] = await Promise.all([this.loader.loadAsync(`${this.base}/kit/kit.glb`), new THREE.TextureLoader().loadAsync(`${this.base}/kit/signs.webp`), finerDoorThings()]);
     signs.anisotropy = 8;
     this.kitMat = kitMaterial(this.night, signs);
     for (const m of meshesOf(gltf.scene)) {
@@ -257,9 +311,14 @@ export class Houses {
       m.geometry.deleteAttribute('color');
       this.kit.set(m.name, m.geometry);
     }
+    if (isOn('deepFronts')) for (const [name, g] of depthKit()) this.kit.set(name, g);
+    for (const [name, g] of finer) this.kit.set(name, g);
+    this.boxShadows = finer.size > 0;
   }
 
-  async loadTile(id: string): Promise<void> {
+  /** `buildings`: the outlines of the tile's houses; without them the fronts stay as they were baked. `roads`: for the fronts that go by the street.
+   *  `round`: buildings of the tiles beside and the streets here and there, for the colours of the rows; without it the houses keep the baked ones. */
+  async loadTile(id: string, buildings?: readonly { id: string; fn: string; h: number; ring: number[] }[], roads: FrontData['roads'] = [], round?: Omit<Around, 'own'>): Promise<void> {
     const dir = `${this.base}/${id}`;
     const [index, near, far, bin] = await Promise.all([
       fetch(`${dir}/index.json`).then((r) => r.json() as Promise<Index>),
@@ -306,6 +365,12 @@ export class Houses {
         }
       }
     }
+    // first: what follows reads the colours of the walls
+    if (buildings && round && isOn('houseFamilies')) await calmHouses([...map.values()], { own: buildings, ...round });
+    const data = buildings && { buildings, roads };
+    const layered = data && isOn('houseFronts') ? onTheList(data) : null;
+    if (buildings && isOn('deepFronts')) await deepenFronts([...map.values()], buildings, { parts: this.kit, material: this.kitMat, dirt: this.dirtMat, depth: this.depthMat }, (b) => handMade(b) || !!layered?.has(b.id), isOn('houseFamilies'));
+    if (data && layered?.size) await dressFronts(data, [...map.values()], this.kitMat);
   }
 
   /** Lets go of a tile's books; whoever set `into` frees its meshes. */
@@ -322,13 +387,15 @@ export class Houses {
     const size = new Float32Array(count * 4), t1 = new Float32Array(count * 4), t2 = new Float32Array(count * 4);
     const mesh = new THREE.InstancedMesh(g, part === 'stain' ? this.dirtMat : this.kitMat, count);
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), c = new THREE.Color();
+    const skinned = isOn('boulevard');
     const tilted = part === 'roofwin' || part === 'solar';
     for (let i = 0; i < count; i++) {
       const o = (start + i) * bytes;
       p.set(v.getFloat32(o, true), v.getFloat32(o + 4, true), v.getFloat32(o + 8, true));
       const param = v.getUint8(o + 22) / 255;
       e.set(tilted ? (-param * Math.PI) / 2 : 0, v.getInt16(o + 12, true) / 10000, 0);
-      mesh.setMatrixAt(i, m.compose(p, q.setFromEuler(e), one));
+      // fittings under a front of the boulevard are not drawn
+      mesh.setMatrixAt(i, m.compose(p, q.setFromEuler(e), skinned && covered(p.x, p.y, p.z) ? NONE : one));
       size.set([v.getUint16(o + 16, true) / 1000, v.getUint16(o + 18, true) / 1000, v.getUint16(o + 20, true) / 1000, tilted ? 0 : param], i * 4);
       for (const [arr, at, extra] of [[t1, 24, v.getUint8(o + 15) / 255], [t2, 28, v.getUint8(o + 23)]] as const) {
         c.setRGB(v.getUint8(o + at) / 255, v.getUint8(o + at + 1) / 255, v.getUint8(o + at + 2) / 255, THREE.SRGBColorSpace);
@@ -343,7 +410,7 @@ export class Houses {
     mesh.customDepthMaterial = this.depthMat;
     mesh.name = part;
     // small parts cost shadow time and show nothing
-    mesh.userData.shadow = ['stain', 'doorplate', 'mailbox', 'surround', 'solar', 'roofwin'].includes(part) ? 'receive' : 'both';
+    mesh.userData.shadow = ['stain', 'surround', 'solar', 'roofwin', ...(this.boxShadows ? [] : ['doorplate', 'mailbox'])].includes(part) ? 'receive' : 'both';
     mesh.layers.set(LAYER_DETAIL);
     return mesh;
   }
@@ -385,8 +452,100 @@ export class Houses {
     }
   }
 
+  /** The far level everywhere for a moment (the picture in a mirror), and back. */
+  simple(on: boolean): void {
+    for (const c of this.chunks) {
+      if (on === c.near.visible) c.swapped = on;
+      if (!c.swapped) continue;
+      c.near.visible = !on;
+      c.far.visible = on;
+      if (!on) c.swapped = false;
+    }
+  }
+
+  /**
+   * Takes the plain roofs on posts on these outlines out, and nothing else: a house may stand against them. The generator
+   * (tools/bake/facade_gen.py, build_canopy) makes such a roof from its top, the same points 20 cm lower, and posts.
+   * `others` = outlines of the roofs that stay; their posts stay too.
+   */
+  async cutCanopies(rings: readonly number[][], others: readonly number[][], inside: (x: number, z: number, ring: readonly number[]) => boolean, tile?: string): Promise<void> {
+    /** Metres from an outline, 0 inside. */
+    const away = (x: number, z: number, ring: readonly number[]): number => {
+      if (inside(x, z, ring)) return 0;
+      let least = Infinity;
+      for (let i = 0, n = ring.length; i < n; i += 2) {
+        const [ax, az, dx, dz] = [ring[i]!, ring[i + 1]!, ring[(i + 2) % n]! - ring[i]!, ring[(i + 3) % n]! - ring[i + 1]!];
+        const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+        least = Math.min(least, Math.hypot(x - ax - dx * t, z - az - dz * t));
+      }
+      return least;
+    };
+    const within = (x: number, z: number, ring: readonly number[]): boolean => away(x, z, ring) < 0.12;
+    const v = new THREE.Vector3();
+    const m = new THREE.Matrix4();
+    const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+    for (const c of this.chunks) {
+      if (tile !== undefined && !c.id.startsWith(`${tile}/`)) continue;
+      const here = rings.filter((r) => r[0]! > c.box.min.x - 15 && r[0]! < c.box.max.x + 15 && r[1]! > c.box.min.z - 15 && r[1]! < c.box.max.z + 15);
+      if (!here.length) continue;
+      const read = async (o: THREE.Mesh): Promise<Float32Array> => {
+        const P = o.geometry.getAttribute('position');
+        const world = new Float32Array(P.count * 3);
+        for (let i = 0; i < P.count; i++) {
+          v.fromBufferAttribute(P, i).applyMatrix4(o.matrix).toArray(world, i * 3);
+          if (i % 4096 === 4095) await breathe();
+        }
+        return world;
+      };
+      const meshes = ([...c.near.children, ...c.far.children] as THREE.Mesh[]).filter((o) => !(o as THREE.InstancedMesh).isInstancedMesh);
+      /** Heights of the roofs' corners by place, 5 cm wide. */
+      const tops = new Map<string, number[]>();
+      const key = (x: number, z: number): string => `${Math.round(x * 20)}_${Math.round(z * 20)}`;
+      const worlds = new Map<THREE.Mesh, Float32Array>();
+      for (const o of meshes) if (/_(bitumen|trim|far)$/.test(o.name)) worlds.set(o, await read(o));
+      const wholly = (p: Float32Array, t: readonly number[]): boolean => here.some((r) => t.every((i) => within(p[i * 3]!, p[i * 3 + 2]!, r)));
+      for (const [o, p] of worlds) {
+        if (!o.name.endsWith('_bitumen')) continue;
+        const all = o.geometry.index!.array;
+        for (let i = 0; i < all.length; i += 3) {
+          const t = [all[i]!, all[i + 1]!, all[i + 2]!];
+          if (wholly(p, t)) for (const k of t) tops.set(key(p[k * 3]!, p[k * 3 + 2]!), [...(tops.get(key(p[k * 3]!, p[k * 3 + 2]!)) ?? []), p[k * 3 + 1]!]);
+        }
+        await breathe();
+      }
+      const ofRoof = (x: number, y: number, z: number): boolean => {
+        for (const i of [0, -1, 1]) for (const j of [0, -1, 1]) for (const top of tops.get(`${Math.round(x * 20) + i}_${Math.round(z * 20) + j}`) ?? []) if (Math.abs(y - top) < 0.04 || Math.abs(y - top + 0.2) < 0.04) return true;
+        return false;
+      };
+      for (const [o, p] of worlds) {
+        const all = o.geometry.index!.array;
+        const left: number[] = [];
+        for (let i = 0; i < all.length; i += 3) {
+          const t = [all[i]!, all[i + 1]!, all[i + 2]!];
+          if (!(t.every((k) => ofRoof(p[k * 3]!, p[k * 3 + 1]!, p[k * 3 + 2]!)) && wholly(p, t))) left.push(...t);
+          if (i % 6000 === 5997) await breathe();
+        }
+        // in place: the shadow copies share this geometry
+        if (left.length < all.length) o.geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(left), 1));
+      }
+      for (const o of c.near.children as THREE.InstancedMesh[]) {
+        if (!o.isInstancedMesh || o.name !== 'post') continue;
+        for (let i = 0; i < o.count; i++) {
+          o.getMatrixAt(i, m);
+          // posts stand at the corners of the rectangle round each piece of roof, which may lie well outside a slanting
+          // outline: each belongs to the nearest roof
+          const [x, z] = [m.elements[12]!, m.elements[14]!];
+          const mine = Math.min(...here.map((r) => away(x, z, r)));
+          if (mine < 2.5 && others.every((r) => away(x, z, r) > mine)) o.setMatrixAt(i, zero);
+        }
+        o.instanceMatrix.needsUpdate = true;
+      }
+    }
+  }
+
   /** Near level inside `near` metres, far level outside. */
   update(eye: THREE.Vector3, near = 220): void {
+    setEvening(this.night.value);
     for (const c of this.chunks) {
       c.near.visible = c.box.distanceToPoint(eye) < near;
       c.far.visible = !c.near.visible;

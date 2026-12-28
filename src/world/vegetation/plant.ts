@@ -5,10 +5,12 @@ import type { GardenPlant } from '../dressing/gardens/design';
 import type { AreaShape, BarrierLine, BoxCollision, GroundAt, KeepOut, PostCollision, RoadLine } from '../../core/types';
 import { TREE_CONIFER, type ShrubRecord, type TreeRecord } from '../layers';
 import { RingIndex, RoadIndex } from '../lines';
+import { leafCode } from '../autumn';
 import { onPlatform } from '../stations/plan';
 import type { TreePlacement } from './forest';
-import { alongLine, chainCells, fillArea, hedgeWidth, type HedgePiece } from './hedges';
-import { pickTree, pruneForStreet, type Setting, type VegetationManifest } from './pick-tree';
+import { isDriven } from '../drives/driven';
+import { alongLine, chainCells, fillArea, hedgeAt, hedgeLeaf, hedgeLook, hedgeWidth, type HedgePiece } from './hedges';
+import { Neighbours, pickTree, pruneForStreet, shapesFor, type Setting, type VegetationManifest } from './pick-tree';
 
 /** Up to this height and trunk (radius, metres, as drawn) a tree counts as young and thin. */
 const YOUNG = { height: 9, trunk: 0.18 };
@@ -65,9 +67,11 @@ export function plantWorld(tiles: readonly PlantTile[], manifest: VegetationMani
   const buildings = new RingIndex(tiles.flatMap((t) => t.buildings.map((b) => b.ring)));
   const parks = new RingIndex(areas.filter((a) => a.kind === 'park' || a.kind === 'garden').map((a) => a.rings[0]!));
   const woods = new RingIndex(areas.filter((a) => a.kind === 'forest').map((a) => a.rings[0]!));
+  const byHouse = besideHouse(buildings);
   const rowTrees = tiles.flatMap((t) => t.trees.filter((r) => r.flags & 1));
 
   const out = (only === undefined ? tiles : tiles.filter((t) => t.id === only)).map((tile): PlantedTile => {
+    const near = new Neighbours(); // tile by tile: the same trees whichever tiles are there
     const made: PlantedTile = { id: tile.id, posts: [], boxes: [], keepOut: [] };
 
     for (const t of tile.trees) {
@@ -89,7 +93,8 @@ export function plantWorld(tiles: readonly PlantTile[], manifest: VegetationMani
               ? 'street'
               : 'garden';
       const species = t.species ? tile.species[t.species - 1]?.name : undefined;
-      const p = pickTree(manifest, { id: `${t.x.toFixed(2)},${t.z.toFixed(2)},${t.seed}`, x: t.x, y: t.y, z: t.z, h: t.h, r: t.r, kind: t.kind === TREE_CONIFER ? 'conifer' : 'broadleaf', species }, setting);
+      const p = pickTree(manifest, { id: `${t.x.toFixed(2)},${t.z.toFixed(2)},${t.seed}`, x: t.x, y: t.y, z: t.z, h: t.h, r: t.r, kind: t.kind === TREE_CONIFER ? 'conifer' : 'broadleaf', species }, setting, near, shapesFor(t, setting, byHouse(t.x, t.z), t.room < BESIDE));
+      p.leaf = leafCode(p.species, t.x, t.z, species, inRow || setting === 'street');
       if (setting === 'clipped') p.rotation = rowDirection(t, rowTrees) ?? p.rotation;
       const variant = manifest.species[p.species]!.variants[p.variant]!;
       pruneForStreet(p, variant, t.h, t.room);
@@ -129,19 +134,20 @@ export function plantWorld(tiles: readonly PlantTile[], manifest: VegetationMani
       made.keepOut.push(crown(p, v.camera));
     }
 
-    const pieces: HedgePiece[] = [];
+    const pieces: Grown[] = [];
+    const grow = (own: number, some: HedgePiece[]): void => void pieces.push(...some.map((q) => ({ ...q, own })));
     // no hedge grows across a way: leave the gap the map leaves out
     const onWay = crossing(ways);
     for (const b of tile.barriers) {
       if (b.kind !== 'hedge') continue;
       const h = b.height ?? 1.6;
-      pieces.push(...alongLine(b.line, h, b.width ?? hedgeWidth(h), onWay));
+      grow(b.own ?? hedgeAt(b.line[0]!, b.line[1]!), alongLine(b.line, h, b.width ?? hedgeWidth(h), onWay));
     }
     for (const chain of chainCells(tile.shrubs.filter((s) => s.hedge))) {
       const h = Math.max(0.8, chain.height);
-      pieces.push(...alongLine(chain.line, h, hedgeWidth(h), onWay));
+      grow(hedgeAt(chain.first.x, chain.first.z), alongLine(chain.line, h, hedgeWidth(h), onWay));
     }
-    for (const a of tile.areas) if (a.kind === 'hedge_area') pieces.push(...fillArea(a.rings[0]!, a.height ?? AREA_HEDGE_HEIGHT));
+    for (const a of tile.areas) if (a.kind === 'hedge_area') grow(hedgeAt(a.rings[0]![0]!, a.rings[0]![1]!), fillArea(a.rings[0]!, a.height ?? AREA_HEDGE_HEIGHT));
 
     const hedges = growHedges(pieces, manifest, groundAt);
     placements.push(...hedges.placements);
@@ -162,13 +168,13 @@ export interface Hedges {
 }
 
 /** Hedges along lines, with a gap where a way crosses: for those that come with their tile. */
-export function plantHedges(lines: readonly { line: readonly number[]; height: number; tint?: [number, number, number] }[], roads: readonly RoadLine[], manifest: VegetationManifest, groundAt: GroundAt): Hedges {
+export function plantHedges(lines: readonly { line: readonly number[]; height: number; own?: number }[], roads: readonly RoadLine[], manifest: VegetationManifest, groundAt: GroundAt): Hedges {
   const ways = new RoadIndex(roads);
-  return growHedges(lines.flatMap((b) => alongLine(b.line, b.height, hedgeWidth(b.height), crossing(ways)).map((q) => (b.tint ? { ...q, tint: b.tint } : q))), manifest, groundAt);
+  return growHedges(lines.flatMap((b) => alongLine(b.line, b.height, hedgeWidth(b.height), crossing(ways)).map((q) => ({ ...q, own: b.own ?? hedgeAt(b.line[0]!, b.line[1]!) }))), manifest, groundAt);
 }
 
 /** Trees and shrubs that a garden's plan asks for (src/world/dressing/gardens/design.ts). */
-export function plantGardens(plants: readonly GardenPlant[], manifest: VegetationManifest, groundAt: GroundAt): Pick<Hedges, 'placements' | 'keepOut'> & { posts: PostCollision[] } {
+export function plantGardens(plants: readonly GardenPlant[], manifest: VegetationManifest, groundAt: GroundAt, near = new Neighbours()): Pick<Hedges, 'placements' | 'keepOut'> & { posts: PostCollision[] } {
   const out: ReturnType<typeof plantGardens> = { placements: [], keepOut: [], posts: [] };
   for (const g of plants) {
     const y = groundAt(g.x, g.z);
@@ -183,7 +189,7 @@ export function plantGardens(plants: readonly GardenPlant[], manifest: Vegetatio
       out.keepOut.push(crown(p, v.camera));
       continue;
     }
-    const p = pickTree(manifest, { id, x: g.x, y, z: g.z, h: g.h, r: g.r, kind: g.species === 'spruce' ? 'conifer' : 'broadleaf' }, 'garden');
+    const p = pickTree(manifest, { id, x: g.x, y, z: g.z, h: g.h, r: g.r, kind: g.species === 'spruce' ? 'conifer' : 'broadleaf' }, 'garden', near, shapesFor(g, 'garden', true, false));
     const { camera } = manifest.species[p.species]!.variants[p.variant]!;
     const radius = Math.min(0.4, Math.max(0.1, ((camera.trunkRadius ?? 0) - 0.25) * p.scale * (p.spread ?? 1)));
     out.placements.push(p);
@@ -193,12 +199,20 @@ export function plantGardens(plants: readonly GardenPlant[], manifest: Vegetatio
   return out;
 }
 
+/** A crown this near to a house front or a carriageway has no room there, metres. */
+const BESIDE = 8;
+const AROUND = [0, 1, 2, 3, 4, 5, 6, 7].flatMap((k) => [BESIDE / 2, BESIDE].map((d) => [Math.cos((k * Math.PI) / 4) * d, Math.sin((k * Math.PI) / 4) * d] as const));
+const besideHouse = (buildings: RingIndex) => (x: number, z: number): boolean => AROUND.some(([a, b]) => buildings.has(x + a, z + b));
+
 const crossing = (ways: RoadIndex) => (x: number, z: number): boolean => {
+  if (isDriven(x, z)) return true;
   const w = ways.nearest(x, z, 6);
   return w !== null && w.distance < w.road.width / 2 - 0.3;
 };
 
-function growHedges(pieces: readonly (HedgePiece & { tint?: [number, number, number] })[], manifest: VegetationManifest, groundAt: GroundAt): Hedges {
+type Grown = HedgePiece & { own: number };
+
+function growHedges(pieces: readonly Grown[], manifest: VegetationManifest, groundAt: GroundAt): Hedges {
   const out: Hedges = { placements: [], boxes: [], keepOut: [], metres: 0 };
   const depth = 2 * manifest.species['hedge']!.variants[0]!.camera.halfDepth!;
   for (const h of pieces) {
@@ -206,7 +220,7 @@ function growHedges(pieces: readonly (HedgePiece & { tint?: [number, number, num
     if (y === null) continue;
     const scale = h.height / HEDGE_MODEL.height;
     // 3 % longer than its share, so that neighbours overlap instead of showing a slit
-    out.placements.push({ species: 'hedge', variant: 0, x: h.x, y, z: h.z, rotation: h.rotation, scale, spread: h.width / (depth * scale), along: (h.length / HEDGE_MODEL.length) * 1.03, tint: h.tint ?? [1, 1, 1] });
+    out.placements.push({ species: 'hedge', variant: 0, x: h.x, y, z: h.z, rotation: h.rotation, scale, spread: h.width / (depth * scale), along: (h.length / HEDGE_MODEL.length) * 1.03, tint: hedgeLook(h.own).tint, leaf: hedgeLeaf(h.own) });
     out.metres += h.length;
     const hx = h.length / 2;
     const hz = h.width / 2;

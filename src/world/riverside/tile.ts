@@ -2,43 +2,67 @@
 import { isOn } from '../../core/switches';
 import type { NearFiles } from '../tiles/near';
 import { banks, join, without, type Bank } from './bank';
+import { basins, basinsIn, OUT } from './basin';
+import { ledges, ledgesIn } from './ledge';
 import { areas, covered } from './square';
+import { tipsIn } from './tip';
 
 const banksIn = (tile: string): readonly Bank[] => (isOn('riverside') ? banks().filter((b) => b.data.tile === tile) : []);
 
+const isPlane = (s: { name: string }): boolean => s.name.startsWith('Platanus');
+/** Those that go on over the border of the tile: streets of either tile reach across it. */
+const across = (own: readonly Bank[]): Bank[] => banks().filter((b) => !own.includes(b) && own.some((o) => o.data.joins?.includes(b.data.id)));
+
 /** Changes the files of a tile where the river wall stands. */
-export function editTile(tile: string, f: NearFiles): void {
+/** `entry` holds the tile's list of tree names: the rows on the promenade are planes, also where its list knows none. */
+export function editTile(tile: string, f: NearFiles, entry: { treeSpecies?: { name: string }[] } = {}): void {
   const own = banksIn(tile);
   if (!own.length) return;
   const before = { ...f.heights, heights: f.heights.heights.slice() };
   const paved = areas().filter((a) => a.data.tiles.includes(tile));
   // the old streets go first: our own floors touch these outlines
   if (f.road) f.road.solid = without(f.road.solid, paved.map((a) => pairs(a.ring)));
-  for (const b of own) b.edit(f, before);
+  const names = (entry.treeSpecies ??= []);
+  if (!names.some(isPlane)) names.push({ name: 'Platanus x hispanica' });
+  const plane = names.findIndex(isPlane) + 1;
+  const tunnels = f.walls;
+  for (const b of [...own, ...across(own)]) b.clear(f);
+  for (const b of across(own)) {
+    b.dig(f);
+    b.strip(f);
+  }
+  for (const b of own) b.edit(f, before, tunnels, true, plane);
   for (const a of paved) {
-    a.edit(tile, f, before);
+    a.edit(tile, f, before, tunnels);
     if (f.road) f.road.solid = join(f.road.solid, a.solid(tile));
   }
+  for (const b of [...basinsIn(tile), ...ledgesIn(tile)]) b.edit(f, before, tunnels);
+  for (const o of tipsIn(tile)) o.edit(f, before);
 }
 const pairs = (ring: readonly number[]): [number, number][] => Array.from({ length: ring.length / 2 }, (_, i) => [ring[i * 2]!, ring[i * 2 + 1]!]);
 
 /** Outlines of houses that go. */
-export const housesGone = (tile: string): number[][] => banksIn(tile).flatMap((b) => b.cuts);
+export const housesGone = (tile: string): number[][] => [...banksIn(tile), ...basinsIn(tile).map((b) => b.data)].flatMap((b) => b.cuts);
 
 /** What the wall changes in the streets of a tile. */
 export function streetEdit(tile: string): { rings: [number, number][][]; lower(x: number, z: number): number } | null {
   const own = banksIn(tile);
   if (!own.length) return null;
   const paved = areas().filter((a) => a.data.tiles.includes(tile)).map((a) => pairs(a.ring));
-  return { rings: [...own.flatMap((b) => b.gone), ...paved], lower: (x, z) => own.reduce((m, b) => Math.max(m, b.lower(x, z)), 0) };
+  const all = [...own, ...across(own)];
+  const pools = basinsIn(tile);
+  return { rings: [...all.flatMap((b) => b.gone), ...paved, ...pools.map((b) => pairs(b.outline(OUT - 0.8))), ...ledgesIn(tile).map((o) => o.ring), ...tipsIn(tile).map((o) => o.shore)], lower: (x, z) => [...all, ...pools].reduce((m, b) => Math.max(m, b.lower(x, z)), 0) };
 }
+
+/** Outlines on which the map's structures go: the gangway at the point has one of ours that rides with the river. */
+export const bridgesGone = (tile: string): [number, number][][] => tipsIn(tile).map((o) => o.old);
 
 /** Takes the old paving over the tunnel out of a surface of the bridge files. */
 export function clearSlope(tile: string): ((v: ArrayLike<number>, index: ArrayLike<number>) => Uint32Array) | null {
   const own = banksIn(tile);
   if (!own.length) return null;
   return (v, index) => {
-    const left = own.reduce<Uint32Array>((i, b) => b.bare(v, i), Uint32Array.from(index));
+    const left = [...own, ...across(own), ...ledgesIn(tile)].reduce<Uint32Array>((i, b) => b.bare(v, i), Uint32Array.from(index));
     const under = new Map<number, boolean>();
     const hidden = (i: number): boolean => {
       let is = under.get(i);
@@ -67,15 +91,25 @@ export const plantsAt = (tile: string): ((x: number, z: number) => number | null
 /** Where the street kit puts nothing and no weeds grow: the paving of ours, in capsules of 20 metres. */
 export function keepFree(): { ax: number; az: number; bx: number; bz: number; r: number }[] {
   if (!isOn('riverside')) return [];
-  return banks().flatMap((b) => {
+  const round = basins().flatMap((b) => b.data.sides.map((_, i) => {
+    const [p, q] = [b.at(i, 0, OUT / 2), b.at(i, b.long(i), OUT / 2)];
+    return { ax: p.x, az: p.z, bx: q.x, bz: q.z, r: OUT / 2 };
+  }));
+  // the map's wall stood out on the lawn before ours
+  const lawn = ledges().flatMap((o) => Array.from({ length: Math.ceil(o.length / 10) }, (_, i) => {
+    const [p, q] = [o.at(i * 10, 1), o.at(Math.min(o.length, i * 10 + 10), 1)];
+    return { ax: p.x, az: p.z, bx: q.x, bz: q.z, r: 5 };
+  }));
+  return round.concat(lawn, banks().flatMap((b) => {
     const n = Math.ceil(b.length / 20);
     return Array.from({ length: n }, (_, i) => [(b.length * i) / n, (b.length * (i + 1)) / n] as const).flatMap(([s0, s1]) => {
       const strip = (d: number, r: number): { ax: number; az: number; bx: number; bz: number; r: number } => {
         const [p, q] = [b.at(s0, d), b.at(s1, d)];
         return { ax: p.x, az: p.z, bx: q.x, bz: q.z, r };
       };
-      const w = Math.min(b.wide(s0), b.wide(s1));
+      // what the map has on a high quay would else be put beside the paving, in the air over the water
+      const w = b.data.keeps ? Math.max(b.wide(s0), b.wide(s1)) + 5 : Math.min(b.wide(s0), b.wide(s1));
       return [strip(-b.data.deck / 2, b.data.deck / 2 - 0.5), strip(w / 2, w / 2)];
     });
-  });
+  }));
 }

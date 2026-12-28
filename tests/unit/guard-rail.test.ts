@@ -75,6 +75,49 @@ describe('sliding along a guard rail at 200 km/h', () => {
   }
 });
 
+/** A car at `kmh` hits a straight rail on its right, 6 m from the middle, at `deg` degrees; the ground goes on behind it. */
+function hit(kmh: number, deg: number, raised: boolean): { farthest: number; highest: number } {
+  const physics = new Physics();
+  physics.addTile({ id: 't', x0: 0, z0: 0, size: SIZE, samples: 5, heights: new Float32Array(25) } as Parameters<Physics['addTile']>[0]);
+  const line = [1, 1, ...Array.from({ length: 41 }, (_, i) => [506, 0, 900 - i * 20, -1, 0]).flat()];
+  physics.addMesh('t', { ...guardMesh([line], undefined, raised ? [[0, 0, 40]] : [])!, kind: 'rail' });
+  const a = (deg * Math.PI) / 180;
+  const car = new Car(physics, () => 0, 500, 800, deg);
+  for (let i = 0; i < 60; i++) (car.fixedUpdate(null, FIXED_DT), physics.step(), car.afterStep(FIXED_DT));
+  const y0 = car.position().y;
+  car.body.setLinvel({ x: (Math.sin(a) * kmh) / 3.6, y: 0, z: (-Math.cos(a) * kmh) / 3.6 }, true);
+  const out = { farthest: 0, highest: 0 };
+  for (let i = 0; i < 300; i++) {
+    car.fixedUpdate({ throttle: 1, steer: 0, handbrake: false }, FIXED_DT);
+    physics.step();
+    car.afterStep(FIXED_DT);
+    out.farthest = Math.max(out.farthest, car.position().x - 500);
+    out.highest = Math.max(out.highest, car.position().y - y0);
+  }
+  return out;
+}
+
+describe('a guard rail above another road', () => {
+  it('stops a car as well as one that goes down into the ground', () => {
+    for (const [kmh, deg] of [[60, 90], [130, 20], [200, 12], [130, 45]] as const) {
+      const [low, high] = [hit(kmh, deg, false), hit(kmh, deg, true)];
+      console.log(kmh, 'km/h at', deg, 'degrees:', JSON.stringify(low), 'raised:', JSON.stringify(high));
+      expect(high.farthest).toBeGreaterThan(3); // it did get there
+      expect(high.farthest).toBeLessThan(6);
+      expect(high.highest).toBeLessThan(0.5);
+    }
+  });
+  it('ends at its own road there and keeps its height', () => {
+    const line = [1, 1, ...[0, 10, 20, 30].flatMap((x) => [x, 5, 0, 0, 1])];
+    const v = guardMesh([line], undefined, [[0, 1, 2]])!.vertices;
+    const at = (x: number): number[] => Array.from({ length: v.length / 3 }, (_, i) => i).filter((i) => v[i * 3] === x).map((i) => v[i * 3 + 1]! - 5);
+    for (const [x, low] of [[0, -0.45], [10, 0], [20, 0], [30, -0.45]] as const) {
+      expect(Math.min(...at(x))).toBeCloseTo(low, 5);
+      expect(Math.max(...at(x))).toBeCloseTo(1.05, 5);
+    }
+  });
+});
+
 describe('a car that hangs on a rail', () => {
   /** A straight rail along z, on the motorway (a mesh) or in town (a box). */
   const rail = (town: boolean): Ground => {

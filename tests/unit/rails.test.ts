@@ -21,7 +21,7 @@ import { LOW, NEW, OLD, Train, formationsOf, type Formation } from '../../src/tr
 import { TrafficSim, Vehicle, boxDistance, type Surroundings } from '../../src/traffic/sim';
 import { StockView } from '../../src/traffic/stock/view';
 import { RoadNetwork } from '../../src/world/roads';
-import { rng } from './helpers';
+import { loadWorld, rng } from './helpers';
 import { loadTown } from './town';
 
 const LINES = data.lines as RailLine[];
@@ -39,12 +39,15 @@ const train = (line: RailLine, front: number, v = 0, formation: Formation = form
   t.v = v;
   return t;
 };
+/** The regional express turns off to the north of it. */
+const BENRATH = LINES.filter((l) => l.ref !== 'RE1');
 /** Metres between somebody and the nearest body. */
 const gap = (t: Train, p: { x: number; z: number }): number => Math.min(...t.boxes().map((b) => boxDistance(b, p.x, p.z)));
 
 describe('lines.json', () => {
-  it('has both directions of both lines, stops in order, smooth heights and gaps', () => {
-    expect(LINES.map((l) => [l.ref, l.kind])).toEqual([['701', 'tram'], ['701', 'tram'], ['S6', 'sbahn'], ['S6', 'sbahn']]);
+  it('has both directions of every line, stops in order, smooth heights and gaps', () => {
+    expect(LINES.map((l) => [l.ref, l.kind])).toEqual([['701', 'tram'], ['701', 'tram'], ['S6', 'sbahn'], ['S6', 'sbahn'], ['RE1', 'sbahn'], ['RE1', 'sbahn']]);
+    for (const l of LINES) if (l.ref === 'RE1') expect(l.stops.map((s) => s.name)).toEqual(['Düsseldorf Hauptbahnhof']);
     expect(data.credit).toContain('OpenStreetMap');
     for (const l of LINES) {
       expect(l.line.length).toBe(l.speed.length * 3);
@@ -85,7 +88,7 @@ describe('on the tracks of the town', () => {
       }
       return best;
     };
-    for (const l of LINES) {
+    for (const l of BENRATH) {
       const path = new RailPath(l);
       let [worst, high, seen, where] = [0, 0, 0, ''];
       for (let s = 0; s < path.length; s += 2) {
@@ -216,7 +219,8 @@ describe('driving', () => {
     expect(run(0, -6)).toMatchObject({ warned: false });
   });
 
-  it('the bus 730 has room beside a tram that comes towards it wherever it runs along the tracks', () => {
+  // the small stand-in town ends at z = −500 and has half of the line's roads: without the baked world there is nothing to measure
+  it.skipIf(!loadWorld().edges.kerbs.length)('the bus 730 has room beside a tram that comes towards it wherever it runs along the tracks', () => {
     const town = loadTown();
     const { bounds } = town.world.manifest;
     const trams = [NORTH, SOUTH].map((l) => new RailPath(l));
@@ -550,7 +554,7 @@ describe('timetable and loading', () => {
       expect(sim.vehicles.length).toBe(runs.trains.length);
     }
     console.log(`half an hour: ${[...seen].map(([k, v]) => `${k} ${v.size}`).join(', ')}; nearest two ${nearest.toFixed(2)} m; longest wait ${longest.toFixed(0)} s`);
-    expect([...seen.keys()].sort()).toEqual(LINES.map((l) => `${l.ref} ${l.to}`).sort());
+    expect([...seen.keys()].sort()).toEqual(BENRATH.map((l) => `${l.ref} ${l.to}`).sort());
     expect(nearest).toBeGreaterThan(0.1);
     expect(longest).toBeLessThan(60);
     const kinds = new Set(runs.tracks.filter((k) => k.line.kind === 'tram').flatMap((k) => Array.from({ length: 60 }, () => (runs as unknown as { pick(t: unknown): { formation: Formation } }).pick(k).formation.kind.id)));
@@ -640,7 +644,7 @@ describe('in the game, without a picture', () => {
     const camera = new THREE.PerspectiveCamera(75, 1.6, 0.1, 2000);
     let me = { x: 640, y: town.standAt(640, -875)!, z: -875 };
     const { bounds } = town.world.manifest;
-    const world = { bounds, standAt: town.standAt, roughStandAt: town.standAt, roadLiftAt: () => 0, mapTiles: town.tiles, isLoaded: (x: number, z: number) => x > bounds.x0 && x < bounds.x1 && z > bounds.z0 && z < bounds.z1 };
+    const world = { bounds, standAt: town.standAt, roughStandAt: town.standAt, laneGroundAt: town.standAt, roadLiftAt: () => 0, mapTiles: town.tiles, isLoaded: (x: number, z: number) => x > bounds.x0 && x < bounds.x1 && z > bounds.z0 && z < bounds.z1 };
     const player = { physics, roadNetwork: town.net, mode: 'foot', flying: false, car: null, cars: () => [], getPosition: () => ({ ...me }) };
     const plan = names.includes('signals') ? new SignalPlan(town.net, town.tiles.flatMap((t) => t.points ?? []).filter((p) => p.kind === 'traffic_signal')) : null;
     if (plan) for (const l of [NORTH, SOUTH]) console.log(`701 to ${l.to}: red lights at ${trackLights(plan, town.net as unknown as RoadGraph, new RailPath(l)).map((k) => k.s.toFixed(0)).join(', ') || '-'} m`);

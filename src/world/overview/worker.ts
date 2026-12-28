@@ -1,4 +1,6 @@
 // Fetches and unpacks far tiles away from the main thread, so that no picture waits for them.
+import type { Field } from '../fields/data';
+import { paintFields } from '../fields/paint';
 import { read, serve } from '../files';
 import { readTile, type BlockData, type GroundData } from './format';
 
@@ -12,6 +14,8 @@ export interface FarRequest {
   px: 256 | 512;
   /** False: only the photo, in another size. */
   shapes: boolean;
+  /** Farm fields that reach into it (switch `fields`). */
+  fields?: Field[];
 }
 
 export interface TreeInstances {
@@ -35,7 +39,14 @@ const linear = (v: number): number => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) /
 async function work(q: FarRequest): Promise<FarAnswer> {
   const [blob, bin] = await Promise.all([read(`${q.url}.webp`).then((r) => r.blob()), q.shapes ? read(`${q.url}.bin`).then((r) => r.arrayBuffer()) : null]);
   const plain = { colorSpaceConversion: 'none', premultiplyAlpha: 'none' } as const;
-  const photo = await createImageBitmap(blob, { ...plain, imageOrientation: 'flipY', resizeWidth: q.px, resizeHeight: q.px, resizeQuality: 'high' });
+  let photo = await createImageBitmap(blob, { ...plain, imageOrientation: 'flipY', resizeWidth: q.px, resizeHeight: q.px, resizeQuality: 'high' });
+  if (q.fields?.length) {
+    const g = new OffscreenCanvas(q.px, q.px).getContext('2d', { willReadFrequently: true })!;
+    g.drawImage(photo, 0, 0);
+    paintFields(g, q.fields, q.x0, q.z0, 500);
+    photo.close();
+    photo = await createImageBitmap(g.canvas, plain);
+  }
   if (!bin) return { ticket: q.ticket, photo };
   const { ground, blocks, trees } = readTile(bin, q.x0, q.z0);
 

@@ -5,7 +5,7 @@ import { LENGTH, part, type Part, type PartId, type Stock } from '../stock/parts
 import type { RailLine, RailPath } from './path';
 
 /** Metres from the middle of a body to where it sits on the track: bogies of the coaches; a tram is held at its joints. */
-const PIVOT: Partial<Record<PartId, number>> = { loco: 3.9, coach: 9.5, control: 9.5 };
+const PIVOT: Partial<Record<PartId, number>> = { loco: 4.25, coach: 8.75, control: 8.75 };
 /** Metres from the front end to the point the driving rules count from. */
 const NOSE = 2;
 
@@ -27,21 +27,25 @@ function formation(id: string, rail: 'tram' | 'sbahn', share: number, stay: numb
 export const LOW = formation('tram_low', 'tram', 0.62, 12, [{ id: 'low_head' }, { id: 'low_short' }, { id: 'low_long' }, { id: 'low_mid' }, { id: 'low_long' }, { id: 'low_short' }, { id: 'low_tail', back: true }], { width: 2.4, height: 3.6, pull: 1 });
 /** The old articulated one: three bodies, 26 m. */
 export const OLD = formation('tram_old', 'tram', 0.28, 14, [{ id: 'old_front' }, { id: 'old_middle' }, { id: 'old_rear', back: true }], { width: 2.35, height: 3.2, pull: 0.85 });
+/** Two high-floor cars coupled, 56 m: what runs on the U lines through the tunnel. */
+const CAR = [{ id: 'u_front' }, { id: 'u_rear', back: true }] as const;
+export const PAIR = formation('tram_pair', 'tram', 1, 22, [...CAR, ...CAR], { width: 2.65, height: 3.4, pull: 0.9 });
 /** One from after 2005: five bodies, 30 m. */
 export const NEW = formation('tram_new', 'tram', 0.1, 12, [{ id: 'new_head' }, { id: 'new_short' }, { id: 'new_long' }, { id: 'new_short' }, { id: 'new_head', back: true }], { width: 2.4, height: 3.6, pull: 1.05 });
-const COACHES = { width: 2.85, height: 4, pull: 0.7 };
+const COACHES = { width: 2.87, height: 3.9, pull: 0.7 };
 const PULLED = formation('sbahn', 'sbahn', 1, 20, [{ id: 'loco' }, { id: 'coach' }, { id: 'coach', back: true }, { id: 'control', back: true }], COACHES);
 const PUSHED = formation('sbahn', 'sbahn', 1, 20, [{ id: 'control' }, { id: 'coach' }, { id: 'coach', back: true }, { id: 'loco', back: true }], COACHES);
 
-/** What runs on a line. The S-Bahn's engine is at the Cologne end: it pulls one way and pushes the other. */
-export const formationsOf = (line: RailLine): readonly Formation[] => (line.kind === 'tram' ? [LOW, OLD, NEW] : [line.to === 'Köln' ? PULLED : PUSHED]);
+/** What runs on a line. The railway's engine is at the Cologne end: it pulls one way and pushes the other. */
+const SOUTH: readonly string[] = ['Köln', 'Aachen'];
+export const formationsOf = (line: RailLine): readonly Formation[] => (line.under ? [PAIR] : line.kind === 'tram' ? [LOW, OLD, NEW] : [SOUTH.includes(line.to) ? PULLED : PUSHED]);
 
 export class Train extends Vehicle implements Stock {
   declare path: RailPath;
   readonly parts: Part[];
+  /** Goes on with the tram of the other direction when it turns round. */
+  fleet = this.id;
   readonly display: string;
-  /** The player rides in it: it stays a vehicle, also where the ground is not loaded yet. */
-  carries = false;
 
   constructor(
     readonly line: RailLine,

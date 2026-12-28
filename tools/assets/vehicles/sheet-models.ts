@@ -4,6 +4,11 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { kindOf } from '../../../src/vehicles/kinds';
 import { repaint } from '../../../src/game/street/view';
 import { dressVehicle } from '../../../src/vehicles/paint';
+import { SHAPES } from '../../../src/traffic/stock/view';
+import { LENGTH, type PartId } from '../../../src/traffic/stock/parts';
+import { Interior } from '../../../src/traffic/rails/cabin';
+import { CABS } from '../../../src/traffic/rails/cabin/plan';
+import { roomOf } from '../../../src/traffic/rails/ride/coach';
 import { refit, withCabin } from '../../../src/vehicles/file-cabins';
 
 export { THREE };
@@ -49,6 +54,24 @@ function plain(root: THREE.Object3D, _id: string, seat = { x: -0.37, y: 0.48, z:
   return { meshes, size, mid: (box.min.z + box.max.z) / 2, tris: Math.round(tris), seat, wheel: wheel ?? root.getObjectByName('wheel_fl')?.getWorldPosition(new THREE.Vector3()) ?? { x: -0.75, y: 0.3, z: -1.3 } };
 }
 
+/** The driver's cab of a tram or train from inside, with the coach behind it. Dials and screens are plain: there is no page to draw them on. */
+export function cabOf(id: PartId) {
+  const plan = CABS[id]!;
+  const kit = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82 });
+  const cab = new Interior(plan, kit);
+  cab.root.visible = true;
+  cab.root.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    const m = mesh.material as THREE.MeshBasicMaterial | undefined;
+    if (m?.type !== 'MeshBasicMaterial') return;
+    mesh.geometry.computeVertexNormals();
+    mesh.material = new THREE.MeshStandardMaterial({ color: m.color, vertexColors: m.vertexColors, emissive: m.color, emissiveIntensity: 0.6 });
+  });
+  const coach = roomOf(id, true);
+  if (coach) cab.root.add(new THREE.Mesh(coach.geometry, kit));
+  return { ...plain(cab.root, id), eye: plan.eye };
+}
+
 /** Triangles by part, for `COUNT=1`. */
 export function countOf(id: string): string {
   const v = kindOf(id).view(null as never);
@@ -77,4 +100,27 @@ export async function fileOf(id: string, bytes: ArrayBuffer, colour?: number) {
   const file = refit(`vehicles/${id}.glb`, dressVehicle(`vehicles/${id}.glb`, await new GLTFLoader().parseAsync(all.buffer, '')));
   if (colour !== undefined) repaint(file.scene, `#${colour.toString(16).padStart(6, '0')}`);
   return plain(withCabin(`vehicles/${id}.glb`, file.scene), id);
+}
+
+/** Bodies of trams and trains coupled in a row, `<` behind an id = the other way round: loco+coach+control<. Signs are plain fields. */
+export function stockOf(row: string) {
+  const root = new THREE.Group();
+  let z = 0;
+  for (const word of row.split('+')) {
+    const id = word.replace('<', '') as PartId;
+    const body = new THREE.Group();
+    for (const [surface, g] of Object.entries(SHAPES[id](!!process.env.FAR))) {
+      const sign = { display: 0xd9e02a, rollsign: 0xc9ccc8 }[surface as string];
+      const shiny = surface === 'glass' || surface === 'paint';
+      body.add(new THREE.Mesh(g, new THREE.MeshPhysicalMaterial({
+        name: surface, color: sign ?? 0xffffff, vertexColors: sign === undefined, roughness: surface === 'glass' ? 0.04 : shiny ? 0.35 : 0.6, clearcoat: shiny ? 1 : 0,
+        ...(surface === 'lamp' ? { emissive: 0xffffff, emissiveIntensity: 1 } : {}), transparent: surface === 'name' || surface === 'number', opacity: surface === 'name' || surface === 'number' ? 0.5 : 1,
+      })));
+    }
+    body.position.z = z + LENGTH[id] / 2;
+    if (word.endsWith('<')) body.rotation.y = Math.PI;
+    z += LENGTH[id];
+    root.add(body);
+  }
+  return plain(root, row);
 }

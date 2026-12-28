@@ -504,7 +504,8 @@ Not drawn, but counted in `World.stats`: trees and points inside a building outl
 (`treesInBuildings`, `insideBuildings`) and kinds without a shape (`furniture.notDrawn`).
 Fences, walls and gates of `barriers` are drawn from `barriers/{tile}.json` (next section), with the switch
 `barriers`; without it only fences and low walls are drawn, by the street kit (`streetKit`).
-Code asks `World.surfaceAt(x, z)` for the ground class (0 = unknown).
+Code asks `World.surfaceAt(x, z)` for the ground class (0 = unknown). The map has what lies under a bridge: with the height of the
+feet or wheels as a third value, `surfaceAt(x, z, y)`, a deck and a tunnel are asphalt.
 
 ## Fences, walls, guard rails, gates: `barriers/` (optional)
 
@@ -603,6 +604,8 @@ Files are copied to `landmarks/<name>/` (models, `manifest.json`, `CREDITS.txt`)
 - Lit surfaces: material `glass` with a first texture coordinate of 4 (white), 5 (blue), 6 (red) or 7 (warm) shows the vertex colour by
   day like a plain wall and glows at night; the second coordinate is the strength (up to 7.9), negative = shiny tinted panes. No light, no
   further shader program.
+- `paving` of the landmark (area, holes, kind of street surface, scallops) is laid into `roads/<tile>/roads.glb` and
+  `terrain_hide.bin` by `landmarks/into_world.py` (`paving.py`); the game reads it as any street. A new bake of that tile's streets needs it again.
 - `terrain.points` of the landmark lower single samples of `height.bin`, so drawn ground,
   heightfield collider and `groundAt` agree.
 - The landmark's `*collision.bin` (same layout as `buildings_col.bin`, relative to the anchor)
@@ -611,7 +614,9 @@ Files are copied to `landmarks/<name>/` (models, `manifest.json`, `CREDITS.txt`)
 - Where a landmark and the bridges both set a ground sample (the passage at the school), the
   bridges' value is set first and the landmark's own floor counts.
 - Mapped barriers listed under `mapBarriersModelled` in a landmark's manifest are left out of
-  `data.json` (the model brings these walls itself).
+  `data.json` (the model brings these walls itself); `landmarks/into_world.py` takes them out of `barriers/` too.
+- `clears` of a landmark names what else goes when it comes, read by `landmarks/into_world.py` only: `points` (map ids),
+  `barriers` (an area without rule-made railings) and `trees` ([x, z] of edges of the building that were measured as trees).
 - Not used by the game yet: `placements` (street kit objects of the school yard), `lights`,
   `hooks` and `cellar` (places one can stand at; `tests/play/landmarks.spec.ts` walks them).
 - Every file must carry correct mesh boxes: `build.py` checks them since 22 December 2026, and the
@@ -628,6 +633,11 @@ uv run tools/bake/bake.py --raw $GAME_RAW --out <new world folder> --layers $GAM
 ```
 
 ## Real streets (optional)
+
+Symbols in `markings.glb` (arrows, bicycle, 30) have their uv from the left foot (0, 0) to the right head (1, 1) in the direction of
+travel; the game turns v over, because the pictures begin at their upper edge (`MARK_UV` in `src/world/streets.ts`). An arrow for
+straight on and left is `mark_arrow_straightright` with u running from 1 to 0. `tools/bake/lane_arrows.py` lays the arrows by the map's
+turn lanes over a finished world.
 
 `bake.py --roads <output folder of tools/bake/roads_geom.py>` copies, per tile, `roads.glb`,
 `markings.glb`, `collision.bin`, `edges.json` and `terrain_hide.bin` to `roads/{tile}/` next to

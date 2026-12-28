@@ -1,11 +1,24 @@
 // Fences, walls, guard rails, railings and gates (docs/contracts/world.md, `barriers/`). Behind the
 // switch `barriers`; hedges by rule go to the vegetation, bollards stay with the street furniture.
+import { isStand } from '../stops';
 import type { BarrierLine, GroundAt, Manifest, MapPoint } from '../../core/types';
-import { type BarrierFile, type BarrierPlan, handOver, planBarriers } from './plan';
-
+import * as THREE from 'three';
+import { isOn } from '../../core/switches';
+import { warmLater } from '../../core/warm';
+import { nowhere } from '../weather/warm';
+import { type BarrierFile, type BarrierPlan, handOver, inUse, planBarriers } from './plan';
 import type { BarrierLayer } from './layer';
 
 export type { BarrierLayer };
+
+// Walls and noise barriers are coloured copies that cast shadows: where the start has none, the first tile with one would bring their
+// shader. Here and not in `load`, which a world that comes tile by tile does not call.
+if (isOn('barriers')) warmLater('barriers', () => {
+  const mesh = new THREE.InstancedMesh(nowhere({ normal: 3, color: 3 }), new THREE.MeshStandardMaterial({ roughness: 0.8, vertexColors: true }), 1);
+  mesh.setColorAt(0, new THREE.Color());
+  mesh.userData.shadow = 'both';
+  return mesh;
+});
 
 export class Barriers {
   private constructor(
@@ -21,7 +34,7 @@ export class Barriers {
       here.map(async (id) => {
         const r = await fetch(`${base}/${entry.path}/${id}.json`);
         if (!r.ok) throw new Error(`barriers of ${id}: ${r.status}`);
-        return [id, (await r.json()) as BarrierFile] as const;
+        return [id, inUse(id, (await r.json()) as BarrierFile)] as const;
       }),
     );
     return new Barriers(new Map(files));
@@ -36,7 +49,7 @@ export class Barriers {
   plan(id: string, groundAt: GroundAt): BarrierPlan | null {
     const f = this.files.get(id);
     if (!f) return null;
-    const plan = planBarriers(f, groundAt);
+    const plan = planBarriers(f, groundAt, undefined, isStand);
     this.plans.set(id, plan);
     return plan;
   }

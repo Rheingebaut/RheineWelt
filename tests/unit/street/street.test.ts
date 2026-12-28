@@ -8,7 +8,7 @@ import { DARING, Daring, type DaringMe, type DaringOther } from '../../../src/ga
 import { nitroStep } from '../../../src/game/street/tuning';
 import { gearAt } from '../../../src/ui/dial';
 import { rushAt } from '../../../src/ui/speed';
-import { DEALERS, heldBack, ownedId, priceOf, repairPrice, stockOf } from '../../../src/game/street/catalogue';
+import { DEALERS, heldBack, ownable, ownedId, priceOf, repairPrice, stockOf } from '../../../src/game/street/catalogue';
 import { Health, impactLoss, powerAt, smokeAt } from '../../../src/game/street/damage';
 import { COURSES, racesFrom } from '../../../src/game/street/races/courses';
 import { RACES } from '../../../src/game/street/races/defs';
@@ -38,10 +38,11 @@ function drive(race: Race, line: Line, speed: (t: number, race: Race) => number,
 }
 
 describe('catalogue', () => {
-  it('every car and two-wheeler has a price and a dealer; boats, buses and the helicopter are not sold', () => {
+  it('every car and two-wheeler has a price and a dealer but the retired ones and two that only stand by the roundhouse; boats, buses and the helicopter are not sold', () => {
+    const gone = ['roadster', 'rally_awd', 'coupe_v6', 'coupe_biturbo', 'small_sixties', 'patrol_70s'];
     for (const k of KINDS.values()) {
       const sold = DEALERS.some((d) => stockOf(d).some((s) => s.kind.id === k.id));
-      if (k.group === 'car' || k.group === 'cycle' || k.group === 'motorbike') expect(sold, k.id).toBe(true);
+      if (k.group === 'car' || k.group === 'cycle' || k.group === 'motorbike') expect(sold, k.id).toBe(!gone.includes(k.id));
       if (k.group === 'boat' || k.group === 'air') expect(sold, k.id).toBe(false);
     }
     expect(priceOf(kindOf('bicycle'))).toBeLessThan(priceOf(kindOf('moped'))!);
@@ -49,7 +50,7 @@ describe('catalogue', () => {
   });
   it('holds the racing cars back until level 4 and the finale, and says so; without a career nothing', () => {
     const says = (id: string, level: number, champion = false) => heldBack(kindOf(id), { level, champion });
-    for (const id of ['gt_sixties', 'flat_twelve']) expect([says(id, 3), says(id, 4)]).toEqual(['erst ab Level 4', null]);
+    for (const id of ['gt_sixties', 'flat_twelve', 'sport_italian', 'gullwing']) expect([says(id, 3), says(id, 4)]).toEqual(['erst ab Level 4', null]);
     expect([says('proto_silver', 4), says('proto_silver', 4, true)]).toEqual(['erst nach dem Finale', null]);
     expect([says('wedge_v10', 1), heldBack(kindOf('proto_silver'), null)]).toEqual([null, null]);
   });
@@ -59,6 +60,15 @@ describe('catalogue', () => {
     expect(stockOf(DEALERS.find((d) => d.sign === 'bike')!).map((s) => s.kind.id)).toContain('bicycle');
     expect(stockOf(car).map((s) => s.euros)).toEqual([...stockOf(car).map((s) => s.euros)].sort((a, b) => a - b));
   });
+  it('cars no dealer has any more stay in the garage of whoever bought one, and keep their worth', () => {
+    for (const id of ['roadster', 'rally_awd', 'coupe_v6', 'coupe_biturbo']) {
+      expect(priceOf(kindOf(id)), id).toBeNull();
+      expect(ownable(id), id).toBe(true);
+      expect(repairPrice(kindOf(id), 0), id).toBeGreaterThan(1000);
+    }
+    expect(ownable('helicopter')).toBe(false);
+  });
+
   it('mending costs nothing for a sound vehicle and at most a tenth of the price', () => {
     const k = kindOf('sport');
     expect(repairPrice(k, 1)).toBe(0);

@@ -33,7 +33,10 @@ export const STEERING = {
   suv_turbo: [-0.41, 1.2, -0.36], gt_track: [-0.36, 0.72, -0.2], saloon_80s: [-0.35, 0.83, -0.2], saloon_diesel: [-0.37, 0.88, -0.24],
   mini_retro: [-0.35, 0.87, -0.24], hatch_turbo: [-0.37, 0.92, -0.32], roadster: [-0.34, 0.69, -0.02], rally_awd: [-0.36, 0.88, -0.3], coupe_v6: [-0.37, 0.76, -0.12],
   muscle_v8: [-0.38, 0.84, 0], coupe_six: [-0.37, 0.81, -0.14], coupe_biturbo: [-0.37, 0.71, -0.12], saloon_v8: [-0.39, 0.88, -0.24], wedge_v10: [-0.37, 0.6, -0.24], hatch_2000: [-0.36, 0.89, -0.28], saloon_1997: [-0.37, 0.88, -0.24],
+  hatch_gti: [-0.35, 0.87, -0.3], hatch_small: [-0.34, 0.87, -0.3], saloon_90s: [-0.36, 0.86, -0.26], estate_w8: [-0.37, 0.89, -0.28],
+  coupe_70s: [-0.34, 0.8, -0.12], sport_italian: [-0.37, 0.665, -0.24], gullwing: [-0.35, 0.765, 0.12], small_sixties: [-0.31, 0.9, -0.34], patrol_70s: [-0.43, 0.88, -0.36],
   proto_silver: [0.34, 0.62, -0.28], flat_twelve: [0.3, 0.555, -0.42], gt_sixties: [0.33, 0.58, -0.36],
+  proto_hybrid_v4: [0.24, 0.555, -0.46], proto_hybrid_v6: [0.24, 0.56, -0.46], proto_hybrid_v8: [0.25, 0.61, -0.44],
 } as const satisfies Record<string, readonly [number, number, number]>;
 const at = (id: keyof typeof STEERING): [number, number, number] => [...STEERING[id]];
 
@@ -135,6 +138,69 @@ const saloon_1997 = road({
   grip: 1.18, pull: 7_200, power: 78_000, driven: 'front', top: 220, stops: 9.8, handbrakeGrip: 0.25, powerSlide: 0, slideLimit: 0.26, steerLock: 0.68,
   lean: { roll: 0.075, pitch: 0.045 }, scaleKmh: 260, steeringWheel: at('saloon_1997'), bonnet: 1.33,
 });
+// The light angular one of the late eighties: quick on its feet, short of breath above 190.
+const hatch_gti = road({
+  id: 'hatch_gti', name: 'Karo Wabe Sechzehn', mass: 1010, size: [1.6, 0.98, 3.65], com: [0.41, -0.1], radius: 0.297, track: 1.43, wheelbase: 2.475,
+  suspension: { rest: 0.32, stiffness: 32, compression: 3.5, relaxation: 5.6, maxForce: 13_500 },
+  grip: 1.24, pull: 5_600, power: 64_000, driven: 'front', top: 208, stops: 9.6, handbrakeGrip: 0.23, powerSlide: 0, liftSlide: 0.16, slideLimit: 0.3, steerLock: 0.7,
+  lean: { roll: 0.062, pitch: 0.04 }, scaleKmh: 240, steeringWheel: at('hatch_gti'), bonnet: 1.3,
+});
+// The first car one can afford: honest, light and slow.
+const hatch_small = road({
+  id: 'hatch_small', name: 'Karo Dreikant', mass: 930, size: [1.58, 0.98, 3.4], com: [0.42, -0.1], radius: 0.282, track: 1.37, wheelbase: 2.407,
+  suspension: { rest: 0.33, stiffness: 25, compression: 3.1, relaxation: 5, maxForce: 12_500 },
+  grip: 1.06, pull: 3_750, power: 33_500, driven: 'front', top: 165, stops: 8.8, handbrakeGrip: 0.24, powerSlide: 0, slideLimit: 0.26, steerLock: 0.74,
+  lean: { roll: 0.09, pitch: 0.05 }, scaleKmh: 220, steeringWheel: at('hatch_small'), bonnet: 1.3,
+});
+// The six-cylinder saloon of the motorway's left lane: strong in front, and one feels it in the wheel.
+const saloon_90s = road({
+  id: 'saloon_90s', name: 'Rautal Sechs', mass: 1370, size: [1.64, 1.0, 4.1], com: [0.42, -0.1], radius: 0.312, track: 1.47, wheelbase: 2.637,
+  suspension: { rest: 0.34, stiffness: 29, compression: 3.3, relaxation: 5.4, maxForce: 17_000 },
+  grip: 1.24, pull: 7_600, power: 92_000, driven: 'front', top: 232, stops: 10, handbrakeGrip: 0.24, powerSlide: 0, slideLimit: 0.26, steerLock: 0.7,
+  lean: { roll: 0.062, pitch: 0.042 }, scaleKmh: 260, steeringWheel: at('saloon_90s'), bonnet: 1.31,
+});
+// Eight cylinders in a family's estate: heavy, sure on all four wheels, faster than anybody expects.
+const estate_w8 = road({
+  id: 'estate_w8', name: 'Karo Kontor Acht', mass: 1660, size: [1.68, 1.02, 4.3], com: [0.43, -0.06], radius: 0.318, track: 1.515, wheelbase: 2.703,
+  suspension: { rest: 0.35, stiffness: 31, compression: 3.6, relaxation: 5.7, maxForce: 21_000 },
+  grip: 1.36, pull: 9_300, power: 121_000, driven: 'all', top: 250, stops: 10.8, handbrakeGrip: 0.28, powerSlide: 0.18, slideLimit: 0.3, steerLock: 0.68,
+  lean: { roll: 0.056, pitch: 0.036 }, scaleKmh: 280, steeringWheel: at('estate_w8'), bonnet: 1.33,
+});
+// The poor man's sports car of 1972: light, soft, and the tail comes round when asked.
+const coupe_70s = road({
+  id: 'coupe_70s', name: 'Rautal Rochen', mass: 960, size: [1.56, 0.9, 4.0], com: [0.38, 0], radius: 0.305, track: 1.33, wheelbase: 2.43,
+  suspension: { rest: 0.33, stiffness: 25, compression: 3, relaxation: 5, maxForce: 13_500 },
+  grip: 1.12, pull: 4_600, power: 48_500, driven: 'rear', top: 188, stops: 8.6, handbrakeGrip: 0.28, powerSlide: 0.58, liftSlide: 0.18, slideLimit: 0.5, steerLock: 0.74,
+  lean: { roll: 0.085, pitch: 0.05 }, scaleKmh: 220, steeringWheel: at('coupe_70s'), bonnet: 1.2,
+});
+// The red one with the engine behind the seats: nervous, loud, quick to turn in.
+const sport_italian = road({
+  id: 'sport_italian', name: 'Fulvani Rondine', mass: 1390, size: [1.78, 0.8, 3.95], com: [0.36, 0.16], radius: 0.325, track: 1.6, wheelbase: 2.6,
+  suspension: { rest: 0.3, stiffness: 43, compression: 4.5, relaxation: 6.3, maxForce: 24_000 },
+  grip: 1.64, pull: 10_300, power: 156_500, driven: 'rear', top: 298, stops: 12.4, handbrakeGrip: 0.35, powerSlide: 0.5, liftSlide: 0.28, slideLimit: 0.44, steerLock: 0.6,
+  lean: { roll: 0.028, pitch: 0.02 }, scaleKmh: 340, steeringWheel: at('sport_italian'), bonnet: 1.08,
+});
+// Silver, 1954: a racing engine in a coupé on narrow tyres. Fast in a line, and one has to ask it nicely for a bend.
+const gullwing = road({
+  id: 'gullwing', name: 'Filder Silberschwinge', mass: 1295, size: [1.66, 0.82, 4.1], com: [0.4, 0.04], radius: 0.335, track: 1.41, wheelbase: 2.4,
+  suspension: { rest: 0.34, stiffness: 27, compression: 3.2, relaxation: 5.2, maxForce: 18_000 },
+  grip: 1.2, pull: 5_900, power: 94_500, driven: 'rear', top: 250, stops: 9, handbrakeGrip: 0.3, powerSlide: 0.6, liftSlide: 0.34, slideLimit: 0.52, steerLock: 0.66,
+  lean: { roll: 0.075, pitch: 0.05 }, scaleKmh: 280, steeringWheel: at('gullwing'), bonnet: 1.18,
+});
+// Round, cream, engine in the tail: it runs and runs, only not fast.
+const small_sixties = road({
+  id: 'small_sixties', name: 'Karo Kugel', mass: 780, size: [1.42, 1.0, 3.5], com: [0.41, 0.14], radius: 0.325, track: 1.31, wheelbase: 2.4,
+  suspension: { rest: 0.35, stiffness: 21, compression: 2.7, relaxation: 4.6, maxForce: 11_500 },
+  grip: 0.98, pull: 2_700, power: 21_000, driven: 'rear', top: 128, stops: 7.4, handbrakeGrip: 0.3, powerSlide: 0.22, liftSlide: 0.3, slideLimit: 0.4, steerLock: 0.76,
+  lean: { roll: 0.11, pitch: 0.06 }, scaleKmh: 160, steeringWheel: at('small_sixties'), bonnet: 1.28,
+});
+// An American patrol car of 1974, long out of service: a ship with a big V8 and brakes from another age.
+const patrol_70s = road({
+  id: 'patrol_70s', name: 'Harlan Sheriff', mass: 1980, size: [1.92, 0.96, 5.1], com: [0.44, -0.08], radius: 0.352, track: 1.63, wheelbase: 3.1,
+  suspension: { rest: 0.4, stiffness: 18, compression: 2.4, relaxation: 4, maxForce: 24_000 },
+  grip: 1.06, pull: 10_550, power: 114_500, driven: 'rear', top: 208, stops: 7.8, handbrakeGrip: 0.27, powerSlide: 0.6, slideLimit: 0.5, steerLock: 0.66,
+  lean: { roll: 0.13, pitch: 0.075 }, scaleKmh: 240, steeringWheel: at('patrol_70s'), bonnet: 1.3,
+});
 // Racing cars. The box stands as high above the road as that of any other car, though the metal is drawn lower: kerbs, rails
 // and ramps are no obstacle. What the air adds to their grip is in racer.ts.
 const proto_silver = road({
@@ -156,9 +222,29 @@ const gt_sixties = road({
   grip: 1.55, pull: 7_700, power: 225_000, driven: 'rear', top: 320, stops: 12, handbrakeGrip: 0.34, powerSlide: 0.42, liftSlide: 0.1, slideLimit: 0.42, steerLock: 0.62,
   lean: { roll: 0.05, pitch: 0.036 }, scaleKmh: 340, steeringWheel: at('gt_sixties'), bonnet: 1.04,
 });
+// Three hybrid prototypes of the 2010s and later. The pull here is the engine's alone; what the electric motor adds is in hybrid/drive.ts.
+const proto_hybrid_v4 = road({
+  id: 'proto_hybrid_v4', name: 'Falkner Neun Hybrid', mass: 945, size: [1.84, 0.56, 4.2], com: [0.31, 0.12], radius: 0.352, track: 1.58, wheelbase: 2.95,
+  suspension: { rest: 0.3, stiffness: 52, compression: 5.5, relaxation: 7.3, maxForce: 25_000 },
+  grip: 2.05, pull: 8_600, power: 270_000, driven: 'rear', top: 335, stops: 21, handbrakeGrip: 0.42, powerSlide: 0.26, liftSlide: 0.1, slideLimit: 0.28, steerLock: 0.55,
+  lean: { roll: 0.009, pitch: 0.009 }, scaleKmh: 360, steeringWheel: at('proto_hybrid_v4'), bonnet: 1.0,
+});
+const proto_hybrid_v6 = road({
+  id: 'proto_hybrid_v6', name: 'Aokawa Raijin Hybrid', mass: 950, size: [1.84, 0.56, 4.2], com: [0.31, 0.1], radius: 0.352, track: 1.58, wheelbase: 2.95,
+  suspension: { rest: 0.3, stiffness: 52, compression: 5.5, relaxation: 7.3, maxForce: 25_000 },
+  grip: 2.05, pull: 8_300, power: 262_000, driven: 'rear', top: 330, stops: 21, handbrakeGrip: 0.42, powerSlide: 0.22, liftSlide: 0.08, slideLimit: 0.26, steerLock: 0.55,
+  lean: { roll: 0.009, pitch: 0.009 }, scaleKmh: 360, steeringWheel: at('proto_hybrid_v6'), bonnet: 1.0,
+});
+// Bigger and heavier, with a real eight-cylinder: more engine, less electricity, and the tail has to be watched.
+const proto_hybrid_v8 = road({
+  id: 'proto_hybrid_v8', name: 'Ammer Acht Hybrid', mass: 1100, size: [1.92, 0.6, 4.5], com: [0.33, 0.14], radius: 0.358, track: 1.64, wheelbase: 3.15,
+  suspension: { rest: 0.3, stiffness: 48, compression: 5.3, relaxation: 7.1, maxForce: 27_000 },
+  grip: 1.95, pull: 10_000, power: 330_000, driven: 'rear', top: 340, stops: 19.5, handbrakeGrip: 0.41, powerSlide: 0.34, liftSlide: 0.12, slideLimit: 0.32, steerLock: 0.56,
+  lean: { roll: 0.012, pitch: 0.012 }, scaleKmh: 360, steeringWheel: at('proto_hybrid_v8'), bonnet: 1.06,
+});
 
 export const CAR_PROFILES = {
   suv_turbo, gt_track, saloon_80s, saloon_diesel,
-  mini_retro, hatch_turbo, roadster, rally_awd, coupe_v6, muscle_v8, coupe_six, coupe_biturbo, saloon_v8, wedge_v10, hatch_2000, saloon_1997,
-  proto_silver, flat_twelve, gt_sixties,
+  mini_retro, hatch_turbo, roadster, rally_awd, coupe_v6, muscle_v8, coupe_six, coupe_biturbo, saloon_v8, wedge_v10, hatch_2000, saloon_1997, hatch_gti, hatch_small, saloon_90s, estate_w8, coupe_70s, sport_italian, gullwing, small_sixties, patrol_70s,
+  proto_silver, flat_twelve, gt_sixties, proto_hybrid_v4, proto_hybrid_v6, proto_hybrid_v8,
 } as const;

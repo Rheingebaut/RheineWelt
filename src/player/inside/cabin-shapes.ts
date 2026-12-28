@@ -36,16 +36,30 @@ function arch(w: number, h: number, low: number): [number, number][] {
   return [[-w, -low], [-w, -low * 0.5], ...over, [w, -low * 0.5], [w, -low]];
 }
 
-/** Metres; the face of the instruments is the plane z = 0, seen from +z. */
-export function fineHood(wide: number, high: number, dials: readonly Dial[], field: readonly [number, number, number, number], switches: boolean): THREE.Group {
+/** Metres; the face of the instruments is the plane z = 0, seen from +z. The hide over it and the shelf below. */
+function shell(s: Sketch, wide: number, high: number, switches: boolean): THREE.Shape {
   const [w, h, low] = [wide / 2 + 0.012, high / 2 + 0.012, high / 2 + 0.006];
-  const s = new Sketch();
   // [depth, how much larger than the opening]
   const rows = ([[-0.11, 0.024], [-0.05, 0.02], [0.03, 0.014], [0.052, 0.009], [0.058, 0.004], [0.056, -0.0005], [0.03, -0.002], [0.0, -0.003]] as const).map(([z, more]) =>
     arch(w + more, h + more, low).map(([x, y]): V3 => [x, y, z > 0 ? z * (0.3 + 0.7 * Math.max(0, y / h)) : z]));
   s.add(FINE.hide, sheet(rows, true));
+  s.box(FINE.shell, [wide + 0.05, 0.016, 0.07], [0, -low - 0.004, -0.024], undefined, 0.007, 3);
+  if (switches) for (let i = 0; i < 4; i++) s.box(FINE.shell, [0.026, 0.034, 0.014], [wide / 2 + 0.056 + (i % 2) * 0.034, 0.02 - Math.floor(i / 2) * 0.045, -0.002], undefined, 0.004);
+  return new THREE.Shape(arch(w, h, low).map(([x, y]) => new THREE.Vector2(x, y)));
+}
+
+/** The hood of a car whose instruments are a panel of its own (cluster.ts), and a dark ground behind that. */
+export function clusterHood(wide: number, high: number, deep: number): THREE.Group {
+  const s = new Sketch();
+  s.add(FINE.shell, new THREE.ShapeGeometry(shell(s, wide, high, false), 30), [0, 0, -deep]);
+  return s.build('hood');
+}
+
+/** The same with a plate for the plain dials of dials.ts. */
+export function fineHood(wide: number, high: number, dials: readonly Dial[], field: readonly [number, number, number, number], switches: boolean): THREE.Group {
+  const s = new Sketch();
   // the plate before the dials, with a sunk ring for each of them
-  const plate = new THREE.Shape(arch(w, h, low).map(([x, y]) => new THREE.Vector2(x, y)));
+  const plate = shell(s, wide, high, switches);
   const [fx, fy, fw, fh] = field;
   const hole = new THREE.Path();
   hole.moveTo(fx - fw / 2, fy - fh / 2).lineTo(fx - fw / 2, fy + fh / 2 + LAMPS.high + 0.005).lineTo(fx + fw / 2, fy + fh / 2 + LAMPS.high + 0.005).lineTo(fx + fw / 2, fy - fh / 2).closePath();
@@ -56,8 +70,6 @@ export function fineHood(wide: number, high: number, dials: readonly Dial[], fie
     s.add(FINE.deep, new THREE.CylinderGeometry(d.r * 1.07, d.r * 1.03, 0.012, 48, 1, true).rotateX(Math.PI / 2).scale(-1, 1, 1), [d.x, d.y, 0.006]);
     s.add(FINE.satin, new THREE.TorusGeometry(d.r * 1.075, 0.0011, 8, 56), [d.x, d.y, 0.0122]);
   }
-  s.box(FINE.shell, [wide + 0.05, 0.016, 0.07], [0, -low - 0.004, -0.024], undefined, 0.007, 3);
-  if (switches) for (let i = 0; i < 4; i++) s.box(FINE.shell, [0.026, 0.034, 0.014], [wide / 2 + 0.056 + (i % 2) * 0.034, 0.02 - Math.floor(i / 2) * 0.045, -0.002], undefined, 0.004);
   return s.build('hood');
 }
 

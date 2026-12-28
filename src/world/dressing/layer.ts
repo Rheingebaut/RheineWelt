@@ -3,7 +3,8 @@
 // in the picture (and those close by, whose shadows fall into it). Every copy keeps its id: it can
 // be taken out or moved on its own.
 import * as THREE from 'three';
-import { LAYER_DETAIL, LAYER_SHADOW_FAR } from '../look';
+import { inMirrors, mirrorView, notInMirrors } from '../mirror-view';
+import { LAYER_DETAIL, LAYER_SHADOW_FAR, LAYER_SHADOW_MIDDLE, LAYER_SHADOW_NEAR } from '../look';
 
 /** One look of a model at a range of distances. */
 export interface LayerLevel {
@@ -16,6 +17,8 @@ export interface LayerModel {
   levels: LayerLevel[];
   /** Simple shape that throws the shadow in the far bands. */
   caster?: THREE.BufferGeometry;
+  /** `low`: the simple shape is too small for the farthest band. `slender`: it throws the shadow in the nearest band as well, where that of a far lamp may end. */
+  throws?: 'low' | 'slender';
   /** Metres from the foot to the farthest point. */
   radius: number;
 }
@@ -55,6 +58,8 @@ const MOVE = 0.6;
 const TURN = Math.cos((2 * Math.PI) / 180);
 /** Reach of the far shadow stand-ins, and how far the camera moves before they are listed anew. */
 const CASTER_REACH = 190;
+/** Reach of the low ones: the middle band ends before it, also after the next move. */
+const LOW_REACH = 75;
 const CASTER_MOVE = 10;
 const SQUARE = 40;
 
@@ -85,6 +90,8 @@ export class InstanceLayer {
   readonly group = new THREE.Group();
   /** Scales every distance (quality setting). */
   reach = 1;
+  /** Metres up to which the first level is drawn, whatever `reach` says; 0 = as the model has it. */
+  first = 0;
   readonly stats = { copies: 0, meshes: 0, drawn: 0, updateMs: 0 };
   private models: Kind[] = [];
   private number = new Map<string, number>();
@@ -97,14 +104,19 @@ export class InstanceLayer {
   private look = new THREE.Vector3();
   private casterEye = new THREE.Vector3(Infinity, 0, 0);
   private planes = new THREE.Frustum();
+  private mirrors = 0;
+  private unhide: () => void;
   private fov = 0;
   private lastReach = 1;
+  private lastFirst = 0;
   private stale = true;
   private static M = new THREE.Matrix4();
   private static V = new THREE.Vector3();
 
   constructor(private name: string, private known: ReadonlyMap<string, LayerModel>, private extra: { name: string; size: number } | null = null) {
     this.group.name = name;
+    // what is only in a mirror has its simplest level
+    this.unhide = notInMirrors(() => (mirrorView.apart ? this.models.flatMap((m) => m.lists.slice(0, -1).flatMap((l) => l.map((i) => i.mesh))) : []));
   }
 
   private list(geometry: THREE.BufferGeometry, material: THREE.Material, shadow: string, label: string, layer: number, room: number, depth?: THREE.Material): List {
@@ -170,8 +182,9 @@ export class InstanceLayer {
     const room = old ? Math.max(count, old.room * 2) : count;
     if (old) this.free(old);
     const lists = m.levels.map((l, i) => l.parts.map((p) => this.list(p.geometry, p.material, p.material.transparent && l.shadow === 'both' ? 'none' : l.shadow, `${id}:${i}`, LAYER_DETAIL, room, p.depth)));
-    const caster = m.caster ? this.list(m.caster, CASTER, 'cast', `shadow ${id}`, LAYER_SHADOW_FAR, room) : null;
+    const caster = m.caster ? this.list(m.caster, CASTER, 'cast', `shadow ${id}`, m.throws === 'low' ? LAYER_SHADOW_MIDDLE : LAYER_SHADOW_FAR, room) : null;
     if (caster) caster.mesh.castShadow = true;
+    if (m.throws === 'slender') caster?.mesh.layers.enable(LAYER_SHADOW_NEAR);
     const kind: Kind = { model: m, levels: m.levels, lists, caster, most: Math.max(...m.levels.map((l) => l.to)), count, room };
     if (n === undefined) {
       this.number.set(id, this.models.length);
@@ -234,6 +247,7 @@ export class InstanceLayer {
 
   /** Frees all lists; the models' points belong to whoever made them. */
   dispose(): void {
+    this.unhide();
     for (const k of this.models) this.free(k);
     this.models = [];
     this.number.clear();
@@ -267,6 +281,12 @@ export class InstanceLayer {
     c.item.matrix.copy(matrix);
     [c.x, c.y, c.z] = [matrix.elements[12]!, matrix.elements[13]!, matrix.elements[14]!];
     this.stale = true;
+    if (this.models[c.model]!.caster) this.casterEye.x = Infinity; // its shadow falls with it
+  }
+
+  /** Something changed in the copies' own data: the lists are filled anew. */
+  touch(): void {
+    this.stale = true;
   }
 
   /** Ids of the copies standing within `r` metres of a point. */
@@ -279,13 +299,15 @@ export class InstanceLayer {
     const eye = InstanceLayer.V.setFromMatrixPosition(camera.matrixWorld);
     const e = camera.matrixWorld.elements;
     const turned = -e[8]! * this.look.x - e[9]! * this.look.y - e[10]! * this.look.z;
-    if (!this.stale && turned > TURN && eye.distanceToSquared(this.eye) < MOVE * MOVE && this.fov === camera.projectionMatrix.elements[5] && this.reach === this.lastReach) return;
+    if (!this.stale && this.mirrors === mirrorView.turn && turned > TURN && eye.distanceToSquared(this.eye) < MOVE * MOVE && this.fov === camera.projectionMatrix.elements[5] && this.reach === this.lastReach && this.first === this.lastFirst) return;
     const t0 = performance.now();
     this.stale = false;
+    this.mirrors = mirrorView.turn;
     this.eye.copy(eye);
     this.look.set(-e[8]!, -e[9]!, -e[10]!);
     this.fov = camera.projectionMatrix.elements[5]!;
     this.lastReach = this.reach;
+    this.lastFirst = this.first;
     this.planes.setFromProjectionMatrix(InstanceLayer.M.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const casters = eye.distanceToSquared(this.casterEye) > CASTER_MOVE * CASTER_MOVE;
     if (casters) this.casterEye.copy(eye);
@@ -326,7 +348,7 @@ export class InstanceLayer {
       const m = this.models[c.model]!;
       const [dx, dy, dz] = [c.x - eye.x, c.y - eye.y, c.z - eye.z];
       const d2 = dx * dx + dy * dy + dz * dz;
-      if (casters && m.caster && d2 < CASTER_REACH * CASTER_REACH) put(m.caster, c);
+      if (casters && m.caster && d2 < (m.model.throws === 'low' ? LOW_REACH * LOW_REACH : CASTER_REACH * CASTER_REACH)) put(m.caster, c);
       const most = m.most * this.reach * 1.05;
       if (d2 > most * most) {
         c.level = -1;
@@ -341,11 +363,16 @@ export class InstanceLayer {
           const p = planes[i]!;
           out = p.normal.x * c.x + p.normal.y * c.y + p.normal.z * c.z + p.constant < -r;
         }
-        if (out) continue;
+        if (out) {
+          if (!inMirrors(c.x, c.z, c.radius, IN_MIRRORS)) continue;
+          c.level = m.levels.length - 1; // the simplest is enough there
+          this.drawn++;
+          this.rest.push(c);
+          continue;
+        }
       }
       // a copy keeps its level until it is 5 % beyond the border, so that nothing flickers
-      let level = m.levels.findIndex((l, i) => d < l.to * this.reach * (c.level === i ? 1.05 : 1));
-      if (c.level >= 0 && level > c.level && d < m.levels[c.level]!.to * this.reach * 1.05) level = c.level;
+      const level = m.levels.findIndex((l, i) => d < (i === 0 && this.first > 0 ? this.first : l.to * this.reach) * (c.level === i ? 1.05 : 1));
       c.level = level;
       if (level < 0) continue;
       this.drawn++;
@@ -354,6 +381,9 @@ export class InstanceLayer {
     }
   }
 }
+
+/** Metres up to which street furniture is in the mirrors. */
+const IN_MIRRORS = 50;
 
 const CASTER = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
 

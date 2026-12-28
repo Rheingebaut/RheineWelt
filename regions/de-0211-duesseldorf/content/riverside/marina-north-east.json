@@ -1,0 +1,18 @@
+{
+ "id": "marina-north-east",
+ "tile": "-15_-15",
+ "about": "Goes on from marina-north.",
+ "line": [
+  [-7500.0, -7434.84, 35.84, 7.5],
+  [-7487.45, -7439.8, 35.84, 7.5],
+  [-7476.91, -7444.26, 35.84, 7.5],
+  [-7465.91, -7449.13, 35.84, 7.5],
+  [-7454.87, -7453.94, 35.84, 7.5],
+  [-7443.64, -7458.49, 35.84, 7.5],
+  [-7432.47, -7463.07, 35.84, 7.5],
+  [-7421.15, -7467.61, 35.84, 7.5],
+  [-7409.73, -7471.8, 35.84, 7.5]
+ ],
+ "plain": true, "keeps": true, "foot": 35.84, "edge": 35.78, "water": 28.8, "reach": 7.5, "deck": 0, "fall": 0, "quayWall": true, "wing": 0, "trees": [], "rail": true, "kit": true, "rocks": 0, "paving": "red", "toe": 3,
+ "bars": [], "ships": [], "flights": [], "bollards": [9.0, 35.0, 61.0, 87.0], "joins": ["marina-north", null], "seams": [false, false], "wings": [false, false]
+}

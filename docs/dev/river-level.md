@@ -22,7 +22,11 @@ water and everything else that asks for the ground needs no knowledge of the lev
 
 - `groundAt`, `standAt`: the surface now. `World.builtAt`: the ground as surveyed, for what is built or planted there.
 - `Water.at`, `depth`, `bank`, `current` and `World.surfaceAt` follow the level. The map's outlines count only where the level has nothing to say.
+- `level.now.river.built(x, z)`: the bed where the game has laid stones of its own, set once at the start (`riverside/low-water.ts`).
 - `level.now.water(x, z)`: metres of water; below 0 dry bed, or bank by which it is above the water; `null` = the level does not matter there.
+- These ask by the map alone, and the map has water under every bridge. For whoever stands or drives there, give the height of the feet or wheels:
+  `World.surfaceAt(x, z, y)` and `gripAt(x, z, y)` (a deck or a tunnel is asphalt, over a meadow too), `World.clearOfWater(x, z, y)` (deck, quay, promenade or
+  tunnel: not in the water), and `depthFor` in `src/water/depth.ts` for the metres of water. `Water.current` is only for what is in the water.
 
 ## What the town does at high water
 

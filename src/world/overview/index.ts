@@ -7,13 +7,16 @@
 // in worker.ts. three.js calls `update(camera)` once per picture because of `isLOD`.
 import * as THREE from 'three';
 import type { GroundAt } from '../../core/types';
+import type { Field } from '../fields/data';
+import { fieldsShown } from '../fields/tiles';
 import { read } from '../files';
 import { still } from '../meshes';
 import { crownGeometry, farCrownGeometry } from './crown';
 import { snapBorder, type MeshData, type OverviewManifest, type OverviewTileInfo } from './format';
 import type { RiverLevel } from '../../water/level';
 import { riverTint } from '../../water/level/tint';
-import { farBlocks, farEnd, farGround, farLand, farTrees, farWater, treeEnd } from './materials';
+import { farBlocks, farEnd, farGround, farLand, farTrees, farWater, TO_HORIZON, treeEnd } from './materials';
+import { loadLand } from './land';
 import { FAR, aloft, dropTile, photoBudget, photoBytes, photoSize, tileDistance, wantedTiles, type FarQuality, type FarSpec } from './rules';
 import { facingUp } from './skyline';
 import type { FarAnswer, FarRequest } from './worker';
@@ -24,6 +27,8 @@ interface Tile {
   ground: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
   trees: THREE.InstancedMesh | null;
   px: number;
+  /** Are the farm fields in its photo? */
+  painted: boolean;
 }
 
 interface WaterPiece {
@@ -81,7 +86,7 @@ export class Overview extends THREE.Object3D {
   private worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
   private ticket = 0;
   /** What is on its way: ticket → tile and photo size. */
-  private pending = new Map<number, { info: OverviewTileInfo; px: 256 | 512; shapes: boolean }>();
+  private pending = new Map<number, { info: OverviewTileInfo; px: 256 | 512; shapes: boolean; painted: boolean }>();
   private arrived: FarAnswer[] = [];
   private failed = new Map<string, number>();
   private blocksMaterial = farBlocks();
@@ -99,11 +104,17 @@ export class Overview extends THREE.Object3D {
   private viewMatrix = new THREE.Matrix4();
   private box = new THREE.Box3();
   private worstMs = 0;
+  /** A photo is being laid out (src/photo/): what has come is shown at once, whatever a picture then costs. */
+  hurry = false;
   private errors = 0;
+
+  /** The farm fields that reach into a tile (switch `fields`): painted into its photo. Set before the first tile is asked for. */
+  farm: ((x0: number, z0: number) => Field[]) | null = null;
 
   static async create(base: string, renderer: THREE.WebGLRenderer | null, groundAt: GroundAt): Promise<Overview> {
     const json = async (name: string): Promise<unknown> => (await read(`${base}/${name}`)).json();
-    const [manifest, water] = await Promise.all([json('manifest.json'), json('water.json')]);
+    const land = TO_HORIZON ? loadLand().catch((e: unknown) => console.warn('overview: no map of the far land', e)) : null;
+    const [manifest, water] = await Promise.all([json('manifest.json'), json('water.json'), land]);
     return new Overview(base, manifest as OverviewManifest, (water as { water: { tile: string; y: number; rings: number[][] }[] }).water, renderer, groundAt);
   }
 
@@ -200,10 +211,12 @@ export class Overview extends THREE.Object3D {
 
   update(camera: THREE.Camera): void {
     const now = performance.now();
-    if (this.arrived.length && now - this.lastTile > 1000 / (this.air ? AIR.perSecond : PER_SECOND)) {
+    if (this.arrived.length && (this.hurry || now - this.lastTile > 1000 / (this.air ? AIR.perSecond : PER_SECOND))) {
       this.lastTile = now;
-      this.take(this.arrived.shift()!);
-      this.worstMs = Math.max(this.worstMs, performance.now() - now);
+      do this.take(this.arrived.shift()!);
+      while (this.hurry && this.arrived.length);
+      if (this.hurry) this.pick(camera);
+      else this.worstMs = Math.max(this.worstMs, performance.now() - now);
     } else if (now - this.lastPick > 200) {
       this.lastPick = now;
       this.pick(camera);
@@ -250,12 +263,12 @@ export class Overview extends THREE.Object3D {
     // missing tiles first, then photos in the wrong size
     for (const shapes of [true, false]) {
       for (const info of this.picked) {
-        if (this.pending.size >= (this.air ? AIR.inFlight : IN_FLIGHT)) break;
+        if (this.pending.size >= (this.air || this.hurry ? AIR.inFlight : IN_FLIGHT)) break;
         const t = this.tiles.get(info.id);
         if (!!t === shapes || busy.has(info.id) || (this.failed.get(info.id) ?? 0) > 2) continue;
         const least = this.kept.get(info.id);
         const px = least ? (Math.max(least, t?.px ?? 0) as 256 | 512) : photoSize(tileDistance(info, eye.x, eye.z), this.spec, t?.px ?? 0);
-        if (shapes || t!.px !== px) this.request(info, px, shapes);
+        if (shapes || t!.px !== px || (t!.painted !== fieldsShown() && this.farm?.(info.x0, info.z0).length)) this.request(info, px, shapes);
       }
     }
     this.fillLand();
@@ -263,8 +276,9 @@ export class Overview extends THREE.Object3D {
 
   private request(info: OverviewTileInfo, px: 256 | 512, shapes: boolean): void {
     const ticket = ++this.ticket;
-    this.pending.set(ticket, { info, px, shapes });
-    const q: FarRequest = { ticket, url: new URL(`${this.base}/${info.id}`, location.href).href, x0: info.x0, z0: info.z0, px, shapes };
+    const painted = fieldsShown();
+    this.pending.set(ticket, { info, px, shapes, painted });
+    const q: FarRequest = { ticket, url: new URL(`${this.base}/${info.id}`, location.href).href, x0: info.x0, z0: info.z0, px, shapes, ...(this.farm && painted && { fields: this.farm(info.x0, info.z0) }) };
     this.worker.postMessage(q);
   }
 
@@ -286,6 +300,7 @@ export class Overview extends THREE.Object3D {
       m.map!.dispose();
       m.map = photo;
       old.px = p.px;
+      old.painted = p.painted;
       return;
     }
     const group = new THREE.Group();
@@ -314,7 +329,7 @@ export class Overview extends THREE.Object3D {
     }
     group.visible = !this.detailed.has(p.info.id);
     group.matrixAutoUpdate = false;
-    const tile: Tile = { info: p.info, group, ground, trees, px: p.px };
+    const tile: Tile = { info: p.info, group, ground, trees, px: p.px, painted: p.painted };
     this.join(tile);
     this.tiles.set(p.info.id, tile);
     this.add(group);

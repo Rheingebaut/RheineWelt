@@ -1,5 +1,6 @@
 // Christmas markets (switch `xmas`). A market is built when the player comes near and thrown away when
 // he leaves: far away it costs one distance per picture. Where the world has no ground it does not appear.
+import { streetOf } from '../lids';
 import * as THREE from 'three';
 import { compassToHeading } from '../../core/coords';
 import type { Physics } from '../../player/physics';
@@ -9,6 +10,7 @@ import { geometryOf } from '../meshes';
 import { seedOf, warmUp } from '../night/dark';
 import { lampHeads, onlyWhenDark } from '../night/glow';
 import { Puffs } from '../weather/puffs';
+import type { Events } from '../../core/events';
 import type { World } from '../world';
 import { buildMarket, type Built } from './build';
 import { marketMaterial, PICTURE } from './look';
@@ -31,6 +33,8 @@ const PEOPLE = 110;
 const BREATH = 14;
 /** Milliseconds per picture for putting one up. */
 const BUILD_MS = 3;
+/** Metres to a market within which a photo shows mugs, price cards and the like. */
+const FINE = 60;
 const CASTER = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
 
 /** Turns the cold ground of the evening warm: it multiplies what is there, red more than blue, and adds next to nothing. */
@@ -54,7 +58,8 @@ interface Standing {
   body: THREE.Mesh;
   rotors: { mesh: THREE.Mesh; turns: number }[];
   /** Turns the big wheel on by this many seconds. */
-  roll: ((dt: number) => void) | null;
+  /** Turns the big wheel on; returns how far it has come, radians. */
+  roll: ((dt: number) => number) | null;
   /** Where steam rises: x, y, z, how much, in turn. */
   steam: number[];
   lot: Lot | null;
@@ -106,18 +111,41 @@ export class Markets {
   }
 
   private photo = false;
-  /** For pictures only: puts the markets up again with far more detail (photo.ts), or as they are played. */
-  forPhoto(on: boolean): void {
+  /** Where the last picture was taken from. */
+  private eye = { x: Infinity, z: 0 };
+  /** How far the wheel and whatever else turns has come, by market: one that is put up again goes on from there. */
+  private turned = new Map<string, number[]>();
+  /** For pictures only: puts the markets up again with far more detail (photo.ts), or as they are played. `within`: only those so many metres from the eye. */
+  forPhoto(on: boolean, within = Infinity): void {
     if (on === this.photo) return;
     this.photo = on;
     for (const o of this.list) {
+      const fine = on && Math.hypot(this.eye.x - o.x, this.eye.z - o.z) - o.r < within;
+      if (o.here && o.fine === fine) continue;
+      o.fine = fine;
+      if (o.here) this.turned.set(o.place.id, [o.here.roll?.(0) ?? 0, ...o.here.rotors.map((r) => r.mesh.rotation.y)]);
+      o.again = o.here !== null;
       if (o.here) this.strike(o.place, o.here);
       o.here = o.coming = null;
     }
   }
 
+  /** The markets a photo shows are put up in detail first, and as they are played again after it (docs/dev/photo-mode.md). */
+  onPhotos(events: Events): void {
+    events.on('photo.begin', ({ wait }) => {
+      const shown = this.list.filter((o) => o.here);
+      if (!shown.length) return;
+      this.forPhoto(true, FINE);
+      wait(new Promise<void>((ready) => {
+        const look = (): void => void (!this.photo || shown.every((o) => o.here) ? ready() : setTimeout(look, 30));
+        look();
+      }));
+    });
+    events.on('photo.end', () => this.forPhoto(false));
+  }
+
   private entry(place: MarketPlace, open: () => boolean) {
-    return { place, open, ...extent(place), here: null as Standing | null, coming: null as ReturnType<Markets['raise']> | null };
+    return { place, open, ...extent(place), here: null as Standing | null, coming: null as ReturnType<Markets['raise']> | null, /** It stood a moment ago: put up in one go. */ again: false, /** With what only a photo shows. */ fine: this.photo };
   }
 
   /** Stalls of another part (the concert) stand like a market until the returned function takes them away. */
@@ -138,6 +166,7 @@ export class Markets {
 
   /** Once per picture. */
   update(eye: { x: number; z: number }, dt: number): void {
+    this.eye = { x: eye.x, z: eye.z };
     let built = false;
     const step = Math.min(dt, 0.1);
     this.steam.update(step);
@@ -154,15 +183,16 @@ export class Markets {
           continue;
         }
         if (built) continue;
-        if (!o.coming && away < COMES && parts(o.place).every((p) => this.world.isLoaded(p.x, p.z) && this.world.standAt(p.x, p.z) !== null)) o.coming = this.raise(o.place, o);
+        if (!o.coming && (away < COMES || o.again) && parts(o.place).every((p) => this.world.isLoaded(p.x, p.z) && streetOf(this.world)(p.x, p.z) !== null)) o.coming = this.raise(o.place, o);
         if (!o.coming) continue;
         // a few milliseconds per picture; only one market at a time. Whoever stands in the middle of it gets it at once
         built = true;
-        const until = Math.hypot(eye.x - o.x, eye.z - o.z) < o.r ? Infinity : performance.now() + BUILD_MS;
+        const until = o.again || Math.hypot(eye.x - o.x, eye.z - o.z) < o.r ? Infinity : performance.now() + BUILD_MS;
         do {
           const { done, value } = o.coming.next();
           if (!done) continue;
           o.here = value;
+          o.again = false;
           o.coming = null;
           break;
         } while (performance.now() < until);
@@ -229,10 +259,10 @@ export class Markets {
     return false;
   }
 
-  private *raise(place: MarketPlace, at: { x: number; z: number }): Generator<void, Standing> {
+  private *raise(place: MarketPlace, at: { x: number; z: number; fine: boolean }): Generator<void, Standing> {
     const { world, physics } = this;
-    const origin = { x: at.x, y: world.standAt(at.x, at.z) ?? 0, z: at.z };
-    const built = yield* buildMarket(place, origin, world.standAt, this.photo);
+    const origin = { x: at.x, y: streetOf(world)(at.x, at.z) ?? 0, z: at.z };
+    const built = yield* buildMarket(place, origin, streetOf(world), at.fine);
     yield;
     const root = new THREE.Group();
     root.name = `market ${place.id}`;
@@ -250,23 +280,26 @@ export class Markets {
     body.geometry.boundingSphere!.radius += 15;
     mesh(built.sparkle, material, 'receive', LAYER_DETAIL);
     mesh(built.caster, CASTER, 'cast', LAYER_SHADOW_FAR).castShadow = true;
-    const rotors = built.rotors.map((r) => {
+    const [rolled = 0, ...round] = this.turned.get(place.id) ?? [];
+    const rotors = built.rotors.map((r, i) => {
       const o = mesh(r.geometry, material, 'both', LAYER_DETAIL);
       o.position.set(r.x, r.y, r.z);
+      o.rotation.y = round[i] ?? 0;
       return { mesh: o, turns: r.turns };
     });
-    const roll = built.wheel ? this.wheel(built.wheel, root, material) : null;
+    const roll = built.wheel ? this.wheel(built.wheel, root, material, rolled) : null;
     const heads = lampHeads(built.halos, built.halos.filter((_, i) => i % 3 === 0).map(() => true), built.halos.filter((_, i) => i % 3 === 0).map((_, i) => 0.2 + 0.4 * seedOf(i)));
     heads.material = this.halo(heads.material as THREE.PointsMaterial);
     const pools = mesh(yield* this.pools(built.pools, origin, place.fronts), this.light, 'none', 0);
+    pools.name = 'market light';
     root.add(heads);
     root.updateMatrixWorld(true);
     yield;
     this.group.add(root);
     // the huts belong to no tile; the tables can come loose
-    physics.addObstacles(`market ${place.id}`, solids(place, world.standAt));
+    physics.addObstacles(`market ${place.id}`, solids(place, streetOf(world)));
     physics.openTile(root.name);
-    physics.addThings(root.name, tables(place, world.standAt));
+    physics.addThings(root.name, tables(place, streetOf(world)));
     const a = built.body.getAttribute('position').array as Float32Array;
     const n = built.body.getAttribute('normal').array as Int8Array;
     const here: Standing = {
@@ -279,7 +312,7 @@ export class Markets {
   }
 
   /** The big wheel: the rim turns as one mesh, the gondolas are one instanced mesh and stay upright. */
-  private wheel(w: NonNullable<Built['wheel']>, root: THREE.Group, material: THREE.Material): (dt: number) => void {
+  private wheel(w: NonNullable<Built['wheel']>, root: THREE.Group, material: THREE.Material, turn = 0): (dt: number) => number {
     const rim = new THREE.Mesh(w.rim, material);
     const cars = new THREE.InstancedMesh(w.gondola, material, GONDOLAS);
     const holder = new THREE.Group();
@@ -292,8 +325,7 @@ export class Markets {
     }
     cars.boundingSphere = new THREE.Sphere(new THREE.Vector3(), w.r + 3);
     root.add(holder);
-    let turn = 0;
-    const roll = (dt: number): void => {
+    const roll = (dt: number): number => {
       turn = (turn + dt * WHEEL_TURNS * 2 * Math.PI) % (2 * Math.PI);
       rim.rotation.z = -turn;
       rim.updateMatrix();
@@ -302,6 +334,7 @@ export class Markets {
         cars.setMatrixAt(i, this.m.makeTranslation(Math.sin(t) * w.r, Math.cos(t) * w.r, 0));
       }
       cars.instanceMatrix.needsUpdate = true;
+      return turn;
     };
     roll(0);
     return roll;
@@ -313,7 +346,7 @@ export class Markets {
       const a = compassToHeading(h.to);
       return { x: h.x - Math.sin(a) * HUT.half, z: h.z - Math.cos(a) * HUT.half };
     });
-    const all = folk(place, this.world.standAt, lights);
+    const all = folk(place, streetOf(this.world), lights);
     here.mouths = all.filter((p) => !p.path).map((p) => ({ x: p.x, y: p.y + 1.56 * p.size, z: p.z, dx: -Math.sin(p.heading), dz: -Math.cos(p.heading) }));
     here.lot = this.people!.lot(all, here.origin);
     here.root.add(here.lot.root);
@@ -351,7 +384,7 @@ export class Markets {
       const [x, z] = [box[0] + i, box[1] + k];
       if (!at.has(key)) {
         at.set(key, fall.length);
-        p.push(x - origin.x, (this.world.standAt(x, z) ?? origin.y) + 0.05 - origin.y, z - origin.z);
+        p.push(x - origin.x, (streetOf(this.world)(x, z) ?? origin.y) + 0.05 - origin.y, z - origin.z);
         fall.push(warm(x, z));
       }
       return at.get(key)!;
@@ -373,7 +406,7 @@ export class Markets {
       const first = fall.length;
       for (let i = 0; i <= n; i++) {
         const [x, z] = [ax + ux * ((i * long) / n) - uz * 0.14, az + uz * ((i * long) / n) + ux * 0.14];
-        const foot = this.world.standAt(x - uz * 0.8, z + ux * 0.8) ?? origin.y;
+        const foot = streetOf(this.world)(x - uz * 0.8, z + ux * 0.8) ?? origin.y;
         const cone = 0.62 + 0.38 * Math.cos((i / n) * Math.round(long / 4) * 2 * Math.PI);
         for (const [q, y] of rows.entries()) {
           p.push(x - origin.x, foot + y - origin.y, z - origin.z);

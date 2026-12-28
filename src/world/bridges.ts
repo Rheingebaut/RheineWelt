@@ -3,6 +3,7 @@
 // (tools/bake/bake.py --bridges) has already left the replaced solids out, set the ground and
 // added the structures' collision to the tiles; here the models are drawn, and the houses get
 // their passages cut.
+import { boulevardCarves } from './boulevard/covers';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { measureBounds } from '../core/bounds';
@@ -119,21 +120,22 @@ float qn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix
 function weather(m: THREE.MeshStandardMaterial, streaks: number, mean: THREE.Vector3 | null): void {
   m.onBeforeCompile = (s) => {
     s.uniforms.uMean = { value: mean ?? new THREE.Vector3(1, 1, 1) };
+    s.uniforms.uStreaks = { value: streaks }; // a value and not a number in the text, or each surface is a shader of its own
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec2 aDirt; varying vec2 vMask; varying vec3 vP; varying vec3 vQ;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMask = aDirt; vP = position; vQ = normal;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec2 vMask; varying vec3 vP; varying vec3 vQ; uniform vec3 uMean;\n${NOISE}`)
+      .replace('#include <common>', `#include <common>\nvarying vec2 vMask; varying vec3 vP; varying vec3 vQ; uniform vec3 uMean; uniform float uStreaks;\n${NOISE}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-        ${mean ? 'diffuseColor.rgb /= uMean; diffuseColor.rgb = clamp(diffuseColor.rgb, 0., 1.);' : ''}
+        diffuseColor.rgb = clamp(diffuseColor.rgb / uMean, 0., 1.);
         { float up = abs(normalize(vQ).y), along = vP.x * .8 + vP.z * .6;
           float slow = qn(vP.xz * .4 + vP.y) * .6 + qn(vec2(along, vP.y) * 1.9) * .4;
           diffuseColor.rgb *= .84 + .32 * slow;
           float run = qn(vec2(along * 5., vP.y * .25)) * .6 + qn(vec2(along * 17., vP.y * .6)) * .4;
           float d = vMask.x * mix(smoothstep(.32, .75, run), qn(vP.xz * 2.3) * .8, smoothstep(.5, .8, up));
-          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.34, .32, .28), clamp(d * ${streaks.toFixed(2)}, 0., 1.) * .75); }`);
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.34, .32, .28), clamp(d * uStreaks, 0., 1.) * .75); }`);
   };
-  m.customProgramCacheKey = () => `bridge${streaks}${!!mean}`;
+  m.customProgramCacheKey = () => 'bridge';
 }
 
 export class Bridges {
@@ -147,7 +149,7 @@ export class Bridges {
 
   private constructor(private base: string, readonly entry: BridgesEntry, private looks: Map<string, THREE.Material>, private edits: Map<string, BridgeEdit>, doors: readonly Carve[]) {
     this.group.name = 'bridges';
-    this.passages = new Passages([...edits.values()].flatMap((e) => e.carve).concat(doors));
+    this.passages = new Passages([...edits.values()].flatMap((e) => e.carve).concat(doors, boulevardCarves()));
     this.group.add(this.passages.samples);
   }
 
@@ -191,7 +193,14 @@ export class Bridges {
       looks.set(k, m);
     }
     const edits = new Map<string, BridgeEdit>();
-    await Promise.all(entry.tiles.map(async (t) => edits.set(t.id, (await (await fetch(`${base}/${t.id}/edit.json`)).json()) as BridgeEdit)));
+    // A tile without the file changes nothing: one missing file must not stop the whole game from loading.
+    const none = (): BridgeEdit => ({ carve: [], hideRoads: [], settle: { minDrop: 1e9, radius: 0, keep: [], drops: [] } });
+    await Promise.all(entry.tiles.map(async (t) => {
+      const r = await fetch(`${base}/${t.id}/edit.json`);
+      const json = r.ok && (r.headers.get('content-type') ?? '').includes('json');
+      if (!json) console.warn(`bridges: no edit.json for tile ${t.id}`);
+      edits.set(t.id, json ? ((await r.json()) as BridgeEdit) : none());
+    }));
     return new Bridges(base, entry, looks, edits, doors);
   }
 

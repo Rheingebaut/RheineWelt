@@ -3,6 +3,7 @@
 // house's own axes, sideways three times as dear as to the front and back: between two houses in a row the border then
 // runs straight on from the wall between them, as real ones do, also where one stands a step further back. Streets, water, public
 // green and mapped fences end a claim. Pure; the same whichever square asks.
+import { townOf } from '../../town';
 import { STREET, type Area, type Site, type SiteTile } from '../site';
 import { Surface } from '../surface-map';
 import { insideRing } from '../../lines';
@@ -21,6 +22,8 @@ export interface Door {
   nx: number;
   nz: number;
   garage: boolean;
+  /** Metres; not known where a door is made by hand. */
+  wide?: number;
 }
 
 export interface Home {
@@ -123,6 +126,8 @@ export interface PlotsInput {
   doors?: readonly Door[];
   /** Ground class at a point; 0 = unknown. */
   classAt?: (x: number, z: number) => number;
+  /** The ground is put in order (ground-reason.ts): the pedestrian zone is paved up to the walls. */
+  onePaving?: boolean;
 }
 
 /** Fills an outline: every cell whose middle lies inside. */
@@ -178,7 +183,7 @@ export const pick = (seed: number, k: number): number => {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 };
 
-export function findPlots({ site, tiles, own, doors = [], classAt }: PlotsInput): Plots {
+export function findPlots({ site, tiles, own, doors = [], classAt, onePaving }: PlotsInput): Plots {
   const n = own.x1 - own.x0 + 2 * MARGIN;
   const p: Plots = { x0: own.x0 - MARGIN, z0: own.z0 - MARGIN, n, owner: new Uint16Array(n * n), cell: new Uint8Array(n * n), homes: [] };
   const { cell, owner } = p;
@@ -192,6 +197,10 @@ export function findPlots({ site, tiles, own, doors = [], classAt }: PlotsInput)
     }
   }
   const allotments: (readonly number[][])[] = [];
+  for (const t of onePaving ? tiles : []) {
+    const town = townOf({ roads: t.roads, areas: t.areas ?? [], buildings: t.buildings, pois: t.pois });
+    if (town) for (let k = 0; k < n * n; k++) if (town(p.x0 + (k % n) + 0.5, p.z0 + Math.floor(k / n) + 0.5)) cell[k] = Cell.shut;
+  }
   for (const t of tiles) {
     for (const a of t.areas ?? []) {
       if (!a.rings[0]) continue;

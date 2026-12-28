@@ -1,5 +1,6 @@
 // The police and the paint shop as one part of the game. Everything is behind the switch
 // `blaulicht`; an error inside switches the part off for this session instead of stopping the game.
+import { copyCloth } from '../../people/cloth';
 import type * as THREE from 'three';
 import { recordOf } from '../../core/check';
 import { apart } from '../../core/coords';
@@ -9,6 +10,7 @@ import type { Place, PursuitApi } from '../../core/types';
 import type { Claims } from '../../crash/claims';
 import type { ListMenu, MenuItem } from '../menu';
 import { gateOpen, mixed, newPlate, PaintShopView, paintPrice, PAINTS, paintVehicle, PRICE } from './paintshop';
+import { bodyColour } from './describe';
 import { DAY } from './rules';
 import { Session, type Action, type SessionContext } from './session';
 import { PoliceSound } from './sound';
@@ -44,13 +46,17 @@ export function createBlaulicht(c: BlaulichtContext): Blaulicht | null {
   let made: { session: Session; view: PoliceView; shop: PaintShopView | null } | null = null;
   let broken = false;
   const sound = new PoliceSound();
-  let paint: string | null = null;
+  /** Lutz's colours by vehicle (`Session.vehicleKey`). */
+  let paints: Record<string, string> = {};
+  /** From an old save, which knows only one: for the first vehicle he is found in. */
+  let oldPaint: string | null = null;
   let wet = 0;
+  let wetOn = '';
   let coats = 0;
   let coatsLeft = 0;
   let jacketShown = 0;
-  /** In the paint shop: choosing, or the seconds of darkness while he paints. */
-  let inside: { turn: number; dark: number; then: (() => void) | null; shown: string } | null = null;
+  /** In the paint shop: choosing, or the seconds of darkness while he paints. `before`: the colour he came with; `tried`: he has looked at another one. */
+  let inside: { turn: number; dark: number; then: (() => void) | null; shown: string; before: string | null; tried?: boolean } | null = null;
 
   // the world has no bounds and no ground before it is loaded, so everything is made at the first use
   const parts = (): NonNullable<typeof made> => {
@@ -69,6 +75,13 @@ export function createBlaulicht(c: BlaulichtContext): Blaulicht | null {
   const shopPlace = (): Place | null => (isOn('paintShop') && content.places.get(SHOP)) || null;
   const hexOf = (id: string): string => PAINTS.find((p) => p.id === id)!.hex;
 
+  function paintNow(): string | null {
+    const key = parts().session.vehicleKey();
+    if (oldPaint && player.vehicleNow?.()) [paints[key], oldPaint] = [oldPaint, null];
+    return paints[key] ?? null;
+  }
+  const wetNow = (): number => (parts().session.vehicleKey() === wetOn ? wet : 0);
+
   function open(): boolean {
     const { session } = parts();
     const p = player.getPosition();
@@ -77,10 +90,13 @@ export function createBlaulicht(c: BlaulichtContext): Blaulicht | null {
   }
 
   function leave(): void {
+    const { before, tried } = inside ?? {};
     inside = null;
     parts().shop?.show(false);
     player.setCamera(null);
-    if (paint) paintVehicle(player.drawn().vehicle, hexOf(paint), wet);
+    const paint = paintNow();
+    const hex = paint ? hexOf(paint) : tried ? before : null; // what he only looked at comes off again
+    if (hex) paintVehicle(player.drawn().vehicle, hex, wetNow());
   }
 
   function enter(): void {
@@ -89,11 +105,11 @@ export function createBlaulicht(c: BlaulichtContext): Blaulicht | null {
     const place = content.place(SHOP);
     player.placeCar(place.x, place.z, place.heading);
     shop?.show(true);
-    inside = { turn: 0.7, dark: 0, then: null, shown: '' };
+    inside = { turn: 0.7, dark: 0, then: null, shown: '', before: bodyColour(player.drawn().vehicle) };
     const work = (cents: number, label: string, done: () => void): void => {
       if (!wallet.pay(cents)) return;
       c.money(-cents, label);
-      inside = { turn: inside?.turn ?? 0.7, dark: 3, then: done, shown: 'busy' }; // before the list closes: he stays inside
+      inside = { turn: inside?.turn ?? 0.7, dark: 3, then: done, shown: 'busy', before: inside?.before ?? null, tried: inside?.tried }; // before the list closes: he stays inside
       menu.close();
       events.emit('screen.dip', {});
     };
@@ -108,6 +124,7 @@ export function createBlaulicht(c: BlaulichtContext): Blaulicht | null {
       },
       rows: () => {
         const price = paintPrice(coats);
+        const paint = paintNow();
         const can = (cents: number | null): { enabled: boolean; reason?: string } =>
           cents === null ? { enabled: false, reason: '„Dreimal am Tag? Da hält doch nix.“' } : wallet.canPay(cents) ? { enabled: true } : { enabled: false, reason: 'zu teuer' };
         const dents = c.claims?.price() ?? 0;
@@ -118,11 +135,14 @@ export function createBlaulicht(c: BlaulichtContext): Blaulicht | null {
             run: () =>
               work(price!, `Lack ${p.name}`, () => {
                 const got = mixed(p.id, Math.random());
-                paint = got.id;
+                const key = session.vehicleKey();
+                paints[key] = got.id;
                 wet = 1;
+                wetOn = key;
                 coats++;
                 coatsLeft ||= DAY;
-                session.repainted(got.name, session.vehicle.plate);
+                paintVehicle(player.drawn().vehicle, got.hex, 1);
+                session.repainted();
                 events.emit('toast', { text: got.id === p.id ? `${got.name}. Nicht anfassen, ist noch nass.` : `„Tannengrün war aus. Ist jetzt ${got.name}. Merkt keiner.“`, seconds: 5 });
               }),
           })),
@@ -130,8 +150,8 @@ export function createBlaulicht(c: BlaulichtContext): Blaulicht | null {
             id: 'plate', label: 'Andere Kennzeichen', detail: '„Die lagen hier so rum.“', price: PRICE.plate, ...can(PRICE.plate),
             run: () =>
               work(PRICE.plate, 'Kennzeichen', () => {
-                session.repainted(session.vehicle.colour, newPlate(Math.random()));
-                events.emit('toast', { text: `Du bist jetzt ${session.vehicle.plate}.`, seconds: 4 });
+                session.repainted(newPlate(Math.random()));
+                events.emit('toast', { text: `Du bist jetzt ${session.plate()}.`, seconds: 4 });
               }),
           },
         ];
@@ -156,8 +176,10 @@ export function createBlaulicht(c: BlaulichtContext): Blaulicht | null {
     const selected = String(menu.debugState()?.['selected'] ?? '');
     if (selected === inside.shown) return;
     inside.shown = selected;
-    const look = selected.startsWith('paint:') ? selected.slice(6) : paint;
-    if (look) paintVehicle(player.drawn().vehicle, hexOf(look), 1);
+    inside.tried ||= selected.startsWith('paint:');
+    const look = selected.startsWith('paint:') ? selected.slice(6) : paintNow();
+    const hex = look ? hexOf(look) : inside.tried ? inside.before : null;
+    if (hex) paintVehicle(player.drawn().vehicle, hex, 1);
   }
 
   /** The jacket is turned inside out: the red of the cloth becomes blue, or red again. */
@@ -168,7 +190,7 @@ export function createBlaulicht(c: BlaulichtContext): Blaulicht | null {
       const own = (m.userData['outside'] as THREE.Texture | undefined) ?? m.map;
       if (!own) return;
       done = true;
-      const copy = m.userData['outside'] ? m : m.clone();
+      const copy = m.userData['outside'] ? m : copyCloth(m);
       copy.userData = { ...copy.userData, outside: own };
       copy.map = side ? recolour(`jacket ${m.name}`, own, (r, g, b) => (r > 60 && r > g * 1.7 && r > b * 1.7 ? [g * 0.8, g * 1.1, r * 0.8] : [r, g, b])) : own;
       copy.needsUpdate = true;
@@ -192,15 +214,23 @@ export function createBlaulicht(c: BlaulichtContext): Blaulicht | null {
     if (session.jacket !== jacketShown) showJacket(session.jacket);
     if (wet > 0) {
       wet = Math.max(0, wet - dt / 60);
-      if (paint && !inside) paintVehicle(player.drawn().vehicle, hexOf(paint), wet);
-    } else if (paint && !repainted && player.drawn().vehicle.fromFile) {
-      paintVehicle(player.drawn().vehicle, hexOf(paint));
-      repainted = true;
+      const paint = paintNow();
+      if (paint && !inside && wetNow()) paintVehicle(player.drawn().vehicle, hexOf(paint), wet);
     }
+    if (!inside) dress();
     if (coatsLeft > 0 && (coatsLeft -= dt) <= 0) coats = 0;
   }
-  /** After loading: the colour is put on as soon as the model file is there. */
-  let repainted = false;
+  /** After loading, or when the vehicle is drawn anew: the colour is put on once, and again when the model file is there. */
+  const dressed = new WeakMap<object, string>();
+  function dress(): void {
+    const paint = paintNow();
+    if (!paint) return;
+    const { vehicle } = player.drawn();
+    const key = `${paint} ${vehicle.fromFile}`;
+    if (dressed.get(vehicle) === key) return;
+    dressed.set(vehicle, key);
+    paintVehicle(vehicle, hexOf(paint), wetNow());
+  }
 
   const guard = <R>(run: () => R, otherwise: R): R => {
     if (broken) return otherwise;
@@ -235,15 +265,17 @@ export function createBlaulicht(c: BlaulichtContext): Blaulicht | null {
       const at = made?.session.pound();
       return at ? { x: at.x, z: at.z, name: at.name } : null;
     },
-    save: () => guard(() => ({ ...parts().session.save(), paint, coats, coatsLeft: Math.round(coatsLeft) }), null),
+    save: () => guard(() => ({ ...parts().session.save(), paints, ...(oldPaint && { paint: oldPaint }), coats, coatsLeft: Math.round(coatsLeft) }), null),
     restore: (raw) =>
       guard(() => {
         parts().session.restore(raw);
         const s = recordOf(raw);
-        paint = PAINTS.some((p) => p.id === s.paint) ? (s.paint as string) : null;
+        const ours = (id: unknown): id is string => PAINTS.some((p) => p.id === id);
+        paints = Object.fromEntries(Object.entries(recordOf(s.paints)).filter((e): e is [string, string] => ours(e[1])));
+        oldPaint = ours(s.paint) ? s.paint : null;
         coats = typeof s.coats === 'number' ? s.coats : 0;
         coatsLeft = typeof s.coatsLeft === 'number' ? s.coatsLeft : 0;
       }, undefined),
-    debugState: () => guard<Record<string, unknown>>(() => ({ ...parts().session.debugState(), paint, coats, inside: !!inside, gateOpen: open() }), { broken: true }),
+    debugState: () => guard<Record<string, unknown>>(() => ({ ...parts().session.debugState(), paint: paintNow(), coats, inside: !!inside, gateOpen: open() }), { broken: true }),
   };
 }

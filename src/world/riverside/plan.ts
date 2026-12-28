@@ -15,11 +15,24 @@ export interface Hole {
   bar: number;
 }
 
+/** Half sizes of the portal along the quay and across, its height, and where its middle stands. */
+export const CRANE = { long: 2.1, wide: 2.2, high: 5.2, at: (b: Bank, s: number): number => b.wide(s) - 3.6 };
+
+/**
+ * The stones before a quay from where they lie at the water of the survey down to below the lowest water (3.6 m under it): metres from the edge,
+ * and height over the surveyed water. They follow the bed the river has there, which is steep in the harbour and flat along the stream.
+ */
+export function lowStones({ rocks = 0, toe = 5.5, keeps = false }: Pick<Bank['data'], 'rocks' | 'toe' | 'keeps'>): [number, number][] {
+  if (rocks) return [[rocks + 4.5, -0.5], [rocks + 19, -4]];
+  if (!keeps) return [[toe, -0.8], [toe + 14, -4]];
+  return toe > 10 ? [[toe, -0.85], [toe + 13, -4.8]] : [[toe + 2.7, -3.5], [toe + 6, -4.9]];
+}
+
 export const ARCH = { w: 2.7, top: 2.32, rise: 0.62 };
 
 export function holes(b: Bank): Hole[] {
   const out: Hole[] = [];
-  if (b.data.steps) return out;
+  if (b.data.steps || b.data.plain) return out;
   b.data.bars.forEach((bar, i) => {
     const n = Math.round((bar.to - bar.from) / 3.7);
     for (let k = 0; k < n; k++) out.push({ s: bar.from + ((k + 0.5) * (bar.to - bar.from)) / n, w: ARCH.w, y0: 0, y1: ARCH.top, rise: ARCH.rise, kind: 'room', bar: i });
@@ -27,6 +40,7 @@ export function holes(b: Bank): Hole[] {
   // the bare wall: groups of three recesses, now and then a door
   const free = (s: number, half: number): boolean =>
     s - half > 0.5 && s + half < b.length - 0.5 && !b.data.bars.some((q) => s + half > q.from - 0.6 && s - half < q.to + 0.6) && (!b.data.clock || Math.abs(s - b.data.clock.at) > half + 3.2) &&
+    (!b.data.rise || s + half < b.data.rise.from || s - half > b.data.rise.to + b.data.rise.stair + 0.6) &&
     !b.data.flights.some((f) => Math.abs(s - (f.top + f.to * 3)) < 4.4 + half);
   for (let s = 3, k = 0; s < b.length; s += 5.2, k++) {
     if (!free(s, 1.6)) continue;
@@ -37,7 +51,7 @@ export function holes(b: Bank): Hole[] {
 }
 
 export interface Item {
-  kind: 'high' | 'table' | 'bistro' | 'parasol' | 'closed' | 'tall' | 'post' | 'palm' | 'heater' | 'planter' | 'board' | 'flag' | 'bollard' | 'lamp' | 'bench' | 'lantern';
+  kind: 'high' | 'table' | 'bistro' | 'parasol' | 'closed' | 'tall' | 'post' | 'palm' | 'heater' | 'planter' | 'board' | 'flag' | 'bollard' | 'lamp' | 'bench' | 'lantern' | 'bin' | 'ring' | 'mast' | 'cycles' | 'hut';
   s: number;
   d: number;
   /** Turn against the wall's direction, radians. */
@@ -103,12 +117,46 @@ export function items(b: Bank): { items: Item[]; seats: Seat[] } {
     for (let k = 1; k < n; k++) put('lantern', bar.from + (k * long) / n, 0, i);
   });
   if (b.data.steps) stepSeats(b, seats);
-  else {
-    for (let s = 4; s < b.length; s += 13.5) put('lamp', s, -0.95);
-    for (let s = 10; s < b.length - 4; s += 13.5) put('bench', s, -2.2);
+  else if (b.data.plain) {
+    // they stand at the inner edge of the path and look out to the river
+    for (let s = 16; s < b.length - 4; s += 21) put('bench', s, 0.45), put('bin', s + 1.7, 0.4);
+  } else {
+    // the way to stairs and ramps stays free
+    const way = (s: number): [number, number] | undefined => gaps(b).find(([p, q]) => s > p - 1 && s < q + 1);
+    for (let s = 4; s < b.length; s += 13.5) {
+      const w = way(s);
+      put('lamp', w && w[1] - w[0] < 4 ? w[1] + 1 : s, w && w[1] - w[0] > 4 ? -3.2 : -0.95);
+    }
+    for (let s = 10; s < b.length - 4; s += 13.5) if (!b.data.joins || !way(s)) put('bench', s, -2.2);
+  }
+  if (b.data.kit) {
+    // bins beside the benches, bicycles at their bars behind the trees; on the quay masts with a lamp and life rings at the railing
+    const back = -Math.min(b.data.deck, 13) + 1.1;
+    if (!b.data.plain) for (let s = 11.8; s < b.length - 4; s += 27) if (!gaps(b).some(([p, q]) => s > p - 1 && s < q + 1)) put('bin', s, -2.3);
+    if (!b.data.plain) for (let s = 31; s < b.length - 8; s += 54) put('cycles', s, back);
+    // on the wide quay benches at the wall, between the openings
+    if (!b.data.plain) for (let s = 21; s < b.length - 4; s += 27) if (b.riseAt(s, 1) === null && !b.data.flights.some((f) => Math.abs(f.top - s) < 14)) put('bench', s, 0.75);
+    for (const [s, d] of b.data.huts ?? []) put('hut', s!, d!, -1, Math.PI);
+    const gate = (s: number): boolean => b.gates.some(([p, q]) => s > p - 1 && s < q + 1);
+    for (let s = 14; s < b.length - 4; s += 27) if (!gate(s)) put('mast', s, b.wide(s) - 0.75);
+    for (let s = 22; s < b.length - 4; s += 54) if (!gate(s)) put('ring', s, b.wide(s) - 0.55);
   }
   for (const s of b.data.bollards) put('bollard', s, b.wide(s) - 1.1);
   return { items, seats };
+}
+
+/** A bicycle that stands at a bar. */
+export interface RackBike { id: string; x: number; y: number; z: number; heading: number }
+/** The four bars of a rack: metres along the wall from its middle, the number that gives the look, the bicycle there if there is one. */
+export function rack(b: Bank, o: Item): { x: number; n: number; bike: RackBike | null }[] {
+  return [0, 1, 2, 3].map((k) => {
+    const [x, n] = [-1.35 + k * 0.9, o.n + k];
+    const id = `bank-bike:${b.data.id}:${Math.round(o.s)}:${k}`;
+    if ((o.n * 5 + k * 3) % 4 === 1 || b.taken.has(id)) return { x, n, bike: null };
+    const [p, [tx, tz]] = [b.at(o.s + x + 0.2, o.d), b.dir(o.s + x + 0.2)];
+    // every second one is pushed in from the other side
+    return { x, n, bike: { id, x: p.x, y: o.d < 0 ? b.deck(o.s, o.d) : b.floor(o.s, o.d), z: p.z, heading: Math.atan2(-tz, tx) + (n % 2 ? 0 : Math.PI) } };
+  });
 }
 
 /** An event has these places for a while (`Riverside.keepOff`). */
@@ -149,7 +197,7 @@ function stepSeats(b: Bank, seats: Seat[]): void {
 /** The flight's lower end. */
 export const footOf = (b: Bank, f: { top: number; to: number }): number => f.top + f.to * (FLIGHT.landing / 2 + b.steps(f) * FLIGHT.run);
 /** Gaps in the parapet, where the flights start. */
-export const gaps = (b: Bank): [number, number][] => b.data.flights.map((f) => [f.top - 0.85, f.top + 0.85]);
+export const gaps = (b: Bank): [number, number][] => [...b.data.flights.map((f): [number, number] => [f.top - 0.85, f.top + 0.85]), ...(b.data.rise ? [[b.data.rise.up - 1, b.data.rise.to + b.data.rise.stair] as [number, number]] : [])];
 
 /** The stretches between gaps, cut where the wall bends: pieces of at most `most` metres. */
 export function stretches(from: number, to: number, out: readonly (readonly [number, number])[], most = 4): [number, number][] {

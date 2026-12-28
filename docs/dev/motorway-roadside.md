@@ -49,6 +49,7 @@ World metres, y = height above sea level.
   the bridges' kerbs. In a middle narrower than that the two rails stand back to back halfway between the lanes.
   Its solid is not in `buildings_col.bin`: the game makes one closed body per run
   (`src/world/motorway/guard.ts`, mesh kind `rail`), because at 200 km/h a car catches on the joints of an ordinary mesh (`tests/unit/guard-rail.test.ts`). It never stands in a lane; where the lanes of both carriageways overlap it stays open and the run says so.
+- Where a road, track or path runs more than 2.5 m below a rail, on a bridge or not (`lift` in `rails.py`), the solid, the drawn barrier and the posts end at the upper road's surface and no end sinks: `raised` and `short` in the square's file. Elsewhere the solid reaches 0.45 m down.
 - On a bridge the rail runs on in front of the parapet: where it stopped and handed over, cars at 190 km/h were thrown off at the joint.
 - Before a tunnel the rail stands at the paving's edge from 60 m on, on both sides, and begins some 50 m earlier; the run prints `BEFORE A PORTAL` where another road keeps it from it.
 - A rail that begins or ends in the open turns 1.6 m away from the road over 47 m (nowhere steeper than 2.9 degrees, `AWAY` and `RUN` in `rails.py`), and only its outermost 14 m go down into the ground. Between two roads it begins where there is room for that; short pieces without room are left out. The run prints the places that are steeper and the beginnings nearer than 1 m to a paving.
@@ -59,5 +60,9 @@ World metres, y = height above sea level.
 - Roadworks (`works.py`, places in `regions/<region>/tools/motorway/roadside/works.json`): the right lane of a three-lane carriageway closes, the others stay where they are, so the alignment needs no other lanes.
   The traffic leaves the closed lane: `tools/traffic/motorway_lanes.py` reads `works` from the `roadside-lines.json` beside the alignment.
   A site whose place has fewer than three lanes, a changing number, a tunnel or a line's end is left out; the run prints `NO ROADWORKS`.
+- The edge of the world (`closed.py`): with `--beyond <manifest.json …>`, the worlds a stretch is joined to, every carriageway and slip road that leads to a square nobody has is closed across all lanes,
+  275 m before the edge or, where an exit or an entry lies nearer, behind it. Carriageways are announced 800 and 400 m before, with limits of 100, 80 and 60. A road that comes in is closed 20 m from the edge.
+  Without `--beyond` nothing is closed. The run prints `CLOSED`, and `NO CLOSURE` where there is no room.
+  The list is `closed` in `roadside-lines.json`: `space.py` leaves out what belongs to a closure there, and `motorway_lanes.py` keeps the traffic out of the piece behind it.
 - Electronic signs (`src/world/motorway/displays.ts`): `world.roadside.displays.set(id, limit | null | undefined, warning?)`; undefined gives the sign back to the weather. `onLimit` calls when a stretch's limit changes; `src/main.ts` passes it to the traffic (`setLimit`).
 - Brown boards: `regions/<region>/tools/motorway/roadside/brown.json`; `sure` = `mapped`, `likely` or `guess`.

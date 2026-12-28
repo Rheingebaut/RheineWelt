@@ -1029,7 +1029,8 @@ function along(s: Segment, x: number, z: number): number {
 function deckAt(s: Segment, t: number): number | null {
   if (!s.deck) return null;
   const f = t * (s.deck.length - 1);
-  const i = Math.min(s.deck.length - 2, Math.floor(f));
+  // walked backwards, `t` may end a hair below 0
+  const i = Math.max(0, Math.min(s.deck.length - 2, Math.floor(f)));
   const [a, b] = [s.deck[i]!, s.deck[i + 1]!];
   if (a === null || b === null) return a ?? b;
   return a + (b - a) * (f - i);

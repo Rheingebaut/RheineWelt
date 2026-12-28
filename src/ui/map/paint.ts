@@ -1,13 +1,12 @@
 // The ground of both maps: dark land in the tone of ../look.ts, water, green, blocks, streets as light bands. Painted from
-// `MapData` into off-screen pictures, never per frame. Features are sorted into squares of 500 m,
+// `MapData` into off-screen pictures (drawing.ts), never per frame. Features are sorted into squares,
 // so that painting a part of a large area touches only that part.
 import type { Bounds } from '../../core/types';
-import type { AreaLook, MapData, Tier } from './data';
+import type { AreaLook, Line, MapData, Tier } from './data';
 
-const CELL = 500;
-/** Metres a house may reach out of its square. */
-const LONGEST = 250;
-const LAND = '#1b2f35';
+export type Pen = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+/** Of the map, before anything is painted. */
+export const LAND = '#1b2f35';
 const HATCH_LAND = '#0f2025';
 const HATCH_LINE = '#1d343a';
 const WATER = '#2c78b8';
@@ -51,24 +50,11 @@ class Cell {
   /** What lies in it, until it is painted for the first time: the shapes of a whole city would hold up the start. */
   raw: Pick<MapData, 'areas' | 'water' | 'streets' | 'tunnels' | 'rails' | 'blocks'> = { areas: [], water: [], streets: [], tunnels: [], rails: [], blocks: [] };
 
-  /** Houses that are read when they are painted for the first time. */
-  later: (() => (readonly number[])[]) | null = null;
-
-  shape(simple: boolean): void {
-    if (this.later && !simple) {
-      // from here on the square reaches no further than its houses
-      this.x0 = this.z0 = Infinity;
-      this.x1 = this.z1 = -Infinity;
-      for (const b of this.later()) {
-        this.grow(b);
-        outline(this.blocks, b);
-      }
-      this.later = null;
-    }
+  shape(): void {
     const { areas, water, streets, tunnels, rails, blocks } = this.raw;
     this.raw = { areas: [], water: [], streets: [], tunnels: [], rails: [], blocks: [] };
     const get = <K, V>(m: Map<K, V>, k: K, make: () => V): V => m.get(k) ?? (m.set(k, make()), m.get(k)!);
-    const surface = (rings: readonly (readonly number[])[]): Path2D => {
+    const surface = (rings: readonly Line[]): Path2D => {
       const path = new Path2D();
       for (const r of rings) trace(path, r, true);
       return path;
@@ -88,7 +74,7 @@ class Cell {
     for (const b of blocks) outline(this.blocks, b);
   }
 
-  grow(l: readonly number[]): void {
+  grow(l: Line): void {
     for (let i = 0; i + 1 < l.length; i += 2) {
       this.x0 = Math.min(this.x0, l[i]!);
       this.x1 = Math.max(this.x1, l[i]!);
@@ -103,17 +89,16 @@ export interface PaintOptions {
   simple?: boolean;
   /** Without footpaths and driveways: seen from far they are only speckles. */
   main?: boolean;
-  /** Leaves out what lies in squares for which this is false. */
-  lit?: (part: Bounds) => boolean;
 }
 
 export class Painter {
   private cells = new Map<string, Cell>();
   private hatch: CanvasPattern | null = null;
 
-  constructor(private data: MapData) {
-    const cell = (l: readonly number[]): Cell => {
-      const key = `${Math.floor(l[0]! / CELL)} ${Math.floor(l[1]! / CELL)}`;
+  /** `side` = of the squares it sorts by, metres. */
+  constructor(private data: MapData, side = 500) {
+    const cell = (l: Line): Cell => {
+      const key = `${Math.floor(l[0]! / side)} ${Math.floor(l[1]! / side)}`;
       let c = this.cells.get(key);
       if (!c) this.cells.set(key, (c = new Cell()));
       c.grow(l);
@@ -128,16 +113,19 @@ export class Painter {
     for (const r of data.tunnels) if (r.line.length) cell(r.line).raw.tunnels.push(r);
     for (const r of data.rails) if (r.length) cell(r).raw.rails.push(r);
     for (const b of data.blocks) if (b.length) cell(b).raw.blocks.push(b);
-    for (const { square: q, blocks } of data.later) {
-      const c = new Cell();
-      c.grow([q.x0 - LONGEST, q.z0 - LONGEST, q.x1 + LONGEST, q.z1 + LONGEST]);
-      c.later = blocks;
-      this.cells.set(`houses ${q.x0} ${q.z0}`, c);
-    }
+  }
+
+  /** Houses that come later, of one part of the city at a time. */
+  addHouses(houses: readonly Line[]): void {
+    if (!houses.length) return;
+    const c = new Cell();
+    for (const h of houses) c.grow(h);
+    c.raw.blocks.push(...houses);
+    this.cells.set(`houses ${this.cells.size}`, c);
   }
 
   /** Diagonal lines for land nobody can go to yet; `c` in picture pixels. */
-  paintHatch(c: CanvasRenderingContext2D, w: number, h: number, shiftX = 0, shiftY = 0): void {
+  paintHatch(c: Pen, w: number, h: number, shiftX = 0, shiftY = 0): void {
     this.hatch ??= c.createPattern(hatchPicture(), 'repeat');
     const wrap = (v: number): number => ((v % HATCH) + HATCH) % HATCH;
     c.save();
@@ -148,11 +136,13 @@ export class Painter {
   }
 
   /** Paints the part `view` of the world; `c` is set up in world metres, `scale` = CSS pixels per metre. */
-  paint(c: CanvasRenderingContext2D, scale: number, view: Bounds, { simple = false, main = false, lit }: PaintOptions = {}): void {
+  paint(c: Pen, scale: number, view: Bounds, { simple = false, main = false }: PaintOptions = {}): void {
     const b = this.data.bounds;
-    const cells = [...this.cells.values()].filter((k) => k.x1 > view.x0 - 20 && k.x0 < view.x1 + 20 && k.z1 > view.z0 - 20 && k.z0 < view.z1 + 20 && (!lit || lit(k)));
-    for (const k of cells) k.shape(simple);
     const px = 1 / scale;
+    /** Half of the widest street reaches over the edge; seen from far it has a width in pixels. */
+    const m = 20 + 5 * px;
+    const cells = [...this.cells.values()].filter((k) => k.x1 > view.x0 - m && k.x0 < view.x1 + m && k.z1 > view.z0 - m && k.z0 < view.z1 + m);
+    for (const k of cells) k.shape();
     c.save();
     c.beginPath();
     c.rect(b.x0, b.z0, b.x1 - b.x0, b.z1 - b.z0);
@@ -207,7 +197,7 @@ export class Painter {
   }
 
   /** The roads under the ground: dashed from above; in full for somebody who is down there, over a darkened picture. */
-  private paintTunnels(c: CanvasRenderingContext2D, cells: readonly Cell[], px: number, wide: number, inside: boolean): void {
+  private paintTunnels(c: Pen, cells: readonly Cell[], px: number, wide: number, inside: boolean): void {
     c.save();
     c.lineCap = inside ? 'round' : 'butt';
     const passes = inside ? ([['#0a0d12', 3], ['#c6ced8', 0]] as const) : ([['#8f9bab', 0]] as const);
@@ -223,14 +213,14 @@ export class Painter {
   }
 
   /** The tunnels in `view` for somebody who is in one; `c` is set up in world metres, `px` = metres of a pixel. */
-  paintInside(c: CanvasRenderingContext2D, px: number, view: Bounds): void {
+  paintInside(c: Pen, px: number, view: Bounds): void {
     const cells = [...this.cells.values()].filter((k) => k.x1 > view.x0 && k.x0 < view.x1 && k.z1 > view.z0 && k.z0 < view.z1);
-    for (const k of cells) k.shape(true);
+    for (const k of cells) k.shape();
     this.paintTunnels(c, cells, px, 1.25, true);
   }
 
   /** Drawn, but not built yet: under a dark veil with hatching. */
-  private dimUnexplored(c: CanvasRenderingContext2D): void {
+  private dimUnexplored(c: Pen): void {
     const { bounds: b, explored } = this.data;
     const area = (r: Bounds): number => (r.x1 - r.x0) * (r.z1 - r.z0);
     if (explored.reduce((sum, r) => sum + area(r), 0) >= area(b) - 1) return;
@@ -245,11 +235,16 @@ export class Painter {
   }
 }
 
+/** In a worker there is no document. */
+export function makeCanvas(w: number, h: number): OffscreenCanvas | HTMLCanvasElement {
+  if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(w, h);
+  return Object.assign(document.createElement('canvas'), { width: w, height: h });
+}
+
 const HATCH = 18;
-function hatchPicture(): HTMLCanvasElement {
-  const c = document.createElement('canvas');
-  c.width = c.height = HATCH;
-  const g = c.getContext('2d')!;
+function hatchPicture(): OffscreenCanvas | HTMLCanvasElement {
+  const c = makeCanvas(HATCH, HATCH);
+  const g = c.getContext('2d') as Pen;
   g.fillStyle = HATCH_LAND;
   g.fillRect(0, 0, HATCH, HATCH);
   g.strokeStyle = HATCH_LINE;
@@ -264,12 +259,12 @@ function hatchPicture(): HTMLCanvasElement {
 }
 
 /** A closed ring. `closePath` takes many times as long as one more line, and a city has hundreds of thousands. */
-function outline(path: Path2D, l: readonly number[]): void {
+function outline(path: Path2D, l: Line): void {
   trace(path, l, false);
   if (l.length) path.lineTo(l[0]!, l[1]!);
 }
 
-function trace(path: Path2D, l: readonly number[], closed: boolean): void {
+function trace(path: Path2D, l: Line, closed: boolean): void {
   for (let i = 0; i + 1 < l.length; i += 2) {
     if (i) path.lineTo(l[i]!, l[i + 1]!);
     else path.moveTo(l[i]!, l[i + 1]!);

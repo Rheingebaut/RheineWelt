@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { LAYER_SHADOW_FAR } from '../look';
 import { NOTHING, SHELTER_PIXELS, SHELTER_SIZE, wx } from './uniforms';
+import { nowhere } from './warm';
 
 /** Own layer for things the map needs but the far shadow bands do not: the streets' surfaces. */
 const LAYER_SHELTER = 6;
@@ -54,6 +55,28 @@ export class Shelter {
     this.camera.layers.enable(LAYER_SHELTER);
     this.camera.up.set(0, 0, -1);
     wx.wxShelter.value = this.target.texture;
+  }
+
+  /** Its two shaders for everything they are laid over: with and without normals, single and in numbers, coloured and not. */
+  warm(): void {
+    const r = this.renderer;
+    const before = { target: r.getRenderTarget(), shadows: r.shadowMap.enabled };
+    r.shadowMap.enabled = false; // as in `update`
+    r.setRenderTarget(this.target);
+    const group = new THREE.Group();
+    for (const shape of [nowhere(), nowhere({ normal: 3 })]) {
+      const [many, coloured] = [new THREE.InstancedMesh(shape, this.solid, 1), new THREE.InstancedMesh(shape, this.solid, 1)];
+      coloured.setColorAt(0, new THREE.Color());
+      group.add(new THREE.Mesh(shape, this.solid), many, coloured);
+    }
+    for (const o of [...group.children]) {
+      o.frustumCulled = false;
+      // three.js looks at the normals only when it chooses anew
+      for (const m of [this.solid, this.leaf]) this.draw(o, Object.assign(m, { needsUpdate: true }));
+    }
+    r.shadowMap.enabled = before.shadows;
+    r.setRenderTarget(before.target);
+    this.refresh();
   }
 
   /** Draw it anew with the next picture (something was built or taken away). */

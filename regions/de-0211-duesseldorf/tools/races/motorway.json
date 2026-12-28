@@ -20,6 +20,24 @@
       "start": {"x": -7100, "z": -1342, "ref": "A 46", "deg": 231, "lane": "right"},
       "over": [],
       "finish": {"x": -7790, "z": 158, "ref": "A 57", "deg": 142}, "runout": 350
+    },
+    {
+      "id": "circuit-wuppertaler-ring", "kind": "circuit", "title": "Wuppertaler Ring", "rivals": 3, "traffic": "off",
+      "ordinary": ["L 58", "L 419", "L 417", "L 74"],
+      "start": {"x": 16350, "z": -10049, "ref": "A 46", "deg": 55, "lane": "right"},
+      "over": [
+        {"x": 21032, "z": -12735, "ref": "A 46", "deg": 74}, {"x": 27200, "z": -16880, "ref": "A 46", "deg": 75},
+        {"x": 27738, "z": -15072, "ref": "A 1", "deg": 195}, {"x": 25162, "z": -10337, "ref": "A 1", "deg": 185},
+        {"x": 24300, "z": -8640, "ref": "L 419", "deg": 270}, {"x": 20800, "z": -8960, "ref": "L 418", "deg": 233}
+      ],
+      "gates": [
+        {"name": "Varresbeck", "x": 16901, "z": -10627}, {"name": "Katernberg", "x": 18563, "z": -12008}, {"name": "Elberfeld", "x": 19915, "z": -12429},
+        {"name": "Barmen", "x": 21863, "z": -13383}, {"name": "Wichlinghausen", "x": 24038, "z": -14922}, {"name": "Oberbarmen", "x": 26974, "z": -16809},
+        {"name": "Kreuz Wuppertal-Nord", "x": 27911, "z": -16055}, {"name": "Langerfeld", "x": 27604, "z": -13297}, {"name": "Öhde", "x": 25835, "z": -11088},
+        {"name": "Ronsdorf", "x": 25499, "z": -7868}, {"name": "Blombachtal", "x": 25289, "z": -8893}, {"name": "Lichtscheid", "x": 23049, "z": -8834},
+        {"name": "Universität", "x": 21231, "z": -9136}, {"name": "Cronenberg", "x": 19333, "z": -7680}, {"name": "Burgholz", "x": 17300, "z": -8430}
+      ],
+      "finish": {"x": 16350, "z": -10049, "ref": "A 46", "deg": 55}, "runout": 450
     }
   ],
   "assume": [{"from": [28128, -17021], "to": [28251, -16797], "why": "Kreuz Wuppertal-Nord, slip road from the A46 to the A1 towards Köln"}],

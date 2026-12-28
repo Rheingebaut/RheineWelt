@@ -6,10 +6,10 @@
 of the rail beside them and the mapped height of the platform above it. What stands on them (boards, clocks, benches,
 shelters, timetable cases, lamps) is laid out here by rule: the map has only a part of it.
 
-  uv run tools/traffic/stations.py <folder of tools/bake/transit.py> <joined world> <rails/lines.json> <out: rails/stations.json>
+  uv run tools/traffic/stations.py <folder of tools/bake/transit.py> <joined world> <rails/lines.json> <out: rails/stations.json> [station …]
 
 A station is a stop of an S-Bahn line in lines.json. Heights come from that line, so run this again after rails.py.
-SKIP: stations whose surroundings are not ready for raised platforms.
+With names of stations only those are made anew, the others stay in the file as they are.
 """
 import json
 import math
@@ -21,8 +21,7 @@ from shapely import STRtree
 from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import unary_union
 
-transit, world, lines_file, out = sys.argv[1:]
-SKIP = {"Düsseldorf Hauptbahnhof"}  # a bridge deck of the world files lies over its tracks
+transit, world, lines_file, out, *only = sys.argv[1:]
 CLEAR = 1.72  # metres from the middle of a track to the edge of a platform
 HEIGHT = 0.76  # where the map says nothing
 NEAR = 170.0  # metres from the stop to a platform of the station
@@ -194,7 +193,55 @@ def lay_out(q, h, name, flags, tracks, roofs, houses):
             "ring": local(q.exterior), "holes": [local(i) for i in q.interiors], "edges": edges, "items": items, "ramps": ramps}, max(over, default=-9)
 
 
-areas, facts, roofs, houses = {}, {}, [], []
+HALL = Path(out).parents[2] / "main-station" / "hall.json"
+
+
+def under_roof(laid):
+    """Below the roofs of the main station its own part (src/world/main-station/) sets benches, boards and lamps."""
+    if not HALL.exists() or not laid.get("steps"):
+        return
+    s = next(s for s in json.loads(below.read_text())["stations"] if s["name"] == "Hauptbahnhof")
+    r = [p for band in json.loads(HALL.read_text())["flat"] for p in band]
+    lo, hi = min(p[1] for p in r) - 2, max(p[1] for p in r) + 2
+
+    def inside(i):
+        x, z = laid["x"] + laid["dx"] * i[1] - laid["dz"] * i[2] - s["x"], laid["z"] + laid["dz"] * i[1] + laid["dx"] * i[2] - s["z"]
+        return abs(x * s["dx"] + z * s["dz"]) < 85 and lo < z * s["dx"] - x * s["dz"] < hi
+
+    laid["items"] = [i for i in laid["items"] if not inside(i)]
+
+
+# Stairs that come up from a passage of the underground's file: its flights end at the height of the ground, the platform lies
+# higher. Here they get the opening in the platform and the steps that are missing.
+RISE, RUN = 0.165, 0.3
+below = Path(out).parents[2] / "underground" / "stations.json"
+UPS = []
+for s in json.load(open(below))["stations"] if below.exists() else []:
+    for f in s["stairs"]:
+        if f.get("trains"):
+            way, mid = (1 if f["b"] > f["a"] else -1), (f["m0"] + f["m1"]) / 2
+            here = lambda t, u: (s["x"] + s["dx"] * t - s["dz"] * u, s["z"] + s["dz"] * t + s["dx"] * u)  # noqa: E731
+            assert f["axis"] == "u", f
+            UPS.append({"foot": here(mid, f["a"]), "head": here(mid, f["b"]), "to": (-s["dz"] * way, s["dx"] * way), "wide": f["m1"] - f["m0"], "low": f["high"]})
+
+
+def with_stairs(q, h):
+    """The platform with the openings of the stairs that end in it instead of the mapped ones, and those stairs."""
+    mine = [f for f in UPS if Polygon(q.exterior).contains(Point(f["head"]))]
+    if not mine:
+        return q, []
+    q, stairs = Polygon(q.exterior), []
+    for f in mine:
+        top = rail_height(*f["head"]) + h
+        n = max(1, math.ceil((top - f["low"]) / RISE))
+        end = tuple(c + d * n * RUN for c, d in zip(f["head"], f["to"]))
+        q = q.difference(LineString([f["foot"], end]).buffer(f["wide"] / 2, cap_style="flat"))
+        stairs.append({**f, "n": n, "end": end})
+    assert q.geom_type == "Polygon" and len(q.interiors) == len(mine), q.geom_type
+    return q, stairs
+
+
+areas, facts, roofs, houses, not_rail = {}, {}, [], [], set()
 for t in json.load(open(f"{world}/manifest.json"))["tiles"]:
     f = Path(f"{world}/tiles/{t['id']}/data.json")
     tile = json.load(open(f)) if f.exists() else {}
@@ -205,6 +252,9 @@ for t in json.load(open(f"{world}/manifest.json"))["tiles"]:
             areas.setdefault(a["id"], []).append(Polygon(pts(a["rings"][0]), [pts(h) for h in a["rings"][1:]]).buffer(0))
             facts.setdefault(a["id"], {}).update({k: a[k] for k in ("height", "surface", "name") if k in a})
 for st in json.load(open(f"{transit}/stops.json"))["stops"]:
+    if "train" not in st["modes"]:
+        not_rail |= {q["id"] for q in st["platforms"]}  # trams and light rail, some below the railway
+        continue
     for q in st["platforms"]:
         facts.setdefault(q["id"], {}).update({k: q[k] for k in ("ref", "height", "shelter", "bench", "tactile_paving") if k in q} | {"station": st["name"]})
         if q["id"] not in areas and len(q.get("outline") or []) >= 8:
@@ -212,19 +262,21 @@ for st in json.load(open(f"{transit}/stops.json"))["stops"]:
 # pieces of the same platform meet at the edge of a tile
 shapes = {k: unary_union([p.buffer(0.02) for p in v]).buffer(-0.02) for k, v in areas.items()}
 
-tracks = [LineString(pts(t["line"])) for t in json.load(open(f"{transit}/tracks.json"))["tracks"] if len(t["line"]) >= 4]
+tracks = [LineString(pts(t["line"])) for t in json.load(open(f"{transit}/tracks.json"))["tracks"] if len(t["line"]) >= 4 and not t.get("layer", "0").startswith("-")]  # what runs in a tunnel below cuts no platform
 tree = STRtree(tracks)
 
 stations = []
 for name in dict.fromkeys(s["name"] for _, _, l in rails for s in l["stops"]):
-    if name in SKIP:
-        print("left out:", name)
+    if only and name not in only:
+        stations += [s for s in json.load(open(out))["stations"] if s["name"] == name]
         continue
     stops = [line.interpolate(s["s"]) for line, _, l in rails for s in l["stops"] if s["name"] == name]
     mid = Point(sum(p.x for p in stops) / len(stops), sum(p.y for p in stops) / len(stops))
     platforms = []
     for k, g in shapes.items():
         f = facts.get(k, {})
+        if k in not_rail:
+            continue
         # beside a railway track that is not a tram's: the S-Bahn runs along it, or the map gives it to this station
         beside = min(line.distance(g) for line, _, _ in rails) < 3
         if g.distance(mid) > NEAR or f.get("station", name) != name or not (beside or "station" in f) or g.area < 60:
@@ -235,7 +287,14 @@ for name in dict.fromkeys(s["name"] for _, _, l in rails for s in l["stops"]):
             if q.area < 60:
                 continue
             h = float(str(f.get("height", HEIGHT)).split()[0])
+            q, stairs = with_stairs(q, h)
             laid, over = lay_out(q, h, name, f, near, [r for r in roofs if r.distance(q) < 1], [b for b in houses if b.distance(q) < 20])
+            if stairs:
+                ax = Axis(q)
+                # t and u of the head of the flight below, its direction, width, number of steps, their run, height of that head
+                laid["steps"] = [[*(round(v, 3) for v in ax.local(*f["head"])), *(round(v, 5) for v in (f["to"][0] * ax.dx + f["to"][1] * ax.dz, f["to"][1] * ax.dx - f["to"][0] * ax.dz)),
+                                  round(f["wide"], 2), f["n"], RUN, f["low"]] for f in stairs]
+                under_roof(laid)
             platforms.append({"id": k, "tracks": str(f.get("ref", "")), "height": h} | ({"tactile": True} if f.get("tactile_paving") == "yes" else {}) | laid)
             kinds = {i[0]: sum(j[0] == i[0] for j in laid["items"]) for i in laid["items"]}
             print(f"  {name}: {k} tracks {platforms[-1]['tracks'] or '?'}, {laid['step'] * (len(laid['y']) - 1):.0f} m, {h} m over the rail, ground at most {over:+.2f} m over it, holes {len(laid['holes'])}, edges {len(laid['edges'])}, ramps {len(laid['ramps'])}, {kinds}")

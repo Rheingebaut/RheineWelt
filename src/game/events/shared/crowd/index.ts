@@ -31,6 +31,8 @@ export interface Reveller {
   chance: number;
   /** Has a part to play: always the finest body. */
   star?: boolean;
+  /** One of a packed square who is left out from this many metres on, where others stand before him; seen from above and in pictures with more `detail` all are there. */
+  until?: number;
 }
 
 export interface Lot {
@@ -57,15 +59,17 @@ export interface CrowdOptions {
 }
 
 /** The bodies by distance: from how many metres on, how coarse the body, its head and its clothes are (metres; 0 = as made). */
-const NEAR = [{ from: 0, cell: 0, head: 0, clothes: 0 }, { from: 4.2, cell: 0.05, head: 0.022, clothes: 0.035 }, { from: 9.5, cell: 0.1, head: 0.045, clothes: 0.075 }, { from: 19, cell: 0.22, head: 0.1, clothes: 0.15 }] as const;
+const NEAR = [{ from: 0, cell: 0, head: 0, clothes: 0 }, { from: 4.2, cell: 0.05, head: 0.022, clothes: 0.035 }, { from: 9.5, cell: 0.1, head: 0.045, clothes: 0.075 }, { from: 19, cell: 0.3, head: 0.13, clothes: 0.15 }] as const;
 /** From this step on the body throws no shadow of its own; the simple one in the far bands stays. */
 const PLAIN = 2;
 /** Up to here people have a shadow at all. */
 const SHADES = 70;
 /** Seconds between two sortings while people walk. */
 const SORT = 0.25;
-/** People behind the viewer still throw a shadow into the picture up to this distance. */
-const ROUND = 9;
+/** People outside the picture still throw a shadow into it up to this distance, beyond the 3 m the edge of the picture already has to spare. */
+const ROUND = 5;
+/** `until` holds up to this height of the eye over their feet. */
+const OVER = 4;
 
 interface Part {
   /** One per step of `NEAR`. */
@@ -236,8 +240,9 @@ export class Crowds {
       const head = this.kinds.get(id)?.head;
       const joints = body.getAttribute('aJoint');
       const plain = NEAR.map((n) => (n.cell ? coarse(body, clothes ? n.clothes : (i) => (joints.getX(i) === head ? n.head * (this.own.heads ?? 1) : n.cell)) : body));
-      // the shadow of a near body is that of the next coarser one: nobody sees the difference, and it is a third of the work
-      this.bodies.set(id, (steps = plain.map((g, k) => (k < PLAIN && plain[k + 1]!.index!.count ? withShade(g, plain[k + 1]!) : g))));
+      // the shadow of a near body is that of one two steps coarser, or of the next one where nothing is left of a small piece
+      const shade = (k: number): THREE.BufferGeometry | undefined => [plain[k + 2], plain[k + 1]].find((g) => g?.index!.count);
+      this.bodies.set(id, (steps = plain.map((g, k) => (k < PLAIN && shade(k) ? withShade(g, shade(k)!) : g))));
     }
     return steps;
   }
@@ -313,7 +318,10 @@ export class Crowds {
         const p = list[i]!;
         const far = Math.hypot(p.x - seen.at.x, p.y + 1 - seen.at.y, p.z - seen.at.z);
         this.ball.center.set(p.x, p.y + 1, p.z);
-        if (far > ROUND && !this.frustum.intersectsSphere(this.ball)) step[i] = -1;
+        const out = !this.frustum.intersectsSphere(this.ball);
+        if (far > ROUND && out) step[i] = -1;
+        else if (this.finer === 1 && p.until && far * lens > p.until && seen.at.y - p.y < OVER) step[i] = -1;
+        else if (out) step[i] = 1; // only his shadow can be seen
         else if (p.star) step[i] = 0;
         else step[i] = far * lens > NEAR[3].from ? 3 : far * lens > NEAR[2].from ? 2 : far * lens > NEAR[1].from ? 1 : 0;
       }

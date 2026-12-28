@@ -157,6 +157,8 @@ export class Figure {
   private bodies: Partial<Record<Level, Body>> = {};
   private asked = new Set<Level>();
   private clips: ClipSet | null = null;
+  /** Its movements and simple body have not been answered yet, by a file or by "there is none". */
+  private coming = true;
   private shownBody: Body | null = null;
   /** What it does: the clip, seconds into it, and how fast it plays. */
   private act = 'idle';
@@ -180,8 +182,9 @@ export class Figure {
     this.root.name = `person ${info.id}`;
     this.height = info.heightMetres * size;
     this.natural = library.naturalSpeeds(info, size);
-    void library.clips(info).then((c) => (this.clips = c));
+    const clips = library.clips(info).then((c) => (this.clips = c));
     this.ask('far');
+    void Promise.all([clips, library.file(info.lod.far.file)]).then(() => (this.coming = false));
   }
 
   /** Everything needed to show and move it is there. */
@@ -189,8 +192,18 @@ export class Figure {
     return !!this.clips?.size && !!(this.bodies.near ?? this.bodies.far);
   }
 
+  /** Not ready, but still may be: false for good once its files turn out to be missing. */
+  get waiting(): boolean {
+    return this.coming && !this.ready;
+  }
+
   get level(): Level | null {
     return this.shownBody?.level ?? null;
+  }
+
+  /** A joint of the body in the picture, for what somebody has put on. */
+  joint(name: string): THREE.Object3D | null {
+    return this.shownBody?.root.getObjectByName(name) ?? null;
   }
 
   /** The clip and how far into it (0..1), for tests. */

@@ -230,6 +230,7 @@ export class Pubs {
     heads.material = this.halo;
     const pools = new THREE.Mesh(this.pools(built.pools, origin), this.light);
     pools.userData.shadow = 'none';
+    pools.name = 'pub light';
     root.add(heads, pools);
     root.updateMatrixWorld(true);
     this.group.add(root);

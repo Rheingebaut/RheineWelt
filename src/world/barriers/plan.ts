@@ -1,6 +1,10 @@
 // Fences, walls, guard rails, railings and gates of `barriers/{tile}.json` (tools/bake/barriers.py):
 // turns the lines into panels that follow the ground and into solid boxes. Pure, no three.js.
 import type { BarrierLine, BoxCollision, GroundAt, MapPoint, PostCollision } from '../../core/types';
+import { isOn } from '../../core/switches';
+import { type OneShape, planRailings, wholeRailings } from './railings';
+import { completeRuns } from './runs';
+import { evenTop } from './wall-top';
 
 interface Barrier {
   t: string;
@@ -15,6 +19,10 @@ export interface BarrierRun extends Barrier {
   h: number;
   /** Holds back ground: reaches from the lower side to the upper. */
   retain?: 1;
+  /** A low wall with a railing on it (runs.ts). */
+  crest?: 1;
+  /** Laid in one piece (railings.ts): evenly spaced posts. 1 = goes on in the next tile, at its start and at its end. */
+  whole?: number[];
   /** [x, z, x, z, …] */
   line: number[];
 }
@@ -43,6 +51,9 @@ export const SORTS: Record<string, { length: number; half: number; sunk: number 
   noise: { length: 4, half: 0.12, sunk: 0.3 },
   jaeger: { length: 2, half: 0.05, sunk: 0 },
   picket: { length: 2, half: 0.05, sunk: 0 },
+  board: { length: 2, half: 0.05, sunk: 0 },
+  /** The railing on a low wall, over its panels. */
+  crest: { length: 2.5, half: 0.03, sunk: 0 },
   rail: { length: 2, half: 0.05, sunk: 0 },
   low_rail: { length: 2, half: 0.04, sunk: 0 },
   tube: { length: 2, half: 0.05, sunk: 0 },
@@ -63,6 +74,12 @@ export interface Panel {
   b: [number, number, number];
   h: number;
   colour: string | null;
+  /** 0 to 1, the same for a whole run: how old it looks. */
+  age?: number;
+  /** What stands on a wall falls with it: the foot of the wall. */
+  base?: [number, number, number];
+  /** Railing of the one design (railings.ts), and whether a post stands at a and at b, whether the run ends there. */
+  one?: { shape: OneShape; posts: readonly [boolean, boolean]; ends: readonly [boolean, boolean] };
   /** Broken down by a vehicle: lies on the side its normal points to (1) or the other (−1). */
   down?: 1 | -1;
 }
@@ -75,17 +92,28 @@ export interface BarrierPlan {
 }
 
 /** Colliders are at least this thick (half), so that a fast car does not pass between two steps. */
-const THICK = 0.1;
+export const THICK = 0.1;
+/** Height of a railing on a low wall. */
+const CREST = 0.45;
 /** Longest solid box, and how much the ground may rise under one. */
-const BOX = 10;
-const RISE = 0.5;
+export const BOX = 10;
+export const RISE = 0.5;
 
-export function planBarriers(file: Pick<BarrierFile, 'runs' | 'pieces'>, groundAt: GroundAt, open?: (x: number, z: number) => boolean): BarrierPlan {
+export function planBarriers(file: Pick<BarrierFile, 'runs' | 'pieces'>, groundAt: GroundAt, open?: (x: number, z: number) => boolean, boarding?: (x: number, z: number) => boolean): BarrierPlan {
   const out: BarrierPlan = { panels: [], pieces: [], boxes: [], posts: [] };
   for (const run of file.runs) {
     const sort = SORTS[run.t];
     if (!sort) continue;
-    for (let i = 0; i + 3 < run.line.length; i += 2) {
+    // a guard rail that is only a guess does not run between a bus and the people who wait for it
+    const free = run.t === 'guard' && run.from !== 'map' && boarding ? (x: number, z: number): boolean => boarding(x, z) || (open?.(x, z) ?? false) : open;
+    if (run.whole) {
+      planRailings(run, groundAt, open, out);
+      continue;
+    }
+    const age = Math.abs(Math.sin(run.line[0]! * 12.9898 + run.line[1]! * 78.233) * 43758.5453) % 1;
+    const even = run.retain && isOn('evenWalls') ? evenTop(run.line, groundAt) : null;
+    let before = 0; // metres of the run up to this segment
+    for (let i = 0; i + 3 < run.line.length; before += Math.hypot(run.line[i + 2]! - run.line[i]!, run.line[i + 3]! - run.line[i + 1]!), i += 2) {
       const [ax, az, bx, bz] = [run.line[i]!, run.line[i + 1]!, run.line[i + 2]!, run.line[i + 3]!];
       const length = Math.hypot(bx - ax, bz - az);
       if (length < 0.05) continue;
@@ -98,12 +126,12 @@ export function planBarriers(file: Pick<BarrierFile, 'runs' | 'pieces'>, groundA
         if (!run.retain) return { x, z, foot: g - sort.sunk, top: g + run.h };
         const sides = [-1.2, 1.2].map((d) => groundAt(x - uz * d, z + ux * d) ?? g);
         const high = Math.max(g, ...sides);
-        return { x, z, foot: Math.min(g, ...sides) - sort.sunk, top: high + 0.12 };
+        return { x, z, foot: Math.min(g, ...sides) - sort.sunk, top: even?.(before + s) ?? high + 0.12 };
       };
       const n = Math.max(1, Math.round(length / sort.length));
       const joints = Array.from({ length: n + 1 }, (_, k) => at((k / n) * length));
       /** A stair or a way goes down there: no fence across it. */
-      const gap = Array.from({ length: n }, (_, k) => open !== undefined && [0, 0.25, 0.5, 0.75, 1].some((f) => open(ax + ((bx - ax) * (k + f)) / n, az + ((bz - az) * (k + f)) / n)));
+      const gap = Array.from({ length: n }, (_, k) => free !== undefined && [0, 0.25, 0.5, 0.75, 1].some((f) => free(ax + ((bx - ax) * (k + f)) / n, az + ((bz - az) * (k + f)) / n)));
       let from = 0; // first joint of the solid box being built
       for (let k = 0; k < n; k++) {
         if (gap[k]) {
@@ -111,7 +139,13 @@ export function planBarriers(file: Pick<BarrierFile, 'runs' | 'pieces'>, groundA
           continue;
         }
         const [p, q] = [joints[k], joints[k + 1]];
-        if (p && q) out.panels.push({ sort: run.t, a: [p.x, p.foot, p.z], b: [q.x, q.foot, q.z], h: Math.max(p.top - p.foot, q.top - q.foot), colour: run.c ?? null });
+        if (p && q) {
+          const h = Math.max(p.top - p.foot, q.top - q.foot);
+          // an even top: both ends hang from it, so the coping is one line; what is too long goes into the ground
+          const [low, high] = even ? [p.top - h, q.top - h] : [p.foot, q.foot];
+          out.panels.push({ sort: run.t, a: [p.x, low, p.z], b: [q.x, high, q.z], h, colour: run.c ?? (even && run.t === 'stone' ? 'bank' : null), age });
+          if (run.crest) out.panels.push({ sort: 'crest', a: [p.x, p.top, p.z], b: [q.x, q.top, q.z], h: CREST, colour: 'dark', age, base: [p.x, low, p.z] });
+        }
         const part = joints.slice(from, k + 2);
         const next = joints[k + 2];
         const feet = [...part, next].filter((j) => j != null).map((j) => j.foot);
@@ -148,6 +182,12 @@ export function planBarriers(file: Pick<BarrierFile, 'runs' | 'pieces'>, groundA
     else for (const s of [-1, 1]) out.posts.push({ x: p.x + (p.u[0] * p.w * s) / 2, z: p.z + (p.u[1] * p.w * s) / 2, y0: y - 0.3, y1: y + h, radius: 0.07 });
   }
   return out;
+}
+
+/** What is drawn of a tile's file as baked: railings in whole runs, and with real fences only runs that close something off. */
+export function inUse(id: string, file: BarrierFile, whole = isOn('realFences'), one = isOn('oneRailing')): BarrierFile {
+  const f = one ? wholeRailings(id, file) : file;
+  return whole ? completeRuns(f) : f;
 }
 
 /** What the older drawing (furniture.ts, vegetation) must leave to this module, and the hedges it draws for it. */

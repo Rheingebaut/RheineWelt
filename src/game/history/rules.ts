@@ -1,0 +1,94 @@
+// What counts for the history boards: which was found and read, which title that earns. Pure, tested in tests/unit/history.test.ts.
+
+export interface Board {
+  /** Stays for good: saved games hold it. The file is called the same. */
+  id: string;
+  title: string;
+  /** The year or years, as the card shows them. */
+  when: string;
+  x: number;
+  z: number;
+  /** Compass degrees the board faces. */
+  to: number;
+  /** Paragraphs, German, 60 to 120 words together. */
+  text: string[];
+  sources: string[];
+  /** 'draft' until a person has checked text and sources; the card says so. */
+  review: 'draft' | 'checked';
+  /** A place of persecution or remembrance: darker board, no title, no money, no sound. */
+  quiet?: boolean;
+  /** Why it does not stand yet (its part of the town is not built). It is not placed and not counted. */
+  waits?: string;
+}
+
+export interface Award {
+  id: string;
+  at: number | 'all';
+  title: string;
+  cents: number;
+}
+
+export interface HistoryRecord {
+  found: string[];
+  read: string[];
+  /** Titles already given, so that none is paid twice, also when boards are added later. */
+  awards: string[];
+}
+
+/** Metres at which a board can be read, and at which it has been found and goes on the map. */
+export const REACH = 2.6;
+export const FOUND = 35;
+
+/** Faults in the content, one line each. */
+export function faults(b: Board): string[] {
+  const out: string[] = [];
+  const words = b.text.join(' ').split(/\s+/).length;
+  if (!/^[a-z0-9-]+$/.test(b.id)) out.push('id');
+  if (!b.title || !b.when) out.push('title or when');
+  if (![b.x, b.z, b.to].every(Number.isFinite)) out.push('position');
+  if (words < 60 || words > 120) out.push(`${words} words`);
+  if (b.text.some((t) => !t.trim() || t.includes('\n'))) out.push('paragraph');
+  if (!b.sources.length) out.push('no source');
+  if (b.review !== 'draft' && b.review !== 'checked') out.push('review');
+  return out;
+}
+
+const words = (v: unknown): string[] => (Array.isArray(v) ? [...new Set(v.filter((s): s is string => typeof s === 'string'))] : []);
+
+/** From the save; ids this version does not know are kept. */
+export function readRecord(raw: unknown): HistoryRecord {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  return { found: words(r.found), read: words(r.read), awards: words(r.awards) };
+}
+
+export function nearest(boards: readonly Board[], x: number, z: number, within: number): Board | null {
+  let [best, at]: [Board | null, number] = [null, within];
+  for (const b of boards) {
+    const d = Math.hypot(b.x - x, b.z - z);
+    if (d <= at) [best, at] = [b, d];
+  }
+  return best;
+}
+
+/** Read boards of one sort, and how many there are. */
+export function tally(boards: readonly Board[], r: HistoryRecord, quiet = false): { read: number; of: number } {
+  const own = boards.filter((b) => !b.waits && !!b.quiet === quiet);
+  return { read: own.filter((b) => r.read.includes(b.id)).length, of: own.length };
+}
+
+/** Notes that a board was read. Returns the titles this earns, each only once. */
+export function noteRead(boards: readonly Board[], awards: readonly Award[], r: HistoryRecord, id: string): Award[] {
+  if (!r.found.includes(id)) r.found.push(id);
+  if (r.read.includes(id)) return [];
+  r.read.push(id);
+  if (boards.find((b) => b.id === id)?.quiet) return [];
+  const { read, of } = tally(boards, r);
+  const won = awards.filter((a) => !r.awards.includes(a.id) && read >= (a.at === 'all' ? of : a.at));
+  r.awards.push(...won.map((a) => a.id));
+  return won;
+}
+
+/** The highest title so far. */
+export function titleOf(awards: readonly Award[], r: HistoryRecord): string | null {
+  return awards.filter((a) => r.awards.includes(a.id)).at(-1)?.title ?? null;
+}

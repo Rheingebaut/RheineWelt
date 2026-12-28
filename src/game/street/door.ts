@@ -1,6 +1,8 @@
 // What the free-roam game needs of the player's vehicles and of the traffic, as one small door.
 // main.ts makes it from the real parts (`doorFor`); tests hand in a plain object.
+import { isOn } from '../../core/switches';
 import { EASY, type Car } from '../../player/car';
+import { RACK } from '../../player/fleet';
 import { isKind } from '../../vehicles/kinds';
 import type { VehicleLook } from '../../vehicles/street';
 import { phaseAt, SignalPlan, type Arm } from '../../signals/plan';
@@ -10,7 +12,7 @@ import type { Obstacle } from './races/rival';
 import type { Touch } from '../../crash';
 import { isCamper, popTent, tentUp } from '../../vehicles/camper';
 import { roofTentOf, setRoofTent, type RoofTent } from '../../vehicles/roof-tent';
-import { darkGlass, repaint } from './view';
+import { darkGlass, repaint, repaintRims } from './view';
 
 export interface Spot {
   x: number;
@@ -22,12 +24,16 @@ export interface Door {
   /** A new, sound vehicle with this id on the free spot nearest to `at`; one with the same id goes away. null = no room there. */
   put(id: string, kind: string, at: Spot): Spot | null;
   remove(id: string): void;
+  /** Puts somebody else's car there, locked: to be taken like any parked one. False: no room, or no ground yet. */
+  exhibit?(id: string, kind: string, at: Spot): boolean;
+  /** Takes it away again, unless somebody has taken it. */
+  removeLocked?(id: string): void;
   /** Seats the player in this vehicle of his, engine running. */
   enter(id: string): boolean;
   /** A vehicle of this kind fits exactly here: free of houses, things and people, on ground it can stand on. */
   fits(x: number, z: number, heading: number, kind: string): boolean;
   /** The vehicle in use, or used last. `line`, `to`: what a bus from the traffic shows. */
-  current(): { id: string; kind: string; x: number; y: number; z: number; heading: number; line?: string; to?: string } | null;
+  current(): { id: string; kind: string; x: number; y: number; z: number; /** Where its wheels stand; `y` is its middle. */ floor?: number; heading: number; line?: string; to?: string } | null;
   has(id: string): boolean;
   /** Radians the tail of the vehicle in use is out. */
   slip(): number;
@@ -45,6 +51,8 @@ export interface Door {
   setGrip(id: string, factor: number): void;
   /** Body colour of one vehicle; cheap to call again and again (it paints only what is not painted yet). */
   paint(id: string, hex: string): void;
+  /** The same for its wheels. */
+  rims(id: string, hex: string): void;
   /** What a bus of his shows: it is on this line, and driven on by whoever gets in. */
   setLine?(id: string, line: string, to: string): void;
   /** Black glass all round, as `paint` cheap to call again; whoever sits inside looks out as before. */
@@ -79,7 +87,7 @@ export interface Door {
   /** Moving vehicles of the traffic within `radius` metres. */
   traffic(x: number, z: number, radius: number): Obstacle[];
   /** The sky's name in German, and the share of the dry grip that is left at a spot (1 = dry). */
-  weather(x: number, z: number): { label: string; grip: number };
+  weather(x: number, z: number, y?: number): { label: string; grip: number };
   /** The traffic lights before somebody at this place who goes that way: the crossing, metres to the stop line (negative: past it), red or not. null = none near. */
   lamp?(x: number, z: number, heading: number): { id: unknown; before: number; red: boolean } | null;
   /** The tent on the roof of the big off-roader or of the camping estate; opens only when it stands. False = it has none, or it moves. */
@@ -126,7 +134,8 @@ export interface TrafficDoor {
 /** A vehicle that is not the player's and can be taken. */
 export interface Loot {
   id: string;
-  from: 'parked' | 'traffic';
+  /** 'stand' = one put there by `exhibit`. */
+  from: 'parked' | 'traffic' | 'stand' | 'rack';
   x: number;
   z: number;
   /** Somebody sits in it: no lock to pick, he gets out. */
@@ -134,12 +143,17 @@ export interface Loot {
   /** Parked: an old lock opens fast, an alarm makes noise. */
   old: boolean;
   alarm: boolean;
+  /** Of a bicycle: there is a lock on it. */
+  locked?: boolean;
 }
 
 /** Other people's parked cars (src/player/parked.ts). */
 export interface ParkedDoor {
   near(x: number, z: number, r: number): { id: string; x: number; z: number; old: boolean; alarm: boolean }[];
   take(id: string): { kind: string; colour: string; look?: VehicleLook; x: number; y: number; z: number; heading: number } | null;
+  /** Bicycles at racks and fences. */
+  bikes?(x: number, z: number, r: number): { id: string; x: number; z: number; locked: boolean }[];
+  takeBike?(id: string): { kind: string; x: number; y: number; z: number; heading: number } | null;
 }
 
 export interface WeatherDoor {
@@ -147,14 +161,30 @@ export interface WeatherDoor {
   skip?(hours: number): void;
   setClock?(hours: () => number, start: { month: number; date: number; mild: boolean }): void;
   release?(): void;
-  gripAt(x: number, z: number): number;
+  gripAt(x: number, z: number, y?: number): number;
+}
+
+/** Metres to a bicycle in which one gets on it. */
+const BIKE_REACH = 1.9;
+
+/** Where a bicycle stands when he has pulled it out of its rack: where it was if there is room, else back or forward out of it with the rack behind it, else beside him. */
+export function pulledOut<T>(b: { x: number; z: number; heading: number }, free: (x: number, z: number, heading: number) => T | null, me: { x: number; z: number }): T | null {
+  const [fx, fz] = [-Math.sin(b.heading), -Math.cos(b.heading)];
+  // to his side of the rack first
+  const side = (me.x - b.x) * fx + (me.z - b.z) * fz >= 0 ? 1 : -1;
+  for (const m of [0, 1.6, -1.6, 2.2, -2.2, 3, -3]) {
+    const spot = free(b.x + fx * m * side, b.z + fz * m * side, m * side < 0 ? b.heading + Math.PI : b.heading);
+    if (spot) return spot;
+  }
+  return free(me.x, me.z, b.heading) ?? free(me.x, me.z, b.heading + Math.PI / 2);
 }
 
 export function doorFor(player: Player, cheats: Cheats, traffic: () => TrafficDoor | null, sky: WeatherDoor, crash: Door['wear'] = null, parked: ParkedDoor | null = null): Door {
+  const bikes = isOn('parkedBikes');
   EASY.on = true; // the free-roam game is an arcade racer: steering eased in, calmer when fast, the tail held
   const find = (id: string) => player.cars().find((c) => c.id === id);
   /** The grip function a car had before tyres were fitted, and what is painted how. */
-  const dryGrip = new WeakMap<object, (x: number, z: number) => number>();
+  const dryGrip = new WeakMap<object, (x: number, z: number, y?: number) => number>();
   const painted = new WeakMap<object, string>();
   const door: Door = {
     put(id, kind, at) {
@@ -172,6 +202,14 @@ export function doorFor(player: Player, cheats: Cheats, traffic: () => TrafficDo
       return spot;
     },
     remove: (id) => void player.removeCar(id),
+    removeLocked(id) {
+      if (player.isLocked(id)) player.removeCar(id);
+    },
+    exhibit(id, kind, at) {
+      const spot = cheats.vehicleSpotAt(at, kind);
+      if (spot) player.addLocked(kind, spot, id);
+      return !!spot;
+    },
     enter: (id) => player.enterCar(id),
     fits(x, z, heading, kind) {
       const spot = cheats.vehicleSpotAt({ x, z, heading }, kind, true);
@@ -182,7 +220,7 @@ export function doorFor(player: Player, cheats: Cheats, traffic: () => TrafficDo
       if (!c) return null;
       const p = c.car.position();
       const { line, to } = c.car.look ?? {};
-      return { id: c.id, kind: c.kind, x: p.x, y: p.y, z: p.z, heading: c.car.heading(), ...(line && { line }), ...(to && { to }) };
+      return { id: c.id, kind: c.kind, x: p.x, y: p.y, z: p.z, floor: p.y - c.car.rideHeight, heading: c.car.heading(), ...(line && { line }), ...(to && { to }) };
     },
     has: (id) => !!find(id),
     wear: crash,
@@ -204,7 +242,7 @@ export function doorFor(player: Player, cheats: Cheats, traffic: () => TrafficDo
       if (!car) return;
       let base = dryGrip.get(car);
       if (!base) dryGrip.set(car, (base = car.gripAt));
-      car.gripAt = factor === 1 ? base : (x, z) => base(x, z) * factor;
+      car.gripAt = factor === 1 ? base : (x, z, y) => base(x, z, y) * factor;
     },
     paint(id, hex) {
       const view = player.pictureOf(id);
@@ -214,6 +252,10 @@ export function doorFor(player: Player, cheats: Cheats, traffic: () => TrafficDo
       painted.set(view, key);
       repaint(view.root, hex);
     },
+    rims(id, hex) {
+      const view = player.pictureOf(id);
+      for (const wheel of view?.wheels ?? []) repaintRims(wheel, hex);
+    },
     setLine: (id, line, to) => player.lookOf(id, { ...find(id)?.car.look, line, to }),
     darken(id) {
       const view = player.pictureOf(id);
@@ -221,12 +263,27 @@ export function doorFor(player: Player, cheats: Cheats, traffic: () => TrafficDo
     },
     nitroHeld: () => player.mode === 'car' && player.input.actionDown('sprint'),
     takeable: (x, z, r) => [
+      ...player.locked(x, z, r).map((c): Loot => ({ ...c, from: 'stand', manned: false, old: false, alarm: true })),
       ...(parked?.near(x, z, r).map((c): Loot => ({ id: c.id, from: 'parked', x: c.x, z: c.z, manned: false, old: c.old, alarm: c.alarm })) ?? []),
+      ...((bikes && parked?.bikes?.(x, z, Math.min(r, BIKE_REACH)).map((b): Loot => ({ ...b, from: 'rack', manned: false, old: false, alarm: false }))) || []),
       ...(traffic()?.takeable?.(x, z, r).map((c): Loot => ({ id: c.id, from: 'traffic', x: c.x, z: c.z, manned: true, old: false, alarm: false })) ?? []),
     ]
       // one in the traffic whose BODY is in reach comes first: the middle of a bus is six metres off when one stands at its door, a parked car's never
       .sort((a, b) => Number(b.manned) - Number(a.manned) || Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z)),
     take(loot) {
+      if (loot.from === 'stand') {
+        const kind = player.unlock(loot.id);
+        if (kind) player.enterCar(loot.id);
+        return kind ? { id: loot.id, kind } : null;
+      }
+      if (loot.from === 'rack') {
+        const b = parked?.takeBike?.(loot.id);
+        if (!b) return null;
+        const me = player.getPosition();
+        const id = player.addCar(b.kind, pulledOut(b, (x, z, heading) => cheats.vehicleSpotAt({ x, z, heading, y: b.y }, b.kind, true), me) ?? b, RACK + loot.id);
+        player.enterCar(id);
+        return { id, kind: b.kind };
+      }
       const got = loot.from === 'parked' ? parked?.take(loot.id) : traffic()?.take?.(loot.id);
       if (!got) return null;
       if (!isKind(got.kind)) return null;
@@ -274,7 +331,7 @@ export function doorFor(player: Player, cheats: Cheats, traffic: () => TrafficDo
     setCalendar: (hours, first) => sky.setClock?.(hours, { month: first.month, date: first.day, mild: true }),
     freeSky: () => sky.release?.(),
     traffic: (x, z, radius) => (traffic()?.obstacles?.(x, z, radius) ?? traffic()?.near(x, z, radius))?.map((b) => ({ x: b.x, z: b.z, speed: b.speed, halfWidth: b.halfWidth, halfLength: b.halfLength, heading: b.heading, ...(b.y !== undefined && { y: b.y }) })) ?? [],
-    weather: (x, z) => ({ label: sky.getWeather().label, grip: sky.gripAt(x, z) }),
+    weather: (x, z, y) => ({ label: sky.getWeather().label, grip: sky.gripAt(x, z, y) }),
     lamp(x, z, heading) {
       const plan = traffic()?.sim?.lights;
       if (!(plan instanceof SignalPlan)) return null;

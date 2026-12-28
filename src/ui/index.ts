@@ -1,6 +1,7 @@
 // Interface: start screen, on-screen display, dialogue box, map, pause menu. All HTML, German.
 import type { Cheats } from '../cheats';
 import type { Events } from '../core/events';
+import { isOn } from '../core/switches';
 import type { SaveService } from '../core/save';
 import type { WorldApi } from '../core/types';
 import type { StreetOverview } from '../game/street';
@@ -26,6 +27,8 @@ export interface UiContext {
   events: Events;
   save: SaveService;
   world: WorldApi;
+  /** The words on the start screen beside "Neues Spiel": they name the place where the game begins. */
+  intro(): string;
   /** Vehicles and races of the free-roam game; null while it is off. */
   street(): StreetOverview | null;
   /** Level and messages; null while the career is off. */
@@ -66,7 +69,7 @@ export function createUi(ctx: UiContext): Ui {
   const controls = controlsPage(events, prompts, KEYS, () => remap.open(padId), refocus);
   const shared = sharedPages(root, events, prompts, () => over(controls.open), () => over(() => remap.open(padId)));
   events.on('quality.changed', (q) => shared.showQuality(q.level, q.auto));
-  const start = startScreen(ctx.save.hasSave(), (fresh) => events.emit('game.start', { fresh }), prompts, shared);
+  const start = startScreen(ctx.save.hasSave(), (fresh) => events.emit('game.start', { fresh }), prompts, shared, ctx.intro);
 
   // ---- what the pages of the pause menu ask for
   let me: { x: number; z: number } | null = null;
@@ -99,6 +102,7 @@ export function createUi(ctx: UiContext): Ui {
       garage: () => garage,
       waypoint: () => mapNow().waypoint,
       resume: () => setPaused(false),
+      photo: () => (setPaused(false), events.emit('photo.open', {})),
       busy: () => dialogueOpen || miniGame,
       say: (text) => pause.shell.say(text),
     },
@@ -144,7 +148,7 @@ export function createUi(ctx: UiContext): Ui {
   events.on('map.jump', () => setPaused(false));
 
   /** The map stops the game like the pause menu does; never both at once, never during a talk. */
-  function setMap(on: boolean, jump = false): void {
+  function setMap(on: boolean): void {
     if (mapOverPause && !on) {
       mapOverPause = false;
       map.close();
@@ -154,16 +158,19 @@ export function createUi(ctx: UiContext): Ui {
     }
     if (!playing || map.isOpen === on || (on && (paused || dialogueOpen))) return;
     paused = on;
-    if (on) map.open(jump);
+    if (on) map.open();
     else map.close();
     events.emit('game.paused', { paused: on });
   }
   // from the action `map`; while it is open the map reads the keys itself
-  events.on('map.toggle', ({ jump }) => setMap(!map.isOpen, jump));
+  events.on('map.toggle', () => setMap(!map.isOpen));
 
-  events.on('load.progress', (p) => start.progress(p.loaded, p.total));
+  // the shaders take the last part of the bar
+  const bytes = isOn('warmUp') ? 0.85 : 1;
+  events.on('load.progress', (p) => start.progress(p.total > 0 ? Math.min(1, p.loaded / p.total) * bytes : 0, 1));
+  events.on('load.shaders', (p) => start.progress(bytes + (1 - bytes) * p.share, 1));
   events.on('load.error', (e) => start.error(e.message));
-  events.on('area.ready', () => {
+  events.on('game.ready', () => {
     ready = true;
     start.ready();
   });
@@ -174,6 +181,7 @@ export function createUi(ctx: UiContext): Ui {
     show(start.el, false);
     show(hud, true);
   });
+  events.on('photo.camera', ({ on }) => (paused = on)); // the camera stops the game as the map does
   events.on('dialogue.show', () => (dialogueOpen = true));
   events.on('dialogue.hide', () => (dialogueOpen = false));
 

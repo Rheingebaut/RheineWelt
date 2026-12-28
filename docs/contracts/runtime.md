@@ -86,9 +86,10 @@ the tail is held at `slideLimit` without the handbrake, the front wheels turn a 
 handbrake + gas + lock below 9 m/s turns the car on the spot (`donutRate`). There is no speed cap: `Car` works out the air drag that leaves a car at `maxSpeed` with `power`, so a car may pass 300 km/h. The handbrake locks an axle (`AxleLock` in `tyres.ts`, also meant for two-wheelers): grip goes within 0.05 s and returns over 0.3 s. A car at rest with its brakes on, or with nothing pressed, is tied to its spot. `Car.lean` is for drawing only: the model's
 `body` leans, wheels and the painted shadow stay on the ground. The body uses continuous collision detection.
 
-Grip: `gripAt(x, z)` gives `SURFACE_LOOK[class].grip` under each wheel; the tyre friction is
+Grip: `gripAt(x, z, y)` (`y` = height of the wheel, so that a bridge over water is a road) gives `SURFACE_LOOK[class].grip` under each wheel; the tyre friction is
 multiplied with the profile's grip and by `grip ^ CAR.gripPower` (front 1, rear 2.5, so that the tail goes first on gravel and
-grass). Asphalt has grip 1 and drives as before.
+grass). Asphalt has grip 1 and drives as before. Rain and snow come on top through `Car.weatherAt(x, z)` (`weather.gripAt`),
+weighted with `CAR.weatherGrip`: the same share off both axles, the pedal brake and the lock the driver gets, so the tail stays in line.
 
 Other vehicles (`src/vehicles/`): `kinds.ts` is the plain list of every kind, cars included: id, German name, maker (invented),
 doors, ways out, camera distances, dial scale, real height, sounds, controller layout, `make()` and `view()`. Ids: `bicycle`, `bmx`,
@@ -228,6 +229,8 @@ Props are drawn per cell of 80 m; a cell changes its detail level as a whole (`s
   positions, radii and speeds (m/s, x and z); `setBoxes(boxes)` takes everything that drives (position
   of the middle, heading, speed along it, half width, half length). The list is kept, not copied:
   change its values each step or hand over a new list. The player's own vehicles are included already.
+- `setDay` on walkers and cyclists, each step from `main.ts`: the hour of the game's clock (`src/people/hour.ts`: day or
+  night asked for by a cheat overrules it, a race holds it), and what `weather.people()` wishes: pace on foot, share of cyclists.
 - `setOthers(people)`: people with rules of their own (riders off their bicycles, officers). `setLights(walk)`:
   with the switch `signals`, `SignalPlan.walkAcross`: people start to cross at green only, and finish what they began.
 - Vehicles out of the street (`src/traffic/taken.ts`, on the traffic object): `takeable(x, z, r)` lists cars, vans, buses
@@ -263,7 +266,9 @@ Props are drawn per cell of 80 m; a cell changes its detail level as a whole (`s
 `src/world/vegetation/` draws the files in `public/vegetation/` (made by
 `tools/assets/vegetation-viewer`); if they are missing the game runs without plants.
 - Three mesh levels and a far card per tree, chosen by distance and tree height (`LEVELS` in
-  `forest.ts`); grass within 30 m (`GRASS` in `grass.ts`).
+  `forest.ts`); grass within 26, 40 or 60 m by quality (`GRASS` in `grass.ts`, `DETAIL` in `main.ts`). It keeps off the
+  streets as they are drawn (`src/world/street-cover.ts`) and gets lower towards every border.
+- Cars, parked and driving, keep their full model down to 40 drawn pixels of height (`src/world/near-cars.ts`).
 - World hangs an object marked `isLOD` into the scene (`ViewDriven` in `world.ts`); three.js calls
   its `update(camera)` once per picture. Nobody else has to call the plants or the props.
 - Shadows: plants near the camera cast through extra light meshes that exist only in the shadow
@@ -359,6 +364,9 @@ ground, roofs and walls.
 - **Light of something far away** (fireworks, a burning roof, lightning): `burstLight.set(x, y, z, r, g, b)` in
   `src/world/night/fire-light.ts`: direction towards it and colour with strength, black = out. One for the whole game, no
   lamp of three.js, no shadow; keep it weak.
+- **Light of a fire and of blue lamps** (same file): `fireLight.set(x, y, z, strength, reach?)`, warm, at a place, 16 m unless `reach`
+  says more; `fireLight.blue(x, y, z, angle, strength, reach?)`, two beams that turn with `angle`. Strength 0 = off. One of each for the
+  whole game, no lamp of three.js, no shadow. Off costs one comparison per pixel each.
 - **Dusk:** `look.setPreset('dusk')` (sun just gone, windows half lit); also as `look.preset` event.
 - **Weather** (`src/world/weather/`, switch `weather`): hooks in through
   `look.extend()`, the only extension point. It adds one block to every lit material's shader, so a
@@ -388,6 +396,9 @@ ground, roofs and walls.
   one list of points, so ground outside the picture is skipped; the group keeps the name `ground`.
 - **Solid props of Game**: `PlayerApi.addObstacles(id, boxes)` makes boxes solid for walker and
   car (kiosk, bakery stand); calling it again with the same id replaces them.
+- **Photos** (`src/photo/`, [photo-mode.md](../dev/photo-mode.md)): `look.still(plan, camera)` gives the targets and shadows of one
+  photo and takes them away again with `end()`. Events `photo.begin` and `photo.end` let a part show more meanwhile; debug hook
+  `photo({width, height, frames, …})`.
 
 ## Keys and who reads them
 
@@ -424,6 +435,7 @@ The controller raises the same actions from its own table (see "Controller").
 | `lookLeft`, `lookRight` | , and . (hold) | world | from the driver's seat: turns the head |
 | `lookBehind` | C (hold) | world | the picture shows what is behind |
 | `horn` | H | world | |
+| `photo` | K | world | switch `photo`: takes out the camera. While it is out it reads all keys itself ([photo-mode.md](../dev/photo-mode.md)) |
 | `pause` | Esc, P | all | read by Interface: pause menu (also opens when the mouse capture is lost) |
 | `aim` | right mouse button | world, arcade | bound, no effect yet |
 | `vehicle`, `toolNext`, `toolPrev`, `menuLeft`, `menuRight` | none or A D | | names are fixed, no effect yet |
@@ -447,6 +459,7 @@ Parts can add their own (`game.moreActions`, for example ordering in a pub): ask
   `index.ts` is the screen, `radar.ts` the corner radar (turns with `player.moved.view`; hidden in dialogue, lists, pause, arcade).
   The screen stops the game with `game.paused` and does not open during dialogue or pause. Both draw one `MapData`
   (`data.ts`); today `fromTiles(WorldApi.mapTiles)` makes it. Another source needs one more such function, nothing else.
+  A worker paints the ground of both in squares ahead of time ([../dev/map.md](../dev/map.md)); `__game.map().ground` tells how many are missing.
 - **Names:** a business name reaches the player only through `businessName` in `src/core/names.ts`: the name the content
   invents, else the kind in German. A build made with `VITE_NAMES=real` (for private use, never published) shows the real
   name from the map data first, as plain lettering, never a logo; a practice, a parlour, schools and homes never show a real
@@ -513,6 +526,8 @@ save game. Write only through `writeSettings(patch)`, which keeps the other keys
 | `load.progress` | World | `loaded`, `total` (bytes), `label` | loading bar |
 | `load.error` | main | `message` | loading failed |
 | `area.ready` | World | `bounds` | everything loaded, collision in place |
+| `load.shaders` | main.ts | `share` 0 to 1 | the last part of loading: shaders are built (switch `warmUp`) |
+| `game.ready` | main.ts | nothing | the start screen opens; `__game.isReady()` is true from here on |
 | `game.start` | Interface | `fresh` | Play pressed; `fresh` = new game |
 | `game.paused` | Interface | `paused` | pause menu opened / closed |
 | `interact` | Player | `x, y, z, mode, frozen` | the E key |
@@ -563,7 +578,9 @@ right, run, jump, handbrake} | null)`, `press(action)` (any named action, also o
 simulation so that only `advance` moves game time: play-throughs then do not depend on machine load),
 `pad({axes, buttons, id, mapping} | null)` (a simulated controller in the standard layout, read by
 the same code as a real one; `buttons` is a list or `{number: value}`; null unplugs it),
-`device()` (`'keyboard' | 'pad'`, the one used last) and
+`device()` (`'keyboard' | 'pad'`, the one used last),
+`vehicle()` (`{ kind, indicators }` of the vehicle in use, null on foot; `indicators` is the side lit at this moment,
+`'left' | 'right' | null`: it blinks, so ask several times) and
 `freeCamera(pos, lookAt)`, `setFog(on)`, `setPixelRatio(r)`,
 `measureFrames(seconds)` and `benchRender(n)`; for measuring only: `scene`, `camera`, `detail` (the table of world detail per quality) and `trySpec(part)` (single values of the quality level in use until the next `setQuality`). `state().game` has money, items, menu
 and the filled pick-up spots.

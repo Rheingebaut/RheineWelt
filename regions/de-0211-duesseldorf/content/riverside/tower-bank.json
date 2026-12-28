@@ -1,0 +1,16 @@
+{
+ "id": "tower-bank",
+ "tile": "-15_-15",
+ "about": "Goes on from parliament-bank.",
+ "line": [
+  [-7435.36, -7500.0, 35.73, 8.6],
+  [-7447.1, -7496.54, 35.73, 8.6],
+  [-7458.44, -7493.11, 35.73, 8.6],
+  [-7469.28, -7489.65, 35.73, 8.6],
+  [-7481.19, -7485.48, 35.73, 8.6],
+  [-7491.8, -7481.54, 35.73, 8.6],
+  [-7500.0, -7478.36, 35.73, 8.6]
+ ],
+ "plain": true, "keeps": true, "foot": 35.73, "edge": 35.67, "water": 28.8, "reach": 8.6, "deck": 0, "fall": 0, "quayWall": true, "wing": 0, "trees": [], "rail": true, "kit": true, "rocks": 0, "paving": "red", "toe": 17,
+ "bars": [], "ships": [], "flights": [], "bollards": [], "joins": ["parliament-bank", "tower-bank-west"], "seams": [false, false], "wings": [false, false], "loose": true
+}

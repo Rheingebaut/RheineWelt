@@ -1,0 +1,16 @@
+{
+  "lengths": [
+    { "id": "sprint", "name": "Sprint", "laps": 3, "bouts": ["prone", "standing"] },
+    { "id": "pursuit", "name": "Verfolgung", "laps": 4, "bouts": ["prone", "prone", "standing"], "gaps": [-16, -11, -6, 6, 12, 19, 27] },
+    { "id": "long", "name": "Massenstart", "laps": 5, "bouts": ["prone", "prone", "standing", "standing"] }
+  ],
+  "rivals": [
+    { "name": "Matti Hallström", "team": "Nordlicht", "pace": 8.1, "prone": 0.86, "standing": 0.72, "colours": [12848927, 2106412, 15921902] },
+    { "name": "Toni Brandlechner", "team": "Bergwacht 05", "pace": 7.7, "prone": 0.9, "standing": 0.78, "colours": [1855382, 15049751, 1855382] },
+    { "name": "Jörg Pannebecker", "team": "SC Flingern", "pace": 6.3, "prone": 0.84, "standing": 0.7, "colours": [1401663, 15921902, 12848927] },
+    { "name": "Luc Vernay", "team": "Jura", "pace": 7.0, "prone": 0.78, "standing": 0.74, "colours": [15049751, 2106412, 1401663] },
+    { "name": "Pavel Drobník", "team": "Isergebirge", "pace": 5.9, "prone": 0.93, "standing": 0.85, "colours": [8202859, 10473696, 2106412] },
+    { "name": "Uwe Klotzbach", "team": "Skifreunde Benrath", "pace": 5.5, "prone": 0.8, "standing": 0.62, "colours": [2792368, 15921902, 15049751] },
+    { "name": "Kalle Obermöller", "team": "Altbier Nordisch", "pace": 5.1, "prone": 0.7, "standing": 0.5, "colours": [15760926, 1855382, 15921902] }
+  ]
+}

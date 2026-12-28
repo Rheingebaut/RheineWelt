@@ -4,12 +4,15 @@ import * as THREE from 'three';
 import { businessName } from '../../core/names';
 import MARKET from '@region/content/fishmarket/market.json';
 import SQUARE from '@region/content/riverside/castle-square.json';
+import HARBOUR from '@region/content/riverside/old-harbour.json';
+import FRONTS from '@region/content/riverside/fronts.json';
+import { paintCamp } from '../campers/picture';
 import { PLACES } from './bank';
 
 const BARS = PLACES.flatMap((p) => p.bars);
 
 const N = 512;
-const LAYERS = ['plain', 'basalt', 'ashlar', 'setts', 'asphalt', 'slabs', 'wood', 'sandstone', 'plaster', 'leaf', 'shelves', 'signs', 'faces', 'fans', 'posters', 'ice', 'market'] as const;
+const LAYERS = ['plain', 'basalt', 'ashlar', 'setts', 'asphalt', 'slabs', 'wood', 'sandstone', 'plaster', 'leaf', 'shelves', 'signs', 'faces', 'fans', 'posters', 'ice', 'market', 'camp', 'lawn', 'fronts', 'brick'] as const;
 export type LayerName = (typeof LAYERS)[number];
 export const layer = (name: LayerName): number => LAYERS.indexOf(name);
 
@@ -17,26 +20,26 @@ export const layer = (name: LayerName): number => LAYERS.indexOf(name);
 export const SIGN = { tickets: 5, ship: 6, promenade: 7 };
 export const signRect = (row: number): number[] => [0.004, 1 - (row + 0.97) / 8, 0.996, 1 - (row + 0.03) / 8];
 /** Parts of the picture `faces`. */
-export const FACE = { dial: [0.002, 0.502, 0.498, 0.998], menu: [0.502, 0.502, 0.748, 0.998], porthole: [0.752, 0.752, 0.998, 0.998], ring: [0.752, 0.502, 0.998, 0.748], window: [0.002, 0.252, 0.498, 0.498] };
+export const FACE = { dial: [0.002, 0.502, 0.498, 0.998], menu: [0.502, 0.502, 0.748, 0.998], porthole: [0.752, 0.752, 0.998, 0.998], ring: [0.752, 0.502, 0.998, 0.748], window: [0.002, 0.252, 0.498, 0.498], boat: [0.502, 0.377, 0.998, 0.498] };
 
-type Pixel = [number, number, number, number];
-const fract = (v: number): number => v - Math.floor(v);
-const rnd = (i: number, j: number, k = 0): number => fract(Math.sin(i * 127.1 + j * 311.7 + k * 74.7) * 43758.5453);
-const mod = (a: number, n: number): number => ((a % n) + n) % n;
-const clamp = (v: number): number => Math.min(1, Math.max(0, v));
+export type Pixel = [number, number, number, number];
+export const fract = (v: number): number => v - Math.floor(v);
+export const rnd = (i: number, j: number, k = 0): number => fract(Math.sin(i * 127.1 + j * 311.7 + k * 74.7) * 43758.5453);
+export const mod = (a: number, n: number): number => ((a % n) + n) % n;
+export const clamp = (v: number): number => Math.min(1, Math.max(0, v));
 
 /** Soft noise that repeats after `n` cells. */
-function noise(x: number, y: number, n: number, k = 0): number {
+export function noise(x: number, y: number, n: number, k = 0): number {
   const [i, j] = [Math.floor(x * n), Math.floor(y * n)];
   const [a, b] = [x * n - i, y * n - j];
   const [u, v] = [a * a * (3 - 2 * a), b * b * (3 - 2 * b)];
   const at = (p: number, q: number): number => rnd(mod(p, n), mod(q, n), k + n);
   return (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v;
 }
-const cloud = (x: number, y: number, n: number, k = 0): number => noise(x, y, n, k) * 0.5 + noise(x, y, n * 2, k) * 0.28 + noise(x, y, n * 4, k) * 0.22;
+export const cloud = (x: number, y: number, n: number, k = 0): number => noise(x, y, n, k) * 0.5 + noise(x, y, n * 2, k) * 0.28 + noise(x, y, n * 4, k) * 0.22;
 
 /** Stones of any outline: distance to the seam, and the stone's own number. */
-function cells(x: number, y: number, nx: number, ny: number, wild: number): [seam: number, own: number] {
+export function cells(x: number, y: number, nx: number, ny: number, wild: number): [seam: number, own: number] {
   const [px, py] = [x * nx, y * ny];
   const [ci, cj] = [Math.floor(px), Math.floor(py)];
   let [d1, d2, own] = [9, 9, 0];
@@ -53,7 +56,7 @@ function cells(x: number, y: number, nx: number, ny: number, wild: number): [sea
 }
 
 /** Courses of blocks: distance to the joint in parts of a course, and the block's own number. */
-function courses(x: number, y: number, nx: number, ny: number, seam: number): [number, number] {
+export function courses(x: number, y: number, nx: number, ny: number, seam: number): [number, number] {
   const j = Math.floor(y * ny);
   const px = x * nx + (j % 2) * 0.5;
   const i = Math.floor(px);
@@ -61,7 +64,7 @@ function courses(x: number, y: number, nx: number, ny: number, seam: number): [n
   const near = Math.min((Math.min(u, 1 - u) * ny) / nx, Math.min(v, 1 - v));
   return [clamp(near / seam), rnd(mod(i, nx), j, 1)];
 }
-const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
+export const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
 
 /** Colour 0–255 and height 0–1 of a point (x, y in repeats, y upwards). */
 const PAINT: Partial<Record<LayerName, (x: number, y: number) => Pixel>> = {
@@ -143,11 +146,32 @@ const PAINT: Partial<Record<LayerName, (x: number, y: number) => Pixel>> = {
     const v = 214 + (cloud(x, y, 6) - 0.5) * 46;
     return [v, v * 0.96, v * 0.86, 0.5 + (noise(x, y, 60) - 0.5) * 0.3];
   },
+  // two metres of brickwork: a course of long sides, one of short sides, the next long ones shifted by half a brick
+  brick: (x, y) => {
+    const j = Math.floor(y * 28);
+    const short = j % 2 === 1;
+    const n = short ? 16 : 8;
+    const px = x * n + (short ? 0.5 : j % 4 === 2 ? 0.5 : 0);
+    const [u, v] = [fract(px), y * 28 - j];
+    const own = rnd(mod(Math.floor(px), n), j, 6);
+    const t = clamp(Math.min((Math.min(u, 1 - u) * 2) / n, Math.min(v, 1 - v) * 0.0714) / 0.009);
+    const grain = cloud(x, y, 60);
+    const v0 = 0.82 + own * 0.3 + (own > 0.9 ? -0.22 : 0) + (grain - 0.5) * 0.3 + (cloud(x, y, 3, 5) - 0.5) * 0.18;
+    return [mix(150, 158 * v0, t), mix(141, 86 * v0, t), mix(126, 66 * v0, t), t * 0.5 + 0.25 + (grain - 0.5) * 0.2];
+  },
   // crushed ice: small bright lumps with blue between them
   ice: (x, y) => {
     const [seam, own] = cells(x, y, 26, 26, 0.9);
     const t = clamp(seam / 0.3);
     return [mix(168, 222 + own * 33, t), mix(192, 232 + own * 23, t), mix(208, 240 + own * 15, t), 0.15 + 0.6 * t + own * 0.25];
+  },
+  /** Mown grass seen from above: blades, clover, a bare spot here and there. */
+  lawn: (x, y) => {
+    const blades = noise(x * 1, y, 170) * 0.55 + noise(x, y, 80, 2) * 0.45;
+    const worn = clamp((cloud(x, y, 5, 7) - 0.56) * 5);
+    const clover = clamp((cloud(x, y, 9, 4) - 0.55) * 6);
+    const v = 0.62 + blades * 0.62;
+    return [mix(mix(92, 78, clover), 122, worn * 0.7) * v, mix(mix(106, 104, clover), 114, worn * 0.7) * v, mix(mix(58, 54, clover), 84, worn * 0.7) * v, 0.3 + blades * 0.4];
   },
   leaf: (x, y) => {
     const n = noise(x, y, 40) * 0.6 + noise(x, y, 90, 2) * 0.4;
@@ -262,6 +286,20 @@ const CANVAS: Partial<Record<LayerName, (p: CanvasRenderingContext2D) => void>> 
       p.restore();
     });
   },
+  /** Boards, signs and windows of the camp sites at the lake. */
+  camp: paintCamp,
+  /** Boards of the businesses in the houses at the bank. */
+  fronts: (p) => {
+    p.textAlign = 'center';
+    p.textBaseline = 'middle';
+    FRONTS.signs.forEach((o, i) => {
+      p.fillStyle = o.back;
+      p.fillRect(0, i * 64, N, 64);
+      p.fillStyle = o.ink;
+      p.font = ['italic 700 40px Georgia, serif', '700 38px "Trebuchet MS", sans-serif', '700 40px Georgia, serif'][i % 3]!;
+      p.fillText(businessName({ id: o.map, type: o.type, invented: o.invented }), N / 2, i * 64 + 34, N - 50);
+    });
+  },
   signs: (p) => {
     p.textAlign = 'center';
     p.textBaseline = 'middle';
@@ -339,6 +377,14 @@ const CANVAS: Partial<Record<LayerName, (p: CanvasRenderingContext2D) => void>> 
     p.fillRect(50, 338, 156, 30);
     p.fillStyle = '#e6e6df';
     p.fillRect(124, 268, 8, 100);
+    // the name of the boat in the old harbour
+    p.fillStyle = '#23292b';
+    p.fillRect(256, 256, 256, 64);
+    p.fillStyle = '#e9d9a6';
+    p.font = 'italic 700 52px Georgia, serif';
+    p.textAlign = 'center';
+    p.textBaseline = 'middle';
+    p.fillText(HARBOUR.boat.name, 384, 290);
   },
 };
 
@@ -376,6 +422,18 @@ function picture(): THREE.DataArrayTexture {
 }
 
 let shared: THREE.MeshStandardMaterial | null = null;
+
+/** The same for what lies flat on the ground: pulled a hair towards the eye, or it flickers far off. No program of its own; its `color` may change. */
+export function groundMaterial(night: { value: number }): THREE.MeshStandardMaterial {
+  const like = bankMaterial(night);
+  const m = like.clone();
+  m.name = 'riverside ground';
+  m.onBeforeCompile = like.onBeforeCompile;
+  m.customProgramCacheKey = like.customProgramCacheKey;
+  m.polygonOffset = true;
+  m.polygonOffsetFactor = m.polygonOffsetUnits = -1;
+  return m;
+}
 
 /** `night` 0 = day … 1 = night, the world's own value. */
 export function bankMaterial(night: { value: number }): THREE.MeshStandardMaterial {

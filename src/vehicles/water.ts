@@ -2,6 +2,8 @@
 import { isOn } from '../core/switches';
 import type { WaterShape } from '../core/types';
 import { depthAt } from '../water/depth';
+import { edgeNear } from '../water/edge';
+import { drawnWater } from '../water/flat-water';
 import { level } from '../water/level';
 import { StreamField } from '../water/stream';
 
@@ -100,7 +102,20 @@ export class Water {
   /** Is there water now? The river may be over its banks, or its bed may lie dry (src/water/level/). */
   readonly at = (x: number, z: number): boolean => {
     const deep = level.now?.water(x, z) ?? null;
-    return deep === null ? this.onMap(x, z) : deep > 0;
+    if (deep !== null && deep > 0) return true;
+    const sheet = drawnWater(x, z);
+    return sheet ? sheet.over < 0 : deep === null && this.onMap(x, z);
+  };
+
+  /** The water painted on the ground, without the sheets (src/water/flat-water.ts), which have a look of their own. */
+  readonly painted = {
+    at: (x: number, z: number): boolean => {
+      const deep = level.now?.water(x, z) ?? null;
+      return deep === null ? this.onMap(x, z) : deep > 0;
+    },
+    bank: (x: number, z: number, reach = 30): (P & { distance: number }) | null => (level.now?.moves(x, z) ? level.now.bank(x, z, reach, this.painted.at) : this.mapBank(x, z, reach)),
+    current: (x: number, z: number): P => this.current(x, z),
+    searched: (): boolean => this.searched(),
   };
 
   /** Away from its ordinary level the river's bank has to be searched for, which takes long. */
@@ -109,20 +124,34 @@ export class Water {
   /** The map's word for the water there; null on land. */
   typeAt(x: number, z: number): string | null {
     const deep = level.now?.water(x, z) ?? null;
-    return deep === null ? this.mapType(x, z) : deep > 0 ? (this.mapType(x, z) ?? 'river') : null;
+    if (deep !== null && deep > 0) return this.mapType(x, z) ?? 'river';
+    const sheet = drawnWater(x, z);
+    if (sheet) return sheet.over < 0 ? (this.mapType(x, z) ?? 'stream') : null;
+    return deep === null ? this.mapType(x, z) : null;
   }
 
   /** Metres of water over the bed; 0 on land. The map knows no depths: they are worked out from the kind of water and the bank (src/water/depth.ts). */
   depth(x: number, z: number): number {
     const deep = level.now?.water(x, z) ?? null;
-    if (deep !== null) return Math.max(0, deep);
+    if (deep !== null && deep > 0) return deep;
+    const sheet = drawnWater(x, z);
+    if (sheet ? sheet.over >= 0 : deep !== null) return 0;
     const type = this.mapType(x, z);
-    return type === null ? 0 : depthAt(type, this.bank(x, z, 20)?.distance ?? 20);
+    const usual = type === null ? 0 : depthAt(type, this.bank(x, z, 20)?.distance ?? 20);
+    return sheet ? Math.max(usual, -sheet.over) : usual; // never less than down to the ground one sees
   }
 
   /** The nearest bank within `reach`, whichever side of it the point is on. */
   bank(x: number, z: number, reach = 30): (P & { distance: number }) | null {
-    return level.now?.moves(x, z) ? level.now.bank(x, z, reach, this.at) : this.mapBank(x, z, reach);
+    if (level.now?.moves(x, z)) return level.now.bank(x, z, reach, this.at);
+    const mapped = this.mapBank(x, z, reach);
+    if (!drawnWater(x, z) && !(mapped && drawnWater(mapped.x, mapped.z))) return mapped;
+    // a sheet ends where the ground comes out of it, not at the line of the map
+    const near = this.surfaces.filter((s) => x >= s.x0 - reach && x <= s.x1 + reach && z >= s.z0 - reach && z <= s.z1 + reach);
+    return edgeNear(x, z, reach, (px, pz) => {
+      const sheet = drawnWater(px, pz);
+      return sheet ? sheet.over < 0 : near.some((s) => this.on(s, px, pz));
+    });
   }
 
   private mapBank(x: number, z: number, reach = 30): (P & { distance: number }) | null {

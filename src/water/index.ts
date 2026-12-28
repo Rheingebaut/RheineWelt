@@ -6,7 +6,11 @@ import type { Events } from '../core/events';
 import type { Car } from '../player/car';
 import type { WalkInput, Walker } from '../player/walker';
 import type { Water } from '../vehicles/water';
+import { Amphibian } from '../vehicles/amphibian';
+import { MARK, PLACES } from '../vehicles/amphibian/places';
+import { Stands } from '../vehicles/air/stands';
 import { Afloat } from './afloat';
+import { drawnWater } from './flat-water';
 import { Moorings, type Harbour } from './moorings';
 import { SwimPose } from './swim-pose';
 import { SWIM, Swimmer, shoreNear, type SwimmerWorld } from './swimmer';
@@ -18,9 +22,12 @@ const TOO_HARD = 'Die Arme werden schwer. Ab ans Ufer, sonst entscheidet die Str
 export interface WaterWorld {
   water(): Water;
   groundAt: SwimmerWorld['groundAt'];
+  floorAt?: SwimmerWorld['floorAt'];
   bounds: SwimmerWorld['bounds'];
   /** Is there something to stand on, by the ground's class? The water itself is not. */
   firmAt?: (x: number, z: number) => boolean;
+  /** Is somebody with his feet at `y` on a deck above the water, or in a tunnel below it? */
+  clearOfWater?: (x: number, z: number, y: number) => boolean;
   events: Events;
   harbour: Harbour;
 }
@@ -29,6 +36,8 @@ export class InTheWater {
   readonly swimmer: Swimmer | null = null;
   readonly cars: Afloat | null = null;
   private moorings: Moorings | null = null;
+  /** Amphibious cars at the banks (switch `amphibian`). */
+  private amphibians: Stands | null = null;
   private pose = new SwimPose();
   private low = 0;
   private strokes = 0;
@@ -37,7 +46,7 @@ export class InTheWater {
 
   constructor(private w: WaterWorld) {
     if (isOn('swimming')) {
-      const land: SwimmerWorld = { water: w.water, groundAt: w.groundAt, bounds: w.bounds, firm: this.firm };
+      const land: SwimmerWorld = { water: w.water, groundAt: w.groundAt, floorAt: w.floorAt, bounds: w.bounds, firm: this.firm };
       this.swimmer = new Swimmer(land);
       this.cars = new Afloat({ ...land, dry: (x, z) => shoreNear(land, { x, z }, () => true) });
     }
@@ -50,11 +59,13 @@ export class InTheWater {
     this.pose.rest();
     this.low = 0;
     this.moorings = isOn('motorBoats') ? new Moorings(this.w.harbour, this.w.water) : null;
+    this.amphibians = isOn('amphibian') ? new Stands(this.w.harbour, PLACES, MARK) : null;
   }
 
   /** A jetty is firm. In mid-river there is none: there the ground's class is a bridge's shadow on the map. */
-  private firm = (x: number, z: number): boolean => {
-    if (!this.w.firmAt?.(x, z)) return false;
+  private firm = (x: number, z: number, y?: number): boolean => {
+    if (y !== undefined && this.w.clearOfWater?.(x, z, y)) return true;
+    if ((drawnWater(x, z)?.over ?? 0) < 0 || !this.w.firmAt?.(x, z)) return false; // the class of the ground under a sheet of water says nothing
     const water = this.w.water();
     return water.typeAt(x, z) !== 'river' || (water.bank(x, z, 12)?.distance ?? 12) < 12;
   };
@@ -112,6 +123,8 @@ export class InTheWater {
   }
 
   after(car: Car, dt: number, driven = false): void {
+    const plunge = car instanceof Amphibian ? car.takePlunge() : 0;
+    if (driven && plunge > 1.5) this.w.events.emit('sound.play', { name: 'splash_car', gain: Math.min(1, 0.3 + plunge / 14) });
     if (!this.cars?.after(car, dt)) return;
     const p = car.position();
     if (driven) this.w.events.emit('screen.dip', {});
@@ -125,6 +138,7 @@ export class InTheWater {
 
   boats(me: { x: number; z: number }, dt: number): void {
     this.moorings?.update(me, dt);
+    this.amphibians?.update(me, dt);
   }
 
   /** Can he be let into the water there, out of a boat? */

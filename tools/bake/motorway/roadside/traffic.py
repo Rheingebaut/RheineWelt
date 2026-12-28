@@ -28,14 +28,14 @@ def put(R, l, s, key, make, what, left=True, foot=1.7, tries=(0, -5, 5, -10, 10,
     road = float(l.v("y", q))
     y = road - 0.1 if np.isnan(g) else float(g)
     d = l.dir(q)
-    R.signs.append({"at": c, "y": y, "r": float(np.arctan2(d[0], d[1])), "light": True, "posts": [[0.0, road + foot + p.h - y - 0.05, 0.035]], "key": key, "low": road + foot - y, "what": what + " (middle)", "line": l.id, "s": q})
+    R.signs.append({"at": c, "y": y, "r": float(np.arctan2(d[0], d[1])), "light": True, "posts": [[0.0, road + foot + p.h - y - 0.05, 0.035]], "key": R.signs[-1]["key"], "low": road + foot - y, "what": what + " (middle)", "line": l.id, "s": q})
     R.taken.append((c, p.w / 2))
     return q
 
 
 def busy(R, l, s):
-    """In front of and beside roadworks other limits do not count."""
-    return any(w["line"] == l.id and w["taperFrom"] - 900 < s < w["openAt"] + 120 for w in R.works)
+    """In front of and beside roadworks other limits do not count, nor before the closure at the edge of the world."""
+    return any(c["line"] == l.id and "limit" in c and c["at"] - 850 < s < c["edge"] for c in R.closed) or any(w["line"] == l.id and w["taperFrom"] - 900 < s < w["openAt"] + 120 for w in R.works)
 
 
 def limits(R):
@@ -150,9 +150,11 @@ def slip_roads(R):
         if l.kind != "link" or l.L < 60:
             continue
         if (l.id, False) not in fast and (l.id, True) in fast:
-            put(R, l, 22.0, "motorway", lambda: fa.motorway(False), "motorway begins")
+            face, name = (fa.expressway, "expressway") if l.id in R.yellow else (fa.motorway, "motorway")
+            put(R, l, 22.0, name, lambda face=face: face(False), f"{name} begins")
         if (l.id, True) not in fast and (l.id, False) in fast:
-            put(R, l, l.L - 45, "motorway end", lambda: fa.motorway(True), "motorway ends")
+            face, name = (fa.expressway, "expressway") if l.id in R.yellow else (fa.motorway, "motorway")
+            put(R, l, l.L - 45, f"{name} end", lambda face=face: face(True), f"{name} ends")
             # seen by those who come up the wrong way
             n = len(R.signs)
             if put(R, l, l.L - 14, "no entry", fa.no_entry, "no entry") is not None:

@@ -69,6 +69,7 @@ export class Opening {
       patch(stage, [-STAGE.wide / 2 - 0.6, STAGE.wide / 2 + 0.6], [-STAGE.deep / 2 - 0.8, STAGE.deep / 2 + 3]),
       patch(guards, [-guards.wide / 2 - 0.5, guards.wide / 2 + 0.5], [-guards.rows * 0.8 - 0.4, 6]),
     ];
+    taken.push(...kit.stalls(def.stalls, people, random));
     const masts: Place[] = o.photo ? [-1, 1].map((k) => ({ ...out(pot, heading, k * 5.1, 1.2), to: pot.to })) : [];
     for (const m of masts) taken.push(patch(m, [-0.8, 0.8], [-0.8, 0.8]));
     const packed = people.length;

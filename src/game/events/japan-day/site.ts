@@ -1,6 +1,7 @@
 // The Japan day by the river as it stands in the town: stage, stalls, lanterns, and the people, who by day look at the stage and
 // in the evening line the railing and the steps. Shared by the drums and the fireworks: it stands as long as one of them runs.
 // Heights and edges are asked of the ground when it is put up; nothing here knows how the bank is built.
+import { streetOf } from '../../../world/lids';
 import * as THREE from 'three';
 import site from '@region/content/japan-day/site.json';
 import { compassToHeading } from '../../../core/coords';
@@ -191,7 +192,7 @@ export class JapanDaySite {
   /** What one stands on. The promenade lies on the roof of a tunnel, which only the solid world knows; that is there near the player only. */
   private y(x: number, z: number): number | null {
     const top = this.solid(x, z);
-    return top !== null && top < 39.5 ? top : top === null ? this.c.world.standAt(x, z) : null;
+    return top !== null && top < 39.5 ? top : top === null ? streetOf(this.c.world)(x, z) : null;
   }
   private solid(x: number, z: number): number | null {
     const down = this.c.player.physics.castRay(x, 47, z, 0, -1, 0, 24, G_GROUND | G_BUILDING | G_KERB);

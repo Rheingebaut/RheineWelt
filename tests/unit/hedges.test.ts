@@ -1,6 +1,6 @@
 // Straight hedge pieces from lines, outlines and raster cells.
 import { describe, expect, it } from 'vitest';
-import { alongLine, chainCells, fillArea } from '../../src/world/vegetation/hedges';
+import { alongLine, chainCells, fillArea, hedgeLook } from '../../src/world/vegetation/hedges';
 
 const total = (p: { length: number }[]): number => p.reduce((s, h) => s + h.length, 0);
 
@@ -37,5 +37,18 @@ describe('hedges', () => {
     const lines = chainCells([...row, { x: 100, z: 0, h: 1 }]);
     expect(lines).toHaveLength(6); // five links and the single one
     expect(lines.filter((l) => l.line[0]! > 90)).toHaveLength(1);
+    // one hedge is of one kind
+    expect(new Set(lines.map((l) => l.first)).size).toBe(2);
+  });
+
+  it('are deep green in summer, in shades that differ', () => {
+    const picture = [0.044, 0.08, 0.014]; // mean of the hedge's leaves, linear
+    const looks = Array.from({ length: 100 }, (_, i) => hedgeLook(i / 100));
+    expect(new Set(looks.map((l) => l.kind.name)).size).toBe(3);
+    for (const { tint } of looks) {
+      expect((picture[0]! * tint[0]) / (picture[1]! * tint[1])).toBeLessThan(0.5); // the picture alone: 0.55, olive
+      expect(tint[1]).toBeGreaterThan(0.6);
+      expect(tint[1]).toBeLessThan(1.05);
+    }
   });
 });

@@ -2,6 +2,8 @@
 // It is NOT how the game shows them: a simple sky, one sun, no shadows and no pictures on the surfaces.
 //   node tools/assets/vehicles/sheet.mjs <out.png> <kind[:colour],…> <view,…> [width of one picture]
 // A kind is an id of the game (hatch_2000) or a file of public/models/vehicles (car_player.near).
+// `rail/loco+coach+control<` = bodies of src/traffic/stock/ in a row (`<` = turned round); views for them: nose high broad above (from the front corner, from the chase camera, the side, the roof)
+// `cab/u_front` = a driver's cab of a tram or train from inside; views for it: ahead desk left right behind
 // Views: front rear side top wheel seat (from behind the driver's head) dash (from his eyes) in (through the side window) door
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -15,7 +17,7 @@ const root = join(import.meta.dirname, '../../..');
 const dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), 'sheet-'));
 globalThis.location = { search: process.env.SWITCHES ?? '?as=player' };
 await build({ root, configFile: false, logLevel: 'error', resolve: { alias: alias(root) }, ssr: { noExternal: true }, build: { ssr: join(root, 'tools/assets/vehicles/sheet-models.ts'), outDir: dir, emptyOutDir: false, minify: false, copyPublicDir: false } });
-const { modelOf, countOf, fileOf, THREE } = await import(join(dir, 'sheet-models.js'));
+const { modelOf, countOf, fileOf, stockOf, cabOf, THREE } = await import(join(dir, 'sheet-models.js'));
 rmSync(dir, { recursive: true });
 
 const W = Number(wide);
@@ -142,6 +144,7 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 function place(view, m) {
   const { size: s, mid, seat, wheel } = m;
   const d = s.z * 0.92 + s.y;
+  const eye = m.eye && V(...m.eye);
   switch (view) {
     case 'front': return [V(-d * 0.55, s.y * 0.95 + 0.25, mid - d * 0.85), V(0, s.y * 0.42, mid), 34];
     case 'rear': return [V(-d * 0.6, s.y * 1.05 + 0.3, mid + d * 0.82), V(0, s.y * 0.42, mid), 34];
@@ -152,6 +155,15 @@ function place(view, m) {
     case 'dash': return [V(seat.x, seat.y + 0.91, seat.z + 0.16), V(seat.x + 0.14, seat.y + 0.5, seat.z - 1), 68];
     case 'in': return [V(-s.x * 0.5 - 0.75, seat.y + 1.15, seat.z - 0.35), V(0.1, seat.y + 0.4, seat.z - 0.1), 48];
     case 'door': return [V(-seat.x + 0.1, seat.y + 0.95, seat.z + 0.1), V(-s.x * 0.5, seat.y + 0.42, seat.z - 0.25), 62];
+    case 'nose': return [V(-5.2, 2.3, mid - s.z / 2 - 5.5), V(0.3, 1.9, mid - s.z / 2 + 2.2), 42];
+    case 'high': return [V(-3.5, 8.5, mid + s.z / 2 + 7), V(0, 2, mid + s.z / 2 - 9), 52];
+    case 'broad': return [V(-15, 2.4, mid - s.z / 2 + 8), V(0, 2, mid - s.z / 2 + 8), 52];
+    case 'above': return [V(-6, 11, mid - s.z / 2 + 1), V(0, 3, mid - s.z / 2 + 8), 52];
+    case 'ahead': return [eye, V(0, -0.13, -1).add(eye), 62];
+    case 'desk': return [eye, V(0, -0.62, -1).add(eye), 62];
+    case 'left': return [eye, V(-1, -0.3, -0.5).add(eye), 62];
+    case 'right': return [eye, V(1, -0.3, -0.5).add(eye), 62];
+    case 'behind': return [eye, V(0.3, -0.15, 1).add(eye), 62];
     default: throw new Error(`no view ${view}`);
   }
 }
@@ -161,9 +173,9 @@ const rows = [];
 for (const k of kinds.split(',')) {
   const [id, colour] = k.split(':');
   const file = join(root, 'public/models/vehicles', `${id}.glb`);
-  const m = existsSync(file) ? await fileOf(id, new Uint8Array(readFileSync(file)).buffer, colour === undefined ? undefined : Number(colour)) : modelOf(id, colour === undefined ? undefined : Number(colour));
+  const m = id.startsWith('cab/') ? cabOf(id.slice(4)) : id.startsWith('rail/') ? stockOf(id.slice(5)) : existsSync(file) ? await fileOf(id, new Uint8Array(readFileSync(file)).buffer, colour === undefined ? undefined : Number(colour)) : modelOf(id, colour === undefined ? undefined : Number(colour));
   console.log(`${id}: ${m.tris} triangles, ${m.meshes.length} materials x parts, ${m.size.toArray().map((v) => v.toFixed(2)).join(' x ')}`);
-  if (process.env.COUNT && !existsSync(file)) console.log(countOf(id));
+  if (process.env.COUNT && !existsSync(file) && !/^(rail|cab)\//.test(id)) console.log(countOf(id));
   rows.push(list.map((v) => draw(m, ...place(v, m))));
 }
 const [bw, bh] = [W * list.length, H * rows.length];

@@ -1,6 +1,7 @@
 // Stevie, a bus driver he knows: his bus stands at a stop in Benrath, open, and whoever gets in drives its line on, as
 // in any line bus (jobs/carry.ts). Here: where it stands and when, what the shift brings on top, and what the
 // messages ask about it (content/phone.json, `stevie`). What he tells of his passengers is told in his texts only.
+import { streetOf } from '../../../world/lids';
 import type * as THREE from 'three';
 import type { GameEvents } from '../../../core/events';
 import type { PlayerApi, WorldApi } from '../../../core/types';
@@ -154,7 +155,7 @@ export function createStevie(c: StevieContext): Stevie | null {
     there = true;
     tries = 0;
     mark?.dispose();
-    mark = new Mark(c.scene, spot.x, (c.world.standAt(spot.x, spot.z) ?? 0) + c.world.roadLiftAt(spot.x, spot.z), spot.z, 0x8fd17a);
+    mark = new Mark(c.scene, spot.x, (streetOf(c.world)(spot.x, spot.z) ?? 0) + c.world.roadLiftAt(spot.x, spot.z), spot.z, 0x8fd17a);
   }
 
   return {

@@ -3,6 +3,7 @@
 import { whenHushed, type Mixer } from '../mixer';
 import { PROPELLER, ROTOR_SLAP, propeller, rotorSlap } from '../../vehicles/air/sound';
 import { HORN_SOUNDS, horn, isMadeHorn } from '../../vehicles/horns';
+import { RAIL_SOUNDS, isRailSound, railSound } from '../../traffic/rails/sound/made';
 import { Variants } from './rules';
 import { dataUrl } from '../../core/base';
 
@@ -104,7 +105,7 @@ export class SoundBank {
     sounds: SoundDef[],
   ) {
     this.ext = new Audio().canPlayType('audio/ogg; codecs="opus"') ? 'ogg' : 'm4a';
-    for (const s of [...sounds, PROPELLER, ROTOR_SLAP, ...HORN_SOUNDS]) {
+    for (const s of [...sounds, PROPELLER, ROTOR_SLAP, ...HORN_SOUNDS, ...RAIL_SOUNDS]) {
       this.defs.set(s.id, s);
       const f = s.variantOf ?? s.id;
       (this.families.get(f) ?? this.families.set(f, []).get(f)!).push(s.id);
@@ -153,8 +154,8 @@ export class SoundBank {
     if (p) return p;
     const def = this.defs.get(id);
     if (!def) return Promise.resolve(null);
-    if (def === PROPELLER || def === ROTOR_SLAP || isMadeHorn(id)) {
-      const { rate, data } = isMadeHorn(id) ? horn(id) : def === PROPELLER ? propeller() : rotorSlap();
+    if (def === PROPELLER || def === ROTOR_SLAP || isMadeHorn(id) || isRailSound(id)) {
+      const { rate, data } = isRailSound(id) ? railSound(id) : isMadeHorn(id) ? horn(id) : def === PROPELLER ? propeller() : rotorSlap();
       const buf = this.mixer.ctx.createBuffer(1, data.length, rate);
       buf.copyToChannel(data, 0);
       this.buffers.set(id, buf);

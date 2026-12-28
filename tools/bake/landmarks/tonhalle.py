@@ -9,7 +9,7 @@ from shapely.geometry import Point, Polygon
 ANCHOR = (-6509.6, 0.0, -8997.5)
 C = np.array([-6509.6, -8997.5])
 BASE, TERRACE, TOP = 34.8, 45.4, 56.7
-BRICK, BRICK2, STONE, COPPER, COPPER2, GOLD, PANE, DARK = lin("#6C4A3E"), lin("#583C33"), lin("#A09A8C"), lin("#7DA99B"), lin("#5F8D80"), lin("#C79A35"), lin("#3A4850"), lin("#242628")
+BRICK, BRICK2, STONE, COPPER, COPPER2, GOLD, PANE, DARK = lin("#644A40"), lin("#523D35"), lin("#A09A8C"), lin("#7DA99B"), lin("#5F8D80"), lin("#C79A35"), lin("#3A4850"), lin("#242628")
 FLOOR = lin("#84655A")
 OUT = [(-6549.2, -8961.0), (-6486.5, -8961.0), (-6486.5, -8964.3), (-6473.3, -8964.0), (-6472.0, -9023.0), (-6467.0, -9023.0), (-6467.0, -9032.0), (-6480.0, -9032.0), (-6504.5, -9036.0),
        (-6512.8, -9036.3), (-6538.0, -9033.0), (-6538.0, -9034.3), (-6551.0, -9034.3), (-6551.0, -9025.0), (-6547.2, -9025.0)]
@@ -30,7 +30,9 @@ def drum(cx, far, rng):
     at = (C[0], 0, C[1])
     r = 24.0
     revolve(m, "brick", at, [(r, TERRACE - .2), (r, TOP - 2.6)], n, BRICK2)
-    revolve(m, "brick", at, [(r + .15, TOP - 2.6), (r + .55, TOP - .4)], n if far else 92, lambda i, j, h: shade(BRICK, 1.0 if far or j % 2 else .86))  # diaper brickwork
+    rows = 1 if far else 7  # woven brickwork: a zigzag of dark and light fields
+    weave = lambda i, j, h: shade(BRICK, .9 if far else (.72, 1.12, 1.0)[(i + min(j % 6, 6 - j % 6)) % 3])  # noqa: E731
+    revolve(m, "brick", at, [(r + .15 + .4 * k / rows, TOP - 2.6 + 2.2 * k / rows) for k in range(rows + 1)], n if far else 276, weave)
     revolve(m, "trim", at, [(r + .15, TOP - 2.62), (r, TOP - 2.6)][::-1], n, BRICK2)
     revolve(m, "slate", at, [(r + .55, TOP - .4), (r + .75, TOP - .35), (r + .75, TOP), (DOME[0][0], TOP + .1)], n, lin("#6E6B64"))
     a = np.linspace(0, 360, n, endpoint=False) + 360 / n / 2
@@ -38,7 +40,8 @@ def drum(cx, far, rng):
         k = np.radians(g)
         f = Frame((C[0] + r * np.cos(k), 0, C[1] - r * np.sin(k)), (-np.sin(k), 0, -np.cos(k)))
         with lit_parts(m, WARM, lambda y: np.where(y < 47, .75, .04)) as q:  # floodlit from the terrace
-            box(q, "x", f, -.5, .5, TERRACE, 54.2, 0, 1.25, BRICK, "flrt")
+            box(q, "x", f, -.5, .5, TERRACE, 54.2, 0, 1.2, shade(BRICK, .95), "lr")  # the light catches the sides, the front stays brick
+        box(m, "brick", f, -.5, .5, TERRACE, 54.2, 0, 1.25, BRICK, "ft")
         if not far:
             box(m, "brick", f, -.53, .53, 48.9, 49.05, 0, 1.3, BRICK2, "flrtd")
         k = np.radians(g + 180 / n)

@@ -61,6 +61,10 @@ if cf and ff:
         os.symlink(centre_link / cf["path"] / f"{t}.json", a.out / "barriers" / f"{t}.json")
 elif cf:
     os.symlink(centre_link / "barriers", a.out / "barriers")
+elif ff:  # a centre without fences of its own takes none away from the squares around it
+    (a.out / "barriers").mkdir()
+    for t in ff["tiles"]:
+        os.symlink((a.around / ff["path"] / f"{t}.json").resolve(), a.out / "barriers" / f"{t}.json")
 # bridges per tile: the centre's own in its tiles, the larger bake's elsewhere; its list of decks covers both
 cb, fb = c.get("bridges"), f.get("bridges")
 if cb or fb:
@@ -76,8 +80,9 @@ if cb or fb:
         both = dict(lists[0])
         for k, v in lists[1].items():
             if isinstance(v, list):
-                seen = {key(e) for e in both.get(k, []) if isinstance(e, dict)}
-                both[k] = both.get(k, []) + [e for e in v if not isinstance(e, dict) or key(e) not in seen]
+                mended = {key(e): e for e in v if isinstance(e, dict)}  # the centre's entry wins, as with its squares
+                there = [mended.pop(key(e), e) if isinstance(e, dict) else e for e in both.get(k, [])]
+                both[k] = there + [e for e in v if not isinstance(e, dict) or key(e) in mended]
         (a.out / "bridges" / "crossings.json").write_text(json.dumps(both, ensure_ascii=False))
     elif fb and (a.around / fb["path"] / "crossings.json").exists():
         os.symlink((a.around / fb["path"] / "crossings.json").resolve(), a.out / "bridges" / "crossings.json")
@@ -119,6 +124,8 @@ if cf and ff:
     m["barriers"] = ff | {"path": "barriers", "tiles": [t for t in ff["tiles"] if t not in mine] + cf["tiles"], "bytes": ff["bytes"] + cf["bytes"]}
 elif cf:  # fences only where the centre has them
     m["barriers"] = cf
+elif ff:
+    m["barriers"] = ff | {"path": "barriers"}
 else:
     m.pop("barriers", None)
 m.pop("bridges", None)

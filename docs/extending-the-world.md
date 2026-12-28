@@ -49,7 +49,7 @@ You need macOS, Python 3.12, `uv` and Node. Several bake tools call macOS progra
 | `tiles/{t}/furniture.json` | invented lamps, bins, benches | `fill_gaps.py` → `bake.py` |
 | `tiles/{t}/buildings.glb`, `buildings_col.bin` | plain building shapes; everything solid | `bake.py` |
 | `houses/{t}/`, `houses/kit/` | house fronts with windows and doors; shared parts | `facades.py` (wall colours), `facade_gen.py` |
-| `roads/{t}/` | drawn streets, markings, kerbs | `roads_measure.py`, `roads_geom.py` |
+| `roads/{t}/` | drawn streets, markings, kerbs | `roads_measure.py`, `roads_geom.py`; the lane arrows in `markings.glb` last of all, over the finished world: `lane_arrows.py` |
 | `bridges/{t}/`, `bridges/crossings.json` | bridges, underpasses, tunnels; which way runs on which level | `full_area/decks.py`; `bridges.py` for the first four tiles only |
 | `barriers/{t}.json` | fences, walls, guard rails, gates, road closures | `barriers.py` |
 | `landmarks/<name>/` | hand-made buildings | `landmarks/build.py` |
@@ -335,6 +335,10 @@ Building ids differ only in capital and small letters. Never use them as file na
 
 Two tiles lose a hand cure when their bridges are baked again: `-15_-15` needs `full_area/free_ramp.py` afterwards; in `-12_-18` tunnel boxes return under the theatre, which `landmarks/on_newer_world.py` takes out.
 
+### c3b) A district with its own kind of houses
+
+`tools/bake/old_town.py` holds the rules for the old town: upright windows with small panes and stone frames, brick and coloured plaster, pubs and shops with a plain word over the door, dormers, stepped and curved gables, open booths instead of grey boxes. `facade_gen.py` uses them for every house inside the district named by `--old-town` (default `Altstadt`; an empty name switches them off), with the outline from `--districts` (default: the region's `content/districts.json`). Houses outside are built as without the option. The shared kit of parts stays the same, so single squares can be baked again and laid over a finished world. Single houses still follow `facade_overrides.json`.
+
 ### c4) Join worlds
 
 **Run during development of 0211** for centre, south, city and motorway. Putting squares of your own around the *published* city is **untried**.
@@ -367,6 +371,27 @@ Two tiles lose a hand cure when their bridges are baked again: `-15_-15` needs `
 5. Check the seam: `uv run tools/bake/full_area/seams.py --world <joined folder> --only=<your tiles at the border>`, then c6. A height difference at the seam usually means that one side was baked without its neighbour's ground file, or that the published side was lowered for a bridge there.
 
 `tools/stable.sh <tag>` is the maintainers' build. It does steps 1, 3 and 4 for their worlds and shows real shop and car names, so do not publish what it makes.
+
+### c4a) Bridges where several decks lie side by side
+
+`decks.py` lays one deck per mapped way, so a wide bridge can have steps between its lanes and parapets inside them. Name its decks in `regions/<id>/tools/one_deck.json` and run
+
+```sh
+uv run tools/bake/full_area/one_deck.py --world <world> --job regions/<id>/tools/one_deck.json --out <package>
+python3 tools/mix_world.py --centre <package> --around <world> --out <new world>
+```
+
+It makes one level carriageway of them, clears what stands in it, sets a guard rail between the two directions and a short slope at each deck end. The package holds whole squares, so it is mixed in, not laid with `lay.py`. Test: `uv run tools/bake/full_area/test_one_deck.py`.
+
+### c4b) A tunnel mouth with a street over it
+
+Where the ground model knows no lid, the bake lets the street above sink into the open cut and digs the tunnel's floor deep below it. Name both tubes, the open roads before them and the street in `regions/<id>/tools/tunnel_mouth.json` and run
+
+```sh
+uv run tools/bake/full_area/tunnel_mouth.py --world <world> --job regions/<id>/tools/tunnel_mouth.json --out <package>
+```
+
+It draws the floor straight, lifts the street and its lid back to their height, and keeps the bank out of the lanes before the mouth. Run it once on a world and mix the package in as above. Check with `tunnel_survey.py`, and look farther out than it does: it measures only the first metres of the open road. Test: `uv run tools/bake/full_area/test_tunnel_mouth.py`.
 
 ### c5) Lay an addition over a world
 

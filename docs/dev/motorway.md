@@ -114,6 +114,10 @@ A tunnel is a trench in `height.bin` with the hill closed over it as grass (`cor
 Kept for the structures layer, which draws walls, ceiling, portals and lamps: the trench is at least 1.2 m wider than the paving on both sides, the
 underside of the lid is at least 5.5 m above the road (walls 0.9 m outside the paving, ceiling at 4.85 m).
 
+A tunnel longer than 500 m (`chains.py`, `LONG`) does not follow the ground: the solver keeps at least 8.5 m of hill over the road from 45 m behind the
+portals on, and streets over it stay on their hill. `tunnel_check.py <stretch>` measures every tunnel in the finished files: room of 4.5 m over the whole
+paving, the road without a gap, no terrain through it, the hill closed. `check.py` does not look into tunnels.
+
 ## Structures: what others may read
 
 `structures.json` of a stretch (build.py): `bridges` (line, way, from, to, headroom, longest span, `parapets` [side −1 left / 1 right, from, to]), `beside` (footpath
@@ -127,7 +131,68 @@ Parapets and tunnel walls are not in `buildings_col.bin`: `structures/<square>.j
 `corridor.py --stretches s.json --net net.pkl --solve` finds lines and heights of all at once (about 2 min), `--align <folder>` writes the alignments,
 `--stretch 1a --out <folder>` bakes one. Order for one stretch: corridor.py `--without structures,roadside`, structures/build.py, roadside, merge.py, check.py.
 
-`stretch.sh` does it with all layers, weeds and graffiti included. `stretches.json` is the only list of the squares.
+`stretch.sh` does it with all layers, weeds and graffiti included. `stretches.json` is the only list of the squares. In the work folder it wants `beyond/*.json`: the manifests of the worlds round the stretch. A motorway that leads to none of their squares is announced and closed there.
+
+## A further part, and roads that are no motorway
+
+A part can go on from one that is baked and delivered already, without a new solution for that one:
+
+- `read_osm.py --box x0,z0,x1,z1 --like "L 418"` reads the squares' roads and takes an expressway along: its ways get the class `motorway` or
+  `motorway_link`, so every layer, the traffic and the route finder treat it as one. The map's own class stays in the tag `_class`. A shoulder only where the map has one.
+- `--pin <alignment.json of the earlier part>` (corridor.py, stretch.sh): carriageways that both have keep the place and the height they have there. Several times, the first part first, when it goes on from more than one.
+- A building site of today is baked as the finished motorway; the lanes that replace it meanwhile (`note:construction` with "Gegenverkehr") are
+  left out. Where an earlier part's line still follows them, `motorway_lanes.py` takes the further part's course.
+- A gallery with one open side (`tunnel=avalanche_protector`) is baked as an open road; the tag `_gallery` marks it.
+- `--also x0,z0,x1,z1` reads an ordinary road that goes on from the motorway, `--slips id,…` takes ways the map calls primary as slip roads.
+- An expressway gets yellow boards with black letters and the signs 331 instead of 330 (`roadside.py`, `no_motorway`); its number stands on no board.
+  Places for its two ends: `CITIES`.
+- `add.sh <further part> <joined world> <earlier part> <out>` lays it over a joined world. The lanes of both parts become one net
+  (`motorway_lanes.py <earlier> --beside <further>`); it stops if the further part was not pinned on this earlier one.
+- Where the earlier part was closed at the edge of the world, `roadside/reopen.py` copies its squares there into the further part without the closure
+  (barrier, crosses, beacons, announcing signs). The manifest names them in `replaces`; `mix_world.py` takes the further part's files for them.
+  A carriageway that crosses the old edge at an angle has its outer lanes buried under the old square's slope: bake that square anew in the
+  further part (leave it out of the base world, name it in `--anew`).
+- At the border to a finished square both halves have their own triangles, and between them holes of up to 1.5 m would stay. The further part's paving is laid
+  up to 14 m over the border, 1.2 cm under the finished one, but only where that has a gap (`Soup.over` in `mesh.py`); `reopen.py` moves the ends of its roads to those of the other half.
+- On a bridge or in a tunnel at the border the height comes from the earlier part's line, not from the ground there (`Corridor.delivered`).
+- `read_osm.py --unbuilt id,…` leaves a motorway under construction out that nothing leads off yet, such as the second Rhine bridge at Leverkusen.
+  `--built id,…` takes a piece the map calls `proposed` inside a building site; a site more than 700 m from every finished motorway needs `--also`.
+- `finish.sh` opens the part's roads for the route finder where the survey took a bridge's edge for a wall (`open_roads.py`): motorways as they are,
+  ordinary roads only where the part's solids show nothing in the way.
+- Without `power.pkl` among the inputs no power lines are made. That is right for a further part: `structures/power.json` is one file for the region.
+- In `tools/stable.sh`: `MOTORWAY_PART="<earlier package> <further package>"`, and both joined into `CITY_WORLD`.
+
+The first of this kind is the L 418 in Wuppertal: `regions/de-0211-duesseldorf/docs/l418.md`; the second goes on from both, the ring of
+Wuppertal: `regions/de-0211-duesseldorf/docs/wuppertal-ring.md`. The rounds outside the city: `regions/de-0211-duesseldorf/docs/motorway-rounds.md`.
+
+## Motorways inside the city
+
+The old city squares have motorways as plain streets. `tools/bake/motorway/city/` renews them in the same way as the outer stretches, but only the strip: the paving, 5 m beside it
+as new verge, and 7 m more in which the ground runs into the old one. Houses, other streets, railway tracks, bridge decks and the hill over a tunnel stay.
+
+| Step | What it does |
+|---|---|
+| `renew.py` | `corridor.py` for squares that exist: heights are today's road without its waves and steps, not the terrain model |
+| `tunnels.py` | the structures layer with the tunnels only; the city's bridges keep their decks |
+| `roadside/roadside.py` | unchanged: rails, boards, noise walls |
+| `graft.py` | takes the old road out of the strip and lays the new one in; writes an addition for `tools/mix_world.py` |
+| `check.py` | every lane, metre by metre, in the joined world: floor, steps, walls, low places; with `--before` also the hill over tunnels and the ground under railway tracks |
+| `pack.py` | `pack`: the package with its houses; `join`: over which world, with proof that it is the one it was made for |
+| `relay.py` | moves an addition to a world whose town markings were baked anew since, without a new bake |
+| `test_graft.py` | the rules of the graft on a small road of numbers |
+
+What leaves: paving, paint and solids at the height of the road; paving drawn up the bank beside it; walls and ceiling of the old tubes; stubs of old portals; parapets inside the
+lanes of a deck. Old concrete that hangs lower than 4.7 m over a lane is raised to that height. Where two renewed roads cross, the lower one shapes the ground.
+
+The renewed markings lie in `bridges/<square>/bridges.glb` in nodes named `mark_…_motorway`, not in `roads/<square>/markings.glb`: a new bake of the town's markings does not touch
+them, but it must leave out the ways of the package (`alignment.json`, `ways`), or the old lines come back beside them.
+
+A renewed road that only brushes a square needs that square in the list too, or it is pulled to the old road's height there.
+Squares beside it that only the inner city's world has (`world-full`) must be in the base's manifest as well, with `height.bin` and `data.json`: else the road ends at the
+edge without knowing the height it meets there.
+
+`finish.sh` takes the package as one more part: its lanes join the traffic's, and the town's traffic leaves these carriageways (`Lanes.giveAway`).
+A build of `tools/stable.sh` writes the lanes anew: `MOTORWAY_PART` must name every joined part in the same order, the renewed stretches last. It warns when lines are missing.
 
 ## Joining and handing over
 

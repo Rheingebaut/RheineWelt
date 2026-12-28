@@ -1,0 +1,18 @@
+{
+  "id": "schlossturm",
+  "title": "Der Schlossturm",
+  "when": "13. Jahrhundert",
+  "x": -6612,
+  "z": -8462,
+  "to": 135,
+  "text": [
+    "Dieser Turm gehörte zum Düsseldorfer Schloss. Seine unteren drei Geschosse stammen aus dem 13. Jahrhundert. 1552 setzte der Baumeister Alessandro Pasqualini ein weiteres Geschoss darauf.",
+    "Im Schloss lebten Herzöge und Kurfürsten. Später tagten hier Abgeordnete der Rheinprovinz. Am 20. März 1872 schlug ein Blitz ein, und das Schloss brannte aus. Nach dem Brand bekam Düsseldorf eine Berufsfeuerwehr.",
+    "Seit 1984 zeigt der Turm ein Museum über die Schifffahrt auf dem Rhein."
+  ],
+  "sources": [
+    "Wikipedia: Schlossturm (Düsseldorf)",
+    "Stadtarchiv Düsseldorf, Zeitleiste: 1872, 1984"
+  ],
+  "review": "draft"
+}

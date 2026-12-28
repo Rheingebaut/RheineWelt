@@ -34,16 +34,16 @@ const turn = (h: number): RAPIER.Rotation => ({ x: 0, y: Math.sin(h / 2), z: 0, 
 
 /**
  * Somebody who swims where a ship comes: out of its way to the nearer side, or null when it does not touch him. The bow wave carries him
- * off before the hull is there; nobody gets under a ship.
+ * off before the hull is there; nobody gets under a ship. `aft` = only as far behind the stem: farther back the hull itself is enough.
  */
-export function aside(ship: { x: number; z: number; heading: number; length: number; beam: number }, p: { x: number; z: number }, dt: number): { x: number; z: number } | null {
+export function aside(ship: { x: number; z: number; heading: number; length: number; beam: number }, p: { x: number; z: number }, dt: number, aft = Infinity): { x: number; z: number } | null {
   const [fx, fz] = [-Math.sin(ship.heading), -Math.cos(ship.heading)];
   const [dx, dz] = [p.x - ship.x, p.z - ship.z];
   const along = dx * fx + dz * fz;
   const across = -dx * fz + dz * fx;
   const room = ship.beam / 2 + 1.2;
   const ahead = along - ship.length / 2;
-  if (Math.abs(across) >= room || ahead > 14 || along < -ship.length / 2 - 3) return null;
+  if (Math.abs(across) >= room || ahead > 14 || ahead < -aft || along < -ship.length / 2 - 3) return null;
   const side = across < 0 ? -1 : 1;
   const step = Math.min(room - Math.abs(across), (ahead > 0 ? 1.6 : 5) * dt);
   return { x: p.x - fz * side * step, z: p.z + fx * side * step };

@@ -32,7 +32,7 @@ export function foodJobs(world: Roads, special = false): JobKind {
     onFoot: '„Zu Fuß? Dann is dat kalt.“ Hol dir ein Fahrzeug.',
     none: '„Heute bestellt keiner.“',
     again: 'Nächste Tour',
-    places: KITCHENS.map((k) => ({ id: k.id, name: kitchenName(k), x: k.x, z: k.z, ...(k.street && { street: k.street }) })),
+    places: KITCHENS.filter((k) => !k.cut).map((k) => ({ id: k.id, name: kitchenName(k), x: k.x, z: k.z, ...(k.street && { street: k.street }), ...(k.gate && { gate: k.gate }) })),
     offer(place, { done, best }) {
       const kitchen = kitchens.get(place.id)!;
       const step = stepOf(done);

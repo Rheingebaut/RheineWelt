@@ -12,6 +12,8 @@ for d in tiles bridges roadside structures weeds graffiti overview houses roads 
 if [ -L "$O/houses/kit" ]; then rm "$O/houses/kit"; cp -RL "$P/houses/kit" "$O/houses/kit"; fi  # the files, not the link: mix_world.py compares them
 [ -d "$O/houses/kit" ] || { echo "no houses/kit in $P: it could not be joined"; exit 1; }
 cp "$P/manifest.json" "$P/alignment.json" "$O/"
+# roadworks and closures, for the lanes of the traffic (tools/traffic/motorway_lanes.py reads it beside the alignment)
+[ ! -f "$P/roadside-lines.json" ] || python3 -c 'import json,sys; d = json.load(open(sys.argv[1])); json.dump({k: d.get(k, []) for k in ("works", "closed", "opened")}, open(sys.argv[2], "w"))' "$P/roadside-lines.json" "$O/roadside-lines.json"
 python3 - "$O" "$@" <<'EOF'
 import hashlib, json, sys
 from pathlib import Path
@@ -19,11 +21,12 @@ out, bases = Path(sys.argv[1]), [Path(p) for p in sys.argv[2:]]
 sha = lambda f: hashlib.sha256(f.read_bytes()).hexdigest()
 m = json.loads((out / "manifest.json").read_text())
 own = {t["id"] for t in m["tiles"]}
+again = set(m.get("replaces", []))  # squares of an earlier part, opened for this one (roadside/reopen.py)
 rows, need = [], []
 for w in bases:
     ids = {t["id"] for t in json.loads((w / "manifest.json").read_text())["tiles"]}
-    if own & ids:
-        sys.exit(f"{w} has squares of this part: {sorted(own & ids)}")
+    if own & ids - again:
+        sys.exit(f"{w} has squares of this part: {sorted(own & ids - again)}")
     for t in sorted(ids):  # the neighbours whose ground and roads the part was fitted to
         a, b = map(int, t.split("_"))
         if any(f"{a + i}_{b + j}" in own for i in (-1, 0, 1) for j in (-1, 0, 1)):
@@ -31,5 +34,5 @@ for w in bases:
 files = sorted(f for f in out.rglob("*") if f.is_file())
 (out / "FILES.txt").write_text(f"# baked by {m.get('motorwayBuild')}: serve only with code that contains this commit\n" + "".join(f"{sha(f)}  {f.relative_to(out)}\n" for f in files))
 (out / "BASE.txt").write_text("# read, not changed\n" + "\n".join(need) + "\n")
-print(len(files), "files,", round(sum(f.stat().st_size for f in files) / 1e6, 1), "MB,", len(own), "new squares, fitted to", len(need), "base files, baked by", m.get("motorwayBuild"))
+print(len(files), "files,", round(sum(f.stat().st_size for f in files) / 1e6, 1), "MB,", len(own - again), "new squares,", len(again), "replaced, fitted to", len(need), "base files, baked by", m.get("motorwayBuild"))
 EOF

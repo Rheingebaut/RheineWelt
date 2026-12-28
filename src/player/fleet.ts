@@ -11,10 +11,23 @@ export interface ParkedCar {
   view: VehicleView;
   /** Belongs to the world, not to the player (a boat at its mooring): not saved, and none of his goes away for it. */
   guest?: boolean;
+  /** Somebody else's, and locked: nobody just gets in (`Player.unlock`). */
+  locked?: boolean;
 }
 
 /** More than this and the oldest one goes away. */
 export const MOST_CARS = 10;
+/** Bicycles from racks are counted apart, by the beginning of their id (it stays with them in the save). */
+export const RACK = 'rack:';
+export const MOST_RACK = 3;
+
+/** Who has to go now that one more stands there: the oldest of those he has too many of, never the first one of all (`home`). */
+export function surplus(list: readonly { id: string; guest?: boolean }[], home?: string): string | null {
+  const his = list.filter((c) => !c.guest);
+  const bikes = his.filter((c) => c.id.startsWith(RACK));
+  if (bikes.length > MOST_RACK) return bikes[0]!.id;
+  return his.length - bikes.length >= MOST_CARS ? (his.find((c) => c.id !== home && !c.id.startsWith(RACK))?.id ?? null) : null;
+}
 
 export class Fleet {
   readonly list: ParkedCar[] = [];
@@ -49,6 +62,7 @@ export class Fleet {
   nearest(at: { x: number; y: number; z: number }): { parked: ParkedCar; distance: number } | null {
     let best: { parked: ParkedCar; distance: number } | null = null;
     for (const parked of this.list) {
+      if (parked.locked) continue;
       const distance = doorDistance(kindOf(parked.car.profile.id), parked.car, at);
       if (distance < (best?.distance ?? 0)) best = { parked, distance };
     }

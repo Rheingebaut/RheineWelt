@@ -100,6 +100,8 @@ interface MapLine {
   tunnel?: true;
 }
 export interface RoadLine extends MapLine {
+  /** With `tunnel`: a way through a house, level with the street. */
+  passage?: true;
   class: string;
   width: number;
   name?: string;
@@ -140,6 +142,8 @@ export interface WaterShape {
 export interface AreaShape {
   id: string;
   kind: string;
+  /** Of platforms: what stops there. */
+  lines?: { mode: string; ref: string }[];
   name?: string;
   /** Of car parks: `surface lane street_side underground multi-storey`. */
   type?: string;
@@ -160,6 +164,8 @@ export interface BarrierLine {
   width?: number;
   type?: string;
   material?: string;
+  /** A hedge's own number, 0 … 1: it decides the kind. Without it the place does. */
+  own?: number;
 }
 /** A mapped point: real street furniture (`data.json`), invented furniture (`furniture.json`) or a named place. */
 export interface MapPoint {
@@ -187,6 +193,8 @@ export interface MapPoint {
   waste?: string;
   vending?: string;
   bin?: string;
+  /** Bus stops: 'yes' where people wait under a roof. */
+  shelter?: string;
   side?: string;
   island?: string;
   crossing?: string;
@@ -212,6 +220,8 @@ export interface TileData {
   rails?: RailLine[];
   areas?: AreaShape[];
   points?: MapPoint[];
+  /** Shops, offices, markets: `type` is the value of the map's tag. */
+  pois?: readonly { type?: string; x: number; z: number }[];
   names?: MapName[];
 }
 
@@ -461,6 +471,8 @@ export interface PlaceDef {
   spawn: [number, number];
   /** Compass bearing in degrees the person faces: 0 = north, 90 = east. */
   facing: number;
+  /** Degrees the picture looks down on a player who begins a game here; 0 = level, towers and sky in view; default 11.5. */
+  tilt?: number;
   /** Built behind the spawn point, looking the way `facing` says: a kiosk, a bakery shop front. */
   prop?: PlaceProp;
 }
@@ -564,10 +576,14 @@ export interface GameConfig {
   vehicles: { id: string; name: string; place: string; /** Model id in public/models/manifest.json ("vehicles"); default "default". */ model?: string }[];
   /** Said when a new game of the racing mode begins, German; {interact} and the like stand for keys. */
   welcome?: string;
+  /** Set by src/core/start.ts when the game begins at another start: its text for the start screen. */
+  intro?: string;
   /** The car waits at the start of the first race and the player beside it, wherever the two places are. */
   besideRace?: boolean;
   /** Further places to begin at: taken in this order when the world here has no ground at `startPlace`, or by `?start=<id>` (src/core/start.ts). */
   otherStarts?: StartDef[];
+  /** What stands behind the start screen while there is no saved game: the eye and what it looks at, [x, y, z] in metres. */
+  titleView?: { from: [number, number, number]; to: [number, number, number] };
 }
 
 export interface StartDef {
@@ -576,6 +592,8 @@ export interface StartDef {
   /** Where the first vehicle stands. */
   vehiclePlace: string;
   welcome?: string;
+  /** On the start screen beside "Neues Spiel", in place of the region's `texts.intro`, which speaks of `startPlace`. German. */
+  intro?: string;
   besideRace?: boolean;
 }
 
@@ -584,6 +602,8 @@ export type PlayerMode = 'foot' | 'car';
 
 export interface WorldApi extends RoadApi {
   readonly bounds: Bounds;
+  /** Does somebody at this height stand on a floor below the ground: in a station or its passages? */
+  isBelow?(x: number, z: number, y: number): boolean;
   /**
    * Loads the world along a way (the points of a race course, metres apart as they come) and keeps it until
    * `release()`. Once `ready()`, nothing comes or goes as long as one stays within half the `margin` of it.
@@ -596,6 +616,8 @@ export interface WorldApi extends RoadApi {
    * more than 2 m above that is left out: it is the one over the tunnel one is in. Without it: the topmost.
    */
   standAt: GroundAt;
+  /** Height of the street for what is put onto it: as `standAt`, but over a road tunnel its lid, not the ground dug out under it. */
+  streetAt?(x: number, z: number): number | null;
   /** Drawn height of a carriageway above `standAt`, metres (0 beside it): put soles and tyres this much higher. */
   roadLiftAt(x: number, z: number): number;
   /** Are the walls and floors of this square in the physics? Missing = the whole world is there at once. */
@@ -603,7 +625,8 @@ export interface WorldApi extends RoadApi {
   /** The road for cars whose carriageway one is on at this height, also on a bridge or in a tunnel; null beside the roads. */
   roadAt(x: number, y: number, z: number): RoadLine | null;
   /** How well tyres hold at a point: 1 = dry asphalt, less on gravel and grass. */
-  gripAt(x: number, z: number): number;
+  /** With `y`, the height of the wheels, a bridge over water or grass is a road. */
+  gripAt(x: number, z: number, y?: number): number;
   /** Kerb lines and parking rows of all loaded tiles; empty in a world without real streets. */
   readonly streetEdges: StreetEdges;
   /** Map lists of all loaded tiles, for the drawn map. Empty until `area.ready`. */
@@ -617,11 +640,15 @@ export interface WorldApi extends RoadApi {
 export interface PlayerSound {
   mode: PlayerMode;
   x: number;
+  /** Height of the soles or wheels: on a bridge it is not the river that sounds. */
+  y?: number;
   z: number;
   /** Metres per second over ground. */
   speed: number;
   /** He sits inside and the picture is his: engine and road sound duller. */
   inside?: boolean;
+  /** Somebody or something carries him: no steps are his. In a train, tram or bus: does he drive it? */
+  rides?: { cab: boolean } | null;
   /** On foot: standing on something / going up (a jump, not a fall). */
   grounded: boolean;
   rising: boolean;
@@ -653,6 +680,8 @@ export interface VehicleSound {
   pitch: number;
   /** Level of a turbo's whistle over the engine, 0..1. */
   whistle?: number;
+  /** Share of its power a hybrid's electric motor gives or takes, 0..1. */
+  motor?: number;
   horn: string;
   /** Loops beside the engine: gain 0..1. */
   loops: { id: string; gain: number; rate: number }[];
@@ -677,6 +706,8 @@ export interface VehicleGauge {
   sign?: string;
   /** The gear one hears and its revs 0..1; without it the dial works both out from the speed. */
   heard?: { gear: number; rev: number };
+  /** A hybrid drive: per cent in the store, megajoules left in this minute, kilowatts of the motor (below 0 = recovering). */
+  hybrid?: { charge: number; left: number; kw: number };
   /** The dashboard in the picture shows it already: no dial over it. */
   dash?: boolean;
 }
@@ -709,10 +740,12 @@ export interface PlayerApi {
   getSpeed(): number;
   /** The vehicle the player is in right now, or null on foot. */
   vehicleGauge(): VehicleGauge | null;
-  /** True while the figure flies (a cheat) or sits in an aircraft off the ground: nothing on the ground is in reach. */
+  /** True while something else than his legs moves the figure (`Player.mover`: a ride, the driver's cab) or he sits in an aircraft off the ground: nothing on the ground is in reach. */
   readonly flying: boolean;
   /** The helicopter's winch (src/vehicles/air/hoist.ts), with the switch `winch`. */
   hoist?: { readonly winch: { action(key: string): { hint: string; run: () => void } | null } } | null;
+  /** The jump out of a plane in the air (src/vehicles/air/jump/), with the switch `parachute`. */
+  jumps?: { action(key: string): { hint: string; run: () => void } | null } | null;
   /** In a helicopter or plane, on the ground too: the rules of the road are not for it. */
   readonly inAircraft?: boolean;
   /** True when on foot and close enough to a vehicle to get in. */

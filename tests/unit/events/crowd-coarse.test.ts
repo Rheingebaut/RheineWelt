@@ -56,7 +56,7 @@ function leg(x: number): THREE.BufferGeometry {
   return g;
 }
 
-it.each([0.1, 0.22])('legs stay about as thick as they were in boxes of %f m', (cell) => {
+it.each([0.1, 0.22, 0.3])('legs stay about as thick as they were in boxes of %f m', (cell) => {
   for (const x of [0.05, 0.11, 0.17, 0.2]) {
     const g = coarse(leg(x), cell);
     g.computeBoundingBox();

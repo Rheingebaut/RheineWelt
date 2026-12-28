@@ -8,6 +8,7 @@ import { ROWS } from './crowd';
 import { kindOf } from '../../../vehicles/kinds';
 import { dark } from '../../../world/night/dark';
 import type { JobsContext } from '../jobs';
+import type { Change } from '../jobs/line';
 import type { TaxiCab } from '../jobs/taxi-kind';
 import type { Waiting } from '../jobs/work';
 
@@ -60,7 +61,7 @@ type Handed = Pick<Person, 'figure' | 'x' | 'z' | 'heading'>;
 
 export interface Cabin extends TaxiCab {
   /** `change`: so many get in and out at a stop just now; `waiting` hands over up to so many of those who stand there. */
-  update(dt: number, change?: { inward: number; outward: number } | null, waiting?: (most: number) => Handed[]): void;
+  update(dt: number, change?: Change | null, waiting?: (most: number) => Handed[]): void;
 }
 
 export function createCabin(c: Pick<JobsContext, 'scene' | 'models' | 'player' | 'world' | 'events' | 'door'>): Cabin {
@@ -220,19 +221,20 @@ export function createCabin(c: Pick<JobsContext, 'scene' | 'models' | 'player' |
   }
 
   /** A stop of the line: some come out of the doors and walk off; those who stand there get in, and when they are too few some hurry up. */
-  function stop({ inward, outward }: { inward: number; outward: number }, waiting: (most: number) => Handed[]): void {
+  function stop({ inward, outward, side: platform, doors: given }: Change, waiting: (most: number) => Handed[]): void {
     const me = player.getPosition();
     const o = { x: me.x, z: me.z, heading: player.getHeading(), hw: 0, hl: 0 };
     const rows = ROWS[c.door()?.current()?.kind ?? ''];
-    const doors = rows && player.mode === 'car' ? rows[0]!.doors : TRAM.doors;
+    const doors = given ?? (rows && player.mode === 'car' ? rows[0]!.doors : TRAM.doors);
+    const k = platform === 'left' ? -1 : 1;
     const side = rows ? BUS_SIDE : TRAM.side;
     const some = Math.min(SHOWN, outward);
     for (let i = 0; i < some; i++) {
-      const [at, to] = [inWorld(o, side + (i >> 1) * 0.7, doors[i % doors.length]! + 0.3), inWorld(o, side + 2.5 + i * 0.5, doors[i % doors.length]! + 3 + i * 1.1)];
-      const p = person(at.x, at.z, o.heading - Math.PI / 2, 'stand', i);
+      const [at, to] = [inWorld(o, k * (side + (i >> 1) * 0.7), doors[i % doors.length]! + 0.3), inWorld(o, k * (side + 2.5 + i * 0.5), doors[i % doors.length]! + 3 + i * 1.1)];
+      const p = person(at.x, at.z, o.heading - (k * Math.PI) / 2, 'stand', i);
       if (p) p.to = to;
     }
-    const inside = side - 0.3;
+    const inside = k * (side - 0.3);
     const stood = waiting(inward);
     for (const h of stood) {
       const back = local(o, h.x, h.z).back;
@@ -240,8 +242,8 @@ export function createCabin(c: Pick<JobsContext, 'scene' | 'models' | 'player' |
       people.push({ ...h, state: 'board', seat: 0, t: 0, to, pace: Math.min(3, Math.max(WALK, Math.hypot(to.x - h.x, to.z - h.z) / IN)) });
     }
     for (let i = 0; i < Math.min(SHOWN, inward) - stood.length; i++) {
-      const [at, to] = [inWorld(o, side + 2 + i * 0.4, doors[i % doors.length]! - 1.6 - i * 0.8), inWorld(o, inside, doors[i % doors.length]! - 0.3)];
-      const p = person(at.x, at.z, o.heading + Math.PI / 2, 'board', i);
+      const [at, to] = [inWorld(o, k * (side + 2 + i * 0.4), doors[i % doors.length]! - 1.6 - i * 0.8), inWorld(o, inside, doors[i % doors.length]! - 0.3)];
+      const p = person(at.x, at.z, o.heading + (k * Math.PI) / 2, 'board', i);
       if (p) p.to = to;
     }
   }

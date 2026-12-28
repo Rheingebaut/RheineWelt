@@ -7,10 +7,10 @@ import { CarLamps } from '../world/night/car-lamps';
 import { lampOn, seedOf } from '../world/night/dark';
 import { lampSpots, type LampSpots } from '../world/night/lamp-spots';
 import { shapeOf } from './shapes';
+import { nearCars } from '../world/near-cars';
+import { inMirrors, mirrorView, notInMirrors } from '../world/mirror-view';
 import type { Kind, Vehicle } from './sim';
 
-/** Metres up to which the full shape is drawn. */
-const FULL = 28;
 const NONE: readonly Vehicle[] = [];
 const WHITE = new THREE.Color(1, 1, 1);
 
@@ -75,6 +75,8 @@ function join(meshes: { mesh: THREE.Mesh; matrix: THREE.Matrix4 }[]): THREE.Buff
 export class TrafficView {
   readonly group = new THREE.Group();
   readonly stats = { near: 0, far: 0, meshes: 0 };
+  /** Metres to which vehicles are drawn in full; a photo (src/photo/) sets it higher. */
+  fullWithin: number | null = null;
   private drawn = new Map<string, Drawn>();
   private frustum = new THREE.Frustum();
   private lamps: CarLamps;
@@ -87,6 +89,8 @@ export class TrafficView {
   private one = new THREE.Vector3(1, 1, 1);
   private sphere = new THREE.Sphere();
   private clock = 0;
+  /** Drawn in full in the last picture: they stay so until they are 5 % farther away. */
+  private close = new WeakSet<Vehicle>();
 
   constructor(
     scene: THREE.Scene,
@@ -98,6 +102,7 @@ export class TrafficView {
     this.group.name = 'traffic';
     this.lamps = new CarLamps(scene, most);
     scene.add(this.group);
+    notInMirrors(() => (mirrorView.apart ? [...this.drawn.values()].flatMap((d) => d.near.map((p) => p.mesh)) : []));
   }
 
   async load(models: Models, kinds: readonly Kind[]): Promise<string[]> {
@@ -206,8 +211,11 @@ export class TrafficView {
       this.sphere.center.set(v.x, y + 1, v.z);
       // shadows of vehicles just outside the picture may fall into it
       this.sphere.radius = d.radius + (away < 40 ? 6 : 0);
-      if (!this.frustum.intersectsSphere(this.sphere)) continue;
-      const full = away < FULL + d.radius - 3 && ++d.full <= this.most;
+      const ahead = this.frustum.intersectsSphere(this.sphere);
+      if (!ahead && !inMirrors(v.x, v.z, d.radius, 130)) continue;
+      const full = ahead && away < ((this.fullWithin ?? nearCars.metres) + d.radius - 3) * (this.close.has(v) ? 1.05 : 1) && ++d.full <= this.most;
+      if (full) this.close.add(v);
+      else this.close.delete(v);
       if (!full && ++d.plain > this.mostFar) continue;
       this.stats[full ? 'near' : 'far']++;
       this.m.compose(this.p.set(v.x, y, v.z), this.q.setFromEuler(this.e.set(v.pitch, v.heading, 0)), this.one);

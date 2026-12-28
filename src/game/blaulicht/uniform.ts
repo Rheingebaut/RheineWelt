@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import type { PersonModel } from '../../core/models';
 import { builder } from '../../core/shapes';
+import { copyCloth } from '../../people/cloth';
 import { bodyMaterials, recolour } from './cloth';
 
 export type Outfit = 'patrol' | 'rider';
@@ -98,7 +99,7 @@ export function dress(model: PersonModel, outfit: Outfit): void {
   made.set(key, true);
   bodyMaterials(model.root, (mesh, material) => {
     if (!material.map) return;
-    const copy = material.clone();
+    const copy = copyCloth(material);
     copy.map = recolour(`${outfit} ${material.name}`, material.map, DYE[outfit]);
     mesh.material = copy;
   });
@@ -106,7 +107,7 @@ export function dress(model: PersonModel, outfit: Outfit): void {
   model.root.traverse((o) => {
     const mesh = o as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
     if (!mesh.isMesh || Array.isArray(mesh.material) || !mesh.material.map || !/_far$/.test(mesh.material.name)) return;
-    const copy = mesh.material.clone();
+    const copy = copyCloth(mesh.material);
     copy.map = recolour(`${outfit} ${copy.name}`, mesh.material.map, (r, g, b, u, v) => (u * 1.5 < 1 ? DYE[outfit](r, g, b, u * 1.5, v) : [r, g, b]));
     mesh.material = copy;
   });

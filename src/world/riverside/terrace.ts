@@ -1,8 +1,9 @@
 // What stands on the quay and on the promenade: terraces of the bars, lamps, benches, bollards, and the ship at its pontoon.
 import type { Bank } from './bank';
 import { leaf, P, plain, wood } from './build';
+import { bicycle, stand as bar } from './details';
 import { FACE, SIGN, signRect } from './look';
-import { ROOF, stretches, type Item } from './plan';
+import { rack, ROOF, stretches, type Item } from './plan';
 import { type Paint, type Shape, type V } from './shape';
 
 export interface Lamps {
@@ -39,7 +40,7 @@ export function buildItems(m: Shape, b: Bank, list: readonly Item[], out: Lamps,
 type Make = (m: Shape, b: Bank, o: Item, halo: (x: number, y: number, z: number) => void) => void;
 const DARKWOOD = wood('#6b2a1c');
 
-const ITEMS: Partial<Record<Item['kind'], Make>> = {
+export const ITEMS: Partial<Record<Item['kind'], Make>> = {
   /** A narrow high table with a porthole at its end, and two high benches. */
   high: (m, _b, o) => {
     m.block(-0.28, 0.28, -0.62, 0.62, [0, 0], [1.04, 1.04], DARKWOOD, 'ut');
@@ -186,6 +187,45 @@ const ITEMS: Partial<Record<Item['kind'], Make>> = {
     m.block(-0.9, 0.9, -0.3, -0.26, [0.56, 0.56], [0.86, 0.86], w, '');
     for (const e of [-0.7, 0.7]) m.box(e, 0, -0.05, 0.07, 0.42, 0.4, plain(STEEL), 'ut'), m.box(e, 0.42, -0.25, 0.05, 0.4, 0.03, plain(STEEL), 'ut');
   },
+  bin: (m) => {
+    m.turned(0, 0, [[0.21, 0.12], [0.23, 0.82], [0.24, 0.84], [0.24, 0.92], [0.12, 1.02], [0, 1.03]], 10, plain('#5a6064'));
+    m.turned(0, 0, [[0.05, 0], [0.05, 0.14]], 6, plain('#2f3336'));
+  },
+  /** Where the tickets for the ships are sold; its window looks to the wall. */
+  hut: (m) => {
+    m.box(0, 0, 0, 2.6, 2.35, 1.7, plain('#1f4f8c'), 'u');
+    m.block(-1.55, 1.55, -1.05, 1.2, [2.35, 2.35], [2.5, 2.5], plain('#f0efe8'), '');
+    m.quad([-0.9, 1.05, 0.86], [0.9, 1.05, 0.86], [0.9, 1.95, 0.86], [-0.9, 1.95, 0.86], P.faces, 1.6, FACE.window);
+    m.quad([-1.5, 2.5, 1.15], [1.5, 2.5, 1.15], [1.5, 2.88, 1.15], [-1.5, 2.88, 1.15], P.signs, 0.8, signRect(SIGN.tickets));
+    m.quad([1.5, 2.5, 1.14], [-1.5, 2.5, 1.14], [-1.5, 2.88, 1.14], [1.5, 2.88, 1.14], plain('#17417a'));
+  },
+  /** A post with a life ring in its frame, seen from the quay. */
+  ring: (m) => {
+    m.rod([0, 0, 0], [0, 1.75, 0], 0.035, plain('#c8372d'), 6);
+    m.block(-0.36, 0.36, -0.03, 0.02, [0.95, 0.95], [1.67, 1.67], plain('#c8372d'), '');
+    for (let k = 0; k < 16; k++) {
+      const at = (i: number): V => [Math.sin((i / 16) * 2 * Math.PI) * 0.26, 1.31 + Math.cos((i / 16) * 2 * Math.PI) * 0.26, -0.09];
+      m.rod(at(k), at(k + 1), 0.055, plain(k % 4 ? '#ef7a2c' : '#f1efe8'), 6);
+    }
+  },
+  /** A plain mast whose lamp hangs out over the quay. */
+  mast: (m, _b, _o, halo) => {
+    const zinc = plain('#8d9496');
+    m.turned(0, 0, [[0.13, 0], [0.13, 0.5], [0.08, 0.6], [0.05, 6], [0, 6.02]], 8, zinc);
+    m.rod([0, 5.9, 0], [0, 6.15, -1.1], 0.03, zinc, 5);
+    m.block(-0.13, 0.13, -1.6, -1.05, [6.1, 6.1], [6.2, 6.2], plain('#4c5154'), '');
+    m.quad([0.11, 6.09, -1.56], [0.11, 6.09, -1.1], [-0.11, 6.09, -1.1], [-0.11, 6.09, -1.56], plain('#fff1d0'), 5);
+    halo(0, 6.05, -1.33);
+  },
+  /** Four bent bars, with a bicycle at some of them. */
+  cycles: (m, b, o) => {
+    const free = m.warp;
+    for (const { x: along, n, bike } of rack(b, o)) {
+      m.warp = ([x, y, z]) => free([x + along, y, z]);
+      parked(m, n, !!bike);
+    }
+    m.warp = free;
+  },
   /** Lantern on the pier between two vaults. */
   lantern: (m, _b, _o, halo) => {
     m.rod([0, 1.95, 0], [0, 1.95, 0.26], 0.018, plain('#1f2224'), 4);
@@ -194,6 +234,20 @@ const ITEMS: Partial<Record<Item['kind'], Make>> = {
     halo(0, 1.84, 0.28);
   },
 };
+
+function parked(m: Shape, n: number, cycle: boolean): void {
+  bar(m);
+  if (!cycle) return;
+  const free = m.warp;
+  m.warp = ([x, y, z]) => free([x + 0.2, y, n % 2 ? z : -z]);
+  if (n % 2) bicycle(m, n);
+  else {
+    // turned about, not mirrored: the faces would look inwards
+    m.warp = ([x, y, z]) => free([0.2 - x, y, -z]);
+    bicycle(m, n);
+  }
+  m.warp = free;
+}
 
 /** Beer, coffee and a candle: small bodies on a table that is `long` to both sides. */
 function glasses(m: Shape, o: Item, y: number, long: number): void {

@@ -3,6 +3,7 @@
 // the ground of the loaded tiles is shaped anew, one tile per picture (river.ts). Who asks for water asks here first.
 import type { HeightTile } from '../../world/heightgrid';
 import { sampleTile } from '../../world/heightgrid';
+import { edgeNear } from '../edge';
 import { gaugeOn, type LevelsFile } from './days';
 import { River, type RiverFile } from './river';
 import { FloodRoads, type RoadsFile } from './roads';
@@ -115,6 +116,12 @@ export class RiverLevel {
     return water === 0 ? null : water;
   }
 
+  /** Metres of water over a floor built above the ground (a promenade, steps); below 0 = the floor is that much above it. Null where no high water is. */
+  over(x: number, z: number, floor: number): number | null {
+    const water = this.rise > 0 ? this.water(x, z) : null;
+    return water === null || water < 0 ? null : this.groundAt(x, z)! + water - floor;
+  }
+
   /** Does the level say here where the water is? */
   moves(x: number, z: number): boolean {
     return this.rise !== 0 && this.tiles.has(`${Math.floor(x / this.river.size)}_${Math.floor(z / this.river.size)}`);
@@ -127,23 +134,7 @@ export class RiverLevel {
 
   /** The nearest place where water ends (from the water) or begins (from the land). `wet` answers where the level has no say. */
   bank(x: number, z: number, reach: number, wet: (x: number, z: number) => boolean): (P & { distance: number }) | null {
-    const inside = wet(x, z);
-    for (let r = 0.5; r <= reach; r += r < 4 ? 0.5 : r < 16 ? 1.5 : 5) {
-      const n = Math.max(8, Math.min(28, Math.round(r * 3)));
-      for (let k = 0; k < n; k++) {
-        const [c, s] = [Math.cos((k / n) * 2 * Math.PI), Math.sin((k / n) * 2 * Math.PI)];
-        if (wet(x + c * r, z + s * r) === inside) continue;
-        let [a, b] = [0, r];
-        for (let i = 0; i < 5; i++) {
-          const m = (a + b) / 2;
-          if (wet(x + c * m, z + s * m) === inside) a = m;
-          else b = m;
-        }
-        const d = (a + b) / 2;
-        return { x: x + c * d, z: z + s * d, distance: d };
-      }
-    }
-    return null;
+    return edgeNear(x, z, reach, wet);
   }
 
   /** For the debug hook. */

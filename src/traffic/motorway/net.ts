@@ -19,6 +19,8 @@ export interface NetFile {
   }[];
   /** This lane goes on as that one: line, metres, lane, line, metres, lane. */
   ways: [number, number, number, number, number, number][];
+  /** Closed at the edge of the world: line, from, to in metres. */
+  closed?: [number, number, number][];
 }
 
 export interface Way {
@@ -79,7 +81,10 @@ export class MotorwayNet {
   /** Number in the alignment file → place in `lines`. */
   readonly numbers: ReadonlyMap<number, number>;
 
+  readonly closed: readonly [line: number, from: number, to: number][];
+
   constructor(file: NetFile) {
+    this.closed = file.closed ?? [];
     this.numbers = new Map((file.of ?? []).map((n, k) => [n, k]));
     for (const [id, l] of file.lines.entries()) {
       const [x, z, y] = [unpack(l.x), unpack(l.z), unpack(l.y)];

@@ -88,7 +88,7 @@ function playerTime(r, kind, tune) {
 }
 
 // ---- which car wins what
-const CARS = [...G.KINDS.values()].filter((k) => k.group === 'car').map((k) => ({ k, euros: k.id === G.START.vehicle ? 0 : priceOf(k) })).sort((a, b) => a.euros - b.euros);
+const CARS = [...G.KINDS.values()].filter((k) => k.group === 'car' && (k.id === G.START.vehicle || priceOf(k) !== null)).map((k) => ({ k, euros: k.id === G.START.vehicle ? 0 : priceOf(k) })).sort((a, b) => a.euros - b.euros);
 const stage = (n) => ({ engine: n, tyres: n, brakes: n, nitro: n, paint: null });
 const partsOf = (k, n) => G.PART_ORDER.reduce((sum, part) => sum + Array.from({ length: n }, (_, i) => stagePrice(k, part, i)).reduce((a, b) => a + b, 0), 0);
 const timed = (r) => r.def.type === 'checkpoint' || (['sprint', 'circuit', 'speedtrap'].includes(r.def.type) && r.def.rivals > 0);

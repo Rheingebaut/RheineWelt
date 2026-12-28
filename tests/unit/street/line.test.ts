@@ -225,7 +225,7 @@ describe('the line job', () => {
     expect([job.time, job.load, job.aboard()]).toEqual([null, 0, { load: 0, change: null }]);
     toy.s = 0;
     run(2);
-    expect(job.aboard()).toEqual({ load: 4, change: { inward: 4, outward: 0 } });
+    expect(job.aboard()).toEqual({ load: 4, change: { inward: 4, outward: 0, side: 'right', doors: null } });
     run(5);
     expect(job.at).toBe(1);
     expect(job.board().bars[0]!.text).toMatch(/^1:0/); // 300 m and a stay, not 0:00

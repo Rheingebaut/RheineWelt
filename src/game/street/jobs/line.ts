@@ -19,12 +19,14 @@ export interface LineStop {
   /** Seconds from the departure at the first stop; left out: planned from the way. */
   due?: number;
   waiting?: number;
+  /** Metres from the front back to where people get in, if that is not right behind it. */
+  back?: number;
 }
 /** One turn on a line, from its first to its last stop. */
 export interface LineTurn {
   ref: string;
   to: string;
-  mode: 'bus' | 'tram';
+  mode: 'bus' | 'tram' | 'sbahn';
   length: number;
   stops: LineStop[];
   /** Taken over on the way: metres where that was. */
@@ -43,6 +45,8 @@ export interface LineVehicle {
   doorState(): 'closed' | 'opening' | 'open' | 'closing';
   hold(on: boolean): void;
   exchange?(n: number, inward: number, outward: number): void;
+  /** Metres of its doors behind the driver, those one sees from the front. */
+  doorsBehind?(): readonly number[] | null;
   /** The job makes for stop `n` now. */
   next?(n: number): void;
   /** Where the arrows lead first, when the shortest way to the stop is not the way of the line; null = to the stop. */
@@ -81,6 +85,9 @@ export function stopPay(metres: number, off: number | null, long: boolean): numb
 export const moodFactor = (mood: number): number => 0.6 + 0.4 * mood;
 /** What people who stand and hold on to a strap mind. */
 const PEOPLE: CareRule = { hit: { free: 1.5, per: 0.03 }, landing: { free: 0.35, per: 0.3 }, brake: { free: 4.5, per: 0.02 }, corner: { free: 4.5, per: 0.02 }, time: 0 };
+/** A train at 120 km/h has a metre done in half the time of a tram: it pays for so much of it. */
+const FAST = 0.45;
+const DOORS = { bus: { open: 'bus_door', shut: 'bus_door' }, tram: { open: 'tram_door', shut: 'tram_door_close' }, sbahn: { open: 'train_door', shut: 'train_door_beeps' } } as const;
 const COST = { red: 0.1, missed: 0.08, doors: 0.15 };
 /** At every stop served some of the anger gets off too. */
 const CALM = 0.03;
@@ -123,7 +130,14 @@ export interface Aboard {
   /** With those who are getting in, without those who are getting out. */
   load: number;
   /** null = it is not at a stop. */
-  change: { inward: number; outward: number } | null;
+  change: Change | null;
+}
+/** Who gets in and out just now, on which side, and at which doors (metres behind the driver) if they are not where a bus or tram has them. */
+export interface Change {
+  inward: number;
+  outward: number;
+  side: 'left' | 'right';
+  doors: readonly number[] | null;
 }
 
 export class LineJob implements Work {
@@ -176,7 +190,7 @@ export class LineJob implements Work {
     if (turn.fresh) return;
     this.time = 0;
     this.load = 2 + Math.floor(random() * (isLong(turn) ? 18 : 10));
-    out.say(`${this.name} · nächster Halt: ${name}`, 7);
+    out.say(`${this.name} · nächster Halt: ${name}`, 7, true);
   }
 
   goal(): Goal | null {
@@ -186,7 +200,7 @@ export class LineJob implements Work {
 
   /** For whoever shows the people inside: how many are on board, and at a stop how many of them are getting in and out just now. */
   aboard(): Aboard {
-    return { load: this.load, change: this.left === null ? null : { ...this.changing } };
+    return { load: this.load, change: this.left === null ? null : { ...this.changing, side: this.turn.stops[this.at]!.side, doors: this.vehicle.doorsBehind?.() ?? null } };
   }
 
   /** Where people stand and wait for him. */
@@ -276,11 +290,11 @@ export class LineJob implements Work {
     const v = this.vehicle;
     const { side } = this.turn.stops[this.at]!;
     const state = v.doorState();
-    const tram = this.turn.mode === 'tram';
+    const sounds = DOORS[this.turn.mode];
     if (this.doors === null) {
       if (state !== 'open' && !v.doors(true, side)) return;
       this.doors = 'open';
-      return this.out.sound?.(tram ? 'tram_door' : 'bus_door', 0.8);
+      return this.out.sound?.(sounds.open, 0.8);
     }
     if (this.doors === 'shut') {
       if (state === 'closed') this.depart();
@@ -295,14 +309,15 @@ export class LineJob implements Work {
     if (this.at === this.turn.stops.length - 1) return this.depart();
     if (!v.doors(false, side)) return;
     this.doors = 'shut';
-    this.out.sound?.(tram ? 'tram_door_close' : 'bus_door', 0.8);
+    this.out.sound?.(sounds.shut, 0.8);
   }
 
   /** Doors shut (or, at the last stop, everybody out): it counts, is paid, and on to the next. */
   private depart(): void {
     const n = this.at;
     const { stops, from } = this.turn;
-    const metres = stops[n]!.s - (n ? stops[n - 1]!.s : (from?.s ?? stops[0]!.s));
+    const way = stops[n]!.s - (n ? stops[n - 1]!.s : (from?.s ?? stops[0]!.s));
+    const metres = this.turn.mode === 'sbahn' ? way * FAST : way;
     const pay = toCents(Math.round((stopPay(metres, this.off, isLong(this.turn)) / 100) * moodFactor(this.mood.value)));
     this.earned += pay;
     this.out.pay(pay, `Linie ${this.turn.ref}: ${stops[n]!.name}`);
@@ -324,7 +339,7 @@ export class LineJob implements Work {
     this.vehicle.hold(false);
     if (++this.at < this.turn.stops.length) {
       this.vehicle.next?.(this.at);
-      return this.out.say(`Nächster Halt: ${this.turn.stops[this.at]!.name}`, 4);
+      return this.out.say(`Nächster Halt: ${this.turn.stops[this.at]!.name}`, 4, true);
     }
     const all = this.turn.stops.length;
     const mood = this.mood.value;

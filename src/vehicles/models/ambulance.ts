@@ -23,7 +23,7 @@ const FAR = 90;
 
 const words = new Map<string, THREE.Material>();
 /** Text on nothing, `wide` times as long as high; in a test without a page it stays blank. */
-function word(text: string, colour: string, wide: number): THREE.Material {
+export function word(text: string, colour: string, wide: number): THREE.Material {
   const key = `${text} ${colour}`;
   const known = words.get(key);
   if (known) return known;

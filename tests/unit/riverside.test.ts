@@ -2,9 +2,14 @@
 import { describe, expect, it } from 'vitest';
 import { splitBySlope } from '../../src/player/physics';
 import { RaisedGround } from '../../src/world/raised';
-import { Bank, PLACES, ROOM } from '../../src/world/riverside/bank';
+import RIVER from '@region/content/water/river.json';
+import { bedUnder } from '../../src/world/riverside/low-water';
+import { banks, Bank, join, PLACES, ROOM } from '../../src/world/riverside/bank';
+import { Basin, basins, OUT } from '../../src/world/riverside/basin';
+import { buildBasin } from '../../src/world/riverside/harbour';
+import { Ledge, ledges } from '../../src/world/riverside/ledge';
 import { guests, KINDS, MOVES, taken } from '../../src/world/riverside/guests';
-import { footOf, gaps, holes, items, loose, type Taken } from '../../src/world/riverside/plan';
+import { footOf, gaps, holes, items, loose, lowStones, type Taken } from '../../src/world/riverside/plan';
 import { Riverside } from '../../src/world/riverside';
 import { buildSolids, furniture } from '../../src/world/riverside/solids';
 import { setSwitch } from '../../src/core/switches';
@@ -16,10 +21,19 @@ import { thingSolids } from '../../src/world/riverside/details';
 import { benchSolids, buildArea } from '../../src/world/riverside/court';
 import { buildBank } from '../../src/world/riverside/build';
 import { Shape } from '../../src/world/riverside/shape';
-import { editTile } from '../../src/world/riverside/tile';
+import { buildItems } from '../../src/world/riverside/terrace';
+import { editTile, keepFree } from '../../src/world/riverside/tile';
+import { DECK, drawFloats, drawGangways, floatSolids, LANDING, MARINA, piers, QUAYS, tilt } from '../../src/world/riverside/marina';
+import { tips } from '../../src/world/riverside/tip';
+import { MOORINGS } from '../../src/water/moorings';
 import type { NearFiles } from '../../src/world/tiles/near';
 import river from '@region/content/water/river.json';
+import levels from '@region/content/water/levels.json';
+import { RiverLevel, level } from '../../src/water/level';
+import type { LevelsFile } from '../../src/water/level/days';
 import { River, type RiverFile } from '../../src/water/level/river';
+import { Swimmer } from '../../src/water/swimmer';
+import { Water } from '../../src/vehicles/water';
 
 /** A tile whose ground falls evenly from the promenade to the quay, with a road tunnel behind the wall. */
 function tile(b: Bank): NearFiles {
@@ -27,7 +41,7 @@ function tile(b: Bank): NearFiles {
   const t = { x0: ix * 500, z0: iz * 500, size: 500, samples: 251, heights: new Float32Array(251 * 251) };
   for (let j = 0; j < 251; j++) for (let i = 0; i < 251; i++) {
     const q = b.find(t.x0 + i * 2, t.z0 + j * 2);
-    t.heights[j * 251 + i] = !q ? 30 : q.d < -4.2 ? 25.5 : q.d < 0 ? 35.8 : q.d < 8 ? 35.8 - (q.d / 8) * 3.1 : q.d < b.wide(Math.min(b.length, Math.max(0, q.s))) ? 32.7 : 28.5;
+    t.heights[j * 251 + i] = !q ? 30 : q.d < -4.2 ? 25.5 : q.d < 0 ? 35.8 : q.d < 8 ? 35.8 - (q.d / 8) * 3.1 : q.d < b.wide(Math.min(b.length, Math.max(0, q.s))) ? 32.7 : b.data.water;
   }
   return { heights: t, walls: null, road: { solid: { vertices: new Float32Array(0), indices: new Uint32Array(0) }, hide: new Uint8Array(0) }, ways: null, trees: [], shrubs: [], invented: [], fences: null, kerbs: [], classes: null, whole: true };
 }
@@ -43,7 +57,7 @@ for (const place of PLACES) describe(place.id, () => {
     const t = files.heights;
     for (let j = 0; j < t.samples; j++) for (let i = 0; i < t.samples; i++) {
       const q = b.find(t.x0 + i * 2, t.z0 + j * 2);
-      if (q && q.s > 1 && q.s < b.length - 1 && q.d > b.wide(q.s) + 1) expect(t.heights[j * t.samples + i]).toBeCloseTo(28.5, 1);
+      if (q && q.s > 1 && q.s < b.length - 1 && q.d > b.wide(q.s) + 1) expect(Math.abs(t.heights[j * t.samples + i]! - b.data.water)).toBeLessThan(0.11);
     }
   });
 
@@ -62,15 +76,26 @@ for (const place of PLACES) describe(place.id, () => {
     }
   });
 
+  it('draws wall and things with sound numbers only', () => {
+    const m = new Shape();
+    const halos: number[] = [];
+    m.warp = ([s, y, d]) => [b.at(s, d).x, y, b.at(s, d).z];
+    buildBank(m, b);
+    buildItems(m, b, items(b).items, { halos }, (v) => v);
+    const g = m.geometry();
+    for (const name of Object.keys(g.attributes)) expect([...g.getAttribute(name).array].every(Number.isFinite), name).toBe(true);
+    expect(halos.every(Number.isFinite)).toBe(true);
+  });
+
   it('carries a player on both levels and on the stairs', () => {
     const raised = new RaisedGround();
     raised.add(floors);
     const top = (s: number, d: number, below?: number): number | null => raised.topAt(b.at(s, d).x, b.at(s, d).z, below);
     for (let s = 1; s < b.length; s += 3) {
-      expect(top(s, -1)!, `promenade ${s}`).toBeCloseTo(b.top(s), 1);
+      if (!b.data.plain) expect(top(s, -1)!, `promenade ${s}`).toBeCloseTo(b.top(s), 1);
       if (s < 7 || s > b.length - 7) continue; // seams
       const out = Math.min(4.5, b.wide(s) - 0.3);
-      expect(Math.abs(top(s, out)! - b.floor(s, out)), `quay ${s}`).toBeLessThan(0.06);
+      expect(Math.abs(top(s, out)! - (b.riseAt(s, out) ?? b.floor(s, out))), `quay ${s}`).toBeLessThan(0.06);
     }
     for (const f of place.flights) {
       expect(top(f.top, 1)!).toBeCloseTo(b.top(f.top), 1);
@@ -110,6 +135,8 @@ for (const place of PLACES) describe(place.id, () => {
     const behind = [...p(-ROOM - 1, 35.5), ...p(-ROOM - 4, 35.5), ...p(-ROOM - 4, 35.5, 1)];
     const v = [...slope, ...tunnel, ...side, ...behind];
     const index = Array.from({ length: 12 }, (_, i) => i);
+    // nothing but the ground lies at the parliament and in the harbour: there all stays
+    if (b.data.keeps) return expect([...b.bare(v, index)]).toEqual(index);
     expect([...b.bare(v, index)]).toEqual([3, 4, 5, 9, 10, 11]);
     expect([...b.bare(v, index, true)]).toEqual([3, 4, 5, 6, 7, 8, 9, 10, 11]);
   });
@@ -299,10 +326,12 @@ describe('people who walk up and down', () => {
 
   it('walk through no lamp, tub, bench or tree', () => {
     setSwitch('riverside', true);
-    const b = new Bank(PLACES.find((p) => p.id === 'casemates')!);
-    const f = tile(b);
-    editTile(b.data.tile, f);
-    const solid = [...thingSolids(things, upperAt), ...areas().flatMap((a) => benchSolids(a))].map((o) => ({ x: o.x, z: o.z, r: Math.min(o.hx, o.hz) }));
+    const f = tile(new Bank(PLACES.find((p) => p.id === 'casemates')!));
+    editTile('-14_-17', f);
+    const south = tile(new Bank(PLACES.find((p) => p.id === 'rathausufer-south')!));
+    editTile('-14_-16', south);
+    f.trees.push(...south.trees);
+    const solid = [...PLACES.flatMap((p) => furniture(new Bank(p), items(new Bank(p)).items, true)), ...thingSolids(things, upperAt), ...areas().flatMap((a) => benchSolids(a))].map((o) => ({ x: o.x, z: o.z, r: Math.min(o.hx, o.hz) }));
     const trunks = f.trees.map((r) => ({ x: r.x, z: r.z, r: 0.15 }));
     const talk = groups.map(([x, z, n]) => ({ x, z, r: 0.35 + 0.14 * n }));
     const hit: string[] = [];
@@ -366,6 +395,56 @@ it('has no lip where the quay of the castle square runs into the quay of the cas
       before = y;
     }
   }
+});
+
+describe.each(PLACES.filter((p) => p.joins?.[1]))('where the next stretch follows on $id', (place) => {
+  const [b, c] = [new Bank(place), new Bank(PLACES.find((p) => p.id === place.joins![1])!)];
+  for (const q of [b, c]) {
+    const f = tile(q);
+    q.edit(f, { ...f.heights, heights: f.heights.heights.slice() });
+  }
+  const raised = new RaisedGround();
+  raised.add(join(buildSolids(b).floors, buildSolids(c).floors));
+
+  it('both know of each other and end at one point, turned alike', () => {
+    expect(c.data.joins![0]).toBe(b.data.id);
+    for (const d of [-12, 0, 5]) expect(Math.hypot(b.at(b.length, d).x - c.at(0, d).x, b.at(b.length, d).z - c.at(0, d).z)).toBeLessThan(0.02);
+  });
+  it('there is neither a gap nor a lip', () => {
+    for (let d = -Math.min(b.data.deck, c.data.deck) + 0.3; d < Math.min(b.wide(b.length), c.wide(0)) - 0.3; d += 0.353) {
+      if (Math.abs(d) < 0.3) continue;
+      let last: number | null = null;
+      for (let s = -3.03; s < 3; s += 0.1) {
+        const p = s < 0 ? b.at(b.length + s, d) : c.at(s, d);
+        const y = raised.topAt(p.x, p.z);
+        expect(y, `${s} ${d}`).not.toBeNull();
+        if (last !== null) expect(Math.abs(y! - last), `${s} ${d}`).toBeLessThan(0.05);
+        last = y;
+      }
+    }
+  });
+});
+
+describe('the ramp at the old harbour', () => {
+  const b = new Bank(PLACES.find((p) => p.rise)!);
+  const f = tile(b);
+  b.edit(f, { ...f.heights, heights: f.heights.heights.slice() });
+  const raised = new RaisedGround();
+  raised.add(buildSolids(b).floors);
+  const { from, up, to, wide, stair } = b.data.rise!;
+  const top = (s: number, d: number): number => raised.topAt(b.at(s, d).x, b.at(s, d).z)!;
+
+  it('leads from the quay up to the promenade without a step, no steeper than one in fifteen', () => {
+    for (const d of [1.01, 3.3, 6.03]) {
+      for (let s = from - 3.013; s < up + 2; s += 0.25) expect(Math.abs(top(s + 0.25, d) - top(s, d)), `${s} ${d}`).toBeLessThan(0.25 / 15 + 0.004);
+      expect(top(to - 2, d)).toBeCloseTo(b.top(to - 2), 1);
+    }
+    for (let d = -2.03; d < wide - 1; d += 0.25) expect(Math.abs(top(up + 3, d + 0.25) - top(up + 3, d)), `${d}`).toBeLessThan(0.05);
+  });
+  it('has steps down from its level end that one can walk', () => {
+    for (let d = -1.03; d < wide; d += 0.25) expect(Math.abs(top(to + stair / 2 + 0.07, d + 0.25) - top(to + stair / 2 + 0.07, d)), `${d}`).toBeLessThan(0.2);
+    expect(top(to + stair / 2 + 0.07, wide + 0.5)).toBeCloseTo(b.floor(to + stair / 2, wide + 0.5), 1);
+  });
 });
 
 describe('a place that an event needs', () => {
@@ -439,5 +518,386 @@ describe('what other parts change at the quay', () => {
     const at = steps.find(-6669.6, -8490)!;
     expect((steps.gates[0]![0] + steps.gates[0]![1]) / 2).toBeCloseTo(at.s, 1);
     setSwitch('ships', false);
+  });
+});
+
+describe('somebody on the bank at high water', () => {
+  /** Every point of the bank at every half metre of rise: the height of its floor, and metres of water he stands in there. */
+  const stands = (floorOf: (b: Bank, s: number, d: number) => number, ds: readonly number[], see: (o: { at: string; floor: number; solid: number; surface: number; depth: number; blind: number }) => void): void => {
+    setSwitch('riverside', true);
+    const flood = new River(river as unknown as RiverFile);
+    flood.dug = lowQuay;
+    const now = (level.now = new RiverLevel(flood, levels as unknown as LevelsFile));
+    const own = PLACES.map((p) => new Bank(p));
+    const raised = new RaisedGround();
+    for (const id of new Set(own.map((b) => b.data.tile))) {
+      const f = tile(own.find((b) => b.data.tile === id)!);
+      const t = f.heights;
+      for (let k = 0; k < t.heights.length; k++) {
+        const [x, z] = [t.x0 + (k % 251) * 2, t.z0 + Math.floor(k / 251) * 2];
+        const q = own.map((b) => b.find(x, z)).find((o) => o && o.d > 0);
+        t.heights[k] = q ? 32.7 : 35.8;
+      }
+      editTile(id, f);
+      raised.add(f.road!.solid, id);
+      now.take(f.heights);
+    }
+    const water = new Water([]);
+    for (const rise of [3.5, 4, 4.5, 5, 5.5, 'high'] as const) {
+      now.set(rise);
+      const stand = (ground: number | null, x: number, z: number, from = Infinity): number | null => (ground === null ? null : Math.max(ground, raised.topAt(x, z, from + 2) ?? ground));
+      const surface = (x: number, z: number): number => now.groundAt(x, z)! + Math.max(0, now.water(x, z) ?? 0);
+      const world = { water: () => water, groundAt: (x: number, z: number, from?: number) => stand(surface(x, z), x, z, from), bounds: () => ({ x0: -1e4, x1: 1e4, z0: -1e4, z1: 1e4 }), firm: () => false };
+      const [seeing, blind] = [new Swimmer({ ...world, floorAt: (x, z, from) => stand(now.groundAt(x, z), x, z, from) }), new Swimmer(world)];
+      for (const b of own) for (let s = 8; s < b.length - 8; s += 3) for (const d of ds) {
+        if (d < 0 && b.data.plain) continue; // no promenade there, only the ground
+        const { x, z } = b.at(s, d);
+        const floor = floorOf(b, s, d);
+        const wet = surface(x, z);
+        const feet = Math.max(floor, wet);
+        see({ at: `${b.data.id} ${s} ${d} at ${rise}`, floor, solid: raised.topAt(x, z, feet + 0.2) ?? floor, surface: wet, depth: seeing.depthFor(x, feet, z), blind: blind.depthFor(x, feet, z) });
+      }
+    }
+    level.now = null;
+  };
+
+  it('stands on the paving of the promenade, not in it, though the water reaches in under it', () => {
+    let sunk = 0;
+    stands((b, s, d) => b.deck(s, d), [-0.5, -1, -2, -3], (o) => {
+      if (o.blind > 0.9) sunk++;
+      if (o.floor > o.surface) expect(o.depth, o.at).toBe(0);
+    });
+    expect(sunk).toBeGreaterThan(0); // by the map alone he would be in it to the chest
+  });
+
+  it('stands in the water on the quay below, as deep as it is over the floor', () => {
+    let wet = 0;
+    stands((b, s, d) => b.floor(s, d), [1.5, 3], (o) => {
+      if (o.surface <= o.solid + 0.1) return; // `solid`: a flight of stairs stands on the quay here and there
+      wet++;
+      expect(Math.abs(o.depth - (o.surface - o.solid)), o.at).toBeLessThan(0.15);
+    });
+    expect(wet).toBeGreaterThan(0);
+  });
+
+  it('is wet in the casemates under the promenade', () => {
+    let wet = 0;
+    stands((b, s) => b.floor(s, 0.5), [-2], (o) => {
+      if (!o.at.startsWith('casemates') || o.surface <= o.floor + 0.1) return;
+      wet++;
+      expect(o.depth, o.at).toBeGreaterThan(0);
+    });
+    expect(wet).toBeGreaterThan(0);
+  });
+});
+
+/** Ground at one height, with nothing on it. */
+function level0(id: string, y: number): NearFiles {
+  const [ix, iz] = id.split('_').map(Number) as [number, number];
+  return { heights: { x0: ix * 500, z0: iz * 500, size: 500, samples: 251, heights: new Float32Array(251 * 251).fill(y) }, walls: null, road: { solid: { vertices: new Float32Array(0), indices: new Uint32Array(0) }, hide: new Uint8Array(0) }, ways: null, trees: [], shrubs: [], invented: [], fences: null, kerbs: [], classes: null, whole: true };
+}
+const sound = (m: Shape, halos: number[]): void => {
+  const g = m.geometry();
+  for (const name of Object.keys(g.attributes)) expect([...g.getAttribute(name).array].every(Number.isFinite), name).toBe(true);
+  expect(halos.every(Number.isFinite)).toBe(true);
+};
+
+describe('the old harbour', () => {
+  setSwitch('riverside', true);
+  const made = basins().map((o) => new Basin(o.data));
+  const b = made[0]!;
+  const f = level0(b.data.tile, 33);
+  const { heights: t } = f;
+  b.edit(f, { ...t, heights: t.heights.slice() });
+
+  it('has level water with no ground looking out of it, and leaves the land beyond its paving alone', () => {
+    for (let k = 0; k < t.heights.length; k++) {
+      const away = b.away(t.x0 + (k % 251) * 2, t.z0 + Math.floor(k / 251) * 2);
+      if (away < 0) expect(t.heights[k]).toBeCloseTo(b.data.level, 3);
+      if (away > OUT) expect(t.heights[k]).toBe(33);
+    }
+  });
+
+  it('is drawn with sound numbers only, and so are its solids', () => {
+    const [m, halos]: [Shape, number[]] = [new Shape(), []];
+    buildBasin(m, b, (v) => v, halos);
+    sound(m, halos);
+    for (const s of [f.walls!, f.road!.solid]) expect(s.vertices.every(Number.isFinite)).toBe(true);
+    expect(b.things().every((o) => Object.values(o).every((v) => typeof v !== 'number' || Number.isFinite(v)))).toBe(true);
+  });
+
+  it('has a floor all the way round', () => {
+    const floors = new RaisedGround();
+    floors.add(f.road!.solid, 'floors');
+    b.data.sides.forEach((_, i) => {
+      for (let s = 0.5; s < b.long(i) - 0.5; s += 1) for (const d of [0.4, 1.5]) {
+        const p = b.at(i, s, d);
+        expect(floors.topAt(p.x, p.z), `${i} ${s} ${d}`).toBeGreaterThan(b.data.level + 1);
+      }
+    });
+  });
+
+  it('has its boat afloat, clear of the walls', () => {
+    const { side, from, off, length, wide } = b.data.boat;
+    for (const x of [-1, 1]) for (const z of [-1, 1]) {
+      const p = b.at(side, from + (x * length) / 2, off + (z * wide) / 2);
+      expect(b.away(p.x, p.z)).toBeLessThan(-0.5);
+    }
+  });
+});
+
+describe('the wall over the lawn', () => {
+  const o = new Ledge(ledges()[0]!.data);
+  const f = level0(o.data.tile, 34);
+  o.edit(f, { ...f.heights, heights: f.heights.heights.slice() });
+
+  it('has sound numbers only', () => {
+    const [m, halos]: [Shape, number[]] = [new Shape(), []];
+    o.draw(m, (v) => v, halos);
+    sound(m, halos);
+    for (const s of [f.walls!, f.road!.solid]) expect(s.vertices.every(Number.isFinite)).toBe(true);
+  });
+
+  it('carries whoever walks above it and at its foot, with no ground through the bed', () => {
+    const floors = new RaisedGround();
+    floors.add(f.road!.solid, 'floors');
+    for (let s = 1; s < o.length - 1; s += 2) {
+      const [a, c] = [o.at(s, -1.5), o.at(s, 2)];
+      expect(floors.topAt(a.x, a.z)).toBeCloseTo(o.data.top, 2);
+      expect(floors.topAt(c.x, c.z)).toBeCloseTo(o.bed(s), 1);
+    }
+  });
+});
+
+describe('the high quays from the parliament to the old trade harbour', () => {
+  const high = PLACES.filter((p) => p.keeps && p.quayWall).map((p) => new Bank(p));
+
+  it('are upright down to the water, at every place', () => {
+    for (const b of high) {
+      const t = level0(b.data.tile, b.data.foot).heights;
+      const f = { ...level0(b.data.tile, b.data.foot), heights: t };
+      b.edit(f, { ...t, heights: t.heights.slice() });
+      const { walls } = buildSolids(b);
+      for (let s = 3; s < b.length - 3; s += 5) {
+        const d = b.wide(s);
+        // some triangle of the wall spans from under the water to the paving there
+        const p = b.at(s, d);
+        let [low, top] = [Infinity, -Infinity];
+        for (let k = 0; k < walls.indices.length; k += 3) {
+          const c = [0, 1, 2].map((e) => walls.indices[k + e]! * 3);
+          if (Math.min(...c.map((i) => Math.hypot(walls.vertices[i]! - p.x, walls.vertices[i + 2]! - p.z))) > 3) continue;
+          for (const i of c) (low = Math.min(low, walls.vertices[i + 1]!)), (top = Math.max(top, walls.vertices[i + 1]!));
+        }
+        expect(low, `${b.data.id} ${s}`).toBeLessThan(b.data.water - 1);
+        expect(top).toBeGreaterThan(b.data.edge);
+      }
+    }
+  });
+
+  it('one can walk from the low path up the steps onto the half round at the bridge', () => {
+    const b = high.find((o) => o.data.head)!;
+    const { floors } = buildSolids(b);
+    const ground = new RaisedGround();
+    ground.add(floors, 'floors');
+    let last = b.data.head!.low;
+    for (let s = -7; s <= 0.9; s += 0.2) {
+      const p = b.at(s, -1.3);
+      const y = ground.topAt(p.x, p.z) ?? last;
+      expect(Math.abs(y - last), `${s}`).toBeLessThan(0.25);
+      last = y;
+    }
+    expect(last).toBeGreaterThan(b.data.foot - 0.1);
+    const p = b.at(-b.wide(0) / 4, b.wide(0) / 2);
+    expect(ground.topAt(p.x, p.z)).toBeCloseTo(b.data.foot, 1);
+  });
+
+  it('find a place for every point round them, past a short neighbour as well', () => {
+    for (const b of high) for (let i = 0; i < b.data.line.length; i++) for (let dx = -58; dx <= 58; dx += 7) for (let dz = -38; dz <= 38; dz += 7) {
+      const [x, z] = [b.data.line[i]![0]! + dx, b.data.line[i]![1]! + dz];
+      const q = b.find(x, z);
+      if (q) expect(Number.isFinite(q.s + q.d + b.lower(x, z)), `${b.data.id} ${x} ${z}`).toBe(true);
+    }
+  });
+
+  it('keep what the map has from hanging in the air before their edge, or where the old wall over the lawn stood', () => {
+    setSwitch('riverside', true);
+    const strips = keepFree();
+    const kept = (x: number, z: number): boolean => strips.some((k) => {
+      const l = Math.hypot(k.bx - k.ax, k.bz - k.az) || 1;
+      const u = Math.min(1, Math.max(0, ((x - k.ax) * (k.bx - k.ax) + (z - k.az) * (k.bz - k.az)) / l / l));
+      return Math.hypot(k.ax + (k.bx - k.ax) * u - x, k.az + (k.bz - k.az) * u - z) < k.r;
+    });
+    for (const b of high) for (let s = 1; s < b.length; s += 5) for (const over of [-2.6, 0.5, 4]) {
+      const p = b.at(s, b.wide(s) + over);
+      expect(kept(p.x, p.z), `${b.data.id} ${s} ${over}`).toBe(true);
+    }
+    for (const [x, z] of [[-6882.7, -7846.7], [-6900, -7808]] as const) expect(kept(x, z)).toBe(true);
+  });
+
+  it('let everybody through where a bridge lands', () => {
+    const b = high.find((o) => o.data.id === 'trade-harbour')!;
+    expect(b.gates).toHaveLength(1);
+    expect(b.gates[0]![1] - b.gates[0]![0]).toBeGreaterThan(7);
+  });
+});
+
+describe('the marina and the point before it', () => {
+  it('has piers that begin at the quay, with boats that touch neither each other nor the house there', () => {
+    setSwitch('riverside', true);
+    expect(piers()).toHaveLength(6);
+    const boxes = floatSolids(0);
+    for (const b of boxes) for (const v of Object.values(b)) if (typeof v === 'number') expect(Number.isFinite(v)).toBe(true);
+    for (const p of piers()) {
+      expect(p.to - p.foot, 'room for boats').toBeGreaterThan(9);
+      const by = (side: number) => p.boats.filter((b) => b.side === side).sort((a, b) => a.s - b.s);
+      for (const side of [1, -1]) by(side).slice(1).forEach((b, i) => expect(b.s - by(side)[i]!.s).toBeGreaterThan(3.5));
+    }
+    expect(piers().flatMap((p) => p.boats).length).toBeGreaterThan(25);
+  });
+
+  it('floats: a gangway stays on the quay at one end and rides with its pier at the other', () => {
+    for (const quay of ['high', 'low'] as const) {
+      const [a, b, c] = tilt(quay)!;
+      for (const p of piers()) if (p.quay > MARINA.level + 5 === (quay === 'high')) {
+        expect(Math.abs(a * p.x + b * p.z + c)).toBeLessThan(0.05);
+        expect(Math.abs(a * (p.x + p.ux * p.foot) + b * (p.z + p.uz * p.foot) + c - 1)).toBeLessThan(0.05);
+      }
+    }
+    const [low, up] = [floatSolids(-1), floatSolids(3)];
+    expect(up[2]!.y1 - low[2]!.y1).toBeCloseTo(4);
+  });
+
+  it('leaves water under all that floats when the river is at its lowest, and stones reach below that', () => {
+    const [low, { level }] = [-3.57, MARINA];
+    const [tip] = tips();
+    tip!.before = { ...level0(tip!.data.tile, 29) } as never;
+    const n = tip!.data.crest.length;
+    const fans = Array.from({ length: n }, (_, i) => Array.from({ length: 16 }, (_, k) => tip!.stone(i, k)));
+    for (const f of fans) expect(f.at(-1)![1]).toBeLessThan(level + low - 0.8);
+    // the pontoon at the point: no stone sticks out of the water where it lies
+    const [stage] = floatSolids(low);
+    for (const f of fans) for (let k = 1; k < f.length; k++) for (const t of [0, 0.25, 0.5, 0.75]) {
+      const [x, y, z] = [0, 1, 2].map((c) => f[k - 1]![c]! + (f[k]![c]! - f[k - 1]![c]!) * t) as [number, number, number];
+      const [dx, dz, c, s] = [x - stage!.x, z - stage!.z, Math.cos(stage!.rotation!), Math.sin(stage!.rotation!)];
+      if (Math.abs(dx * c - dz * s) < stage!.hx && Math.abs(dx * s + dz * c) < stage!.hz!) expect(y, `${x} ${z}`).toBeLessThan(level + low);
+    }
+    // its gangway passes over all stones, also between their corners
+    for (let i = 1; i < n; i++) for (let k = 1; k < 16; k++) for (let u = 0; u <= 1; u += 0.1) for (let v = 0; v <= 1; v += 0.1) {
+      const [x, y, z] = [0, 1, 2].map((c) => (fans[i - 1]![k - 1]![c]! * (1 - v) + fans[i - 1]![k]![c]! * v) * (1 - u) + (fans[i]![k - 1]![c]! * (1 - v) + fans[i]![k]![c]! * v) * u) as [number, number, number];
+      const [s, d] = [(x - LANDING.x) * LANDING.ux + (z - LANDING.z) * LANDING.uz, (z - LANDING.z) * LANDING.ux - (x - LANDING.x) * LANDING.uz];
+      if (s < 0 || s > LANDING.foot || Math.abs(d) > 0.8) continue;
+      expect(y, `${s} ${d}`).toBeLessThan(LANDING.quay + (level + low + DECK - LANDING.quay) * (s / LANDING.foot) - 0.14);
+    }
+    // at the survey's level the stones that sink with it close the hollow
+    const sinking = new Shape();
+    tip!.drawSinking(sinking, (v) => v);
+    const sunk = sinking.geometry().getAttribute('position');
+    expect(sunk.count).toBeGreaterThan(0);
+    expect(sunk.count / 3).toBeLessThan(80);
+    for (let i = 0; i < sunk.count; i++) expect(Number.isFinite(sunk.getX(i) + sunk.getY(i) + sunk.getZ(i))).toBe(true);
+    // it ends on the pontoon at every level
+    const [a, b, c] = tilt('point')!;
+    const end = [LANDING.x + LANDING.ux * LANDING.foot, LANDING.z + LANDING.uz * LANDING.foot] as const;
+    expect(a * end[0] + b * end[1] + c).toBeCloseTo(1);
+    expect(a * LANDING.x + b * LANDING.z + c).toBeCloseTo(0);
+    for (const b of banks()) if (b.data.quayWall || b.data.rocks) expect(b.data.water + lowStones(b.data).at(-1)![1], b.data.id).toBeLessThan(b.data.water + low);
+    for (const q of banks()) if (q.data.keeps && q.data.quayWall) for (const p of piers()) {
+      const f = q.find(p.x + p.ux * p.from, p.z + p.uz * p.from);
+      if (!f || f.s < 0 || f.s > q.length) continue;
+      const out = f.d - q.wide(f.s);
+      const steps = lowStones(q.data);
+      const y = out > steps[1]![0] ? -9 : steps[0]![1] + ((steps[1]![1] - steps[0]![1]) * (out - steps[0]![0])) / (steps[1]![0] - steps[0]![0]);
+      if (out > 0 && out < 15) expect(y, `${q.data.id} ${out}`).toBeLessThan(low);
+    }
+  });
+
+  it('has a bed that lies just under the stones at low water, and deep enough for the boats behind them', () => {
+    const river = new River(RIVER as never);
+    river.built = bedUnder();
+    const low = -3.57;
+    for (const b of banks()) if (b.data.quayWall || b.data.rocks) for (let s = 24; s < b.length - 24; s += 11) {
+      const steps = lowStones(b.data);
+      for (let d = steps[0]![0]; d < steps.at(-1)![0] - 1; d += 1.3) {
+        const p = b.at(s, b.wide(s) + d);
+        const [x, z] = [Math.round(p.x / 2) * 2, Math.round(p.z / 2) * 2];
+        const q = b.find(x, z)!;
+        const out = q.d - b.wide(q.s);
+        const k = steps.findIndex(([e]) => e >= out);
+        if (k < 1) continue;
+        const [[e0, y0], [e1, y1]] = [steps[k - 1]!, steps[k]!];
+        const stone = y0 + ((y1 - y0) * (out - e0)) / (e1 - e0);
+        const w = river.at(x, z, b.data.water, low);
+        if (w.water >= 0) continue;
+        expect(w.y - b.data.water, `${b.data.id} ${s} ${d}`).toBeLessThan(stone);
+        expect(w.y - b.data.water, `${b.data.id} ${s} ${d}`).toBeGreaterThan(stone - 1.2);
+      }
+      if (!b.data.keeps || !b.data.quayWall || (b.data.toe ?? 5.5) > 10) continue;
+      const p = b.at(s, b.wide(s) + steps.at(-1)![0] + 3);
+      expect(river.at(Math.round(p.x / 2) * 2, Math.round(p.z / 2) * 2, b.data.water, low).water, `${b.data.id} ${s}`).toBeGreaterThan(1);
+    }
+  });
+
+  it('shows no ground through the stones, whatever the level: the drawn triangles, not only their corners', () => {
+    const river = new River(RIVER as never);
+    river.built = bedUnder();
+    const worst: string[] = [];
+    type Line = readonly (readonly [number, number])[];
+    const look = (id: string, level: number, line: Line | ((i: number) => Line), n: number, at: (i: number, d: number) => readonly [number, number]): void => {
+      for (const low of [-3.57, -2.6, -1.5]) {
+        const corner = (x: number, z: number): number => river.at(x, z, level, low).y - level;
+        let [most, where] = [0, ''];
+        for (let i = 0; i <= n; i++) for (let stones = typeof line === 'function' ? line(i) : line, d = stones[0]![0] + 1; d < stones.at(-1)![0]; d += 0.35) {
+          const [x, z] = at(i, d);
+          const [u, v] = [Math.floor(x / 2) * 2, Math.floor(z / 2) * 2];
+          const [s, r] = [(x - u) / 2, (z - v) / 2];
+          // the two triangles of a cell meet in the line from its corner in the east to the one in the south
+          const [b, c] = [corner(u + 2, v), corner(u, v + 2)];
+          const y = s + r < 1 ? corner(u, v) * (1 - s - r) + b * s + c * r : corner(u + 2, v + 2) * (s + r - 1) + b * (1 - r) + c * (1 - s);
+          const k = stones.findIndex(([e]) => e >= d);
+          const [[e0, y0], [e1, y1]] = [stones[k - 1]!, stones[k]!];
+          const over = y - Math.max(low, y0 + ((y1 - y0) * (d - e0)) / (e1 - e0));
+          if (over > most) [most, where] = [over, `${i}/${n} ${d.toFixed(1)}`];
+        }
+        if (most > 0.12) worst.push(`${id} ${low}: ${most.toFixed(2)} at ${where}`);
+      }
+    };
+    for (const b of banks()) if (b.data.quayWall || b.data.rocks) {
+      const n = Math.floor((b.length - 48) / 1.7);
+      const { rocks, keeps, toe = 5.5 } = b.data;
+      look(b.data.id, b.data.water, keeps && !rocks ? [[toe * 0.8 - 0.6, 0.14], ...lowStones(b.data)] : lowStones(b.data), n, (i, d) => {
+        const p = b.at(24 + i * 1.7, b.wide(24 + i * 1.7) + d);
+        return [p.x, p.z];
+      });
+    }
+    for (const t of tips()) {
+      // its first and last three metres lie on the stones of the walls beside it
+      const n = (t.data.crest.length - 1) * 4 - 6;
+      look(t.data.id, t.data.level, (i) => t.outside((i + 3) / 4).stones, n, (i, d) => t.outside((i + 3) / 4).at(d));
+    }
+    expect(worst).toEqual([]);
+  });
+
+  it('leaves the berths free where a boat waits for the player', () => {
+    const berths = piers().flatMap((p) => p.berth ?? []);
+    expect(berths).toHaveLength(3);
+    berths.forEach((b, i) => {
+      const m = MOORINGS.find((o) => o.id === `marina-${i + 1}`)!;
+      expect(Math.hypot(m.x - b.x, m.z - b.z), `${m.id} ${b.x} ${b.z} ${b.bow}`).toBeLessThan(0.2);
+      expect(Math.abs(m.bow! - b.bow)).toBeLessThan(1);
+    });
+  });
+
+  it('is drawn with sound numbers and little enough, and the stones look up', () => {
+    const m = new Shape();
+    drawFloats(m, (v) => v, []);
+    for (const quay of QUAYS) drawGangways(m, (v) => v, quay);
+    const [tip] = tips();
+    tip!.before = { ...level0(tip!.data.tile, 34) } as never;
+    const from = m.geometry().getAttribute('position').count;
+    expect(from / 3).toBeLessThan(40000);
+    tip!.draw(m, (v) => v);
+    const [p, n] = [m.geometry().getAttribute('position'), m.geometry().getAttribute('normal')];
+    for (let i = 0; i < p.count; i++) if (!Number.isFinite(p.getX(i) + p.getY(i) + p.getZ(i))) throw new Error(`bad number at ${i}`);
+    for (let i = from; i < from + 6 * 6; i++) expect(n.getY(i)).toBeGreaterThan(0);
   });
 });

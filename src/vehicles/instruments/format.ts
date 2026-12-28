@@ -15,7 +15,8 @@ export type Shows =
   | 'volts'
   /** litres on 100 km */ | 'economy'
   /** hours, 0 … 12; the hour hand is `needle`, the other one `minute` */ | 'clock'
-  /** metres above the ground */ | 'height';
+  /** metres above the ground */ | 'height'
+  /** hybrids: per cent in the store; kilowatts of the electric motor, below 0 = recovering */ | 'charge' | 'electric';
 
 export interface Needle {
   colour: string;
@@ -121,7 +122,7 @@ export interface Lamp {
 }
 
 export interface Field {
-  shows: 'odometer' | 'trip' | 'gear' | 'clock' | 'speed' | 'outside';
+  shows: 'odometer' | 'trip' | 'gear' | 'clock' | 'speed' | 'outside' | /** Hybrids: megajoules left in this minute. */ 'allowance';
   x: number;
   y: number;
   wide: number;

@@ -104,17 +104,27 @@ if [ -f "$FULL/manifest.json" ]; then
   [ -f "$PBF" ] || echo "WARNING: no map cut at $PBF (SIGNS_PBF=<file>) - signs of the southern 48 tiles only"
   if [ -f "$PBF" ] && [ -f "$S/src.new/tools/signs/facts.py" ] && command -v uv >/dev/null; then
     if (cd "$S/src.new" && uv run tools/signs/facts.py --pbf "$PBF" --tiles "$J/full/manifest.json" --out "$J/full/signs" >"$S/signs.log" 2>&1); then
+      # the boards of the stops by the names in these facts (tools/signs/flags.py); without them the stops keep the round sign
+      if [ -f "$S/src.new/tools/signs/flags.py" ] && ! (cd "$S/src.new" && uv run tools/signs/flags.py "$J/full/signs" >>"$S/signs.log" 2>&1); then
+        echo "stop boards not written:"; tail -3 "$S/signs.log"; rm -f "$J/full/signs/flags.json" "$J/full/signs/flags.webp"
+      fi
       echo "sign facts: $(du -sh "$J/full/signs" | cut -f1)"
     else
       echo "sign facts not written:"; tail -3 "$S/signs.log"; rm -rf "$J/full/signs"
     fi
   fi
   # a city world with motorway squares: the lanes for their traffic and the bake's commit (tools/bake/motorway/finish.sh).
-  # MOTORWAY_PART=<folder> is the motorway part that was joined into it; the default lies in the tools' data folder
+  # MOTORWAY_PART=<folder> is the motorway part that was joined into it; the default lies in the tools' data folder. Several, the first one first,
+  # with a space between them, when a further part goes on from it (docs/dev/motorway.md)
   if grep -q '"motorwayBuild"' "$CITY/manifest.json" 2>/dev/null; then
     PART=${MOTORWAY_PART:-$GAME_DATA/motorways/pilot-package}
-    if [ -f "$PART/alignment.json" ] && [ -f "$S/src.new/tools/bake/motorway/finish.sh" ] && sh "$S/src.new/tools/bake/motorway/finish.sh" "$J/full" "$PART" >"$S/motorway.log" 2>&1; then
+    ok=1; for p in $PART; do [ -f "$p/alignment.json" ] || ok=0; done
+    if [ $ok = 1 ] && [ -f "$S/src.new/tools/bake/motorway/finish.sh" ] && sh "$S/src.new/tools/bake/motorway/finish.sh" "$J/full" $PART >"$S/motorway.log" 2>&1; then
       echo "motorway lanes: $(tail -1 "$S/motorway.log")"
+      # the city world tells its own lanes too: fewer here means that a part is missing in MOTORWAY_PART
+      python3 -c 'import json,os,sys
+a,b=(len(json.load(open(f,encoding="utf8"))["lines"]) if os.path.exists(f) else 0 for f in sys.argv[1:])
+if a<b: print(f"WARNING: {b-a} of the {b} motorway lines of the city world are missing: MOTORWAY_PART must name every part that was joined, the last one last")' "$J/full/motorway-lanes.json" "$CITY/motorway-lanes.json"
     else
       echo "WARNING: the city world has motorway squares, but their traffic lanes were not written (MOTORWAY_PART=$PART):"; tail -3 "$S/motorway.log" 2>/dev/null
     fi

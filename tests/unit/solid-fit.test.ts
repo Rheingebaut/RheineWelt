@@ -16,6 +16,7 @@ import { outlineOf } from '../../src/traffic/outline';
 import { Vehicle, type Kind, type TrafficSim } from '../../src/traffic/sim';
 import type { PartId } from '../../src/traffic/stock/parts';
 import { busShapes } from '../../src/traffic/stock/buses';
+import { lightRailShapes } from '../../src/traffic/stock/lightrail';
 import { tramShapes } from '../../src/traffic/stock/trams';
 import type { SHAPES } from '../../src/traffic/stock/view';
 import { carShape, type CarCatalogue } from '../../src/world/dressing/catalogue';
@@ -79,19 +80,20 @@ describe('no solid stands out over what is drawn', () => {
 
   it('every piece of the long bus and of the trams', () => {
     const { world: w } = world();
-    for (const id of Object.keys({ ...busShapes, ...tramShapes }) as PartId[]) {
+    for (const id of Object.keys({ ...busShapes, ...tramShapes, ...lightRailShapes }) as PartId[]) {
       const outline = outlineOf(id);
       // the middle of the old tram reaches into its neighbours in the picture; between them it is a box
       if (id === 'old_middle') expect(outline).toBeNull();
       else {
         expect(out(solidPlan(w.createCollider(prism(outline!, 1, 0, 0))), partPlan(id)), id).toBeLessThan(OUT);
-        expect(out(partPlan(id), pairs(outline!)), `${id}: no hole either`).toBeLessThan(OUT);
+        // the bogie under the joint reaches into the other half
+        if (id !== 'u_front') expect(out(partPlan(id), pairs(outline!)), `${id}: no hole either`).toBeLessThan(OUT);
       }
     }
   });
 
   function partPlan(id: PartId): P2[] {
-    return plan(Object.values(({ ...busShapes, ...tramShapes } as Partial<typeof SHAPES>)[id]!()).flatMap((g) => {
+    return plan(Object.values(({ ...busShapes, ...tramShapes, ...lightRailShapes } as Partial<typeof SHAPES>)[id]!()).flatMap((g) => {
       const a = g!.getAttribute('position');
       return Array.from({ length: a.count }, (_, i) => [a.getX(i), a.getY(i), a.getZ(i)]);
     }), [0.2, 1.2]);

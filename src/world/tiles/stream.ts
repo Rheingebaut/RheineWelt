@@ -17,7 +17,9 @@
 //
 // In the air (rules.ts, `flightOf`): high and fast, the far view is enough and nothing comes in. Lower than
 // 90 m, or there within 12 s of sinking, the squares below and 8 s ahead get their solids first, in slices.
+import { otherCanopies } from '../carports/choose';
 import * as THREE from 'three';
+import { overTunnels } from '../lids';
 import { dataUrl } from '../../core/base';
 import type { Bounds, BoxCollision, GroundAt, KeepOut, Manifest, ObjectCollision, PostCollision, TileData } from '../../core/types';
 import type { Events } from '../../core/events';
@@ -25,11 +27,17 @@ import { isOn } from '../../core/switches';
 import type { SolidMesh } from '../../player/physics';
 import { loadBuildings } from '../buildings';
 import { Bridges, leaveOut } from '../bridges';
-import { clearSlope, editTile, housesGone, plantsAt, streetEdit } from '../riverside/tile';
+import { clearWalls, roofsGone } from '../boulevard/tile';
+import { bridgesGone, clearSlope, editTile, housesGone, plantsAt, streetEdit } from '../riverside/tile';
 import { Dressing, DressingPlanner, cutOutlines } from '../dressing';
 import { neighbourhood } from '../dressing/tile-plan';
+import { isDriven, keepDriven } from '../drives/driven';
+import { placesRound } from '../drives/tile';
+import { laidIn } from '../ground-picture';
+import { EvenKerbs, fixedBy } from '../kerb-line';
+import { Levels } from '../levels';
 import type { KeepFree } from '../dressing/site';
-import { buildGroundGeometry, chunkGround } from '../ground';
+import { buildGroundGeometry, buildWater, chunkGround, painted } from '../ground';
 import { Far, near as touching, sheltersOf, surveyWorld } from '../far';
 import { HeightField } from '../heightgrid';
 import { Houses, loadHouseMaterials } from '../houses';
@@ -59,10 +67,16 @@ import { Roadside } from '../motorway/roadside';
 import { Graffiti } from '../motorway/graffiti';
 import { Weeds } from '../motorway/weeds';
 import { breathe, nextPicture, picture, setStreaming } from './pace';
+import { inStrips, writeStrips } from './strips';
 import { REACH, REACHES, atStart, flightOf, footing, gap, toDrop, toLoad, type Anchor, type Flight, type Reach } from './rules';
+import { Fields } from '../fields';
+import { fieldsShown } from '../fields/tiles';
 import { solidPieces } from './solids';
 import { level } from '../../water/level';
 import { RiverGround } from '../../water/level/ground';
+import { channelEnds, wallOf } from '../../water/channel-ends';
+import type { WaterLevels } from '../../water/flat-water';
+import { channelEndMesh } from '../channel-ends';
 import { readSettings } from '../../core/settings';
 import { makeThings, type Things } from './things';
 import { Towers, towersOf } from './towers';
@@ -101,6 +115,8 @@ export interface StreamHost {
   sun: { direction: THREE.Vector3; color: THREE.Color };
   /** Ground where no furniture and no parked car may stand. */
   keepFree: KeepFree[];
+  /** Outlines [x, z, …] of buildings that a part of the game draws itself: the plain ones stay solid and are not drawn. */
+  drawnElsewhere: readonly number[][];
 }
 
 type Entry = Manifest['tiles'][number];
@@ -135,6 +151,8 @@ interface Tile {
   root: THREE.Group | null;
   furniture: THREE.Group | null;
   photo: THREE.Texture | null;
+  /** Does its photo show the fields? null = it has none. */
+  painted: boolean | null;
   surface: THREE.Texture | null;
   colours: Uint8Array | null;
 }
@@ -200,6 +218,9 @@ export class TileStream {
   dressing: Dressing | null = null;
   /** Posts and signs of the motorways; null = the world has none. */
   roadside: Roadside | null = null;
+  /** Farm fields (switch `fields`); null = the region has none. */
+  fields: Fields | null = null;
+  private painting = false;
   /** What grows beside the motorways; null = the world has none. */
   weeds: Weeds | null = null;
   /** Paint on their bridges and walls; null = the world has none. */
@@ -295,14 +316,16 @@ export class TileStream {
             return null;
           })
         : null,
-      m.tiles.some((t) => 'trees.bin' in t.files) ? loadVegetation() : null,
+      m.tiles.some((t) => 'trees.bin' in t.files) ? loadVegetation(undefined, this.host.renderer) : null,
     ]);
     this.kit = kit;
     this.flora = models?.manifest ?? null;
     const near = atStart(m.tiles, sink.anchors(), this.size).map((t) => t.id);
-    const planner = isOn('streetKit') && m.roads ? new DressingPlanner(base, m, near, host.keepFree, isOn('barriers')) : null;
+    this.fields = isOn('fields') && kit ? await Fields.load(host.field.exactAt) : null;
+    if (this.fields) host.view.add(this.fields.crops);
+    const planner = isOn('streetKit') && m.roads ? new DressingPlanner(base, m, near, host.keepFree, isOn('barriers'), { tiles: m.tiles.filter((t) => streetEdit(t.id)).map((t) => t.id), round: host.openings?.all ?? [] }) : null;
     planner?.want(near);
-    const kitting = planner && Dressing.byTile(planner, host.standAt, this.anisotropy).catch((e) => {
+    const kitting = planner && Dressing.byTile(planner, this.streetAt, this.anisotropy).catch((e) => {
       console.warn('world: street kit not loaded, simple shapes are used', e);
       planner.stop();
       return null;
@@ -348,9 +371,14 @@ export class TileStream {
     // 2. roads of the whole city, and the ground: exact round the player, roughly elsewhere
     this.near = new NearStore(base, m, {
       fences: isOn('barriers'),
-      kerbs: !planner,
+      kerbs: !planner || isOn('levelStreets') || isOn('realPavements'),
       ways: this.far.ways.size ? this.far.ways : null,
-      classes: async (t) => ('surface.png' in t.files ? ((await this.ask({ url: `${base}/tiles/${t.id}`, surface: true, classesOnly: true })).classes ?? null) : null),
+      classes: async (t) => {
+        if (!('surface.png' in t.files)) return null;
+        const a = await this.ask({ url: `${base}/tiles/${t.id}`, surface: true, classesOnly: true, tidy: this.tidy, ...this.reasonsOf(t), drives: this.drivesOf(t) });
+        keepDriven(t.id, a.drives ?? []);
+        return a.classes ?? null;
+      },
       come: (id, files) => this.come(this.byId.get(id)!, files),
       gone: (id) => this.gone(this.byId.get(id)!),
     });
@@ -402,11 +430,12 @@ export class TileStream {
       this.shared = new Set([...this.houses.kit.values()].flatMap((g) => [g.index, ...Object.values(g.attributes)]));
     }
     if (models) {
-      this.vegetation = new Vegetation(models, [], this.colours, host.standAt, host.sun, (x, z) => this.at(x, z)?.n ?? -1);
+      this.vegetation = new Vegetation(models, [], this.colours, this.streetAt, host.sun, (x, z) => this.at(x, z)?.n ?? -1, this.streets?.cover);
       this.vegetation.forest.prepare();
       this.vegetation.forest.shown = this.shownNumbers;
       host.view.add(this.vegetation);
       const v = this.vegetation;
+      v.solid = (boxes) => sink.addObstacles('forest floor', boxes);
       host.followers.push((camera) => v.update(camera));
     }
 
@@ -426,6 +455,7 @@ export class TileStream {
       const far = await Overview.create(`${this.base}/overview`, host.renderer, host.field.exactAt).catch(() =>
         Overview.create(dataUrl('/overview'), host.renderer, host.field.exactAt),
       );
+      far.farm = this.fields?.inTile ?? null;
       far.setDetailed(this.shown);
       host.events.on('quality.changed', (q) => far.setQuality(q.level));
       const a = anchors[0] ?? { x: 0, z: 0 };
@@ -482,7 +512,7 @@ export class TileStream {
     const tile: Tile = {
       t, id: t.id, x0: t.x0, z0: t.z0, ix, iz, n, data: await data, asked: null,
       things: null, props: [],
-      jobs: null, solid: false, dressed: false, whole: false, planted: false, state: 'out', failed: 0, root: null, furniture: null, photo: null, surface: null, colours: null,
+      jobs: null, solid: false, dressed: false, whole: false, planted: false, state: 'out', failed: 0, root: null, furniture: null, photo: null, surface: null, colours: null, painted: null,
     };
     progress(this.smallBytes(t), 'Karte');
     return tile;
@@ -502,10 +532,21 @@ export class TileStream {
   /** The files of a tile are there: its ground is exact and solid from now on. */
   private come(t: Tile, f: NearFiles): void {
     const { host, sink, manifest: m } = this;
+    if (isOn('realPavements') && f.road && f.kerbs.length) {
+      f.even = new EvenKerbs(f.kerbs, f.parking ?? [], t.data?.buildings ?? [], { x0: t.x0, z0: t.z0, size: m.tileSize, fixed: fixedBy(t.data) });
+      f.kerbs = f.even.kerbs;
+      f.road.solid = { ...f.road.solid, vertices: f.even.move(f.road.solid.vertices) };
+    }
+    if (isOn('levelStreets') && f.road && t.data && !streetEdit(t.id)) {
+      f.levels = new Levels({ x0: t.x0, z0: t.z0, size: m.tileSize, heights: f.heights.heights, roads: t.data.roads, kerbs: f.kerbs, still: host.openings?.all ?? [] });
+      f.heights = { ...f.heights, heights: f.levels.heights };
+      f.road.solid = { ...f.road.solid, vertices: f.levels.lift(f.road.solid.vertices) };
+    }
     // bus shelters have a model of their own: their building goes, also as a solid
     const rings = this.goneIn(t);
     if (f.walls && rings.length) f.walls.indices = cutOutlines(f.walls.vertices, f.walls.indices, rings);
-    editTile(t.id, f);
+    editTile(t.id, f, t.t);
+    clearWalls(t.id, f);
     if (f.walls && host.openings) f.walls = host.openings.clearWalls(f.walls, t.x0, t.z0, m.tileSize);
     const land = level.now?.take(f.heights) ?? f.heights;
     host.field.add(land);
@@ -744,6 +785,10 @@ export class TileStream {
     this.lastLook = now;
     this.look(eye, now);
     this.fillColours();
+    if (this.fields && !this.painting) {
+      const old = this.tiles.filter((t) => t.state === 'in' && t.painted !== null && t.painted !== fieldsShown()).sort((a, b) => gap(a, eye.x, eye.z, this.size) - gap(b, eye.x, eye.z, this.size))[0];
+      if (old) void this.repaint(old);
+    }
     const anchors = [...this.sink.anchors(), this.eye];
     const { flight, air } = this;
     const up = flight === 'ground' ? [] : footing(this.tiles, air, this.size).filter((t) => t.failed < 3);
@@ -900,8 +945,27 @@ export class TileStream {
     });
   }
 
+  /** Laid ground gets straight outlines and one pattern (src/world/ground-plan.ts). */
+  private readonly tidy = isOn('realPavements') && isOn('cleanGround');
+
+  private reasonsOf({ id, x0, z0 }: Entry): Pick<PictureRequest, 'reasons'> {
+    const { roads } = this.manifest;
+    const streets = roads?.tiles.includes(id) ? new URL(`${this.base}/${roads.path}/${id}/roads.glb`, location.href).href : null;
+    return this.tidy ? { reasons: { x0, z0, streets } } : {};
+  }
+
+  private drivesOf({ id, x0, z0 }: Entry): PictureRequest['drives'] {
+    const { houses, roads, tileSize, tiles } = this.manifest;
+    if (!isOn('garageDrives') || !houses || !roads) return undefined;
+    // only what is asked of the lists of tiles: they are long, and every message copies them
+    const round = placesRound(tiles, { x0, z0 }, tileSize).map((t) => ({ id: t.id, x0: t.x0, z0: t.z0 }));
+    const only = <T extends { tiles: string[] }>(l: T): T => ({ ...l, tiles: l.tiles.filter((t) => round.some((o) => o.id === t)) });
+    return { base: new URL(this.base, location.href).href, world: { houses: only(houses), roads: only(roads), tileSize, tiles: round, even: isOn('realPavements') }, tile: { id, x0, z0 } };
+  }
+
   private pictures(t: Tile): Promise<PictureAnswer> {
-    const p = this.ask({ url: `${this.base}/tiles/${t.id}`, surface: 'surface.png' in t.t.files, classesOnly: false, half: this.half });
+    const fields = this.fields?.inTile(t.x0, t.z0, this.size) ?? [];
+    const p = this.ask({ url: `${this.base}/tiles/${t.id}`, surface: 'surface.png' in t.t.files, classesOnly: false, half: this.half, tidy: this.tidy, ...this.reasonsOf(t.t), drives: this.drivesOf(t.t), ...(fields.length && { farm: { fields, x0: t.x0, z0: t.z0, size: this.size, paint: fieldsShown() } }) });
     p.catch(() => undefined); // reported by whoever waits for it
     return p;
   }
@@ -948,23 +1012,30 @@ export class TileStream {
     if (this.vegetation && !t.planted) {
       t.planted = true;
       for (let k = 0; k < things.plants.length; k += PLANTS) {
-        this.vegetation.forest.addGroup(t.id, things.plants.slice(k, k + PLANTS));
+        this.vegetation.plant(t.id, things.plants.slice(k, k + PLANTS));
         await breathe();
       }
     }
     const p = await pictures;
     await nextPicture();
+    if (p.fieldMap) t.painted = p.painted!;
     const { manifest: m, streets, bridges, houses, host } = this;
     const files = this.near.now(t.id); // there since `stock`
-    const photo = (t.photo = await this.photoOf(p.photo!));
+    const photo = (t.photo = await inStrips(this.host.renderer, p.photo!, { srgb: true, anisotropy: this.anisotropy }));
     if (p.surface) {
       // the grey value IS the class: nearest pixel, no smaller levels, no colour conversion
       const s = this.texture(p.surface);
       s.magFilter = s.minFilter = THREE.NearestFilter;
       s.generateMipmaps = false;
-      s.format = THREE.RedFormat; // one number per pixel: a quarter of the room
+      if (!this.tidy) s.format = THREE.RedFormat; // one number per pixel: a quarter of the room
       t.surface = s;
       host.renderer?.initTexture(s);
+    }
+    const farm = p.fieldMap && this.fields?.lay(t.x0, t.z0, p.fieldMap);
+    if (farm) {
+      t.surface = farm.picture;
+      host.renderer?.initTexture(farm.picture);
+      if (gap(t, this.eye.x, this.eye.z, this.size) < COLOUR_REACH) this.vegetation?.groundChanged();
     }
     t.colours = p.colours ?? null;
 
@@ -974,9 +1045,10 @@ export class TileStream {
     root.matrixAutoUpdate = false;
     t.root = root;
     host.group.add(root); // look.ts makes new materials part of the light while they come in
-    const material = makePhotoMaterial(photo, { detail: true, surface: t.surface, kit: this.kit });
+    const material = makePhotoMaterial(photo, { detail: true, surface: t.surface, kit: this.kit, fields: farm?.places, tidy: this.tidy });
     material.userData.perTile = true;
-    const ground = new THREE.Mesh(buildGroundGeometry(files.heights, level.now ? (x, z) => level.now!.groundAt(x, z) ?? host.field.exactAt(x, z) : host.field.exactAt), material);
+    const round = neighbourhood(this.tiles, t, m.tileSize);
+    const ground = new THREE.Mesh(buildGroundGeometry(files.heights, level.now ? (x, z) => level.now!.groundAt(x, z) ?? host.field.exactAt(x, z) : host.field.exactAt, round.flatMap((o) => o.data?.water ?? []), round.flatMap((o) => o.data?.barriers ?? [])), material);
     this.riverGround?.begin(t.id, ground);
     ground.name = 'ground';
     ground.userData.shadow = 'receive';
@@ -986,27 +1058,38 @@ export class TileStream {
     const openings = host.openings?.of(t.x0, t.z0, m.tileSize) ?? [];
     cutGeometry(ground.geometry, openings);
     if (streets && files.road) {
-      const shore = shoreGeometry(t.data?.water ?? [], level.now ? (x, z) => level.now!.groundAt(x, z) ?? host.field.groundAt(x, z) : host.field.groundAt, { x0: t.x0, z0: t.z0, size: m.tileSize });
+      const shore = shoreGeometry(painted(ground, files.heights, t.data?.water ?? []), level.now ? (x, z) => level.now!.groundAt(x, z) ?? host.field.groundAt(x, z) : host.field.groundAt, { x0: t.x0, z0: t.z0, size: m.tileSize });
       streets.into = root;
-      await streets.loadTile({ id: t.id, x0: t.x0, z0: t.z0, size: m.tileSize, photo, ground, hide: files.road.hide, openings, rails: t.data?.rails ?? [] }, shore ? [{ geometry: shore, kind: 'path_gravel_edge' }] : [], leaveOut(bridges?.edit(t.id) ?? null, streetEdit(t.id)));
+      await streets.loadTile({ id: t.id, x0: t.x0, z0: t.z0, size: m.tileSize, photo, ground, hide: p.streets?.hide ?? files.road.hide, file: p.streets?.file, openings, rails: t.data?.rails ?? [], groundAt: this.roughAt, roads: t.data?.roads, levels: files.levels, even: files.even, drives: p.drives, laid: p.laid && laidIn(p.laid, t.x0, t.z0, m.tileSize), stops: { roads: t.data?.roads ?? [], areas: t.data?.areas ?? [], points: t.data?.points ?? [], trees: files.trees, buildings: t.data?.buildings ?? [], pois: t.data?.pois } }, shore ? [{ geometry: shore, kind: 'path_gravel_edge' }] : [], leaveOut(bridges?.edit(t.id) ?? null, streetEdit(t.id)), host.field.groundAt);
       streets.into = null;
+      this.vegetation?.layAgain({ x0: t.x0, z0: t.z0, x1: t.x0 + m.tileSize, z1: t.z0 + m.tileSize });
       await breathe();
     }
+    if (isOn('channelEnds')) {
+      const cuts = (ground.geometry.userData.waterLevels as WaterLevels | undefined)?.cuts ?? [];
+      const ends = channelEnds(round.flatMap((o) => o.data?.water ?? []), cuts, host.field.groundAt, { x0: t.x0, z0: t.z0, size: m.tileSize });
+      const walls = channelEndMesh(ends, this.wallMaterial);
+      if (walls) root.add(walls);
+      if (ends.length) this.sink.addObjects(t.id, [], ends.map(wallOf));
+    }
+    const water = buildWater(ground, files.heights, { id: t.id, sink: this.sink });
+    if (water) root.add(water);
     const pieces = chunkGround(ground, t.x0, t.z0, m.tileSize);
     this.riverGround?.finish(t.id, ground, pieces, m.samples);
     root.add(pieces);
     await breathe();
     if (bridges) {
       bridges.into = root;
-      await bridges.loadTile({ id: t.id, x0: t.x0, z0: t.z0, size: m.tileSize, photo }, streets, host.openings?.clearOf(t.x0, t.z0, m.tileSize), clearSlope(t.id));
+      await bridges.loadTile({ id: t.id, x0: t.x0, z0: t.z0, size: m.tileSize, photo }, streets, [...(host.openings?.clearOf(t.x0, t.z0, m.tileSize) ?? []), ...bridgesGone(t.id)], clearSlope(t.id));
       bridges.into = null;
       await breathe();
     }
     if (houses && m.houses?.tiles.includes(t.id)) {
       houses.into = root;
-      await houses.loadTile(t.id);
+      const round = neighbourhood(this.tiles, t, this.size);
+      await houses.loadTile(t.id, t.data?.buildings, t.data?.roads, { near: round.flatMap((o) => (o === t ? [] : (o.data?.buildings ?? []))), roads: round.flatMap((o) => o.data?.roads ?? []) });
       houses.into = null;
-      const rings = this.goneIn(t);
+      const rings = [...this.goneIn(t), ...host.drawnElsewhere.filter((r) => r.some((v, i) => i % 2 === 0 && v >= t.x0 && v < t.x0 + this.size && r[i + 1]! >= t.z0 && r[i + 1]! < t.z0 + this.size))];
       if (rings.length) {
         await houses.cut(rings, (v, i) => cutOutlines(v, i, rings), (x, z) => rings.some((r) => insideRing(x, z, r)), t.id);
       }
@@ -1017,8 +1100,8 @@ export class TileStream {
       host.stats.buildingTriangles += b.triangles;
     }
     await breathe();
-    await planned;
-    const yards = planBarriers({ runs: this.dressing?.gardensIn(t.id)?.runs ?? [], pieces: [] }, host.standAt, this.open);
+    if ((await planned) && houses) await houses.cutCanopies(this.dressing!.carportRings(t.id), otherCanopies(t.data?.buildings ?? [], this.dressing!.carportRings(t.id)), insideRing, t.id);
+    const yards = planBarriers({ runs: this.dressing?.gardensIn(t.id)?.runs ?? [], pieces: [] }, this.over(t, host.standAt), this.open);
     if (things.fences || yards.panels.length) {
       const layer = await drawBarriers([...(things.fences ? [things.fences] : []), yards], dataUrl('/textures/buildings'), this.anisotropy);
       root.add(layer.group);
@@ -1062,24 +1145,23 @@ export class TileStream {
     this.changed();
   }
 
-  /** The ground picture on the graphics card, a strip in each picture. */
-  private async photoOf(strips: ImageBitmap[]): Promise<THREE.Texture> {
-    const t = new THREE.Texture({ width: strips[0]!.width, height: strips.reduce((n, s) => n + s.height, 0) });
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = this.anisotropy;
-    t.flipY = false; // the worker has turned it
-    t.source.dataReady = false; // only its room for now
-    t.needsUpdate = true;
-    this.host.renderer?.initTexture(t);
-    const at = new THREE.Vector2();
-    for (const [i, strip] of strips.entries()) {
-      t.generateMipmaps = i === strips.length - 1; // the smaller sizes once, at the end
-      this.host.renderer?.copyTextureToTexture(new THREE.Texture(strip), t, null, at);
-      at.y += strip.height;
-      strip.close();
-      await nextPicture();
+  /** The season of the fields has changed: the photo of a tile is written anew into the texture that all of its parts use. */
+  private async repaint(t: Tile): Promise<void> {
+    this.painting = true;
+    try {
+      const p = await this.pictures(t);
+      const { photo } = t;
+      await writeStrips(this.host.renderer, p.photo!, photo, () => t.photo === photo);
+      if (t.photo !== photo) return; // dropped meanwhile
+      this.fields?.show(t.x0, t.z0);
+      if (gap(t, this.eye.x, this.eye.z, this.size) < COLOUR_REACH) this.vegetation?.groundChanged();
+      t.painted = p.painted!;
+    } catch (e) {
+      t.painted = fieldsShown(); // it stays as it is until it comes again
+      console.warn(`world: the fields of tile ${t.id} stay as they are`, e);
+    } finally {
+      this.painting = false;
     }
-    return t;
   }
 
   private texture(bitmap: ImageBitmap): THREE.Texture {
@@ -1094,10 +1176,11 @@ export class TileStream {
   private changed(): void {
     this.shownNumbers.clear();
     for (const t of this.tiles) if (this.shown.has(t.id)) this.shownNumbers.add(t.n);
+    if (this.vegetation) this.vegetation.forest.changes++;
     this.vegetation?.forest.refresh();
     for (const mark of this.landmarks) {
       const t = this.at(mark.entry.anchor[0], mark.entry.anchor[2]);
-      mark.group.visible = mark.skyline || (!!t && this.shown.has(t.id));
+      mark.group.visible = !mark.replaced && (mark.skyline || (!!t && this.shown.has(t.id)));
     }
     this.overview?.setDetailed(this.shown, this.standby);
   }
@@ -1139,15 +1222,30 @@ export class TileStream {
     let rings = this.shelters.get(t.id);
     if (!rings) {
       rings = isOn('streetKit') ? touching(sheltersOf(neighbourhood(this.tiles, t, this.size)), t, this.size) : [];
-      rings = [...rings, ...housesGone(t.id)];
+      rings = [...rings, ...housesGone(t.id), ...touching(roofsGone(t.id), t, this.size)];
       this.shelters.set(t.id, rings);
     }
     return rings;
   }
 
-  /** The solids of the street kit and the garden hedges it invents, in slices. */
-  private readonly open = (x: number, z: number): boolean => this.host.openings?.has(x, z) ?? false;
+  /** By the solids of a tile: the look-up of its streets. */
+  private streetsOver = new WeakMap<object, GroundAt>();
+  /** As `standAt` of the host, but over a road tunnel the street above it. For all that is laid onto the street or grows there. */
+  private readonly streetAt: GroundAt = (x, z, from) => {
+    const t = this.at(x, z);
+    const walls = t && this.near.get(t.id)?.walls;
+    if (!walls) return this.host.standAt(x, z);
+    let over = this.streetsOver.get(walls);
+    if (!over) this.streetsOver.set(walls, (over = this.over(t, this.host.standAt)));
+    return over(x, z, from);
+  };
+  private over(t: Tile, groundAt: GroundAt): GroundAt {
+    return overTunnels(neighbourhood(this.tiles, t, this.size).map((o) => ({ roads: o.data?.roads ?? [], walls: this.near.get(o.id)?.walls })), groundAt);
+  }
 
+  private readonly open = (x: number, z: number): boolean => (this.host.openings?.has(x, z) ?? false) || isDriven(x, z);
+
+  /** The solids of the street kit and the garden hedges it invents, in slices. */
   private async dress(t: Tile): Promise<void> {
     if (t.dressed) return;
     t.dressed = true;
@@ -1159,29 +1257,29 @@ export class TileStream {
     }
     const gardens = this.dressing!.gardensIn(t.id);
     if (gardens) {
-      const { boxes } = planBarriers({ runs: gardens.runs, pieces: [] }, this.host.standAt, this.open);
-      const trees = flora && plantGardens(gardens.plants, flora, this.host.field.groundAt);
+      const { boxes } = planBarriers({ runs: gardens.runs, pieces: [] }, this.over(t, this.host.standAt), this.open);
+      const trees = flora && plantGardens(gardens.plants, flora, this.over(t, this.host.field.groundAt));
       for (let k = 0; k < boxes.length; k += OBJECTS) {
         sink.addObjects(t.id, [], boxes.slice(k, k + OBJECTS));
         await breathe();
       }
       if (trees) {
         sink.addObjects(t.id, trees.posts, [], trees.keepOut);
-        this.vegetation?.forest.addGroup(t.id, trees.placements);
+        this.vegetation?.plant(t.id, trees.placements);
         await breathe();
       }
     }
     const lines = this.dressing!.hedgesIn(t.id);
     if (!flora || !lines.length) return;
     const roads = neighbourhood(this.tiles, t, this.size).flatMap((o) => o.data?.roads ?? []);
-    const made = plantHedges(lines, roads, flora, this.host.field.groundAt);
+    const made = plantHedges(lines, roads, flora, this.over(t, this.host.field.groundAt));
     await breathe();
     for (let k = 0; k < made.boxes.length; k += OBJECTS) {
       sink.addObjects(t.id, [], made.boxes.slice(k, k + OBJECTS));
       await breathe();
     }
     sink.addObjects(t.id, [], [], made.keepOut);
-    this.vegetation?.forest.addGroup(t.id, made.placements);
+    this.vegetation?.plant(t.id, made.placements);
     await breathe();
   }
 
@@ -1268,10 +1366,11 @@ export class TileStream {
     this.graffiti?.drop(t.id);
     this.barrierLayers.delete(t.id);
     this.colours.release(t.ix, t.iz);
+    this.fields?.lift(t.x0, t.z0);
     root?.removeFromParent();
     furniture?.removeFromParent();
     const { photo, surface } = t;
-    t.root = t.furniture = t.photo = t.surface = t.colours = null;
+    t.root = t.furniture = t.photo = t.surface = t.colours = t.painted = null;
     const materials = new Set<THREE.Material>();
     const meshes: THREE.Mesh[] = [];
     root?.traverse((o) => void ((o as THREE.Mesh).isMesh && meshes.push(o as THREE.Mesh)));

@@ -167,6 +167,8 @@ How to bake: [extending-the-world.md](extending-the-world.md).
 | What you see | Cause and cure |
 |---|---|
 | `world:get` stops with "no world is named" | No release yet. Use `--from` or `--manifest`. |
+| `world:get --full` stops with "this pack has no whole city, only the start set" | The pack that your copy of the code names holds only the four tiles around Schloss Benrath, so there is no city in it to download. Your copy is older than the first pack with the whole city (2026.12.26). Sync your fork with `main`, then run `pnpm world:get --full` again. If you gave a pack with `--from` or `--manifest`, it is that pack that has no city. |
+| The world does not fit the code, or `world:get` fetches an old version, in a fork | `region.json` names the pack that fits the code, so an old fork gets an old world. Sync your fork with `main`, then run `pnpm world:get` again (with `--full` if you have the whole city); only parts that changed are fetched. |
 | `world:get` stops with "there is a world in this folder that world:get did not install" | You baked or copied a world there. Move the folder away and run the command again, or add `--replace` to have it deleted. |
 | `world:get` says a link was "left alone" | Something of yours is at that place in `public/`, and the game uses it. Remove it and run the command again if you want the downloaded world. |
 | Start screen: "Das Spiel konnte nicht geladen werden" | Usually `public/world` is missing or leads nowhere. Run `ls -L public/world`; you should see `manifest.json`. |

@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CarLens, whitePoints } from './paint';
+import { layFields, type End, type Field } from './lamp-fields';
 import { cutSurface, mirrored, oval, rect, rounded, type Cut, type P2 } from './shell';
 
 const LAMPS = ['head', 'tail', 'brake', 'reverse', 'ind_l', 'ind_r'] as const;
@@ -36,6 +37,32 @@ function bars(scene: THREE.Object3D, up: number): THREE.Mesh[] {
     out.push(bar);
   });
   return out;
+}
+
+/** Files whose own indicators are missing at one end, or too small there or too far round the corner to be seen. */
+const FIELDS: Readonly<Record<string, Partial<Record<End, Field>>>> = {
+  car_hatch_a: { front: [0.66, 0.6, 0.8, 0.72], rear: [0.45, 0.69, 0.75, 0.765] },
+  car_small_a: { rear: [0.5, 0.67, 0.7, 0.735] },
+  car_suv_b: { rear: [0.66, 0.79, 0.78, 0.89] },
+};
+const GLASS: Record<End, readonly string[]> = { front: ['head', 'lamp_glass'], rear: ['tail', 'brake'] };
+
+/** Lays such fields over the lamps of the file; they blink with its own. */
+export function addIndicators(path: string, scene: THREE.Object3D): void {
+  const fields = Object.entries(FIELDS[/([^/]+)\.near\./.exec(path)?.[1] ?? ''] ?? {}) as [End, Field][];
+  if (!fields.length) return;
+  const lamps: Partial<Record<'ind_l' | 'ind_r', THREE.Material>> = {};
+  scene.traverse((o) => {
+    const was = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+    const name = was?.userData?.night as string | undefined;
+    if (!was || (name !== 'ind_l' && name !== 'ind_r') || lamps[name]) return;
+    const m = new CarLens({ color: 0xd07a12, roughness: 0.06, emissive: was.emissive, emissiveIntensity: was.emissiveIntensity, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 });
+    m.name = was.name;
+    m.userData = { ...was.userData };
+    lamps[name] = m;
+  });
+  if (!lamps.ind_l || !lamps.ind_r) return;
+  for (const [end, field] of fields) layFields(scene, end, field, (m) => GLASS[end].includes((m.userData.night as string | undefined) ?? m.name), lamps as Record<'ind_l' | 'ind_r', THREE.Material>);
 }
 
 /** `up`: metres by which the car stands higher in its file than the player's. */
@@ -71,9 +98,9 @@ export function cutLamps(scene: THREE.Object3D, up = 0): void {
     ...both('front', rounded([[0.715, 0.655], [0.785, 0.66], [0.775, 0.725], [0.715, 0.733]], 0.012), right, left),
   ];
   const rear: Cut[] = [
-    ...both('rear', rect(0.5, 0.798, 0.9, 0.834), clear), ...both('rear', rect(0.612, 0.803, 0.675, 0.829, 0.005), reverse),
-    // the file has no indicators behind
-    ...both('rear', rect(0.69, 0.803, 0.775, 0.829, 0.005), right, left),
+    ...both('rear', rect(0.5, 0.79, 0.9, 0.843), clear), ...both('rear', rect(0.612, 0.795, 0.665, 0.838, 0.005), reverse),
+    // the file has no indicators behind; round the corner too, so that one sees them blink from behind and from the side
+    ...both('rear', rect(0.675, 0.793, 0.9, 0.84), right, left),
     ...both('rear', rect(0.616, 0.717, 0.778, 0.787, 0.012), tail), ...both('rear', rounded([[0.61, 0.846], [0.775, 0.846], [0.755, 0.985], [0.64, 0.975], [0.605, 0.945]], 0.012), brake),
   ];
   const lower = new THREE.Matrix4().makeTranslation(0, -up, 0);

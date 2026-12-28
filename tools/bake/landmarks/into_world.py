@@ -9,8 +9,9 @@ folder with the layout of the world, so that it can be laid over a copy; the wor
 
 Per landmark, as `bake.py --landmarks` does it: the buildings of the state's model under `replaces` leave buildings.glb,
 buildings_col.bin and the far view; their outlines stay in data.json with "source": "landmark"; `terrain.points` go into height.bin;
-the landmark's collision joins the tile of its anchor. House fronts come from runs of
+the landmark's collision joins the tile of its anchor; `paving` goes into the tile's street files (paving.py). House fronts come from runs of
 `facade_gen.py --state-tile E_N --out HOUSES-KM/E_N --landmarks <decks> A B ...`, made before for the squares of replaced buildings.
+With --all-houses every other tile found there is taken too if it differs, for a run with changed rules for fronts.
 FILES.txt lists every file with its size and checksum, and the checksum of the file of the world it replaces."""
 import argparse
 import copy
@@ -28,6 +29,7 @@ from shapely.ops import unary_union
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import bake  # noqa: E402  (read-only: the state building model parser)
+import paving  # noqa: E402
 
 XZ = [0, 2]
 
@@ -138,12 +140,23 @@ def far_view(b, x0, z0, gone):
     return b[:4] + struct.pack("<5I", o[0], o[1], o[2], o[3] + d, o[4] + d) + b[24:o[2]] + new + b[o[3]:], int((~keep).sum())
 
 
+def same(T, new):
+    """Mask of the triangles T (n, 3, 3) that are also in `new`, corners to 2 cm."""
+    key = lambda A: np.sort(np.round(A.astype(float) * 50).astype(np.int64) @ np.array([1, 10**6, 10**12]), axis=1)  # noqa: E731
+    have = {tuple(k) for k in key(new)}
+    near = (T.min(1) >= new.min((0, 1)) - 0.1).all(1) & (T.max(1) <= new.max((0, 1)) + 0.1).all(1)
+    out = np.zeros(len(T), bool)
+    out[near] = [tuple(k) in have for k in key(T[near])]
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--world", type=Path, required=True)
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--raw", type=Path, required=True)
     ap.add_argument("--houses", type=Path)
+    ap.add_argument("--all-houses", action="store_true", help="also take the other tiles of HOUSES-KM whose fronts differ from the world's")
     ap.add_argument("--landmarks", type=Path, nargs="+", required=True)
     ap.add_argument("--again", type=Path, nargs="*", default=[], help="landmarks that stand in this world already: only their files are renewed")
     a = ap.parse_args()
@@ -188,8 +201,10 @@ def main():
         for m in mine:
             for f in sorted(m["dir"].glob("*collision.bin")):
                 q, j = read_col(f.read_bytes())
+                q = (q + np.array(m["anchor"])).astype("f4")
+                i = i[~same(P[i], q[j])]  # the model stands here already in an older version: its solid is not doubled
                 i = np.vstack([i, j + len(P)])
-                P = np.vstack([P, (q + np.array(m["anchor"])).astype("f4")])
+                P = np.vstack([P, q])
         if n[1] or mine:
             put(rel + "buildings_col.bin", pack_col(P, i))
             t["files"]["buildings_col.bin"] = 8 + len(P) * 12 + len(i) * 12
@@ -225,6 +240,13 @@ def main():
                         h = np.frombuffer(get(rel), "<f4").copy()
                         h[q * 251 + p] = new
                         put(rel, h.tobytes())
+    for m in marks:  # after the ground: the paving lies on it
+        if "paving" in m:
+            tid = home[m["name"]]
+            t, rel = tiles[tid], f"roads/{tid}/"
+            glb, hide = paving.lay(get(rel + "roads.glb"), get(rel + "terrain_hide.bin"), np.frombuffer(get(f"tiles/{tid}/height.bin"), "<f4"), t["x0"], t["z0"], m["paving"])
+            put(rel + "roads.glb", glb)
+            put(rel + "terrain_hide.bin", hide)
     for m in marks:  # generic stand-ins of the map and rule-made railings that the model replaces
         c = m.get("clears") or {}
         for tid in sorted(tiles) if c else []:
@@ -232,13 +254,22 @@ def main():
             if abs(x0 + 250 - m["anchor"][0]) > 600 or abs(z0 + 250 - m["anchor"][2]) > 600:
                 continue
             data = json.loads(get(f"tiles/{tid}/data.json"))
-            left = [p for p in data["points"] if p["id"] not in c["points"]]
+            left = [p for p in data["points"] if p["id"] not in c.get("points", [])]
             if n := len(data["points"]) - len(left):
                 data["points"] = left
                 put(f"tiles/{tid}/data.json", (s := json.dumps(data, separators=(",", ":"), ensure_ascii=False).encode()))
                 t["files"]["data.json"], t["counts"]["points"] = len(s), len(left)
                 print(f"  {m['name']}: {n} map points out of {tid}")
             rel = f"barriers/{tid}.json"
+            if c.get("trees") and "trees.bin" in t["files"]:  # [x, z] of points that are no trees but edges of the building
+                raw = get(f"tiles/{tid}/trees.bin")
+                T = [raw[k:k + 16] for k in range(4, len(raw), 16)]
+                at = lambda r: (x0 + struct.unpack_from("<H", r)[0] / 100, z0 + struct.unpack_from("<H", r, 2)[0] / 100)  # noqa: E731
+                left = [r for r in T if not any(abs(at(r)[0] - x) < .3 and abs(at(r)[1] - z) < .3 for x, z in c["trees"])]
+                if n := len(T) - len(left):
+                    put(f"tiles/{tid}/trees.bin", (s := struct.pack("<I", len(left)) + b"".join(left)))
+                    t["files"]["trees.bin"], t["counts"]["trees"] = len(s), len(left)
+                    print(f"  {m['name']}: {n} trees out of {tid}")
             if "barriers" in c and (a.world / rel).exists():
                 old, zone = get(rel), Polygon(c["barriers"])
                 data = json.loads(old)
@@ -248,8 +279,32 @@ def main():
                     put(rel, (s := json.dumps(data, separators=(",", ":"), ensure_ascii=False).encode()))
                     man["barriers"]["bytes"] += len(s) - len(old)
                     print(f"  {m['name']}: {n} rule-made railings out of {tid}")
+    modelled = {i for m in marks for i in m.get("mapBarriersModelled", []) if isinstance(i, str)}  # mapped fences and walls that a model brings itself
+    for tid in sorted(tiles) if modelled else []:
+        t = tiles[tid]
+        if all(abs(t["x0"] + 250 - m["anchor"][0]) > 600 or abs(t["z0"] + 250 - m["anchor"][2]) > 600 for m in marks):
+            continue
+        data = json.loads(get(f"tiles/{tid}/data.json"))
+        left = [b for b in data["barriers"] if b.get("id") not in modelled]
+        if n := len(data["barriers"]) - len(left):
+            data["barriers"] = left
+            put(f"tiles/{tid}/data.json", (s := json.dumps(data, separators=(",", ":"), ensure_ascii=False).encode()))
+            t["files"]["data.json"], t["counts"]["barriers"] = len(s), len(left)
+            print(f"  {n} mapped barriers out of {tid}")
+        rel = f"barriers/{tid}.json"
+        if (a.world / rel).exists():
+            old = get(rel)
+            data = json.loads(old)
+            left = {k: [r for r in data[k] if r.get("id") not in modelled] for k in ("runs", "pieces", "hedges")}
+            if n := sum(len(data[k]) - len(left[k]) for k in left):
+                put(rel, (s := json.dumps(data | left, separators=(",", ":"), ensure_ascii=False).encode()))
+                man["barriers"]["bytes"] += len(s) - len(old)
+                print(f"  {n} drawn barriers out of {tid}")
     if a.houses:
-        for tid in sorted({f"{int(b['foot'].centroid.x // 500)}_{int(b['foot'].centroid.y // 500)}" for b in gone.b.values()} | (touched & set(man["houses"]["tiles"]))):
+        fronts = {f"{int(b['foot'].centroid.x // 500)}_{int(b['foot'].centroid.y // 500)}" for b in gone.b.values()} | (touched & set(man["houses"]["tiles"]))
+        if a.all_houses:
+            fronts |= {d.name for d in a.houses.glob("*/*_*") if d.name in man["houses"]["tiles"] and any(f.read_bytes() != (a.world / "houses" / d.name / f.name).read_bytes() for f in d.iterdir())}
+        for tid in sorted(fronts):
             src = [d / tid for d in sorted(a.houses.iterdir()) if (d / tid / "index.json").exists()]
             if not src:
                 print(f"  {tid}: NO new house fronts found")

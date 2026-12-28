@@ -2,12 +2,14 @@
 // together with a race. A kind of job (kind.ts) brings its places and its rules (`Work`); this part shows
 // marks and plates, leads to the next goal, pays, and keeps what was done. The street mode calls it at a
 // handful of places; other parts add a kind of their own with `street.jobs.register(kind)`.
+import { streetOf } from '../../../world/lids';
 import type * as THREE from 'three';
 import { prompt } from '../../../core/actions';
 import type { Events, GameEvents } from '../../../core/events';
 import type { Models, PersonModel } from '../../../core/models';
 import { formatEuro } from '../../../core/money';
 import { isOn } from '../../../core/switches';
+import { compassToHeading } from '../../../core/coords';
 import type { JobHook, PlayerApi, WorldApi } from '../../../core/types';
 import { Beacon } from '../../beacon';
 import type { ListMenu } from '../../menu';
@@ -55,6 +57,12 @@ export interface Jobs {
   /** A vehicle that runs on a line (docs/dev/line-job-interface.md), the tram; one per mode, again replaces it. */
   line(mode: 'bus' | 'tram', vehicle: LineVehicle): void;
   readonly running: boolean;
+  /** Begins the first row of a place's plate, wherever the player is; false = not now. */
+  start(id: string): boolean;
+  /** Where the mark of a place stands, once it has found its ground. */
+  at(id: string): { x: number; z: number; heading: number } | null;
+  /** Puts a vehicle of this kind at the mark of a place and him into it; false = no room. */
+  board(id: string, vehicle: string, kind: string, at?: { x: number; z: number; heading: number }): boolean;
   /** Taking this vehicle is no theft, as long as a job of its kind runs in it (`JobKind.duty`). */
   duty(vehicle: { kind: string; line?: string }): boolean;
   /** Such a job runs just now, in this vehicle. */
@@ -118,10 +126,10 @@ export function createJobs(c: JobsContext): Jobs {
   let look = 0;
   let blow = 0;
   const cabin = createCabin(c);
-  const goalMark = new Beacon(c.scene, world.standAt, COLOUR);
+  const goalMark = new Beacon(c.scene, streetOf(world), COLOUR);
   events.on('vehicle.crash', (e) => (blow = Math.max(blow, e.strength)));
 
-  const say = (text: string, seconds = 5): void => events.emit('toast', { text, seconds });
+  const say = (text: string, seconds = 5, desk = false): void => events.emit('toast', { text, seconds, ...(desk && { desk }) });
   const out: Out = {
     pay: (cents, label) => {
       if (cents > 0) c.money(c.wallet.add('money', cents), label);
@@ -130,7 +138,7 @@ export function createJobs(c: JobsContext): Jobs {
     police: c.police,
     sound: (name, gain) => events.emit('sound.play', { name, ...(gain !== undefined && { gain }) }),
   };
-  const stand = (x: number, z: number): number => (world.standAt(x, z) ?? 0) + world.roadLiftAt(x, z);
+  const stand = (x: number, z: number): number => (streetOf(world)(x, z) ?? 0) + world.roadLiftAt(x, z);
   const doneAt = (id: string): Done => done[id] ?? { done: 0, best: {} };
   const bestOf = (id: string): Done['best'] => doneAt(id).best;
 
@@ -139,7 +147,8 @@ export function createJobs(c: JobsContext): Jobs {
     const b = world.bounds;
     return kind.places
       .filter((p) => p.x > b.x0 + 20 && p.x < b.x1 - 20 && p.z > b.z0 + 20 && p.z < b.z1 - 20 && world.nearestRoad(p.x, p.z, { for: 'car', maxDistance: 90 }))
-      .map((place) => ({ kind, place, x: place.x, z: place.z, heading: 0, mark: null, tries: 6 }));
+      // the map leads to its street from the first moment on: the list has the middle of the house, where nobody can get
+      .map((place) => ({ kind, place, ...atStreet(world, place), heading: 0, mark: null, tries: 6 }));
   }
 
   function register(kind: JobKind): void {
@@ -158,8 +167,11 @@ export function createJobs(c: JobsContext): Jobs {
    * other street comes in; up to 60 m along. Where the whole kerb is taken, the ground beside the road.
    */
   function markAt(place: JobPlace): ReturnType<JobsContext['beside']> {
+    if (place.stand) return { x: place.stand[0]!, z: place.stand[1]!, heading: compassToHeading(place.stand[2]!), beside: true };
     const at = atStreet(world, place);
-    const road = world.nearestRoad(at.x, at.z, { for: 'car', maxDistance: 20 });
+    // its own street, not a nameless way to a yard that meets it at the same point
+    const named = place.gate ? undefined : world.roadSpots(at.x, at.z, { for: 'car', maxDistance: 20 }).find((s) => s.name && s.name === place.street && s.class !== 'service');
+    const road = named ?? world.nearestRoad(at.x, at.z, { for: 'car', maxDistance: 20 });
     const door = c.door();
     if (!road || !door) return c.beside(at.x, at.z);
     const [fx, fz] = [-Math.sin(road.heading), -Math.cos(road.heading)];
@@ -198,7 +210,7 @@ export function createJobs(c: JobsContext): Jobs {
           stamp++;
         }
       }
-      // until its ground is found it has no ring: the list has the middle of the house
+      // until its ground is found it has no ring
       if (s.tries === 0) s.mark ??= new Mark(c.scene, s.x, stand(s.x, s.z), s.z, s.kind.colour ?? COLOUR);
     }
   }
@@ -265,7 +277,7 @@ export function createJobs(c: JobsContext): Jobs {
     }
     blow = 0;
     running = { work, site, row };
-    if (site.kind.id === 'ambulance') c.door()?.setBeacon?.(true);
+    if (site.kind.siren) c.door()?.setBeacon?.(true);
     stamp++;
     events.emit('arcade.start', { id: `job:${site.place.id}`, name: `${site.kind.word}: ${work.name}`, rule: work.rule, keys: [`${prompt('bag')} – Menü`], world: true });
     return true;
@@ -485,6 +497,12 @@ export function createJobs(c: JobsContext): Jobs {
     return door.enter(id) && door.current()?.id === id;
   }
 
+  function start(id: string): boolean {
+    const s = sites?.find((x) => x.place.id === id);
+    const row = s?.kind.offer(s.place, doneAt(id), bestOf)?.rows[0];
+    return !!s && !!row && begin(s, row);
+  }
+
   if (isOn('jobDelivery')) register(foodJobs(world, isOn('jobSpecial')));
   if (isOn('jobAmbulance')) {
     const [ID, KIND] = ['rettungswagen', 'rettungswagen'];
@@ -580,12 +598,14 @@ export function createJobs(c: JobsContext): Jobs {
       running: running && { id: running.site.place.id, kind: running.site.kind.id, step: running.row.step, goal: running.work.goal(), earned: running.work.earned, board: running.work.board() },
       done,
     }),
+    start,
+    at: (id) => sites?.find((x) => x.place.id === id && x.tries === 0) ?? null,
+    board(id, vehicle, kind, at) {
+      const s = sites?.find((x) => x.place.id === id);
+      return !!s && seated(vehicle, kind, at ?? s);
+    },
     test: {
-      start(id) {
-        const s = sites?.find((x) => x.place.id === id);
-        const row = s?.kind.offer(s.place, doneAt(id), bestOf)?.rows[0];
-        return !!s && !!row && begin(s, row);
-      },
+      start,
       quit: () => running?.work.quit('Aufgegeben.'),
     },
   };

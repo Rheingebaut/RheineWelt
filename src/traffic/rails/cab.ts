@@ -1,12 +1,14 @@
-// The player in the cab of tram 701. The tram stays the one of the timetable: it keeps to its track by
+// The player in the cab of a tram or of the S-Bahn. It stays the one of the timetable: it keeps to its track by
 // itself and the next one keeps its distance; only the lever is his (Vehicle.hand in sim.ts). For the
-// player it is something else than his legs that moves him (Player.mover), as in flying.
+// player it is something else than his legs that moves him (Player.mover).
 import type { Vec3 } from '../../core/types';
 import type { LineTurn, LineVehicle } from '../../game/street/jobs/line';
 import { boxDistance } from '../sim';
+import type { BlockSignal } from './blocks';
 import type { RailPath } from './path';
 import type { Track } from './runs';
 import type { Train } from './train';
+import { LENGTH } from '../stock/parts';
 
 /** Getting in: metres from any body of a tram at its stop; elsewhere from the front one. */
 const ALONG = 4;
@@ -17,6 +19,8 @@ const WAITS = 40;
 /** Beside the rest of it so many: whoever waits on the platform does not stop the line. */
 const PASSES = 15;
 const LAST = 5;
+/** It is in the tunnel under him, or he under it. */
+const elsewhere = (t: Train, y?: number): boolean => y !== undefined && Math.abs(t.parts[0]!.y - y) > 3.5;
 /** Standing still, m/s. */
 const STILL = 0.3;
 /** Seconds more than the timetable for whoever takes over. */
@@ -29,10 +33,25 @@ const AT_END = 3;
 const DOORS = 1.6;
 /** The front may be so far from its mark, metres. */
 const MARK = 8;
+/** … and still have the platform beside it, metres. */
+const FAR = 20;
 /** Metres of the front body to the driver's seat, his eyes above the rail, and beside the tram where he gets out. */
 const SEAT = 1.6;
-const EYES = 2.1;
+const EYES = { tram: 2.1, sbahn: 2.75 } as const;
+/** … and in the high-floor car of the U lines. */
+const EYES_HIGH = 2.45;
 const ASIDE = 1.1;
+/** So much faster than allowed, m/s, and it brakes by itself until it is not; so hard. */
+const OVER = 10 / 3.6;
+const GUARD = -0.7;
+/** Emergency brake, m/s², as the end of the track counts on it. */
+const HARD = 2;
+/** Metres ahead at which the next light or signal is shown. */
+const SEES = { tram: 150, sbahn: 1200 } as const;
+/** … and a lower limit. */
+const SLOWER = { tram: 250, sbahn: 900 } as const;
+/** Doors of a coach of the S-Bahn, metres from its middle. */
+const COACH_DOORS = [-7.6, 0, 7.6];
 
 type Doors = ReturnType<LineVehicle['doorState']>;
 
@@ -42,10 +61,10 @@ export interface CabWorld {
   trackOf(train: Train): Track | null;
   /** The tram at the end of its track goes on as this one of the way back, if there is a loop; null = not there yet, or no loop. */
   turn?(train: Train): Train | null;
-  /** Height of the ground, null where there is none (the edge of the world). */
-  ground?(x: number, z: number): number | null;
+  /** Height of the ground, null where there is none (the edge of the world); of a platform or bridge near `nearY`. */
+  ground?(x: number, z: number, nearY?: number): number | null;
   /** A sound at the tram: 'tram_door', 'tram_bell'. */
-  sound?(id: string): void;
+  sound?(id: string, rate?: number): void;
 }
 
 /** What the display in the cab shows. */
@@ -58,7 +77,10 @@ export interface CabGauge {
   light: { colour: 'green' | 'yellow' | 'red'; metres: number } | null;
   doors: Doors;
   stop: { name: string; metres: number } | null;
+  /** It brakes by itself: too fast, over a red signal, or the track ends. */
+  guard: Guard | null;
 }
+export type Guard = 'speed' | 'signal' | 'end';
 
 export class Cab implements LineVehicle {
   train: Train | null = null;
@@ -74,6 +96,7 @@ export class Cab implements LineVehicle {
   private state: Doors = 'closed';
   private left = 0;
   private red = false;
+  private guard: Guard | null = null;
   private lit: { s: number; red: boolean } | null = null;
   /** Seconds a tram has waited for him at this stop. */
   private waited = new WeakMap<Train, number>();
@@ -81,11 +104,11 @@ export class Cab implements LineVehicle {
   constructor(private world: CabWorld) {}
 
   /** The tram one could get into from here: it stands at a stop, at a red light or behind another tram, and one is beside it, at a light beside its front. */
-  offer(x: number, z: number): Train | null {
+  offer(x: number, z: number, y?: number): Train | null {
     if (this.train) return null;
     let [best, least] = [null as Train | null, Infinity];
     for (const t of this.world.trains()) {
-      if (t.line.kind !== 'tram' || t.v > STILL) continue;
+      if (t.line.kind !== 'tram' || t.v > STILL || elsewhere(t, y)) continue;
       const waits = t.reason === 'signal' || (t.reason === 'ahead' && t.behind?.kind.rail === 'tram');
       const d = t.staying > 0 ? t.away(x, z) : waits ? boxDistance(t.boxes()[0]!, x, z) : Infinity;
       if (d < (t.staying > 0 ? ALONG : REACH) && d < least) [best, least] = [t, d];
@@ -94,10 +117,10 @@ export class Cab implements LineVehicle {
   }
 
   /** Every step while nobody drives: a tram at its stop waits for whoever comes to it, though not for good. */
-  wait(dt: number, x: number, z: number): void {
+  wait(dt: number, x: number, z: number, y?: number): void {
     for (const t of this.world.trains()) {
       if (t.v > 1) this.waited.delete(t);
-      if (t.line.kind !== 'tram' || t.staying <= 0 || t.staying > LAST || t.away(x, z) > NEAR) continue;
+      if (t.line.kind !== 'tram' || t.staying <= 0 || t.staying > LAST || elsewhere(t, y) || t.away(x, z) > NEAR) continue;
       const waited = this.waited.get(t) ?? 0;
       if (waited >= (boxDistance(t.boxes()[0]!, x, z) > NEAR ? PASSES : WAITS)) continue;
       this.waited.set(t, waited + dt);
@@ -110,8 +133,10 @@ export class Cab implements LineVehicle {
     train.hand = { lever: 0, shut: false };
     this.state = train.staying > 0 ? 'open' : 'closed'; // as it stood
     train.staying = 0;
-    this.lit = null;
+    this.lit = this.guard = null;
     this.held = this.red = false;
+    const signals = this.world.trackOf(train)?.signals ?? [];
+    if (signals.length || train.kind.rail === 'sbahn') train.trackLights = [...(this.world.trackOf(train)?.lights ?? []), ...signals].sort((a, b) => a.s - b.s);
   }
 
   /** Back to the timetable; false = not while it moves. */
@@ -120,6 +145,7 @@ export class Cab implements LineVehicle {
     if (!t || (t.v > STILL && !force)) return null;
     const out = this.beside(t);
     t.hand = null;
+    t.trackLights = this.world.trackOf(t)?.lights ?? [];
     const { service } = t;
     if (service) while (service.stops.length && service.stops[0]!.s < t.end + 0.8) service.stops.shift();
     service?.stops.unshift({ s: t.end, stay: 3 }); // where it stands now; struck off when it leaves
@@ -129,13 +155,21 @@ export class Cab implements LineVehicle {
     return out;
   }
 
-  /** Where he gets out: on the right, or on the left where the world ends on the right. */
+  /** Where he gets out: on the side of the platform; else on the right, or on the left where the world ends on the right. */
   beside(t = this.train): Vec3 | null {
     if (!t) return null;
     const b = t.boxes()[0]!;
     const at = (side: number): Vec3 => ({ x: b.x + Math.cos(b.heading) * side, y: b.y, z: b.z - Math.sin(b.heading) * side });
     const [right, left] = [at(b.halfWidth + ASIDE), at(-b.halfWidth - ASIDE)];
     const { ground } = this.world;
+    if (t.kind.rail === 'sbahn') {
+      const side = this.stopHere(t)?.side ?? 'right';
+      for (const p of side === 'left' ? [left, right] : [right, left]) {
+        const y = ground ? ground(p.x, p.z, b.y! + 1) : p.y;
+        if (y !== null) return { ...p, y };
+      }
+      return right;
+    }
     return ground && ground(right.x, right.z) === null && ground(left.x, left.z) !== null ? left : right;
   }
 
@@ -147,7 +181,7 @@ export class Cab implements LineVehicle {
     if (!this.turn && this.state === 'open' && drive > 0.1) this.doors(false);
     if (this.left > 0 && (this.left -= dt) <= 0) this.state = this.state === 'opening' ? 'open' : 'closed';
     t.hand.shut = this.held || this.state !== 'closed';
-    t.hand.lever = hard ? -2 : Math.max(-1, Math.min(1, drive));
+    t.hand.lever = this.guarded(t, hard ? -2 : Math.max(-1, Math.min(1, drive)));
     // through the loop: from here on it is a tram of the other direction
     const on = this.loop && t.v <= STILL && t.path.length - t.end <= AT_END ? this.world.turn?.(t) : null;
     if (on) {
@@ -159,8 +193,26 @@ export class Cab implements LineVehicle {
     }
     // over the line at red
     const next = t.trackLights.find((l) => l.s > t.end);
-    if (this.lit && this.lit.s <= t.end && this.lit.red && t.v > STILL) this.red = true;
+    if (this.lit && this.lit.s <= t.end && this.lit.red && t.v > STILL) {
+      this.red = true;
+      if (t.kind.rail === 'sbahn') this.guard = 'signal';
+    }
     this.lit = next ? { s: next.s, red: next.light() === 'red' } : null;
+  }
+
+  /** Nobody can drive it off the rails: too fast it brakes until it is not, over a red signal and before the end of the track it stops. */
+  private guarded(t: Train, lever: number): number {
+    const left = t.path.length - t.end - 0.6;
+    const limit = t.path.points[t.path.index(t.end)]!.speed;
+    if (this.guard === 'signal' || this.guard === 'end' ? t.v <= STILL : this.guard && t.v <= limit) this.guard = null;
+    if (!this.guard && t.v > limit + OVER) this.guard = 'speed';
+    if (this.guard !== 'signal' && t.v > SLOWLY && t.v * t.v > 2 * HARD * Math.max(0.1, left - 1)) this.guard = 'end';
+    return this.guard === null ? lever : Math.min(lever, this.guard === 'speed' ? GUARD : -2);
+  }
+
+  /** The stop it stands at with its front at the mark. */
+  private stopHere(t: Train): ReturnType<RailPath['marks']>[number] | null {
+    return this.marks(t).find((m) => Math.abs(m.s - t.end) <= FAR) ?? null;
   }
 
   /** The tram is still in the street. */
@@ -168,12 +220,19 @@ export class Cab implements LineVehicle {
     return this.train !== null && this.world.trains().includes(this.train);
   }
 
+  /** The next signals of the railway that show red, for the lamps in the world. */
+  redAhead(): BlockSignal[] {
+    const t = this.train;
+    const signals = t?.kind.rail === 'sbahn' ? this.world.trackOf(t)?.signals : null; // the tunnel lights its own (src/world/underground/)
+    return t && signals ? signals.filter((s) => s.s > t.end - 5 && s.s < t.end + SEES.sbahn).slice(0, 2).filter((s) => s.light() === 'red') : [];
+  }
+
   /** The driver's seat, and his eyes. */
   seat(): { x: number; y: number; z: number; eye: number; heading: number } | null {
     const p = this.train?.parts[0];
     if (!p) return null;
     const ahead = this.train!.boxes()[0]!.halfLength - SEAT;
-    return { x: p.x - Math.sin(p.heading) * ahead, y: p.y, z: p.z - Math.cos(p.heading) * ahead, eye: p.y + EYES, heading: p.heading };
+    return { x: p.x - Math.sin(p.heading) * ahead, y: p.y, z: p.z - Math.cos(p.heading) * ahead, eye: p.y + (this.train!.parts[0]!.id === 'u_front' ? EYES_HIGH : EYES[this.train!.line.kind]), heading: p.heading };
   }
 
   gauge(): CabGauge | null {
@@ -182,27 +241,35 @@ export class Cab implements LineVehicle {
     const { points } = t.path;
     const i = t.path.index(t.end);
     const here = points[i]!.speed;
-    const slower = points.slice(i + 1).find((p) => p.s - t.end > 250 || p.speed < here - 1);
+    const { kind } = t.line;
+    // of all lower limits ahead the one that has to be braked for first
+    let slower: (typeof points)[number] | null = null;
+    for (let [k, most] = [i + 1, 0]; k < points.length && points[k]!.s - t.end <= SLOWER[kind]; k++) {
+      const p = points[k]!;
+      const need = (here * here - p.speed * p.speed) / Math.max(1, p.s - t.end);
+      if (p.speed < here - 1 && need > most) [slower, most] = [p, need];
+    }
     const light = t.trackLights.find((l) => l.s > t.end - 0.5);
     const stop = this.marks(t).find((m) => m.s > t.end - MARK);
     const round = (v: number): number => Math.max(10, Math.round((v * 3.6) / 5) * 5);
     return {
       kmh: t.v * 3.6,
       limit: round(here),
-      next: slower && slower.s - t.end <= 250 ? { kmh: round(slower.speed), metres: slower.s - t.end } : null,
-      light: light && light.s - t.end < 150 ? { colour: light.light(), metres: Math.max(0, light.s - t.end) } : null,
+      next: slower ? { kmh: round(slower.speed), metres: slower.s - t.end } : null,
+      light: light && light.s - t.end < SEES[kind] ? { colour: light.light(), metres: Math.max(0, light.s - t.end) } : null,
       doors: this.state,
       stop: stop ? { name: stop.name, metres: Math.max(0, stop.s - t.end) } : null,
+      guard: this.guard,
     };
   }
 
   /** Where the front of this very tram belongs at each stop of its line. */
-  private marks = (t: Train, path = t.path): { name: string; s: number }[] => path.marks(t.kind.length);
+  private marks = (t: Train, path = t.path): ReturnType<RailPath['marks']> => path.marks(t.kind.length);
 
   /** One of those as a stop of a turn that begins at metre `from`. */
-  private stopAt(path: RailPath, m: { name: string; s: number }, from: number, due: number): LineTurn['stops'][number] {
+  private stopAt(path: RailPath, m: ReturnType<RailPath['marks']>[number], from: number, due: number): LineTurn['stops'][number] {
     const [p, q] = [path.spot(m.s), path.spot(m.s - 1)];
-    return { name: m.name, x: p.x, z: p.z, s: m.s - from, side: 'right', heading: Math.atan2(q.x - p.x, q.z - p.z), due };
+    return { name: m.name, x: p.x, z: p.z, s: m.s - from, side: path.line.kind === 'sbahn' ? (m.side ?? 'right') : 'right', heading: Math.atan2(q.x - p.x, q.z - p.z), due, ...(path.line.kind === 'sbahn' && { back: this.doorsBehind()![0]! }) };
   }
 
   // ---- for the line job (LineVehicle in docs/dev/line-job-interface.md)
@@ -217,7 +284,7 @@ export class Cab implements LineVehicle {
     // the time of a place is when the tram gets there; it leaves after its stay
     const leaves = plan.table.timeAt(marks[first]!.s) + t.formation.stay;
     const stops = marks.slice(first).map((m, i) => this.stopAt(t.path, m, marks[first]!.s, i ? plan.table.timeAt(m.s) - leaves : 0));
-    return [{ ref: t.line.ref, to: t.line.to, mode: 'tram', length: t.kind.length, stops }];
+    return [{ ref: t.line.ref, to: t.line.to, mode: t.line.kind, length: t.kind.length, stops }];
   }
 
   /** The line this tram is on, with the stops ahead of it, wherever it is; null = it is at the last one. */
@@ -230,7 +297,7 @@ export class Cab implements LineVehicle {
     if (!ahead.length || !table) return null;
     const now = table.timeAt(t.end);
     const stops = ahead.map((m) => this.stopAt(t.path, m, t.end, Math.round(table.timeAt(m.s) - now) + SETTLE));
-    const turn: LineTurn = { ref: t.line.ref, to: t.line.to, mode: 'tram', length: t.kind.length, stops, from: { s: 0 } };
+    const turn: LineTurn = { ref: t.line.ref, to: t.line.to, mode: t.line.kind, length: t.kind.length, stops, from: { s: 0 } };
     this.begun.set(turn, t.end);
     return turn;
   }
@@ -246,7 +313,7 @@ export class Cab implements LineVehicle {
     const now = table.timeAt(s) - left / SLOWLY - TURNS;
     const stops = this.marks(t, track.path).filter((m) => m.s > s + MARK).map((m) => this.stopAt(track.path, m, s - left, Math.round(table.timeAt(m.s) - now) + SETTLE));
     if (!stops.length) return null;
-    const turn: LineTurn = { ref: track.line.ref, to: track.line.to, mode: 'tram', length: t.kind.length, stops, from: { s: 0 } };
+    const turn: LineTurn = { ref: track.line.ref, to: track.line.to, mode: t.line.kind, length: t.kind.length, stops, from: { s: 0 } };
     this.begun.set(turn, s - left);
     this.loops.set(turn, loop);
     return turn;
@@ -272,6 +339,19 @@ export class Cab implements LineVehicle {
     return points;
   }
 
+  /** Of the S-Bahn: the doors of its first two coaches; a tram has them where the job expects them. */
+  doorsBehind(): readonly number[] | null {
+    const t = this.train;
+    if (t?.kind.rail !== 'sbahn') return null;
+    let u = -SEAT;
+    const out: number[] = [];
+    for (const p of t.parts.slice(0, 3)) {
+      if (p.id !== 'loco') out.push(...COACH_DOORS.map((d) => u + LENGTH[p.id] / 2 + d));
+      u += LENGTH[p.id];
+    }
+    return out;
+  }
+
   driven(): boolean {
     return this.train !== null;
   }
@@ -290,13 +370,14 @@ export class Cab implements LineVehicle {
     return 0;
   }
 
-  /** All doors are on the right: these trams run in one direction and turn in loops. */
+  /** Of a tram all doors are on the right: they run in one direction and turn in loops. Of the S-Bahn those at the platform. What is open shuts, whichever side is asked for: who takes over names the next stop. */
   doors(open: boolean, side: 'left' | 'right' = 'right'): boolean {
-    if (!this.train || side === 'left' || this.train.v > STILL || this.left > 0) return false;
+    const own = this.train?.kind.rail === 'sbahn' ? (this.stopHere(this.train)?.side ?? 'right') : 'right';
+    if (!this.train || (open && side !== own) || this.train.v > STILL || this.left > 0) return false;
     if (this.state === (open ? 'open' : 'closed')) return true;
     this.state = open ? 'opening' : 'closing';
     this.left = DOORS;
-    if (!this.turn) this.world.sound?.('tram_door'); // the job has its own
+    if (!this.turn) this.world.sound?.(this.train.kind.rail === 'sbahn' ? 'train_door' : 'tram_door'); // the job has its own
     return true;
   }
 
@@ -308,6 +389,11 @@ export class Cab implements LineVehicle {
     this.held = on;
   }
 
+  /** It stands with open doors, or is held at a stop. */
+  waits(): boolean {
+    return this.held || this.state !== 'closed';
+  }
+
   /** True once after a red light was run. */
   ranRed(): boolean {
     const was = this.red;
@@ -316,6 +402,7 @@ export class Cab implements LineVehicle {
   }
 
   bell(): void {
-    if (this.train) this.world.sound?.('tram_bell');
+    if (this.train?.kind.rail === 'sbahn') this.world.sound?.('rail_horn');
+    else if (this.train) this.world.sound?.('tram_bell');
   }
 }

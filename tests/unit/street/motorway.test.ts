@@ -136,3 +136,23 @@ it('the list: gates in order, the last one the finish, lanes from the start on',
     expect(m!.after, id).not.toBeNull();
   }
 });
+
+it('the ring of Wuppertal: one round of 40 km that ends where it starts, a gate at each interchange, wide enough for a car at speed', () => {
+  const { via, motorway: m, laps } = motorwayRaces(list as MotorwayCourse[]).find((r) => r.id === 'autobahn-circuit-wuppertaler-ring')!;
+  expect(laps).toBeUndefined();
+  expect(via[0]).toEqual(via[via.length - 1]);
+  expect(m!.length).toBeGreaterThan(39_500);
+  expect(m!.length).toBeLessThan(41_000);
+  expect(m!.gates).toHaveLength(16);
+  for (const g of m!.gates) {
+    expect(g.half * 2, `gate at ${g.s} m`).toBeGreaterThan(4.5);
+    expect(g.y, `gate at ${g.s} m`).toBeGreaterThan(100);
+  }
+});
+
+it('the lanes of a motorway race do not jump to and fro between a carriageway and the slip road beside it', () => {
+  for (const c of list as MotorwayCourse[]) {
+    const jumps = c.lanes.slice(1).filter((l, i) => l[0]! - c.lanes[i]![0]! < 9 && Math.abs(l[1]! - c.lanes[i]![1]!) > 3).length;
+    expect(jumps, c.id).toBeLessThanOrEqual(2 + c.length / 5000);
+  }
+});

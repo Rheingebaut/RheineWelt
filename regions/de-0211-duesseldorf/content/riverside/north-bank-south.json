@@ -1,0 +1,16 @@
+{
+ "id": "north-bank-south",
+ "tile": "-14_-18",
+ "about": "Goes on from north-bank.",
+ "line": [
+  [-6622.94, -9000.0, 32.57, 3.3],
+  [-6622.99, -8992.54, 32.57, 3.3],
+  [-6623.05, -8980.43, 32.57, 3.3],
+  [-6623.07, -8968.31, 32.57, 3.3],
+  [-6623.17, -8956.15, 32.57, 3.3],
+  [-6623.55, -8943.95, 32.57, 3.3],
+  [-6624.26, -8931.83, 32.57, 3.3]
+ ],
+ "plain": true, "keeps": true, "foot": 32.57, "edge": 32.51, "water": 28.3, "reach": 3.3, "deck": 0, "fall": 0, "quayWall": false, "wing": 0, "trees": [], "rail": true, "kit": true, "rocks": 9, "paving": "slabs",
+ "bars": [], "ships": [], "flights": [], "bollards": [], "joins": ["north-bank", null], "seams": [false, false], "wings": [false, false]
+}

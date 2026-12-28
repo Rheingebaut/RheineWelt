@@ -91,18 +91,18 @@ def walls(m, p, far):
         m.add("render" if p.house == "white" else "brick", np.stack([lo[a], lo[b], hi[b], lo[a], hi[b], hi[a]], 1).reshape(-1, 3, 3), WALL[p.house], crease=32)
         return
     rng = np.random.default_rng(1999)
-    streak = np.interp(np.arange(n), np.arange(0, n + 3, 3), rng.uniform(.6, 1.1, len(np.arange(0, n + 3, 3))))  # what the steel mirrors runs down in stripes
+    streak = np.interp(np.arange(n), np.arange(0, n + 3, 3), rng.uniform(.86, 1.06, len(np.arange(0, n + 3, 3))))  # what the steel mirrors runs down in stripes
     k = 4 if far else 18
     f = np.linspace(0, 1, k + 1)
     P = []
     for v in f:  # a grid of sheets, each a little dented
         y = p.y0 + (p.y1 - p.y0) * v
-        q = p.ring(y) + p.n * rng.normal(0, 0 if far else .035, n)[:, None]
+        q = p.ring(y) + p.n * rng.normal(0, 0 if far else .016, n)[:, None]
         P.append(np.column_stack([q[:, 0], y, q[:, 1]]))
     for i in range(k):
         A, B = P[i], P[i + 1]
         V = np.stack([A[a], A[b], B[b], A[a], B[b], B[a]], 1).reshape(-1, 3, 3)
-        c = np.array(WALL["metal"]) * (streak * rng.uniform(.8, 1.15, n))[:, None]
+        c = np.array(WALL["metal"]) * (streak * rng.uniform(.93, 1.06, n))[:, None]
         m.add("glass", V, np.repeat(c, 6, 0).reshape(-1, 3, 3), uv=lit(6 * n, STEEL, -.02), crease=None if not far else 40)
 
 

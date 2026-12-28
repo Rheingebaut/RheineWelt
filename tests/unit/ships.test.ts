@@ -138,6 +138,9 @@ describe('ships on the Rhine', () => {
     expect(aside(ship, { x: -5, z: 0 }, 0.1)!.x).toBeLessThan(-5);
     expect(aside(ship, { x: 9, z: 0 }, 0.1)).toBeNull();
     expect(aside(ship, { x: 0, z: -80 }, 0.1)).toBeNull();
+    // a boat gets this help only before the stem
+    expect(aside(ship, { x: 5, z: -45 }, 0.1, 14)!.x).toBeGreaterThan(5);
+    expect(aside(ship, { x: 5, z: 0 }, 0.1, 14)).toBeNull();
     let p = { x: 0.1, z: -60 };
     for (let i = 0; i < 1200; i++) (p = aside({ ...ship, z: -i / 12 }, p, 1 / 60) ?? p); // a barge at 5 m/s
     expect(p.x).toBeGreaterThan(6);

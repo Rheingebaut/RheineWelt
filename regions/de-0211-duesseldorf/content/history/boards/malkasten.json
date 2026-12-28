@@ -1,0 +1,18 @@
+{
+  "id": "malkasten",
+  "title": "Der Malkasten",
+  "when": "seit 1848",
+  "x": -5424,
+  "z": -8734.5,
+  "to": 199,
+  "text": [
+    "Am 6. August 1848 feierte Düsseldorf ein „Fest der deutschen Einheit“. Noch am selben Abend gründeten Künstler einen Verein. Sie nannten ihn Malkasten: Wie die Farben im Kasten sollten verschiedene Meinungen gleichberechtigt nebeneinander Platz haben.",
+    "Unter den 112 Gründern war keine einzige Frau. Auch das gehört zu dieser Geschichte: Von Gleichheit wurde viel gesprochen, aber Frauen waren oft nicht gemeint.",
+    "Seit 1867 hat der Verein hier sein Haus. Der Garten gehörte früher der Familie Jacobi."
+  ],
+  "sources": [
+    "Wikipedia: Malkasten (Künstlerverein)",
+    "Stadtarchiv Düsseldorf, Zeitleiste: 1848"
+  ],
+  "review": "draft"
+}

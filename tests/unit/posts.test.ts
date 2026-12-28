@@ -106,3 +106,22 @@ describe('posts and carriageways', () => {
     }
   });
 });
+
+describe('things and footways', () => {
+  const square: Piece[] = [['pave_slabs', 0, 0, 100, 100]];
+  const way = road({ id: 'f', class: 'footway', width: 2, line: [0, 50, 100, 50] });
+
+  it.each(['recycling', 'bench', 'street_cabinet'])('%s mapped on a way across a square leaves its middle free', (kind) => {
+    const { placed } = place(town(square, [{ id: 'o', kind, x: 50, z: 50.2 } as PointObject], [], [way]));
+    expect(placed.length).toBeGreaterThan(0);
+    for (const o of placed) {
+      const { shape, radius, size } = kit.models[o.model]!.collision;
+      expect(Math.abs(o.z - 50), o.model).toBeGreaterThan(0.6 + (shape === 'cylinder' ? radius! : Math.min(size![0], size![2]) / 2) - 0.01);
+      expect(Math.abs(o.z - 50), o.model).toBeLessThan(3.5);
+    }
+  });
+
+  it('stands where it is mapped when it stands beside the way', () => {
+    expect(place(town(square, [{ id: 'o', kind: 'bench', x: 50, z: 53 } as PointObject], [], [way])).placed[0]).toMatchObject({ x: 50, z: 53 });
+  });
+});

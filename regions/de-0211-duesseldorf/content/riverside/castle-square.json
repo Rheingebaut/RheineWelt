@@ -234,9 +234,9 @@
   ["post", -6585.0, -8441.9],
   ["column", -6608, -8424],
   ["column", -6636.5, -8503],
-  ["bottles", -6590, -8431],
-  ["bottles", -6588.4, -8432],
-  ["bottles", -6586.8, -8433],
+  ["bottles", -6591.6, -8435.6],
+  ["bottles", -6589.8, -8436.1],
+  ["bottles", -6588, -8436.6],
   ["bin", -6634.4, -8457.4],
   ["bin", -6640.5, -8443],
   ["bin", -6622, -8409.5],
@@ -417,6 +417,30 @@
   ]
  },
  "strolls": [
+  {
+   "bank": "old-harbour-bank",
+   "from": 4,
+   "to": 236,
+   "d": -6.7,
+   "half": 0.9,
+   "people": 24
+  },
+  {
+   "bank": "rathausufer-south",
+   "from": 5,
+   "to": 138,
+   "d": -6.7,
+   "half": 0.9,
+   "people": 16
+  },
+  {
+   "bank": "beuys-ufer",
+   "from": 12,
+   "to": 246,
+   "d": -7.6,
+   "half": 0.8,
+   "people": 22
+  },
   {
    "bank": "casemates",
    "from": 4,

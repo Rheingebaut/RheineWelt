@@ -1,4 +1,4 @@
 {
-  "about": "Roads the cars of the traffic leave out, by map id; the player, routes and bus lines keep them. Slip roads of the car park at the Rheinufertunnel: really they pass over the northbound tube, in this world they lie on its floor and share no node with it, so cars met there side-on, with no rule who goes first, and a queue grew.",
-  "roads": ["w377556867", "w377556874"]
+  "about": "Roads the cars and the cyclists of the traffic leave out, by map id; the player, routes and bus lines keep them. First two: slip roads of the car park at the Rheinufertunnel: really they pass over the northbound tube, in this world they lie on its floor and share no node with it, so cars met there side-on, with no rule who goes first, and a queue grew. The others: Mühlenstraße west of Liefergasse and Burgplatz, where a new game begins. They lead only to a small loop at the pedestrian zone; cars and cyclists went in, turned round there and were in a queue on the new player's way out.",
+  "roads": ["w377556867", "w377556874", "w1246418379", "w33725963", "w484020983", "w1395686740", "w1395686741"]
 }

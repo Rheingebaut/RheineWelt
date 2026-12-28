@@ -36,6 +36,8 @@ export interface PageContext {
   setWay(to: Point): boolean;
   /** Closes the menu, the game runs on. */
   resume(): void;
+  /** Closes the menu and takes out the camera (src/photo/). */
+  photo(): void;
   /** A talk or a mini-game has the player. */
   busy(): boolean;
   say(text: string): void;
@@ -185,7 +187,7 @@ export function racesPage(c: PageContext): Page {
 }
 
 export function cheatsPage(c: PageContext): Page {
-  const lists = [0, 1, 2].map(() => h('div', { class: 'pm-list two' }));
+  const lists = [0, 1].map(() => h('div', { class: 'pm-list two' }));
   const mark = h('div', { class: 'pm-mark' });
 
   /** `stay`: seen from the menu; everything else needs the game to run. */
@@ -219,9 +221,8 @@ export function cheatsPage(c: PageContext): Page {
     const rows = (vehicles: boolean): HTMLElement[] => all.filter((e) => e.id.startsWith('vehicle:') === vehicles).map((e) => row(`cheat-${e.id.replace(':', '-')}`, e.name, e.detail, e.on, () => use(e.stay, () => cheats.run(e.id))));
     redraw(lists[0]!, rows(false));
     redraw(lists[1]!, rows(true));
-    redraw(lists[2]!, cheats.extras.places().map((p) => row(`cheat-place-${p.id.replace(/\W/g, '-')}`, p.name, '', undefined, () => use(false, () => cheats.extras.jumpTo(p.id)))));
   }
-  const tabs = tabbed(['Allgemein', 'Fahrzeug hinstellen', 'Hinspringen'].map((label, i) => ({ id: `pm-cheats-${i}`, label, el: lists[i]! })));
+  const tabs = tabbed(['Allgemein', 'Fahrzeug hinstellen'].map((label, i) => ({ id: `pm-cheats-${i}`, label, el: lists[i]! })));
   const el = h('div', {}, tabs.el, h('p', { class: 'pm-hint' }, 'Geht auch beim Fahren: einfach das Wort tippen. Wie es heißt, steht hier, sobald du es einmal benutzt hast.'), mark);
   return { el, first: tabs.first!, verb: 'schummeln', open: () => (tabs.open?.(), draw()) };
 }

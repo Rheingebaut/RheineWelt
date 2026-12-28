@@ -26,8 +26,8 @@ interface Modern {
 const LOW: Section = [[1.13, 0.3], [1.2, 0.42], [1.2, 0.78], [1.2, 1.22], [1.2, 1.32], [1.2, 2.55], [1.19, 2.62], [1.17, 3], [1.06, 3.3], [0.84, 3.46], [0, 3.52]];
 const DOOR = 0.65;
 
-function modern({ length, cab, doors, sides, bogie, collector = false, round = false }: Modern): Shape {
-  const m = new Maker();
+function modern({ length, cab, doors, sides, bogie, collector = false, round = false }: Modern, far = false): Shape {
+  const m = new Maker(far);
   const half = length / 2;
   const back = half - 0.2;
   const lean = round ? 0.2 : 0.13;
@@ -105,8 +105,20 @@ function modern({ length, cab, doors, sides, bogie, collector = false, round = f
   m.cap(LOW, at[at.length - 1]!, 1.2, -1, () => DARK);
   m.box(-1.05, 0.45, back, 1.05, 3.2, half + 0.02, '#2f3133'); // bellows
   if (bogie !== null) m.bogie(bogie, 1.8, 0.3, 0.92);
-  if (collector) m.collector(3.5, 0.2, 5.4);
-  else if (!cab) m.box(-0.8, 3.46, -half + 0.9, 0.8, 3.72, half - 0.9, '#6f7679');
+  // the roof: ducts along its edges, the collector on its stand, cooling and boxes on the others
+  if (!cab) for (const s of [-1, 1]) m.box(s * 0.86, 3.42, -back + 0.15, s * 0.96, 3.52, back - 0.15, '#6f7679');
+  if (cab) {
+    m.box(-0.1, 3.7, face + 1, 0.1, 3.8, face + 1.2, '#c27a1c'); // the yellow lamp, off
+    m.bar([0.5, 3.7, face + 1.5], [0.5, 4.05, face + 1.6], 0.025, DARK);
+    for (let i = 0; i < 4; i++) m.box(-0.55, 3.73, face + 1.75 + i * 0.18, 0.55, 3.765, face + 1.84 + i * 0.18, '#30383e');
+    m.unit(face + 3.1, back - 0.4, 0.78, 3.44, 3.66, '#7b8285', 3);
+  } else if (collector) {
+    m.stand(3.68, 0.2, 0.55, 0.62, back - 0.1);
+    m.collector(3.66, 0.2, 5.4);
+  } else if (length > 5) {
+    m.unit(-half + 0.55, -0.15, 0.8, 3.44, 3.74, '#8b9194', 2, true);
+    m.unit(0.15, half - 0.55, 0.8, 3.44, 3.7, '#6f7679', 4);
+  } else m.unit(-half + 0.7, half - 0.7, 0.8, 3.44, 3.72, '#6f7679', 3);
   return m.shape();
 }
 
@@ -115,8 +127,8 @@ const STRIPE = '#c8281c';
 const OLD_ROOF = '#868d8b';
 const OLD: Section = [[1.1, 0.42], [1.16, 0.6], [1.17, 0.88], [1.17, 0.94], [1.17, 1.58], [1.17, 1.7], [1.17, 1.76], [1.16, 2.52], [1.13, 2.66], [1.04, 2.86], [0.78, 3.04], [0, 3.14]];
 
-function old(length: number, end: 'front' | 'middle' | 'rear'): Shape {
-  const m = new Maker();
+function old(length: number, end: 'front' | 'middle' | 'rear', far = false): Shape {
+  const m = new Maker(far);
   const half = length / 2;
   const cab = end !== 'middle';
   const back = half - 0.16;
@@ -175,21 +187,29 @@ function old(length: number, end: 'front' | 'middle' | 'rear'): Shape {
   }
   if (end === 'front') {
     m.block([[-0.75, -half + 1.7], [0.75, -half + 1.7], [0.75, half - 0.8], [-0.75, half - 0.8]], 3.02, 3.3, '#767d7b', 0.08);
-    m.scissors(3.3, -half + 3.4, 5.4);
-  }
+    m.stand(3.46, -half + 3.4, 0.7, 0.45, -half + 4.9);
+    m.scissors(3.48, -half + 3.4, 5.4);
+    // the resistors: rows of plates in an open frame on both sides
+    for (const x of [-0.42, 0.42]) {
+      for (const y of [3.3, 3.5]) m.box(x - 0.26, y, -half + 5.2, x + 0.26, y + 0.03, half - 1, '#5b6260');
+      for (let z = -half + 5.25; z < half - 1; z += 0.22) m.box(x - 0.22, 3.32, z, x + 0.22, 3.5, z + 0.08, '#3d4341');
+    }
+    m.box(-0.12, 3.1, -half + 0.9, 0.12, 3.24, -half + 1.2, '#767d7b');
+  } else for (let z = -half + (cab ? 2.2 : 1); z < half - 0.8; z += 1.7) m.unit(z - 0.3, z + 0.3, 0.24, 3.08, 3.24, '#767d7b', 1); // ventilators
+  for (const q of [-1, 1]) m.box(q * 1.0, 2.9, (cab ? start + 0.2 : -back), q * 1.05, 2.94, back, '#737a78'); // gutters
   return m.shape();
 }
 
 export const tramShapes = {
-  low_head: () => modern({ length: LENGTH.low_head, cab: true, doors: [1.1], sides: [1], bogie: -0.6 }),
-  low_tail: () => modern({ length: LENGTH.low_tail, cab: true, doors: [1.1], sides: [-1], bogie: -0.6 }),
-  low_short: () => modern({ length: LENGTH.low_short, cab: false, doors: [], sides: [], bogie: 0 }),
-  low_mid: () => modern({ length: LENGTH.low_mid, cab: false, doors: [], sides: [], bogie: 0, collector: true }),
-  low_long: () => modern({ length: LENGTH.low_long, cab: false, doors: [-1.2, 1.2], sides: [1], bogie: null }),
-  new_head: () => modern({ length: LENGTH.new_head, cab: true, doors: [-0.2, 2.2], sides: [-1, 1], bogie: -1.2, round: true }),
-  new_short: () => modern({ length: LENGTH.new_short, cab: false, doors: [], sides: [], bogie: 0, round: true }),
-  new_long: () => modern({ length: LENGTH.new_long, cab: false, doors: [0], sides: [-1, 1], bogie: null, collector: true, round: true }),
-  old_front: () => old(LENGTH.old_front, 'front'),
-  old_middle: () => old(LENGTH.old_middle, 'middle'),
-  old_rear: () => old(LENGTH.old_rear, 'rear'),
+  low_head: (far?: boolean) => modern({ length: LENGTH.low_head, cab: true, doors: [1.1], sides: [1], bogie: -0.6 }, far),
+  low_tail: (far?: boolean) => modern({ length: LENGTH.low_tail, cab: true, doors: [1.1], sides: [-1], bogie: -0.6 }, far),
+  low_short: (far?: boolean) => modern({ length: LENGTH.low_short, cab: false, doors: [], sides: [], bogie: 0 }, far),
+  low_mid: (far?: boolean) => modern({ length: LENGTH.low_mid, cab: false, doors: [], sides: [], bogie: 0, collector: true }, far),
+  low_long: (far?: boolean) => modern({ length: LENGTH.low_long, cab: false, doors: [-1.2, 1.2], sides: [1], bogie: null }, far),
+  new_head: (far?: boolean) => modern({ length: LENGTH.new_head, cab: true, doors: [-0.2, 2.2], sides: [-1, 1], bogie: -1.2, round: true }, far),
+  new_short: (far?: boolean) => modern({ length: LENGTH.new_short, cab: false, doors: [], sides: [], bogie: 0, round: true }, far),
+  new_long: (far?: boolean) => modern({ length: LENGTH.new_long, cab: false, doors: [0], sides: [-1, 1], bogie: null, collector: true, round: true }, far),
+  old_front: (far?: boolean) => old(LENGTH.old_front, 'front', far),
+  old_middle: (far?: boolean) => old(LENGTH.old_middle, 'middle', far),
+  old_rear: (far?: boolean) => old(LENGTH.old_rear, 'rear', far),
 };

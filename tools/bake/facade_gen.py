@@ -36,6 +36,7 @@ from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import unary_union
 
 sys.path.insert(0, str(Path(__file__).parent))
+import old_town  # noqa: E402
 from bake import E0, N0, TILE, Terrain, find, read_buildings, triangulate  # noqa: E402
 from facade_kit import build_kit, write_glb  # noqa: E402
 
@@ -46,6 +47,7 @@ UP = np.array([0.0, 1.0, 0.0])
 UV_UNIT = 256.0  # texture coordinates are int16 in 1/256 m (near) or 1/256 window cell (far)
 
 KIT = build_kit()
+WALLS = set(json.loads((Path(__file__).resolve().parents[2] / "public/textures/buildings/materials.json").read_text()))
 PARTS = list(KIT)
 PART_ID = {n: i for i, n in enumerate(PARTS)}
 # seeds whose room, in the window shader, has no curtain: for shops
@@ -276,11 +278,13 @@ def choose_style(b, g):
         s["raise"], s["eave"], s["verge"] = 0.12, 0.2, 0.1
     else:
         s["raise"], s["eave"], s["verge"] = 0.05, 0.15, 0.08
+    old_town.style(b, g)
 
 
 # ================================================================== generator
 class Generator:
-    def __init__(self, raw, ek, nk, facades, layers, overrides, observed=None, streets=None):
+    def __init__(self, raw, ek, nk, facades, layers, overrides, observed=None, streets=None, old=None):
+        self.old = old  # outline of the old town, whose houses follow old_town.py
         self.t0 = time.time()
         self.terrain = Terrain(raw, sorted({(int(m[1]), int(m[2])) for f in raw.glob("dgm1_32_*_1_nw_*.tif")
                                             if (m := re.match(r"dgm1_32_(\d+)_(\d+)_1_nw", f.name))}))
@@ -288,6 +292,8 @@ class Generator:
         cf = facades / f"{ek}_{nk}.json"
         self.colours = json.loads(cf.read_text()) if cf.exists() else {}
         self.over = json.loads(overrides.read_text()) if overrides.exists() else {}
+        if bad := {k: v["material"] for k, v in self.over.items() if k[0] != "_" and v.get("material", "render") not in WALLS}:
+            sys.exit(f"{overrides}: the game has no such wall material: {bad}")
         # OBSERVED FACADES (tools/observe): what photographs show per wall; {} = invent everything
         # Only houses of the streets in streets.json count; all others are built exactly as without the option.
         self.observed, self.notes = {}, {}
@@ -310,7 +316,7 @@ class Generator:
 
     # ------------------------------------------------------------ inputs
     def load_osm(self, layers):
-        self.roads, self.road_cost, self.entrances, self.pois, self.names, self.missing, hedges = [], [], [], [], [], [], []
+        self.road_name, self.roads, self.road_cost, self.road_class, self.entrances, self.pois, self.names, self.missing, hedges = [], [], [], [], [], [], [], [], []
         self.surface = {}
         cost = {"footway": 9, "path": 14, "service": 6, "track": 16, "steps": 14, "cycleway": 12, "trunk": 60, "trunk_link": 60, "primary_link": 30}
         for dx in range(2):
@@ -324,6 +330,8 @@ class Generator:
                     if len(ln) > 1 and not r.get("tunnel") and not r.get("bridge"):
                         self.roads.append(LineString(ln))
                         self.road_cost.append(cost.get(r["class"], 0))
+                        self.road_class.append(r["class"])
+                        self.road_name.append(r.get("name"))
                 self.entrances += [(e["x"], e["z"]) for e in d.get("entrances", [])]
                 self.pois += [(p["x"], p["z"], p["group"], p["type"]) for p in d.get("pois", [])]
                 self.names += [n for n in d.get("names", []) if n.get("kind") == "building"]
@@ -410,10 +418,10 @@ class Generator:
         tree = STRtree([b.foot for b in out])
         for i, b in enumerate(out):
             small = b.area < 60 if b.kind == "canopy" else b.area < 40 and b.kind in ("garage", "shed", "home", "work")
-            if not small or b.height < 4.2:
+            if "lower" not in b.over and (not small or b.height < 4.2):
                 continue
-            if b.kind == "canopy" or not any(j != i and out[j].area > 40 for j in tree.query(b.foot.buffer(0.5), predicate="intersects")):
-                k = (2.8 if b.kind == "canopy" else 2.6) / b.height
+            if "lower" in b.over or b.kind == "canopy" or not any(j != i and out[j].area > 40 for j in tree.query(b.foot.buffer(0.5), predicate="intersects")):
+                k = b.over.get("lower", 2.8 if b.kind == "canopy" else 2.6) / b.height
                 for group in (b.roofs, b.walls):
                     for t in group:
                         for r in t[0]:
@@ -519,6 +527,9 @@ class Generator:
             b.attached = any(f.party for f in b.facades)
             steep = [(a, s) for a, s in areas if 12 < s < 75]
             b.slope = sum(a * s for a, s in steep) / max(sum(a for a, _ in steep), 1e-6)
+            old_town.mark(b, self.old)
+            if self.old is not None and b.over.get("old", b.old) != b.old:
+                sys.exit(f"{b.id}: \"old\" has no effect, the house is of kind {b.kind} or outside the old town")
         # terraces: attached homes with the same eaves and size share proportions
         parent = list(range(len(self.buildings)))
 
@@ -599,6 +610,7 @@ class Generator:
             else:
                 b.mat, b.wall = "render", pick(r, RENDER)
             b.wall = tuple(np.clip(np.array(b.wall) * r.uniform(0.92, 1.03), 0, 1))
+        old_town.paint(b, c)
         if b.kind == "plain" and b.fn.startswith("5"):
             b.mat, b.wall = "concrete", (0.70, 0.67, 0.61) if b.fn.startswith("51009") else (0.62, 0.62, 0.60)
         if b.fn == "31001_3031":  # Schloss: the sunlit fronts are burnt out in the source
@@ -655,9 +667,10 @@ class Generator:
         for x, z, group, typ in self.pois:
             for i in tree.query(Point(x, z).buffer(1.0)):
                 b = self.buildings[i]
-                if b.area >= 40 and b.foot.distance(Point(x, z)) < 1.0 and (group == "shop" or typ in food):
+                if b.area >= 40 and b.foot.distance(Point(x, z)) < 1.0 and (group == "shop" or typ in (old_town.TRADE_KINDS if b.old else food)):
                     b.shop = typ
                     break
+        old_town.trades(self)
 
     # ------------------------------------------------------------ output helpers
     def cell(self, b, x, z):
@@ -710,6 +723,8 @@ class Generator:
         s = b.st
         if b.kind == "canopy":
             return self.build_canopy(b)
+        if b.kind == "booth":
+            return old_town.booth(self, b)
         s["floor0"] = b.ground + s["raise"]
         if b.id in self.observed:
             self.layout_twice(b)
@@ -723,6 +738,7 @@ class Generator:
                 f.layout()
             f.emit()
         self.build_roofs(b)
+        old_town.gables(self, b)
         if b.id in self.observed:
             for e in self.notes.get(b.id, {}).get("extras", []):
                 self.build_extra(b, b.facades[e["wall"]], e)
@@ -1093,7 +1109,7 @@ class Generator:
                     self.roof_edge(b, a, c, p, q, out, d, n, plane, slope, small, trim, gut, tile_col)
                 elif st == 1 and tiled:
                     self.ridge(b, p, q, out, mix(tile_col, (0.1, 0.1, 0.1), 0.12), ridges, "slate" if b.kind == "landmark" else "tiles")
-            if tiled and not small and b.kind in ("house", "block", "townhouse"):
+            if tiled and not small and b.kind in ("house", "block", "townhouse") and not old_town.dormers(self, b, rings[0], n, plane, slope, hdir, y_low, col):
                 self.roof_extras(b, rings[0], n, plane, slope, hdir, y_low)
         if b.pitched and not b.part and b.kind in ("house", "block", "townhouse"):
             self.chimneys(b, max(r[:, 1].max() for rings, _ in polys for r in rings))
@@ -1231,6 +1247,9 @@ class Generator:
 
     # ------------------------------------------------------------ files
     def write(self, out, tiles):
+        # one mesh with a material the game does not know, and the game drops the whole tile
+        if bad := {m for _, _, m in self.near} - WALLS - {"trim"}:
+            sys.exit(f"the game has no such wall material: {sorted(bad)}")
         report = []
         for tid in tiles:
             d = out / tid
@@ -1400,6 +1419,8 @@ class Facade:
         if k in ("plain", "landmark"):
             return
         if not getattr(self.b, "invented", True) and self.layout_observed():  # OBSERVED FACADES
+            return
+        if old_town.layout(self):
             return
         if k in ("garage", "shed", "hall"):
             return getattr(self, "layout_" + k)()
@@ -1714,7 +1735,7 @@ class Facade:
             if Lr < 1.35:
                 continue
             side = self.role == "side"
-            blank = side and (b.kind in ("block", "townhouse") or self.open_dist < 3 or r.random() < 0.15)
+            blank = side and (b.kind in ("block", "townhouse") and not (b.old and self.open_dist >= 4) or self.open_dist < 3 or r.random() < 0.15)
             k = max(1, int(round(Lr / (s["bay"] * (1.35 if side else 1)))))
             sp = Lr / k
             cs, ws = [ru0 + sp * (i + 0.5) for i in range(k)], self.widths(k, sp)
@@ -1801,7 +1822,7 @@ class Facade:
 
     def balcony_columns(self, cs, sp, nst):
         b, g = self.b, rng_of(self.b.id + "bal")
-        if not self.grounded or self.open_dist < 3 or nst < 2:
+        if not self.grounded or self.open_dist < 3 or nst < 2 or b.old:
             return {}
         front = b.kind == "block" and self.role == "front" and g.random() < 0.2
         p = self.point((self.u0 + self.u1) / 2, 0, 4.0)
@@ -1934,7 +1955,7 @@ class Facade:
                 if self.u0 + 0.3 < u < self.u1 - 0.3 and self.at(self.cov, u) < g:
                     self.put("planter", u, self.at(self.g, u), 0.4, 0.9, tint2=pick(b.rng, [(0.55, 0.32, 0.24), (0.32, 0.33, 0.35), (0.70, 0.68, 0.63)]))
         self.same_dice("bins")
-        if not b.shop and r.random() < (0.45 if b.kind == "house" else 0.7):
+        if not b.shop and not b.old and r.random() < (0.45 if b.kind == "house" else 0.7):
             lids = [(0.24, 0.25, 0.26), (0.12, 0.26, 0.52), (0.85, 0.70, 0.10), (0.36, 0.23, 0.14)]  # residual, paper, packaging, organic
             u = c + side * (w / 2 + 1.5)
             for i in range(int(r.integers(2, 5))):
@@ -2100,13 +2121,16 @@ def main():
     ap.add_argument("--observed", type=Path, help="folder with {tile}.json from tools/observe (optional): real window positions, "
                     "used for the houses of the streets named in its streets.json and for no others")
     ap.add_argument("--observed-streets", type=Path, help="another list of streets than <observed>/streets.json")
+    ap.add_argument("--districts", type=Path, default=here.resolve().parents[1] / "regions/de-0211-duesseldorf/content/districts.json", help="outlines of the districts (optional)")
+    ap.add_argument("--old-town", default="Altstadt", help="the district whose houses follow old_town.py; empty: none")
     ap.add_argument("--landmarks", type=Path, nargs="*", default=[], help="landmark folders (tools/bake/landmarks/build.py): "
                     "the buildings their manifest lists under `replaces` are left out completely")
     a = ap.parse_args()
     replaced = {i for d in a.landmarks for i in json.loads((d / "manifest.json").read_text())["replaces"]}
     ek, nk = (int(v) for v in a.state_tile.split("_"))
     t0 = time.time()
-    g = Generator(a.raw, ek, nk, a.facades, a.layers, a.overrides, a.observed, a.observed_streets)
+    g = Generator(a.raw, ek, nk, a.facades, a.layers, a.overrides, a.observed, a.observed_streets,
+                  old_town.district_outline(a.districts, a.old_town) if a.old_town and a.districts.exists() else None)
     g.analyse()
     log(f"  analysed at {time.time() - t0:.1f}s")
     if replaced:  # they stay in the list (other buildings refer to it by position) but are not built

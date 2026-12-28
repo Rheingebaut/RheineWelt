@@ -14,3 +14,16 @@ export function rangeFor(me: Pick<Me, 'x' | 'z' | 'mode' | 'speed'>, legs: reado
   for (const leg of legs.slice(0, 2)) for (const p of leg) range = Math.max(range, Math.hypot(p.x - me.x, p.z - me.z) * ROOM);
   return Math.min(RANGE.race, range);
 }
+
+/** Those within `reach` metres, the nearest first; if there is none, the nearest of all. The list is a city's, and this runs in every picture. */
+export function nearStops<T extends { x: number; z: number }>(stops: readonly T[], me: { x: number; z: number }, reach: number): T[] {
+  let nearest: T | null = null;
+  let least = Infinity;
+  const near: { s: T; d: number }[] = [];
+  for (const s of stops) {
+    const d = (s.x - me.x) ** 2 + (s.z - me.z) ** 2;
+    if (d < reach * reach) near.push({ s, d });
+    if (d < least) [least, nearest] = [d, s];
+  }
+  return near.length ? near.sort((a, b) => a.d - b.d).map((n) => n.s) : nearest ? [nearest] : [];
+}

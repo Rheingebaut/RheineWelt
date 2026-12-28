@@ -120,6 +120,15 @@ ${M} .pm-mark .note { margin: 0; }
   ${M} :is(.pm-race, .pm-car) { flex-wrap: wrap; row-gap: 5px; }
   ${M} :is(.pm-race, .pm-car) .pm-main { flex: 1 0 100%; order: -1; }
   ${M} .pm-kind, ${M} .pm-where { flex: 1; text-align: left; }
+  /* races: the place beside the name, one line of figures with their words before them, all kinds in one row */
+  ${M} .pm-race { padding: 6px 14px 7px; row-gap: 2px; column-gap: 12px; }
+  ${M} .pm-race .pm-main { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 10px; }
+  ${M} .pm-race small { font-size: 14px; }
+  ${M} .pm-race :is(.pm-far, .pm-best, .pm-prize) { display: flex; align-items: baseline; gap: 5px; width: auto; font-size: 16px; white-space: nowrap; }
+  ${M} .pm-race .pm-prize small { display: none; }
+  ${M} .pm-race .pm-kind { font-size: 16px; }
+  ${M} .pm-tabs:has(> :nth-child(7)) { gap: 3px; margin-bottom: 10px; }
+  ${M} .pm-tabs:has(> :nth-child(7)) .pm-tab { padding: 6px 5px 7px; font-size: 14px; }
 }
 
 /* ---- car radio (src/audio/panel.ts) */
@@ -155,6 +164,8 @@ ${ALL} .pm-keys kbd { margin-right: 10px; background: ${LAND}; color: ${INK}; }
 
 /* a narrow window: smaller, and in two lines if it must, so that it stays off the river */
 @media (max-width: 1180px) {
+  ${M} .pm-page { right: 24px; padding: 20px 10px 0 22px; }
+  ${M} .pm-title { font-size: 40px; margin-bottom: 14px; }
   ${ALL} .pm-keys { flex-wrap: wrap; justify-content: flex-end; gap: 4px 12px; padding: 6px 14px 7px; border-radius: 20px; font-size: 15px; }
   ${M} .pm-keys { bottom: 14px; max-width: calc(100% - 500px); box-sizing: border-box; }
   ${ALL} .pm-keys kbd { margin-right: 6px; padding: 0 6px 1px; }
@@ -172,7 +183,7 @@ ${ALL} .pm-keys kbd { margin-right: 10px; background: ${LAND}; color: ${INK}; }
 #ui #start .pm-loading { position: fixed; left: 510px; right: 60px; bottom: 100px; color: ${LAND}; }
 #ui #start .pm-percent { ${HEADING} font-size: 56px; font-variant-numeric: tabular-nums; }
 #ui #start .pm-percent b { font-weight: 500; font-size: 150px; }
-#ui #start .pm-load { height: 16px; margin-top: 18px; border-radius: 99px; overflow: hidden; background: ${RIVER}; }
+#ui #start .pm-load { height: 16px; margin-top: 18px; border-radius: 99px; overflow: hidden; background: ${land(0.3)}; } /* light enough to be seen while it is empty */
 #ui #start .pm-load i { display: block; height: 100%; border-radius: 99px; background: ${ACCENT}; transform: scaleX(0); transform-origin: 0 0; }
 #ui #start .status { position: fixed; left: 510px; right: 60px; bottom: 54px; margin: 0; font-size: 21px; color: ${LAND}; opacity: 1; }
 #ui #start .status.error { bottom: 100px; font-size: 25px; color: ${LOSS}; overflow-wrap: anywhere; }

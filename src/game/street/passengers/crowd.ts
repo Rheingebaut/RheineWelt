@@ -1,15 +1,19 @@
 // People in the vehicles: on the seats of the bus he drives, as many as his board says; in the traffic heads and shoulders
 // at the windows of buses, trams and trains, a driver and now and then a fare in the taxis. The town's own figures,
 // frozen as they sit; each look is drawn all at once.
-// The windows of buses and trams are dark and closed: whoever sits there is pressed flat and lies on the pane.
+// The windows of trams are dark and closed: whoever sits there is pressed flat and lies on the pane. In a bus they sit on its seats.
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { frozen } from '../../../people/frozen';
 import type { FigureLibrary } from '../../../people/library';
 import { Bus } from '../../../traffic/bus';
 import type { Vehicle } from '../../../traffic/sim';
-import { farBuses } from '../../../traffic/stock/buses';
+import { busSeats, farBuses } from '../../../traffic/stock/buses';
 import { LENGTH, type Part, type PartId, type Stock } from '../../../traffic/stock/parts';
+import { hasBody } from '../../../vehicles/bodies';
+import { FINE_DRIVER, FINE_SEATS } from '../../../vehicles/bodies/bus';
 import { REAR } from '../../../vehicles/truck';
+import { seatsBehind } from '../../../traffic/stock/tram-models';
 import { SHAPES } from '../../../traffic/stock/view';
 
 const LOOKS = ['man_denim', 'woman_coat', 'man_office', 'woman_pink', 'man_senior', 'woman_senior', 'man_red', 'woman_leather'] as const;
@@ -28,7 +32,11 @@ const FLAT = 0.07;
 const APART = 0.8;
 /** Seen through dark glass, by day and against the light inside. */
 const BEHIND = { day: new THREE.Color(0.3, 0.32, 0.34), night: new THREE.Color(0.5, 0.4, 0.27) };
+/** On the seats of a tram whose windows are clear: the glass before them darkens by itself. */
+const THROUGH = { day: new THREE.Color(0.8, 0.8, 0.8), night: new THREE.Color(1.6, 1.3, 0.95) };
 const INSIDE = { day: new THREE.Color(0.8, 0.8, 0.8), night: new THREE.Color(0.35, 0.35, 0.4) };
+/** On the seats of a bus in the street, under its roof by day, under its lamps by night. */
+const SEATED = { day: new THREE.Color(0.42, 0.43, 0.45), night: new THREE.Color(2.6, 2.1, 1.45) };
 /** Feet of driver and fares in a taxi (car_taxi). */
 const TAXI_SEATS = [{ x: -0.36, z: -0.2 }, { x: 0.37, z: 0.78 }, { x: -0.37, z: 0.78 }] as const;
 const TAXI_FEET = 0.0;
@@ -48,13 +56,14 @@ interface Seat {
 }
 const FLOOR = 0.4;
 export function seatsOf(kind: string, rearFrom: number): Seat[] {
-  const seats: Seat[] = [];
+  const fine = kind === 'bus_12m' && hasBody(kind);
+  const seats: Seat[] = fine ? FINE_SEATS.map((s) => ({ ...s, rear: false, stands: false })) : [];
   const aisle: Seat[] = [];
   for (const { rear, from, to, doors, axles } of ROWS[kind] ?? []) {
     const first = Number.isNaN(from) ? rearFrom : from;
     for (let z = first; z < to; z += 0.8) {
       for (const side of [-1, 1]) {
-        if (side > 0 && doors.some((d) => Math.abs(z - d) < 1)) continue;
+        if (fine || (side > 0 && doors.some((d) => Math.abs(z - d) < 1))) continue;
         const y = axles.some((q) => Math.abs(q - z) < 0.83) ? 0.56 : 0.38;
         for (const x of [0.98, 0.54]) seats.push({ rear, x: side * x, y, z: z - 0.02, stands: false });
       }
@@ -237,7 +246,7 @@ export class Crowd {
     if (all.length) {
       this.frustum.setFromProjectionMatrix(this.w.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
       for (const v of sim.vehicles) {
-        if (v instanceof Bus) this.fill(v, v.parts, camera, night, true);
+        if (v instanceof Bus) this.fill(v, v.parts, camera, night, true, undefined, coach);
         else if (v.kind.id === 'car_taxi' && !v.hidden) this.taxi(v, camera, night);
       }
       for (const t of trains()) this.fill(t, t.parts, camera, night, false, own?.tram === t ? own.people : undefined, coach);
@@ -282,6 +291,22 @@ export class Crowd {
         });
         continue;
       }
+      const bus = part.id === 'bus' && hasBody('bus_12m') ? { seats: FINE_SEATS, driver: FINE_DRIVER } : busSeats[part.id];
+      if (bus) {
+        const light = SEATED[night ? 'night' : 'day'];
+        if (bus.driver) this.put(this.whole, dice(seed, 700), bus.driver.x, bus.driver.y, bus.driver.z, 0, 1, light);
+        bus.seats.forEach((at, k) => {
+          if (dice(seed, from + k) < share) this.put(this.whole, dice(seed, from + k + 100), at.x, at.y, at.z, 0, 1, light);
+        });
+        continue;
+      }
+      const inside = road ? null : seatsBehind(part, camera.position);
+      if (inside) {
+        inside.forEach((at, k) => {
+          if (at.driver ? part === parts[0] : dice(seed, from + k + 500) < share) this.put(this.whole, dice(seed, from + k + 600), at.x, at.y, at.z, at.way > 0 ? Math.PI : 0, 1, THROUGH[night ? 'night' : 'day']);
+        });
+        continue;
+      }
       places.forEach((at, k) => {
         if (dice(seed, from + k) >= share) return;
         // in a bus all look ahead, in a tram some the other way
@@ -313,19 +338,6 @@ export class Crowd {
     const fares = [0.45, 0.8].filter((r) => dice(seed, 999) > r).length;
     for (let i = 0; i <= fares; i++) this.put(this.whole, dice(seed, i), TAXI_SEATS[i]!.x, TAXI_FEET, TAXI_SEATS[i]!.z, 0, 1, INSIDE[night ? 'night' : 'day']);
   }
-}
-
-/** The shape of a figure as its joints hold it now. */
-function frozen(mesh: THREE.SkinnedMesh): THREE.BufferGeometry {
-  const g = mesh.geometry.clone();
-  const was = g.getAttribute('position');
-  const [at, data] = [new THREE.Vector3(), new Float32Array(was.count * 3)];
-  for (let i = 0; i < was.count; i++) mesh.applyBoneTransform(i, at.fromBufferAttribute(was, i)).applyMatrix4(mesh.matrixWorld).toArray(data, i * 3);
-  g.setAttribute('position', new THREE.BufferAttribute(data, 3));
-  for (const name of ['skinIndex', 'skinWeight', 'tangent']) g.deleteAttribute(name);
-  g.morphAttributes = {};
-  g.computeVertexNormals();
-  return g;
 }
 
 /** Only what is above `y`. */

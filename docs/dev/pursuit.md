@@ -17,7 +17,7 @@ police", and `chase()` returns false: say that it cannot start.
 |---|---|
 | `available` | the police are switched on |
 | `state()` | `stage` 0 to 5, `phase`, `searching` (they have lost him, the lamps blink), `seen`, `unseenFor` (seconds), `searchLeft` (seconds or null) |
-| `seen()` | "am I seen": an officer, a patrol car or the helicopter has eyes on the player right now. A glimpse of less than 0.4 to 1 second does not count |
+| `seen()` | "am I seen": an officer, a patrol car or the helicopter has eyes on the player right now. A glimpse of less than 0.4 to 1 second does not count. How far they see depends on light and weather (`sight.ts`): thick fog and a downpour shorten it to 25 m from a car and 15 m on foot; snow and common rain do not. The cones on the radar have that length |
 | `report(deed, at?)` | the player did something, at his place or at `at`. It only counts when somebody notices: returns false when nobody did. The deeds are the keys of `DEEDS` in `rules.ts` |
 | `addAerger(delta, reason)` | changes Ärger and writes the reason (German, as spoken) into the Akte. No police come of it |
 | `chase(options)` | starts an arranged chase (below). False when one is running already or the police are off |
@@ -56,6 +56,24 @@ pursuit.endChase();
 - Escaping works by the normal rules: 5 seconds out of sight, then the search has to run empty.
   How long, how wide and with how many cars is the table `STARS` in `rules.ts`, one row for each star.
 - Whatever was running before is dropped when the chase begins, and nothing of it comes back.
+
+## The note: what they look for
+
+"Gesucht: Kombi, dunkelblau" (`Note` in `rules.ts`) is what the police saw last, one thing at a time: the vehicle with its
+colour, or on foot the person ("Person zu Fuß, dunkler Kapuzenpulli"). The words come from `describe.ts`: the kind from
+`src/vehicles/kinds.ts`, the colour read off the paint of the vehicle as it is drawn, so every colour and every respray has
+one. In a tram, train or bus of the traffic it is that (`Street.aboard`). Each vehicle has a plate of its own; it gets on
+the note after two seconds right behind him.
+
+The search goes by the note (`Recognition`):
+
+- Who looks like the note is known at once, as always. A plate on the note counts from 15 m.
+- Who changes the vehicle, its colour or gets out **before their eyes** stays known, and the note changes with him.
+- After a change **nobody saw** (out of sight for a second or more) he is taken for somebody else. They know him after
+  4 seconds in view, 2 within 12 m; a look that is broken off is forgotten over 10 seconds. Meanwhile the search time runs
+  on, and the panel says "Sie schauen genauer hin". Then the note names what they see.
+- A deed in front of them, running into somebody, or touching their car gives him away at once.
+- Being held or boxed in during a chase counts as before.
 
 ## One star
 
@@ -99,11 +117,12 @@ verstecken" appears by itself. It only helps when nobody sees the player go in.
 ## Shots at tyres and the arrest
 
 - **Tyres (`shots.ts`, switch `tyreShots`):** from four stars on a patrol car behind him, or an officer in the road, aims for
-  1.5 seconds and fires at the nearest wheel, 7 to 45 m away. Nobody may be within 3 m of the line. A hit is `flat` in the
+  1.2 seconds and fires at the nearest wheel, 5 to 50 m away; the first time 2.5 seconds after the fourth star. Nobody may be within 3 m of the line. A hit is `flat` in the
   damage record (`src/crash/rules.ts`), so it is saved and repaired like a dent; what it does to the drive is `FLAT` in
   `src/player/car.ts`. After two flat tyres they stop.
 - **Arrest (`arrest.ts`, switch `arrest`):** caught from three stars on without giving up. He comes out of the nearest station
-  in `regions/<id>/content/police/stations.json` (or the place `polizeiwache`) five hours later, on foot. His own car, or
+  in `regions/<id>/content/police/stations.json` five hours later, on foot: a point on the pavement before a door, off the road
+  and away from the rings of jobs. For three minutes no patrol makes its round. His own car, or
   that of a running job, waits on the place `abschlepp-stellplatz` until it is bought out; a taken one is gone. Below three
   stars, after giving up, and with the switch off, it is the talk with the officer as before.
 

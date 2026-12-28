@@ -47,24 +47,27 @@ export interface Room {
   load?: number;
 }
 
+const FINE = isOn('cabinLook');
+const BRIGHT = FINE && isOn('brightCabins');
 const std = (color: number, roughness: number, stuff: Stuff = 'plastic'): THREE.MeshStandardMaterial => roomLight(new THREE.MeshStandardMaterial({ color, roughness }), stuff);
 const DIAL = std(0x08090a, 0.35, 'plain');
 /** Slats, knobs and rings. */
-const FRAME = isOn('cabinLook') ? std(0x393c41, 0.55, 'plain') : MAT.frame;
+const FRAME = FINE ? std(0x393c41, 0.55, 'plain') : MAT.frame;
 const PRINT = new THREE.MeshStandardMaterial({ color: 0xd4d8da, roughness: 0.6, emissive: 0xd4d8da, emissiveIntensity: 0.06 });
 const NEEDLE = new THREE.MeshStandardMaterial({ color: 0xd0301c, roughness: 0.6, emissive: 0xd0301c, emissiveIntensity: 0.15 });
-const LEATHER = std(0x2e2f33, 0.5, 'leather');
+const LEATHER = std(BRIGHT ? 0x302d2a : 0x2e2f33, 0.5, 'leather');
 /** Lighter than they look: under the roof little light is left. */
-const BOARD = std(0x3f4146, 0.7);
-const PANEL = std(0x5b5c61, 0.85);
-const DARK_PANEL = std(0x3a3b40, 0.85);
+const BOARD = std(BRIGHT ? 0x242220 : FINE ? 0x232325 : 0x3f4146, 0.7);
+const PANEL = std(BRIGHT ? 0x6e5c4a : FINE ? 0x5a5149 : 0x5b5c61, 0.85);
+const DARK_PANEL = std(BRIGHT ? 0x4f3b2f : FINE ? 0x3d2f29 : 0x3a3b40, 0.85);
 /** The boards of small cars, sports cars and vans. */
-const BOARDS = { saloon: BOARD, small: std(0x4b4f58, 0.8), sport: std(0x2b2c30, 0.75), van: std(0x55534f, 0.85) };
+const BOARDS = { saloon: BOARD, small: std(FINE ? 0x2a2b2d : 0x4b4f58, 0.8), sport: std(FINE ? 0x1a1a1b : 0x2b2c30, 0.75), van: std(FINE ? 0x35332f : 0x55534f, 0.85) };
+const THREAD = std(0xa89a80, 0.9, 'plain');
 const CARPET = std(0x34363a, 1, 'carpet');
 export const ALUMINIUM = new CarMetal({ color: 0x9a9da0, roughness: 0.34, metalness: 0.85 });
 export const WOOD = std(0x4a2712, 0.28, 'wood');
 const HARNESS = std(0x9c1b18, 0.8, 'weave');
-export const TAN = std(0xa58c68, 0.8, 'leather');
+export const TAN = std(BRIGHT ? 0xa8642f : FINE ? 0x8f5a32 : 0xa58c68, 0.8, 'leather');
 /** Roof and pillars of every cabin: one calm dark grey cloth. A light one filled a third of the view from the seat. */
 export const LINING = roomLight(new THREE.MeshStandardMaterial({ name: 'interior', color: 0x5c5d60, roughness: 1, side: THREE.DoubleSide }), 'knit');
 
@@ -85,6 +88,31 @@ export function sheet(rows: readonly (readonly V3[])[], flip = false): THREE.Buf
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
   return toCreasedNormals(g, 0.6);
+}
+
+/** A sewn seam along a line: flat stitches, a hair above it. */
+function seam(line: readonly V3[], up = 0.0012): THREE.BufferGeometry {
+  const p: number[] = [];
+  const [a, d, at] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  let next = 0;
+  for (let i = 0; i + 1 < line.length; i++) {
+    a.set(...line[i]!);
+    d.set(...line[i + 1]!).sub(a);
+    const long = d.length();
+    d.divideScalar(long || 1);
+    const out = new THREE.Vector3(-d.z, 0, d.x).normalize().multiplyScalar(0.0008);
+    if (Math.abs(d.x) < Math.abs(d.z) ? out.x > 0 : out.z < 0) out.negate();
+    for (; next + 0.0065 < long; next += 0.0105) {
+      const [m, n] = [at.copy(a).addScaledVector(d, next).setY(at.y + up).clone(), at.copy(a).addScaledVector(d, next + 0.0065).setY(at.y + up).clone()];
+      const [m1, m2, n1, n2] = [m.clone().add(out), m.clone().sub(out), n.clone().add(out), n.clone().sub(out)];
+      const flip = n1.clone().sub(m1).cross(m2.clone().sub(m1)).y < 0;
+      for (const v of flip ? [m1, m2, n1, n1, m2, n2] : [m1, n1, m2, n1, n2, m2]) p.push(v.x, v.y, v.z);
+    }
+    next = Math.max(0, next - long);
+  }
+  const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+  g.computeVertexNormals();
+  return g;
 }
 
 /** A cushion lying on its back, its soft side up: `w` × `l` × `h`; the sides stand `bolster` higher, the middle has `pleats` seams. */
@@ -180,6 +208,9 @@ export function buildCabin(s: Sketch, o: Room, z0: number, z1: number, k: Bend, 
     ? [strip[3]!, row(() => zf - 0.05, () => top - 0.17), row(() => zf - 0.09, () => top - 0.2), row((_, __, f) => f + 0.06, () => top - deep)]
     : [strip[3]!, row(() => zf - 0.045, () => top - 0.145), row(() => zf - 0.012, () => top - 0.168), row(() => zf - 0.018, () => top - 0.255), row(() => zf - 0.05, () => top - 0.3), row((_, __, f) => f + 0.08, () => top - deep)];
   s.add(dash, sheet(upper, true)).add(dash, sheet(board, true)).add(accent ?? dash, sheet(strip, true)).add(race ? dash : lower, sheet(below, true));
+
+  const sewn = FINE && !race && (family === 'saloon' || family === 'sport');
+  if (sewn) s.add(THREAD, seam(upper[3]!));
 
   // ---- dials: rings, marks and needles under the hood
   const [dy, dz, tilt] = [sy + 0.066, zf - 0.062, -0.2];
@@ -354,6 +385,7 @@ export function buildCabin(s: Sketch, o: Room, z0: number, z1: number, k: Bend, 
     s.add(lower, sheet(plain, x < 0));
     s.add(race ? lower : cloth, sheet([plain[8]!, col((z) => ledge(z) - 0.062, () => 0.012)], x < 0));
     s.add(race ? lower : dash, sheet([col((z) => ledge(z) - 0.062, () => 0.012), col((z) => ledge(z) - 0.056, () => 0.022), col((z) => ledge(z) - 0.008, () => 0.026), col(ledge, () => 0.018), col(ledge, () => -0.03)], x < 0));
+    if (sewn) s.add(THREAD, seam(col((z) => ledge(z), () => 0.006)));
     if (race) {
       s.box(HARNESS, [0.006, 0.02, 0.16], [x * (wide(sz + 0.2) - 0.008), arm, sz + 0.2]);
       continue;
@@ -401,7 +433,7 @@ export function buildCabin(s: Sketch, o: Room, z0: number, z1: number, k: Bend, 
       s.add(mat, laid(pad(0.25, 0.12, 0.085, 0.008, 0, 0.035), [at, hip + 0.6, rear + 0.085], Math.PI / 2 - 0.2));
     }
     if (o.load) s.box(CARPET, [w * 1.8, 0.03, o.load - rear - 0.1], [0, hip + 0.1, (o.load + rear + 0.1) / 2]);
-    else s.box(LEATHER, [w * 1.9, 0.02, Math.max(0.1, z1 - rear - 0.2)], [0, belt(rear) - 0.03, (z1 + rear) / 2]);
+    else s.box(LEATHER, [Math.min(w * 1.9, 2 * wide(z1 - 0.1) + 0.12), 0.02, Math.max(0.1, z1 - rear - 0.2)], [0, Math.min(belt(rear), belt(z1) + 0.06) - 0.03, (z1 + rear) / 2]);
   } else s.box(race ? MAT.dullSteel : LEATHER, [w * 1.85, race ? 0.56 : 0.4, 0.05], [0, race ? floor + 0.28 : hip + 0.1, sz + 0.96], [0.2, 0, 0], 0.01, 1);
 
   // ---- roof, pillars and the frames of the windows from inside: the glasshouse once more, a finger's width smaller
@@ -418,7 +450,7 @@ export function buildCabin(s: Sketch, o: Room, z0: number, z1: number, k: Bend, 
     });
     const head = k(0, 0.94, 0);
     if (head[1] > sy + 0.3) {
-      s.box(isOn('cabinLook') ? MAT.darkGlass : DIAL, [0.21, 0.052, 0.02], [0, head[1] - 0.055, head[2] + 0.055], [0.12, sx < 0 ? 0.25 : -0.25, 0], 0.01, 3).tube(LEATHER, [0, head[1] - 0.04, head[2] + 0.045], [0, head[1] - 0.004, head[2] + 0.02], 0.006, 6);
+      s.box(MAT.darkGlass, [0.21, 0.052, 0.02], [0, head[1] - 0.055, head[2] + 0.055], [0.12, sx < 0 ? 0.25 : -0.25, 0], 0.01, 3).tube(LEATHER, [0, head[1] - 0.04, head[2] + 0.045], [0, head[1] - 0.004, head[2] + 0.02], 0.006, 6);
       if (!race && k(0, 1, 0.3)[1] > head[1]) for (const x of [-1, 1]) {
         const v = k(x * 0.48, 1, 0.07);
         s.box(LINING, [0.34, 0.012, 0.14], [v[0], v[1] - 0.032, v[2] + 0.05], [0.12, 0, 0]);

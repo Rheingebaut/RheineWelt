@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { RoadNetwork } from '../../src/world/roads';
 import { Lanes } from '../../src/traffic/lanes';
 import { Cab } from '../../src/traffic/rails/cab';
+import { LineJob } from '../../src/game/street/jobs/line';
+import { Lever } from '../../src/traffic/rails/lever';
 import data from '@region/content/traffic/rails/lines.json';
 import type { RailLine } from '../../src/traffic/rails/path';
 import { RailRuns } from '../../src/traffic/rails/runs';
@@ -12,11 +14,12 @@ import { TrafficSim, type Surroundings } from '../../src/traffic/sim';
 const DT = 1 / 30;
 /** Benrath S towards the depot, with one stop after it: the shortest whole turn. */
 const LINES = (data.lines as unknown as RailLine[]).filter((l) => l.kind === 'tram');
+const S6 = (data.lines as unknown as RailLine[]).filter((l) => l.kind === 'sbahn');
 
 /** The tram of a line at one of its stops, the player beside it. */
 function standing(to: string, name: string) {
   const sim = new TrafficSim(new Lanes(new RoadNetwork([]), { x0: -9000, x1: 9000, z0: -9000, z1: 9000 }), [], () => 0, new Set(), () => 0.5);
-  const line = LINES.find((l) => l.to === to)!;
+  const line = [...LINES, ...S6].find((l) => l.to === to)!;
   const runs = new RailRuns(sim, [line], () => true, () => 0.1);
   const track = runs.tracks[0]!;
   const at = { x: 0, z: 0, y: 0 as number | null };
@@ -53,6 +56,9 @@ describe('the cab of tram 701', () => {
     const beside = { x: b.x + Math.cos(b.heading) * 3, z: b.z - Math.sin(b.heading) * 3 };
     expect(cab.offer(beside.x, beside.z)).toBe(train);
     expect(cab.offer(b.x + 15, b.z + 15)).toBeNull();
+    // from the street above its tunnel nobody gets in
+    expect(cab.offer(beside.x, beside.z, train.parts[0]!.y + 0.9)).toBe(train);
+    expect(cab.offer(beside.x, beside.z, train.parts[0]!.y + 7)).toBeNull();
     for (let i = 0; i < 20 / DT && train.v < 1; i++) step();
     expect(train.v).toBeGreaterThan(0.5);
     expect(cab.offer(train.x, train.z)).toBeNull();
@@ -282,5 +288,135 @@ describe('the cab of tram 701', () => {
     const plan = runs.trackOf(train)!.plans.find((p) => p.formation === train.formation)!;
     expect(plan.stops.some((p) => Math.abs(p.s - (train.end + mark.s)) < 0.01)).toBe(true);
     expect(mark.due).toBeGreaterThan(15);
+  });
+});
+
+describe('the cab of the S-Bahn', () => {
+  const taken = (to: string, name: string) => {
+    const s = standing(to, name);
+    s.cab.enter(s.train);
+    return s;
+  };
+
+  it.each(['Essen', 'Köln'])('towards %s from Benrath two stops on: at the mark, the doors at the platform only, near the timetable', (to) => {
+    const { cab, train, step } = taken(to, 'Düsseldorf-Benrath');
+    const turn = cab.turns()[0]!;
+    expect([turn.ref, turn.mode, turn.stops[0]!.side]).toEqual(['S6', 'sbahn', 'left']);
+    cab.begin(turn);
+    expect(cab.doors(false, 'left')).toBe(true);
+    let [t, top] = [0, 0];
+    for (const stop of turn.stops.slice(1, 3)) {
+      for (; t < 900 && !(cab.speed() < 0.1 && Math.abs(cab.way() - stop.s) < 3); t += DT) {
+        step(lever(cab, stop.s));
+        top = Math.max(top, cab.speed());
+        expect(cab.gauge()!.guard).toBeNull();
+      }
+      const front = train.path.spot(train.end);
+      expect(Math.hypot(front.x - stop.x, front.z - stop.z), stop.name).toBeLessThan(3.5);
+      expect(t - stop.due!, `${stop.name}: ${t.toFixed(0)} s, planned ${stop.due!.toFixed(0)} s`).toBeLessThan(30);
+      const wrong = stop.side === 'left' ? 'right' : 'left';
+      expect(cab.doors(true, wrong)).toBe(false);
+      expect(cab.doors(true, stop.side)).toBe(true);
+      for (let k = 0; k < 15 / DT; k++, t += DT) step();
+      expect(cab.doors(false, stop.side)).toBe(true);
+      for (let k = 0; k < 2 / DT; k++, t += DT) step();
+    }
+    expect(top).toBeGreaterThan(24);
+    // the first doors one sees from the cab are those of the first coach, behind the engine if that is in front
+    expect(cab.doorsBehind()![0]).toBeGreaterThan(to === 'Köln' ? 18 : 2);
+  });
+
+  it('taken over at a stop, the job shuts the doors though the next platform is on the other side', () => {
+    const { cab, step } = taken('Essen', 'Düsseldorf-Benrath');
+    const turn = cab.onward()!;
+    expect(turn.stops[0]!.side).toBe('right');
+    const said: string[] = [];
+    const job = new LineJob(turn, cab, { pay: () => {}, say: (t) => said.push(t) }, () => 0.5, true);
+    for (let i = 0; i < 4 / DT; i++) step();
+    expect(cab.doorState()).toBe('closed');
+    for (let i = 0; i < 300 / DT && job.at === 0; i++) {
+      step(cab.waits() ? -1 : lever(cab, turn.stops[0]!.s));
+      job.update(DT, { x: 0, z: 0, riding: false, speed: cab.speed(), heading: 0, air: false, hit: 0 });
+    }
+    expect(said.some((t) => t.startsWith('Düsseldorf-Reisholz: ') && t.includes('steigen'))).toBe(true);
+    expect([job.at, job.served]).toEqual([1, 1]);
+  });
+
+  it('full power all the way: it brakes by itself where it is too fast, and stops before the track ends', () => {
+    const { cab, train, step, env } = taken('Köln', 'Düsseldorf-Hellerhof');
+    env.sees = () => true;
+    cab.doors(false, 'left');
+    let [over, guards] = [0, new Set<string>()];
+    for (let i = 0; i < 240 / DT; i++) {
+      step(1);
+      const limit = train.path.points[train.path.index(train.end)]!.speed;
+      const g = cab.gauge()!.guard;
+      if (g) guards.add(g);
+      over = Math.max(over, cab.speed() - limit);
+    }
+    expect(guards.has('end')).toBe(true);
+    expect(over).toBeLessThan(12);
+    expect(cab.speed()).toBe(0);
+    expect(train.path.length - train.end).toBeLessThan(12);
+  });
+
+  it('has signals along the whole track: red while a train is behind them, and over a red one it is stopped', () => {
+    const { cab, train, step, runs } = taken('Köln', 'Düsseldorf-Benrath');
+    const { signals } = runs.tracks[0]!;
+    expect(signals.length).toBeGreaterThan(15);
+    signals.slice(1).forEach((s, i) => expect(s.s - signals[i]!.s).toBeGreaterThan(60));
+    const next = signals.find((s) => s.s > train.end)!;
+    expect(next.light()).toBe('green');
+    expect(cab.redAhead()).toEqual([]);
+    const { formation } = train;
+    const other = new Train(train.line, formation, train.path, next.s + 160, { line: 'S6', to: 'Köln', stops: [] });
+    runs.tracks[0]!.runs.unshift({ plan: runs.tracks[0]!.plans[0]!, t: 0, train: other });
+    expect(next.light()).toBe('red');
+    expect(cab.redAhead()).toEqual([next]);
+    expect(cab.gauge()!.light).toMatchObject({ colour: 'red' });
+    cab.doors(false, 'left');
+    let guard = false;
+    for (let i = 0; i < 120 / DT && !(guard && cab.speed() === 0); i++) {
+      step(train.end < next.s ? 0.4 : 1);
+      guard ||= cab.gauge()!.guard === 'signal';
+    }
+    expect(guard).toBe(true);
+    expect(cab.speed()).toBe(0);
+    expect(train.end).toBeLessThan(next.s + 150);
+    expect(cab.ranRed()).toBe(true);
+    // afterwards he may drive on
+    runs.tracks[0]!.runs.shift();
+    for (let i = 0; i < 10 / DT; i++) step(1);
+    expect(cab.speed()).toBeGreaterThan(3);
+  });
+});
+
+describe('the lever', () => {
+  const run = (l: Lever, seconds: number, forward: number): number => {
+    let out = 0;
+    for (let i = 0; i < seconds * 60; i++) out = l.update(1 / 60, forward);
+    return out;
+  };
+  it('goes notch by notch and stays where it is; from power straight to the brake, from the brake first to the middle', () => {
+    const l = new Lever();
+    for (let i = 1; i <= 3; i++) {
+      run(l, 0.1, 1);
+      expect(run(l, 1, 0)).toBe(i / 4);
+    }
+    expect(run(l, 1, 1)).toBe(1);
+    expect(l.words()).toBe('Fahren 4');
+    run(l, 0.1, 0);
+    expect(run(l, 0.1, -1)).toBe(-0.25);
+    expect(run(l, 1, -1)).toBe(-1);
+    run(l, 0.1, 0);
+    expect(run(l, 0.1, 1)).toBe(0);
+    expect(l.words()).toBe('Rollen');
+  });
+  it('follows a trigger that is pressed halfway, and lets go with it', () => {
+    const l = new Lever();
+    expect(run(l, 0.5, 0.6)).toBe(0.6);
+    expect(run(l, 0.5, 1)).toBe(1);
+    expect(run(l, 0.1, 0)).toBe(0);
+    expect(run(l, 0.5, -0.3)).toBe(-0.3);
   });
 });

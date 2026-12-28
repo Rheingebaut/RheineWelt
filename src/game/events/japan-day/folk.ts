@@ -13,28 +13,29 @@ const swing = (t: number): number => (t < 0.55 ? Math.sin((t / 0.55) * (Math.PI 
 /**
  * Nobody among the visitors ever lifts a straight arm, forwards or upwards, not even on the way from one pose to the next: an arm that
  * comes up to the shoulder is bent at the elbow by more than a right angle, and both arms do the same. The elbow stays well below the
- * shoulder: with the elbow as high as the shoulder even a bent arm looks straight from behind. Kept by tests/unit/japan-day/poses.test.ts. Only the drummers on the stage (`stage`) raise their sticks high, as such drummers do.
+ * shoulder, and the finger tips no higher than the chin: from behind, a head or a neighbour hides one of two raised hands, and what is left
+ * is a single one held up. Kept by tests/unit/japan-day/poses.test.ts. Only the drummers on the stage (`stage`) raise their sticks high, as such drummers do.
  */
 export const MOVES: Readonly<Record<string, Move>> = {
-  /** Holds a telephone before the eyes with both hands, elbows low. */
+  /** Holds a telephone before the chest with both hands, elbows at the ribs. */
   phone: { clip: 'idle', seconds: 1.5, there: true, arms: (aim, t) => both((k, side) => {
-    aim(`${side}_UpperArm`, k * 0.3, -0.5 + 0.02 * s(t), -0.74);
-    aim(`${side}_Forearm`, k * -0.32, 1, 0.03 * s(t, 2));
+    aim(`${side}_UpperArm`, k * 0.3, -0.82 + 0.02 * s(t), -0.5);
+    aim(`${side}_Forearm`, k * -0.45, 0.58, -0.65 + 0.03 * s(t, 2));
   }) },
-  /** Camera with both hands before the face, elbows low. */
+  /** Camera with both hands under the chin, its screen towards the face, elbows at the ribs. */
   camera: { clip: 'idle', seconds: 1.5, there: true, arms: (aim, t) => both((k, side) => {
-    aim(`${side}_UpperArm`, k * 0.32, -0.56 + 0.02 * s(t), -0.7);
-    aim(`${side}_Forearm`, k * -0.5, 0.95, -0.1);
+    aim(`${side}_UpperArm`, k * 0.3, -0.82 + 0.02 * s(t), -0.5);
+    aim(`${side}_Forearm`, k * -0.52, 0.62, -0.6);
   }) },
-  /** Both hands before the mouth. */
+  /** Both hands at the chin. */
   gasp: { clip: 'idle', seconds: 1.5, there: true, arms: (aim, t) => both((k, side) => {
-    aim(`${side}_UpperArm`, k * 0.3, -0.55 + 0.04 * s(t), -0.75);
-    aim(`${side}_Forearm`, k * -0.5, 0.8, -0.1);
+    aim(`${side}_UpperArm`, k * 0.3, -0.78 + 0.03 * s(t), -0.55);
+    aim(`${side}_Forearm`, k * -0.55, 0.64, -0.5);
   }) },
-  /** Glad: both fists beside the chin, elbows low. */
+  /** Glad: both fists together before the chest, with a small hop. */
   joy: { clip: 'idle', seconds: 1.6, arms: (aim, t) => both((k, side) => {
-    aim(`${side}_UpperArm`, k * 0.66, -0.62 + 0.08 * s(t, 2), -0.32);
-    aim(`${side}_Forearm`, k * -0.08, 1, -0.08 + 0.08 * s(t, 2, 0.1));
+    aim(`${side}_UpperArm`, k * 0.3, -0.9 + 0.03 * s(t, 2), -0.3);
+    aim(`${side}_Forearm`, k * -0.6, 0.42 + 0.1 * s(t, 2, 0.1), -0.65);
   }), up: (t) => 0.04 * Math.abs(s(t, 1)) },
   /** Something held upright before the chest: parasol, lantern, fan. */
   hold: { clip: 'idle', seconds: 1.5, there: true, arms: (aim, t) => {
@@ -57,8 +58,8 @@ export const MOVES: Readonly<Record<string, Move>> = {
   }) },
   /** Holds the child's feet. */
   carries: { clip: 'idle', seconds: 1.5, there: true, arms: (aim) => both((k, side) => {
-    aim(`${side}_UpperArm`, k * 0.45, -0.72, -0.5);
-    aim(`${side}_Forearm`, k * -0.45, 0.72, -0.5);
+    aim(`${side}_UpperArm`, k * 0.42, -0.8, -0.42);
+    aim(`${side}_Forearm`, k * -0.45, 0.64, -0.55);
   }) },
   /** At the big drum, first half the right stick, second half the left; the phase is set from outside, so that it falls on the beat. */
   taiko: { clip: 'idle', seconds: 2, stage: true, arms: (aim, t) => {
@@ -94,9 +95,18 @@ const sleeves = (sew: Sewing, paint: Paint, long: number): Sewing => {
   return sew;
 };
 const headband = (): Sewing => new Sewing('head').add(new THREE.TorusGeometry(0.108, 0.013, 5, 18), '#f3f0e8', [0, 0.165, 0.008], [Math.PI / 2 - 0.12, 0, 0], [0.96, 1.08, 1.5]).add(box(0.03, 0.09, 0.012), '#f3f0e8', [0.03, 0.12, 0.135], [0.35, 0, 0.35]).add(box(0.03, 0.09, 0.012), '#f3f0e8', [-0.02, 0.12, 0.135], [0.35, 0, -0.25]);
-const parasol = (paint: Paint, rib: Paint): Sewing => {
-  const sew = hand().add(new THREE.CylinderGeometry(0.011, 0.011, 0.95, 5), WOOD, [0, 0.4, 0]).add(new THREE.CylinderGeometry(0.02, 0.56, 0.2, 20, 1, true), paint, [0.02, 0.82, 0.02], [0.12, 0, 0.08]);
-  return sew.add(new THREE.CylinderGeometry(0.3, 0.345, 0.018, 20, 1, true), rib, [0.02, 0.815, 0.02], [0.12, 0, 0.08]).add(ball(0.03, 6), DARK, [0.02, 0.93, 0.02]);
+/**
+ * Paper parasol: cloth, a white cap in the middle and a white hem. No ring halfway down: the cloth slopes by 20 degrees, so that from a
+ * flatter look its far half is out of sight, and what is left of a ring is a crescent.
+ */
+const parasol = (paint: Paint, light: Paint): Sewing => {
+  const [top, edge, high] = [0.02, 0.56, 0.2];
+  const slope = (r: number): number => high / 2 - (high * (r - top)) / (edge - top);
+  /** A band of the cloth between two radii, a little above it. */
+  const band = (r1: number, r2: number): THREE.BufferGeometry => new THREE.CylinderGeometry(r1, r2, slope(r1) - slope(r2), 20, 1, true).translate(0, (slope(r1) + slope(r2)) / 2 + 0.006, 0);
+  const [at, turn] = [[0.02, 0.82, 0.02], [0.12, 0, 0.08]];
+  const sew = hand().add(new THREE.CylinderGeometry(0.011, 0.011, 0.95, 5), WOOD, [0, 0.4, 0]).add(band(top, edge).translate(0, -0.006, 0), paint, at, turn);
+  return sew.add(band(top, 0.15), light, at, turn).add(band(0.505, edge), light, at, turn).add(ball(0.03, 6), DARK, [0.02, 0.93, 0.02]);
 };
 
 export const WEAR: Readonly<Record<string, () => Sewing>> = {

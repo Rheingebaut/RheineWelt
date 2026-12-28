@@ -117,7 +117,7 @@ interface HeavyNumbers {
   driven?: 'front' | 'rear';
 }
 
-function heavy(n: HeavyNumbers): CarProfile {
+export function heavy(n: HeavyNumbers): CarProfile {
   const f = frame(n.mass, n.size, n.clear, n.com);
   const k = n.mass / 1200;
   return {
@@ -168,6 +168,11 @@ const lorry = heavy({
 const tipper = heavy({
   id: 'tipper', name: 'Kipper', mass: 11_000, size: [2.45, 2.4, 6.6], clear: 0.55, com: 0.85, radius: 0.48, track: 2, axles: [-1.95, 1.65],
   suspension: TRUCK_SPRINGS, grip: 0.82, pull: 28_000, power: 165_000, top: 90, stops: 5, lock: 0.7, lean: { roll: 0.1, pitch: 0.045 }, scaleKmh: 120, steeringWheel: [-0.6, 1.98, -2.52], bonnet: { x: 0, y: 2.25, z: -3.4 },
+});
+/** A pump engine with its water and its crew: heavy, high, strong brakes. In no list (src/vehicles/kinds.ts, STREET_KINDS). */
+export const LOESCHFAHRZEUG = heavy({
+  id: 'loeschfahrzeug', name: 'Löschfahrzeug', mass: 10_500, size: [2.48, 2.38, 7.8], clear: 0.45, com: 0.8, radius: 0.5, track: 2.1, axles: [-2.55, 1.6],
+  suspension: TRUCK_SPRINGS, grip: 0.9, pull: 30_000, power: 205_000, top: 105, stops: 6, lock: 0.72, lean: { roll: 0.12, pitch: 0.05 }, scaleKmh: 125, steeringWheel: [-0.62, 1.9, -3.25], bonnet: { x: 0, y: 2.2, z: -4 },
 });
 /** Only the front part; the rear part hangs on it (bus.ts). */
 const bus = heavy({

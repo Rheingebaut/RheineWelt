@@ -9,18 +9,36 @@ export interface DressingParts {
   borders?: boolean;
   /** Covers, drains, cracks, patches and leaves on the carriageways. */
   wear: boolean;
+  /** Tracks cut kerbs out of their way (switch `trackBed`). */
+  tracks?: boolean;
   /** Parked cars, and bicycles at stands and fences. */
   parked: boolean;
   /** Graves in the cemeteries (switch `graves`); not said = yes. */
   graves?: boolean;
   /** Weeds (switch `unkraut`). */
   weeds?: boolean;
+  /** Fewer and smaller weeds beside paving, drawn leaf by leaf (switch `realPavements`). */
+  fineWeeds?: boolean;
+  /** Garden paths are paved like the yard and the drive (switches `realPavements`, `cleanGround`). */
+  onePaving?: boolean;
   /** Paint on walls (switch `graffiti`). */
   graffiti?: boolean;
   /** Posters on pillars, shelters, lamp posts and walls (switch `posters`). */
   posters?: boolean;
+  /** Stop signs as the town had them (switch `stopSigns`); not said = the bare traffic sign 224. */
+  stops?: boolean;
   /** Gardens of the houses (switch `gaerten`). */
   gardens?: boolean;
+  /** Openings in the paving round street trees, with hoops (switch `treePits`). */
+  pits?: boolean;
+  /** Carports as models in place of the plain roofs on posts (switch `carports`). */
+  carports?: boolean;
+  /** Their beds in groups instead of rows (switch `gardenGroups`). */
+  groups?: boolean;
+  /** Street names on the post of a traffic sign beside them (switch `mouldedSigns`). */
+  sharePosts?: boolean;
+  /** Shelters with one poster case and a litter bin beside them (switch `mouldedShelters`). */
+  shelters?: boolean;
 }
 
 export const DRESSING = {
@@ -31,4 +49,4 @@ export const DRESSING = {
 };
 
 /** What is asked for at the start of the game. */
-export const dressingParts = (): DressingParts => ({ plots: DRESSING.plots, borders: !isOn('barriers'), wear: DRESSING.wear, parked: isOn('parkedCars'), graves: isOn('graves'), weeds: isOn('unkraut'), graffiti: isOn('graffiti'), posters: isOn('posters'), gardens: isOn('gaerten') });
+export const dressingParts = (): DressingParts => ({ plots: DRESSING.plots, borders: !isOn('barriers'), wear: DRESSING.wear, tracks: isOn('trackBed'), parked: isOn('parkedCars'), graves: isOn('graves'), weeds: isOn('unkraut'), fineWeeds: isOn('realPavements'), onePaving: isOn('realPavements') && isOn('cleanGround'), graffiti: isOn('graffiti'), posters: isOn('posters'), stops: isOn('stopSigns'), gardens: isOn('gaerten'), groups: isOn('gardenGroups'), pits: isOn('treePits'), carports: isOn('carports'), sharePosts: isOn('mouldedSigns'), shelters: isOn('mouldedShelters') });

@@ -1,6 +1,6 @@
 // Drives a car along routes of the game's own road net in a joined world, headless: the proof for a motorway stretch.
 //   PORT=5287 node tools/bake/motorway/drive.mjs --world=<joined world> --routes='[["name",[[x,z],[x,z],…]],…]' --out=<folder>
-//        [--kmh=300] [--car=racer] [--live] [--every=1000] [--off=switches] [--fresh]   (--fresh: the game loaded anew for every route)
+//        [--kmh=300] [--car=saloon_v8] [--live] [--every=1000] [--off=switches] [--fresh]   (--fresh: the game loaded anew for every route)
 // Each route goes through its places in turn (each leg asked of the road net). `--live`: in real time, measures the pictures
 // (length of each, longest, tiles missing under and before the car). Without it time is held and a picture is taken every
 // `every` metres; a line's first point may carry the road's height as a third number (needed on bridges and in tunnels). Only CLEAN
@@ -46,7 +46,7 @@ try {
       g.setInput({ forward: 0, right: 0 }); g.setCamera({ compassDeg: deg }); g.advance(1); await settle(); g.advance(1);
       g.freeCamera(null); if (eye) { g.freeCamera(eye, look); g.advance(0.1); await settle(); await new Promise((r) => setTimeout(r, 6000)); g.advance(0.1); }
       return { car: !!c, at: [p.position?.x, p.position?.z], mode: p.mode, stats: g.world.stream.stats() };
-    }, { ...q, car: o.car ?? 'racer' });
+    }, { ...q, car: o.car ?? 'saloon_v8' });
     await page.waitForTimeout(500);
     await page.screenshot({ path: `${o.out}/${q.name}.jpg`, type: 'jpeg', quality: 88 });
     console.log('still', q.name, JSON.stringify(id));
@@ -153,7 +153,7 @@ try {
       const fast = f.filter((x) => x[2] > 0.85 * st.top), worst = [...f].sort((a, b) => b[0] - a[0]).slice(0, 6);
       return { metres: Math.round(st.metres), of: way.length * 2, arrived: !!st.arrived, stopped: st.stopped, top: Math.round(st.top * 3.6), seconds: Math.round(f.reduce((a, x) => a + x[0], 0) / 1000), fps: Math.round((1000 * f.length) / f.reduce((a, x) => a + x[0], 0)), median: ms[ms.length >> 1], p99: Math.round(ms[Math.floor(ms.length * 0.99)]), longest: Math.round(ms.at(-1)), over50: ms.filter((m) => m > 50).length,
         notShownUnder: f.filter((x) => x[1]).length, fpsFast: Math.round((1000 * fast.length) / fast.reduce((a, x) => a + x[0], 0)), forced: s1.forced - s0.forced, slowestTileMs: Math.round(s1.slowestMs), errors: s1.errors, worst: worst.map((x) => [Math.round(x[0]), Math.round(x[2] * 3.6), x[3], x[4]]), blows: st.blows, vehiclesSeen: st.way1.seen, wrongWay: st.way1.wrong, off: +st.off.toFixed(1), recoveries: p.car.recoveries - st.set };
-    }, { line: way.line, car: o.car ?? 'racer', kmh, live: !!o.live, lanes });
+    }, { line: way.line, car: o.car ?? 'saloon_v8', kmh, live: !!o.live, lanes });
     if (o.live || res.failed) { console.log(name, 'legs', JSON.stringify(way.legs), JSON.stringify(res)); results.push({ name, ...res }); continue; }
     let next = 0, shots = 0;
     for (;;) {

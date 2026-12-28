@@ -93,10 +93,18 @@ export function drawnOf(kind: VehicleKind): Drawn {
     const n = m.geometry.index?.count ?? p.count;
     for (let i = 0; i + 2 < n; i += 3) {
       [a, b, c].forEach((q, k) => q.fromBufferAttribute(p, m.geometry.index ? m.geometry.index.getX(i + k) : i + k).applyMatrix4(m.matrixWorld));
-      const steps = Math.max(1, Math.ceil(Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)) / (STEP * 0.75)));
-      for (let u = 0; u <= steps; u++) {
-        for (let v = 0; u + v <= steps; v++) {
-          const [s, t] = [u / steps, v / steps];
+      // from a to b along its shortest edge: a long thin one needs few points across, not as many as along
+      while (a.distanceTo(b) > Math.min(b.distanceTo(c), c.distanceTo(a)) + 1e-9) {
+        p3.copy(a);
+        a.copy(b);
+        b.copy(c);
+        c.copy(p3);
+      }
+      const steps = (q: THREE.Vector3): number => Math.max(1, Math.ceil(a.distanceTo(q) / (STEP * 0.75)));
+      const [across, along] = [steps(b), Math.max(steps(c), Math.ceil(b.distanceTo(c) / (STEP * 0.75)))];
+      for (let u = 0; u <= across; u++) {
+        for (let v = 0; v / along <= 1 - u / across + 1e-9; v++) {
+          const [s, t] = [u / across, v / along];
           p3.set(a.x + (b.x - a.x) * s + (c.x - a.x) * t, a.y + (b.y - a.y) * s + (c.y - a.y) * t, a.z + (b.z - a.z) * s + (c.z - a.z) * t);
           const key = (Math.round(p3.x * 100) + 1000) * 4_000_000 + (Math.round(p3.y * 100) + 100) * 2000 + Math.round(p3.z * 100) + 1000;
           if (seen.has(key)) continue;

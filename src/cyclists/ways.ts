@@ -1,7 +1,7 @@
 // Where bicycles ride: the same kind of edges as the lanes of the cars (src/traffic/lanes.ts), but
 // along cycle ways and at the right edge of the smaller streets. No three.js in here.
 import type { Bounds, RoadLine } from '../core/types';
-import { EdgeNet, Path, beside, type Clear, type Edge, type RoadGraph } from '../traffic/lanes';
+import { CLOSED, EdgeNet, Path, beside, type Clear, type Edge, type RoadGraph } from '../traffic/lanes';
 
 interface Riding {
   /** Who goes first; the numbers of src/traffic/lanes.ts, a cycle way gives way to every street. */
@@ -95,7 +95,7 @@ export class CycleWays extends EdgeNet {
     const all: Edge[] = [];
     for (const s of segments) {
       const kind = ridingOn(s.road);
-      if (s.len < 0.05 || !kind || closed(s)) continue;
+      if (s.len < 0.05 || !kind || closed(s) || CLOSED.has(s.road.id)) continue;
       const heights = (s.deck ?? []).filter((h) => h !== null);
       const deck = (first: boolean): number | null => heights[first ? 0 : heights.length - 1] ?? null;
       const right = lineOf(s.road, kind.way);

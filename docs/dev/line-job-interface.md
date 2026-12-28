@@ -1,7 +1,7 @@
 # The line job: what it needs from a bus or a tram
 
 For whoever builds a vehicle that runs a line with the player at the controls (the tram on its
-tracks, the bus on the road). The job itself (offer, timetable, mood, pay, result plate, save)
+tracks, the S-Bahn, the bus on the road). The job itself (offer, timetable, mood, pay, result plate, save)
 lives in `src/game/street/jobs/` and does not know which of the two it is talking to.
 
 **Who uses it:** the bus on the road (`src/game/street/jobs/bus.ts`, `RoadBus`) and the tram
@@ -27,7 +27,7 @@ export interface LineTurn {
   ref: string;
   /** What the destination display says. */
   to: string;
-  mode: 'bus' | 'tram';
+  mode: 'bus' | 'tram' | 'sbahn';
   /** Metres from the front to the rear of the vehicle. A long one pays more. */
   length: number;
   /** In the order they are served, two at least. */
@@ -44,6 +44,8 @@ export interface LineTurn {
     due?: number;
     /** People waiting, if somebody draws them. Leave it out: the job makes up a number. */
     waiting?: number;
+    /** Metres from the front back to where people get in, if that is not right behind it (the S-Bahn's engine has no doors). */
+    back?: number;
   }[];
 }
 

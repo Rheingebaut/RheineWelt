@@ -11,6 +11,7 @@ import { banks, Bank, type Bar, type Data } from './bank';
 import type { Thing } from './details';
 import type { Item, Seat } from './plan';
 import type { Stroll } from './strollers';
+import { lidOf, outside } from './tube';
 
 type XZ = [number, number];
 interface Side {
@@ -107,7 +108,7 @@ export class Area {
   private before: HeightTile | null = null;
 
   /** Changes a tile's files; `before` = its ground as surveyed. */
-  edit(tile: string, f: NearFiles, before: HeightTile): void {
+  edit(tile: string, f: NearFiles, before: HeightTile, tunnels = f.walls): void {
     if (!this.data.tiles.includes(tile)) return;
     const { heights: t } = f;
     this.before = before;
@@ -130,7 +131,13 @@ export class Area {
     for (let x = ax; x < Math.min(bx, x1); x += CELL) for (let z = az; z < Math.min(bz, z1); z += CELL) {
       for (const tri of [[[x, z], [x, z + CELL], [x + CELL, z]], [[x + CELL, z + CELL], [x + CELL, z], [x, z + CELL]]] as XZ[][]) for (const [p, q] of this.cut(tri, contour)) corners.push(p, this.heightAt(p + (x + CELL / 2 - p) * 1e-6, q + (z + CELL / 2 - q) * 1e-6)!, q);
     }
-    this.paved.set(tile, corners);
+    // drawn and solid alike: the lower paving meets the road tunnel under the steps, and ends there
+    const lid = lidOf(tunnels, 33, before);
+    this.paved.set(tile, Array.from({ length: corners.length / 9 }, (_, k) => {
+      const t = [0, 3, 6].map((e) => corners.slice(k * 9 + e, k * 9 + e + 3)) as unknown as [[number, number, number], [number, number, number], [number, number, number]];
+      const left = outside(lid, ...t);
+      return left ? left.flatMap((o) => o.flatMap((w) => [0, 1, 2].map((e) => w[0] * t[0][e]! + w[1] * t[1][e]! + w[2] * t[2][e]!))) : t.flat();
+    }).flat());
 
     // the ground goes down where nothing of it reaches out from under the paving
     const deep = (x: number, z: number): boolean => [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]].every(([i, j]) => this.inside(x + i! * CELL, z + j! * CELL));
@@ -265,7 +272,7 @@ export function lowerAt(x: number, z: number): number | null {
   for (const a of areas()) if (a.data.slope && a.inside(x, z)) return a.heightAt(x, z);
   for (const b of banks()) {
     const q = b.find(x, z);
-    if (q && q.s > 0 && q.s < b.length && q.d > 0.4 && q.d < b.wide(q.s) - 0.5) return b.floor(q.s, q.d);
+    if (q && q.s > 0 && q.s < b.length && q.d > 0.4 && q.d < b.wide(q.s) - 0.5) return b.riseAt(q.s, q.d) ?? b.floor(q.s, q.d);
   }
   return null;
 }

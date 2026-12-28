@@ -135,6 +135,17 @@ describe('road network, small examples', () => {
     expect(way(10)).toBeGreaterThan(280);
   });
 
+  it('gives a way that ends exactly where a bridge begins a sound height at every point', () => {
+    // walked backwards the last step may come out a hair before the beginning
+    const vertices = [0, 6, -5, 100, 6, -5, 100, 6, 5, 0, 6, -5, 100, 6, 5, 0, 6, 5];
+    const n = new RoadNetwork([road('bridge', 'residential', [0, 0, 100, 0], { bridge: true }), road('street', 'residential', [0, 0, -100, 0])]);
+    n.readStructures([{ vertices: new Float32Array(vertices), indices: Uint32Array.from({ length: 6 }, (_, i) => i) }], () => 0);
+    for (let x = 1; x < 100; x += 0.05) {
+      const heights = n.route({ x, z: 0, y: 6 }, { x: -50, z: 0 }, { for: 'car' })!.points.map((p) => p.y);
+      expect(heights.every((y) => y === null || y === undefined || Number.isFinite(y)), `from ${x}: ${heights}`).toBe(true);
+    }
+  });
+
   it('knows on a bridge and below it which road one is on', () => {
     const vertices = [[40, -5], [60, -5], [60, 5], [40, -5], [60, 5], [40, 5]].flatMap(([x, z]) => [x!, 8, z!]);
     const n = new RoadNetwork([road('bridge', 'motorway', [40, 0, 60, 0], { bridge: true, maxspeed: 80 }), road('street', 'residential', [50, -60, 50, 60])]);

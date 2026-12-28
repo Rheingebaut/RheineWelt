@@ -1,11 +1,13 @@
 // What both maps know: the map data, the player, the symbols, the goals and the way-point with
 // its route. It listens to the events; the radar and the map screen only read it.
 import { businessName } from '../../core/names';
-import { uncovered } from '../../core/explored';
+import { explored, uncovered } from '../../core/explored';
 import type { Events, GameEvents } from '../../core/events';
 import type { RouteResult, WorldApi } from '../../core/types';
 import { fromTiles, type MapData, type MapMark } from './data';
 import type { Ground, RouteTrack } from './geometry';
+import { ownHand, workerHand } from './hand';
+import { Pictures } from './pictures';
 import { COLORS, SYMBOLS, type SymbolKind } from './symbols';
 
 export type Me = GameEvents['player.moved'];
@@ -17,6 +19,10 @@ const REACHED = { car: 14, foot: 7 } as const;
 
 export class MapState {
   data: MapData | null = null;
+  /** The painted ground of both maps. */
+  pictures: Pictures | null = null;
+  /** A square of the big map has been painted. */
+  onPicture: () => void = () => undefined;
   me: Me | null = null;
   waypoint: Ground | null = null;
   way: RouteTrack | null = null;
@@ -30,6 +36,14 @@ export class MapState {
   field: NonNullable<GameEvents['race.field']['rivals']> = [];
   /** He is in a road tunnel. */
   underground = false;
+  private town: { version: number; marks: MapMark[] } | null = null;
+  /** Stops, shops and the like of the map data, where the player has been: thousands, so they are picked only when something new came to light. */
+  townMarks(): MapMark[] {
+    const version = explored()?.version ?? -1;
+    if (this.town?.version !== version) this.town = { version, marks: (this.data?.marks ?? []).filter((m) => uncovered(m.x, m.z)) };
+    return this.town.marks;
+  }
+
   /** People and shops of the game. */
   private people: MapMark[] = [];
   /** Counts up with every change that must be drawn even when the player stands still. */
@@ -39,7 +53,10 @@ export class MapState {
     private events: Events,
     private world: WorldApi,
   ) {
-    events.on('area.ready', () => (this.data = fromTiles(world.mapTiles, world.bounds)));
+    events.on('area.ready', () => {
+      const data = (this.data = fromTiles(world.mapTiles, world.bounds));
+      this.pictures = new Pictures(data, workerHand(data), () => ownHand(data), explored, () => this.onPicture());
+    });
     events.on('map.marks', ({ marks }) => {
       this.people = marks.map((m) => ({ id: m.id, kind: m.kind === 'race' && m.type && m.type in SYMBOLS ? (m.type as SymbolKind) : m.kind, x: m.x, z: m.z, label: m.kind === 'shop' ? businessName({ id: m.id, type: m.type ?? '', invented: m.name }) : m.name, ...(m.star && { star: true }) }));
       this.version++;

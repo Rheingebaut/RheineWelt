@@ -76,3 +76,28 @@ test('parade: it moves, sweets are caught, no car gets in', async ({ page }) => 
   expect(Math.hypot(p.x + 6549, p.z + 8385)).toBeGreaterThan(20);
   expect(problems).toEqual([]);
 });
+
+test('people in the streets: in costume on carnival\'s days, as always on others', async ({ page }) => {
+  test.setTimeout(300_000);
+  const problems = await open(page, 'traffic,xmas', 'street,clock,calendar,carnival,walkers');
+  const go = async (date: string): Promise<number> => {
+    await page.evaluate((d) => (window as any).__game.setDate(d, 13), date);
+    await page.evaluate(() => (window as any).__game.teleport(-6440, -8230, 0));
+    await loaded(page);
+    // whoever is in the picture counts: look round once
+    let most = 0;
+    for (let i = 0; i < 8; i++) {
+      await page.evaluate((k) => (window as any).__game.teleport(-6440, -8230, k * 45), i);
+      await run(page, 1);
+      await page.waitForTimeout(200);
+      most = Math.max(most, (await state(page)).dressed);
+    }
+    return most;
+  };
+  expect(await go('2006-02-21')).toBe(0);
+  const programs = await page.evaluate(() => (window as any).__game.state().renderer.programs);
+  expect(await go('2006-02-23')).toBeGreaterThan(2);
+  expect(await page.evaluate(() => (window as any).__game.state().renderer.programs)).toBe(programs);
+  expect(await go('2006-03-02')).toBe(0);
+  expect(problems).toEqual([]);
+});

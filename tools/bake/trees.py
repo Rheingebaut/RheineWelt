@@ -115,6 +115,7 @@ def detect(ek, nk, osm):
     veto |= building_site & (green < 0.15)
     veto |= burn(lanes, x0, z0) & (ndom < 4.2) & (green < 0.1)  # vans and buses
 
+    veto |= ndi.binary_dilation(ndom > 44, iterations=4)  # no tree here is that high: a tower, a mast or a chimney leans into the picture
     chm = np.where(veto, 0, np.clip(ndom, 0, 45))
     # thin things (masts, catenary, lamp posts, cranes) vanish in an opening of 1.5 m
     opened = ndi.grey_opening(chm, size=(3, 3))

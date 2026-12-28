@@ -73,7 +73,15 @@ HOSPITALS = {
 }
 
 # Where the ambulance stands, if not in the street nearest to the middle of the hospital.
-BAYS = {"r19724581": {"street": "Urdenbacher Allee"}, "r1464095": {"street": "Moorenstraße", "x": -5444.0, "z": -5301.0}}
+BAYS = {"r19724581": {"street": "Urdenbacher Allee"}, "r1464095": {"street": "Moorenstraße", "x": -5444.0, "z": -5301.0},
+        # its street lies behind the houses, 130 m from the building: the drive before the main entrance instead (`gate`: a point on that way)
+        "w23204777": {"gate": [-687.6, -10135.0]}}
+
+# Kitchens whose own street cannot be reached by car (one leads through a house, one is a one-way end behind the promenade, two are cut
+# by a closed fault): a point on the nearest street that can. tests/unit/street/job-places.test.ts finds such places.
+GATES = {"n6388694085": [-6513.3, -8062.8], "n1572055903": [-6735.2, -8126.6], "n4209504410": [-111.5, -9430.9], "n2628775572": [-6002.9, -13487.1]}
+# In a part of the town no road leads to as long as the squares around it are missing: left out by the game until then.
+CUT = {"n2659103836", "taxi-n5509986411", "taxi-n5536554547"}
 
 
 def station(name: str) -> str:
@@ -160,7 +168,7 @@ def main() -> None:
             continue  # outside the city
         by = min(named, key=lambda p: math.hypot(p["x"] - x, p["z"] - z))
         at_station = math.hypot(near["x"] - x, near["z"] - z) < 220
-        ranks.append({"id": f"taxi-{i}", "name": station(near["name"]) if at_station else by["street"], "x": x, "z": z})
+        ranks.append({"id": f"taxi-{i}", "name": station(near["name"]) if at_station else by["street"], "x": x, "z": z, **({"cut": True} if f"taxi-{i}" in CUT else {})})
     where = {p["id"]: p for p in pois}
     hospitals = [{"id": f"klinik-{i}", "name": n, "invented": inv, "x": where[i]["x"], "z": where[i]["z"], **BAYS.get(i, {})} for i, (n, inv) in HOSPITALS.items()]
 
@@ -183,7 +191,8 @@ def main() -> None:
             goals.append({"id": p["id"], "type": p["type"], "name": name, "x": round(p["x"], 1), "z": round(p["z"], 1), **({"business": True} if p["category"] in ("hotel", "pub") or p["type"] == "cinema" or p["name"] in PRIVATE else {})})
 
     def line(p: dict) -> dict:
-        return {k: p[k] for k in ("id", "type", "ware", "name", "invented", "special", "district", "street", "x", "z") if p.get(k) not in (None, "") and not (k == "name" and p.get("special"))}
+        p = {**p, "gate": GATES.get(p["id"]), "cut": p["id"] in CUT or None}
+        return {k: p[k] for k in ("id", "type", "ware", "name", "invented", "special", "district", "street", "x", "z", "gate", "cut") if p.get(k) not in (None, "") and not (k == "name" and p.get("special"))}
 
     out = {"credit": "© OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright)", "kitchens": [line(p) for p in chosen], "ranks": ranks, "hospitals": hospitals, "goals": goals}
     body = json.dumps(out, ensure_ascii=False, indent=0).replace(",\n\"", ", \"").replace("{\n", "{").replace("\n}", "}")

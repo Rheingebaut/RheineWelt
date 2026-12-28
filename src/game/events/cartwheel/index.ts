@@ -15,6 +15,7 @@ import { costume } from '../shared/crowd/costumes';
 import { WayIn } from '../way-in';
 import type { Action, EventContext } from '..';
 import { HALF, LANE, ranking, Rival, Wheel, type Call, type Key } from './rules';
+import type { Still } from './photo';
 import { buildStage, type Course } from './stage';
 
 const BUILD = 200;
@@ -338,6 +339,20 @@ export class CartwheelContest implements EventPart {
   }
 
   // ---------------------------------------------------------------- for tests and pictures
+
+  private photo: Still | null = null;
+  /** For pictures only: the contest with crowd, judges and cups on the quay below the castle tower (photo.ts); `false` takes it away. */
+  async forPhoto(on: boolean): Promise<Still['report'] | null> {
+    this.photo?.drop();
+    this.photo = null;
+    if (!on) return this.c.keepOff('cartwheel photo', null), null;
+    const kit = await import('./photo');
+    this.c.keepOff('cartwheel photo', [kit.RING], { things: true });
+    this.photo = await kit.still(this.c.models.figures, this.c.world.night);
+    this.c.scene.add(this.photo.root);
+    return this.photo.report;
+  }
+
 
   state(): Record<string, unknown> {
     return {

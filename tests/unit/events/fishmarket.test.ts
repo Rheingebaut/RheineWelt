@@ -21,8 +21,36 @@ describe('the auction', () => {
     const at = (off: number, hand: 'left' | 'right' = 'left') => play([honest], (a) => (a.phase === 'flies' && a.time >= 1 + off ? hand : null)).calls;
     expect(at(0)).toEqual(['caught']);
     expect(at(-SAFE - 0.05)).toEqual(['fumbled']);
-    expect(at(-JUST - 0.05)).toEqual(['dropped']);
+    expect(at(SAFE + 0.05)).toEqual(['fumbled']);
+    expect(at(JUST + 0.05)).toEqual(['dropped']);
     expect(at(0, 'right')).toEqual(['dropped']);
+  });
+
+  it('holds a bag just so with a hand that went up too early, and lets it change', () => {
+    const early = (first: 'left' | 'right', then?: 'left' | 'right') => play([honest], (a) => (a.phase !== 'flies' ? null : a.time < 0.1 ? first : then && a.time >= 1 ? then : null)).calls;
+    expect(early('left')).toEqual(['fumbled']);
+    expect(early('right')).toEqual(['dropped']);
+    expect(early('right', 'left')).toEqual(['caught']);
+  });
+
+  it('can be done by who presses only when he is told to, a third of a second late, from the first bag to the last', () => {
+    let k = 0;
+    const list = plan(() => ((Math.sin(++k * 12.9898) * 43758.5453) % 1 + 1) % 1);
+    let told = 0;
+    const { a } = play(list, (g) => {
+      told = g.ripe ? told + 0.01 : g.phase === 'flies' && told ? told + 0.01 : 0;
+      return told >= 0.35 ? g.now.hand : null;
+    });
+    expect(a.caught).toBe(list.filter((t) => !t.feint).length);
+    expect(rank(a.points)).toBeLessThanOrEqual(1);
+    // the shortest time to see the side and find the key
+    expect(Math.min(...list.map((t) => t.flies - SAFE))).toBeGreaterThan(0.7);
+  });
+
+  it('is no feast for who only hammers one key', () => {
+    let k = 3;
+    const list = plan(() => ((Math.sin(++k * 12.9898) * 43758.5453) % 1 + 1) % 1);
+    expect(rank(play(list, () => 'left').a.points)).toBeGreaterThanOrEqual(2);
   });
 
   it('lets a bag fall for whoever does nothing', () => expect(play([honest], () => null).calls).toEqual(['dropped']));

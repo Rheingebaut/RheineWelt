@@ -5,6 +5,8 @@
 //
 // In clear weather the block is one comparison per pixel.
 import * as THREE from 'three';
+import { isOn } from '../../core/switches';
+import { dropsShader } from './drops';
 import { LAST_PICTURE, SHELTER_GLSL, wx } from './uniforms';
 
 type Shader = THREE.WebGLProgramParametersWithUniforms;
@@ -22,12 +24,14 @@ interface Kind {
   mirror: boolean;
 }
 
-const KINDS: Record<'ground' | 'street' | 'paint' | 'roof' | 'plant' | 'thing' | 'glass', Kind> = {
+const KINDS: Record<'ground' | 'street' | 'paint' | 'roof' | 'plant' | 'grass' | 'thing' | 'glass', Kind> = {
   ground: { porous: 1, film: 1, puddles: true, snow: 1, mirror: true },
   street: { porous: 1, film: 1, puddles: true, snow: 0.62, mirror: true },
   paint: { porous: 0.35, film: 1, puddles: false, snow: 0.62, mirror: false },
   roof: { porous: 0.8, film: 0.8, puddles: false, snow: 1, mirror: false },
   plant: { porous: 0.45, film: 0, puddles: false, snow: 0.9, mirror: false },
+  // as wet and as white as the ground it stands on
+  grass: { porous: 1, film: 0, puddles: false, snow: 1, mirror: false },
   thing: { porous: 0.3, film: 0.8, puddles: false, snow: 1, mirror: false },
   glass: { porous: 0, film: 0, puddles: false, snow: 1, mirror: false },
 };
@@ -40,6 +44,7 @@ export function kindOf(m: THREE.Material, skinned: boolean): keyof typeof KINDS 
   if (n === 'street-solid' || n === 'street-edge') return 'street';
   if (n === 'street-mark') return 'paint';
   if (n === 'landmark-glass') return 'glass';
+  if (n === 'grass') return 'grass';
   if ((m as THREE.MeshLambertMaterial).isMeshLambertMaterial) return 'plant';
   if ((m as THREE.MeshStandardMaterial).metalness > 0.3 || (m as THREE.MeshStandardMaterial).roughness < 0.6) return 'thing';
   return 'roof';
@@ -82,11 +87,25 @@ vec4 wxMirrored( vec3 from, vec3 dir ) {
   return vec4( min( textureLod( wxPicture, clamp( uv, 0.002, 0.998 ), 0.0 ).rgb, vec3( 6.0 ) ), edge.x * edge.y );
 }`;
 
+/** Puddles on level ground too, in patches some metres across with a clean edge, and none that glares from afar (switch `flatPuddles`). */
+const FLAT = isOn('flatPuddles');
+const FLAT_PARS = /* glsl */ `
+float wxValue( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f *= f * ( 3.0 - 2.0 * f ); return mix( mix( wxHash( i ), wxHash( i + vec2( 1.0, 0.0 ) ), f.x ), mix( wxHash( i + vec2( 0.0, 1.0 ) ), wxHash( i + 1.0 ), f.x ), f.y ); }
+float wxSunk( vec2 p ) { return ( wxValue( p ) * 4.0 + wxValue( p * 2.13 + 7.7 ) * 2.0 + wxValue( p * 4.37 + 3.1 ) ) / 7.0; }`;
+/** `less`: how much rarer they are; open ground lets water in. In steady rain a tenth of a level road is under water. */
+const flatPool = (less: number): string => /* glsl */ `
+      float sunk = mix( 0.86, 0.61, wxGround.y ) + ${less.toFixed(2)};
+      wxPool = max( wxPool, smoothstep( sunk, sunk + 0.045, wxSunk( wxP.xz * 0.19 + 3.7 ) + ( n1.r - 0.5 ) * 0.05 ) * smoothstep( 0.994, 0.9985, wxN.y ) * ( 1.0 - veg ) * smoothstep( 0.25, 0.6, open ) );
+      // what stands round it is mirrored near by only (wxMirrored): farther off a puddle would show nothing but bright sky, like snow
+      wxPool *= 1.0 - 0.8 * smoothstep( 20.0, 55.0, d );`;
+/** The sky itself, without the trees and houses before it, is brighter than what a puddle shows at that slant. */
+const FLAT_SHINE = 'reflectedLight.indirectSpecular *= 1.0 - 0.5 * wxPool;';
+
 const f = (n: number): string => n.toFixed(3);
 
 function block(k: Kind, standard: boolean, shine: string | null, street: boolean): string {
   return /* glsl */ `
-  float wxFilm = 0.0, wxPool = 0.0;
+  float wxFilm = 0.0, wxPool = 0.0, wxWet = 0.0;
   vec3 wxP = vec3( 0.0 );
   if ( wxGround.w > 0.0 ) {
     mat3 wxV = mat3( viewMatrix );
@@ -97,6 +116,7 @@ function block(k: Kind, standard: boolean, shine: string | null, street: boolean
     // a ragged edge below a roof: wind carries some of it in
     vec2 blown = ( vec2( n1.r, n1.a ) - 0.5 ) * 1.6 * smoothstep( 0.55, 0.92, wxN.y );
     float open = wxOpen( wxP + vec3( wxN.x * 0.7 + blown.x, 0.0, wxN.z * 0.7 + blown.y ) );
+    wxWet = smoothstep( 0.05, 0.6, wxGround.x ) * open;
     float uneven = n1.r * 0.45 + n2.r * 0.55;
     float level = smoothstep( 0.55, 0.92, wxN.y );
     float veg = smoothstep( 0.0, 0.03, diffuseColor.g - max( diffuseColor.r, diffuseColor.b ) * 1.03 );
@@ -114,6 +134,7 @@ function block(k: Kind, standard: boolean, shine: string | null, street: boolean
       deep = deep * 0.85 + ( n1.r - 0.5 ) * 0.3 + ( n2.a - 0.5 ) * 0.22 ${street ? '+ vMask.x * 0.42' : ''};
       float line = mix( 0.95, 0.24, wxGround.y );
       wxPool = smoothstep( line, line + 0.09, deep ) * smoothstep( 0.965, 0.992, wxN.y ) * ( 1.0 - 0.75 * veg ) * smoothstep( 0.25, 0.6, open );
+      ${FLAT ? flatPool(street ? 0 : 0.025) : ''}
       diffuseColor.rgb *= 1.0 - 0.35 * wxPool;
       if ( wxPool > 0.02 || wxFilm > 0.5 ) {
         vec3 calm = wxV * vec3( 0.0, 1.0, 0.0 );
@@ -181,7 +202,7 @@ export function weatherShader(m: THREE.Material, skinned: boolean, shader: Shade
   if (mirror) Object.assign(shader.uniforms, { wxHollow: wx.wxHollow, wxHollowAt: wx.wxHollowAt, wxPicture: wx.wxPicture, wxPictureMatrix: wx.wxPictureMatrix, wxMirror: wx.wxMirror });
   if (mirror) s = s.replace(LAST_PICTURE, '');
   s = s
-    .replace('#include <common>', `#include <common>\n${PARS}\n${mirror ? MIRROR_PARS : ''}`)
+    .replace('#include <common>', `#include <common>\n${PARS}\n${mirror ? MIRROR_PARS + (FLAT ? FLAT_PARS : '') : ''}`)
     .replace('#include <emissivemap_fragment>', `${block({ ...k, puddles: k.puddles && standard }, standard, shine, street)}\n#include <emissivemap_fragment>`);
   if (standard) {
     // dusty surfaces have their mirror turned down; a film of water brings it back
@@ -189,8 +210,10 @@ export function weatherShader(m: THREE.Material, skinned: boolean, shader: Shade
       if ( wxFilm > 0.0 ) { float back = max( wxFilm * 0.7, wxPool ); material.specularColor = mix( material.specularColor, max( material.specularColor, vec3( 0.03 ) ), back ); material.specularColorBlended = mix( material.specularColorBlended, max( material.specularColorBlended, vec3( 0.03 ) ), back ); material.specularF90 = mix( material.specularF90, 1.0, back ); }
       #include <lights_fragment_begin>`);
   }
+  s = dropsShader(s);
   if (mirror) {
     s = s.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      ${FLAT ? FLAT_SHINE : ''}
       if ( wxMirror > 0.0 && wxGround.w > 0.0 ) {
         float share = max( wxPool, wxFilm * 0.55 * smoothstep( 0.5, 1.0, wxGround.x ) ) * ( 1.0 - smoothstep( 45.0, 70.0, length( vViewPosition ) ) );
         if ( share > 0.04 ) {

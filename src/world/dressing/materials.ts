@@ -3,10 +3,12 @@
 // so a lamp with its glass globe apart costs one draw call, and all kinds share one shader.
 import { LAMP_NOW } from '../night/dark';
 import * as THREE from 'three';
+import { GRIMY, grimeFragment, grimeVertex } from './grime';
 import { brightens } from '../night/beams';
 import { isOn } from '../../core/switches';
 import { reflectStreet } from '../../vehicles/paint';
 import { shadeOfCopies } from '../../vehicles/shade';
+import { agePosts } from '../finer/posts';
 
 const PART = 'floor(vColor.a * 4. + .5)';
 /** The part that is a light. */
@@ -33,6 +35,8 @@ export interface KitMaterials {
   glass: THREE.Material;
   cutout: THREE.Material;
   decal: THREE.Material;
+  /** The material `opaque` with the pictures of another folder (color.jpg, orm.jpg, normal.jpg): the same shader. */
+  repaint(base: string): Promise<THREE.Material>;
 }
 
 /** `night` 0..1 lights the lamps. */
@@ -41,28 +45,39 @@ export async function kitMaterials(base: string, night: { value: number }, aniso
     texture(`${base}/kit_color.jpg`, true, anisotropy), texture(`${base}/kit_orm.jpg`, false, anisotropy), texture(`${base}/kit_normal.jpg`, false, anisotropy),
     texture(`${base}/signs.jpg`, true, anisotropy), texture(`${base}/prints.jpg`, true, anisotropy), texture(`${base}/cutout.png`, true, anisotropy), texture(`${base}/decals.png`, true, anisotropy),
   ]);
-  const opaque = new THREE.MeshStandardMaterial({ map: color, roughnessMap: orm, metalnessMap: orm, normalMap: normal, normalScale: new THREE.Vector2(0.8, 0.8), metalness: 1, roughness: 1, vertexColors: true });
-  opaque.name = 'street kit';
-  opaque.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uSigns: { value: signs }, uPrints: { value: prints }, uNight: night });
-    // a lamp that was knocked over is dark
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vStands; varying float vSeed;\n' + LAMP_NOW).replace('#include <begin_vertex>', `#include <begin_vertex>
-      vStands = 1.; vSeed = .5;
-      #ifdef USE_INSTANCING
-      vStands = step(.7, normalize(instanceMatrix[1].xyz).y);
-      vSeed = seedAt(instanceMatrix[3].xz);
-      #endif`);
-    s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D uSigns; uniform sampler2D uPrints; uniform float uNight; varying float vStands; varying float vSeed;\n' + LAMP_NOW)
-      .replace('#include <map_fragment>', `float part = ${PART};
-        { vec4 a = texture2D(map, vMapUv), b = texture2D(uSigns, vMapUv), c = texture2D(uPrints, vMapUv);
-          diffuseColor.rgb *= part < .5 ? a.rgb : part < 1.5 ? b.rgb : part < 2.5 ? c.rgb : vec3(.75); }`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nif (part > .5) roughnessFactor = part < 1.5 ? .42 : .55;')
-      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nif (part > .5) metalnessFactor = 0.;')
-      .replace('#include <normal_fragment_maps>', 'vec3 plainNormal = normal;\n#include <normal_fragment_maps>\nif (part > .5) normal = plainNormal;')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif (part > 2.5) totalEmissiveRadiance += vColor.rgb * (.12 + 5. * lampNow(uNight, vSeed) * vStands);');
+  const solid = (color: THREE.Texture, orm: THREE.Texture, normal: THREE.Texture): THREE.Material => {
+    const opaque = new THREE.MeshStandardMaterial({ map: color, roughnessMap: orm, metalnessMap: orm, normalMap: normal, normalScale: new THREE.Vector2(0.8, 0.8), metalness: 1, roughness: 1, vertexColors: true });
+    opaque.name = 'street kit';
+    opaque.onBeforeCompile = (s) => {
+      Object.assign(s.uniforms, { uSigns: { value: signs }, uPrints: { value: prints }, uNight: night });
+      // a lamp that was knocked over is dark
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vStands; varying float vSeed;\n' + LAMP_NOW).replace('#include <begin_vertex>', `#include <begin_vertex>
+        vStands = 1.; vSeed = .5;
+        #ifdef USE_INSTANCING
+        vStands = step(.7, normalize(instanceMatrix[1].xyz).y);
+        vSeed = seedAt(instanceMatrix[3].xz);
+        #endif`);
+      s.fragmentShader = s.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform sampler2D uSigns; uniform sampler2D uPrints; uniform float uNight; varying float vStands; varying float vSeed;\n' + LAMP_NOW)
+        .replace('#include <map_fragment>', `float part = ${PART};
+          { vec4 a = texture2D(map, vMapUv), b = texture2D(uSigns, vMapUv), c = texture2D(uPrints, vMapUv);
+            diffuseColor.rgb *= part < .5 ? a.rgb : part < 1.5 ? b.rgb : part < 2.5 ? c.rgb : vec3(.75); }`)
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nif (part > .5) roughnessFactor = part < 1.5 ? .42 : .55;')
+        .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nif (part > .5) metalnessFactor = 0.;')
+        .replace('#include <normal_fragment_maps>', 'vec3 plainNormal = normal;\n#include <normal_fragment_maps>\nif (part > .5) normal = plainNormal;')
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif (part > 2.5) totalEmissiveRadiance += vColor.rgb * (.12 + 5. * lampNow(uNight, vSeed) * vStands);');
+      if (isOn('finerProps')) agePosts(s);
+    };
+    opaque.customProgramCacheKey = () => 'street-kit';
+    return opaque;
   };
-  opaque.customProgramCacheKey = () => 'street-kit';
+  const opaque = solid(color, orm, normal);
+  const repaint = async (base: string): Promise<THREE.Material> => {
+    const own = await Promise.all([texture(`${base}/color.jpg`, true, anisotropy), texture(`${base}/orm.jpg`, false, anisotropy), texture(`${base}/normal.jpg`, false, anisotropy)]);
+    const m = solid(...own);
+    m.name = base.split('/').pop()!;
+    return m;
+  };
 
   const glass = new THREE.MeshStandardMaterial({ color: 0xcfe0db, transparent: true, opacity: 0.2, roughness: 0.06, side: THREE.DoubleSide, depthWrite: false });
   glass.name = 'street glass';
@@ -80,7 +95,7 @@ export async function kitMaterials(base: string, night: { value: number }, aniso
   const decal = new THREE.MeshStandardMaterial({ map: decals, color: 0xb4b2ae, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, roughness: 0.85 });
   decal.name = 'street decal';
   rectFromInstance(decal, 'street-decal', true);
-  return { opaque, glass, cutout, decal };
+  return { opaque, glass, cutout, decal, repaint };
 }
 
 /** Each copy shows its own rectangle `iRect` (u0, v0, u1, v1) of the texture. With `fades`, twice the
@@ -109,6 +124,7 @@ export async function carMaterials(base: string, plateCell: [number, number], an
   await halve(pictures); // at three metres one sees no difference, and it is the largest picture of all
   const opaque = new THREE.MeshStandardMaterial({ map: pictures, vertexColors: true, roughness: 1, metalness: 1 });
   opaque.name = 'parked car';
+  const dirty = isOn('mouldedBins') || isOn('mouldedSignals') || isOn('mouldedStops') || isOn('mouldedShelters');
   opaque.onBeforeCompile = (s) => {
     reflectStreet(s, 1);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 _surf; attribute vec4 iPaint; varying vec2 vSurf; flat varying vec4 vPaint;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurf = _surf; vPaint = iPaint;');
@@ -118,8 +134,15 @@ export async function carMaterials(base: string, plateCell: [number, number], an
         { vec2 at = vMapUv;
           if (part > 1.5 && part < 2.5) { float cell = mod(floor(vPaint.a + .5), ${METALLIC}.); at += vec2(mod(cell, 2.), floor(cell / 2.)) * vec2(${plateCell.join()}); }
           diffuseColor.rgb *= textureGrad(map, at, dFdx(vMapUv), dFdy(vMapUv)).rgb * (part > .5 && part < 1.5 ? vPaint.rgb : vec3(1.)); }`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = part > .5 && part < 1.5 ? min(vSurf.x, .2) : vSurf.x;')
+      .replace('#include <roughnessmap_fragment>', dirty
+        // lacquer has .38 in the file; what is rougher is the plastic of a bin's lid (bin-look.ts)
+        ? 'float roughnessFactor = part > .5 && part < 1.5 && vSurf.x < .4 ? min(vSurf.x, .2) : vSurf.x + (.85 - vSurf.x) * filth;'
+        : 'float roughnessFactor = part > .5 && part < 1.5 ? min(vSurf.x, .2) : vSurf.x;')
       .replace('#include <metalnessmap_fragment>', `float metalnessFactor = part > .5 && part < 1.5 ? .45 * step(${METALLIC - 0.5}, vPaint.a) : vSurf.y;`);
+    if (!dirty) return;
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${grimeVertex.head}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${grimeVertex.body}`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${grimeFragment.head}`)
+      .replace('#include <alphatest_fragment>', `float filth = part > ${GRIMY - 0.5} ? grime(diffuseColor.rgb, vSurf.x) : 0.;\n#include <alphatest_fragment>`);
   };
   opaque.customProgramCacheKey = () => 'parked-car';
 

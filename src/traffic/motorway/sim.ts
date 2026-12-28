@@ -1,6 +1,7 @@
 // Traffic on the motorway: who drives where, keeps his distance, overtakes on the left and goes back to the right.
 // Everything lies in fixed arrays, one slot per vehicle; nothing is made while it runs. No three.js, no physics.
 import { CARS_BY_HOUR, DENSITY, LORRIES_BY_HOUR, type MotorKind } from './kinds';
+import { fromSiren, type Siren } from '../../siren/rules';
 import { bendAt, type Line, type MotorwayNet, type Pose, type Way } from './net';
 
 /** Slots for traffic, and behind them for others who drive there (the player, rivals, patrol cars). */
@@ -42,6 +43,12 @@ const CROSSES_HEAVY = 34;
 /** Share of a carriageway's traffic on a lane of a slip road. */
 const ON_LINKS = 0.3;
 const HARD = 9;
+/** A siren comes from behind (src/siren/): metres and seconds before it in which the lane is formed, and how far from its line. */
+const HEARD = 110;
+const HEARD_FOR = 6;
+const WIDE = 14;
+/** Metres the left lane goes to the left and all others to the right, how fast, and the pace meanwhile, m/s (80 km/h). */
+const LANE = { left: 0.75, right: 1, over: 0.7, pace: 22.2 } as const;
 
 /** Free metres one demands behind oneself in the other lane, bumper to bumper. `own`, `his`: m/s. `must` = its lane ends, and the other makes room. */
 export function gapBehind(own: number, his: number, must = false): number {
@@ -113,6 +120,11 @@ export class MotorwaySim {
   private joinedAt = new Float32Array(ALL);
   /** Somebody faster waits behind it. */
   private hurry = new Uint8Array(ALL);
+  /** Metres it has moved within its lane for a siren, right positive, and where it wants to be. */
+  private aside = new Float32Array(ALL);
+  private makes = new Float32Array(ALL);
+  /** Somebody with a siren who wants through; null = nobody. */
+  siren: Siren | null = null;
   /** Seconds of shock after somebody touched it: it slows down and stays in its lane. */
   readonly shock = new Float32Array(ALL);
   /** It lies about after a crash and only stands in the way. */
@@ -121,7 +133,7 @@ export class MotorwaySim {
   private half = new Float32Array(ALL);
   private side = new Float32Array(ALL);
   /** What begins at 0 and at −1 for a new one. */
-  private zero = [this.a, this.from, this.turning, this.signal, this.rolled, this.shock, this.hurry, this.wrecked];
+  private zero = [this.a, this.from, this.turning, this.signal, this.rolled, this.shock, this.hurry, this.wrecked, this.aside, this.makes];
   private none = [this.yields, this.exit, this.asked, this.wasLine];
 
   /** Slots in use, by line and metres, and where each line begins in there. */
@@ -180,7 +192,8 @@ export class MotorwaySim {
         net.at(l, Math.min(l.length, at + CELL / 2), 0, this.p);
         this.cellX[c] = this.p.x;
         this.cellZ[c] = this.p.z;
-        this.shut[c] = open(this.p.x, this.p.z) ? 0 : 1;
+        const closed = net.closed.some(([line, from, to]) => line === l.id && from < at + CELL && to > at);
+        this.shut[c] = open(this.p.x, this.p.z) && !closed ? 0 : 1;
       }
     }
   }
@@ -445,6 +458,7 @@ export class MotorwaySim {
     if (way && way.to.link && stop - s < 500) top = Math.min(top, Math.sqrt(bendAt(way.to, way.toAt) ** 2 + 2 * 1.4 * Math.max(0, stop - s)));
     for (const q of this.limits) if (q.line === l.id && s < q.to && s > q.from - 400) top = Math.min(top, s >= q.from ? q.v * (1 + (this.seed[i]! % 9) / 100) : Math.sqrt(q.v * q.v + 2 * (q.from - s)));
     if (this.shock[i]! > 0) top = Math.min(top, 17);
+    if (this.makes[i]) top = Math.min(top, LANE.pace);
     const heavy = this.kinds[this.kind[i]!]!.heavy;
     // somebody faster waits behind it in an overtaking lane: it gets the thing over with
     if (this.hurry[i] && !heavy && lane + 1 < l.hi[c]!) top = Math.min(top * 1.15, l.limit[c]! * 1.12, 56);
@@ -507,6 +521,9 @@ export class MotorwaySim {
   private roll(i: number, dt: number): void {
     const v = this.v[i]!;
     const now = Math.max(0, v + this.a[i]! * dt);
+    const over = this.makes[i]! - this.aside[i]!;
+    // nobody slides sideways standing
+    if (over) this.aside[i]! += Math.sign(over) * Math.min(Math.abs(over), Math.min(LANE.over, now * 0.15) * dt);
     const ds = ((v + now) / 2) * dt;
     let l = this.net.lines[this.line[i]!]!;
     const stop = this.laneEnd(l, this.lane[i]!, this.s[i]!);
@@ -560,11 +577,14 @@ export class MotorwaySim {
       if (!this.alive[y] || !this.turning[y] || this.done[y]! < 1) this.yields[i] = -1;
     }
     this.must[i] = Infinity;
+    this.makes[i] = this.siren ? this.makesWay(this.siren, i, l, s, lane) : 0;
     if (this.done[i]! < 1 || this.shock[i]! > 0) return;
     const c = this.net.cut(l, s);
     this.choose(i, l, s);
     const need = this.needs(i, l, s, lane);
     if (need) return this.change(i, l, c, need, true);
+    // the lane for the siren stays as it is: nobody changes over now
+    if (this.makes[i]) return this.blink(i, 0);
     const kind = this.kinds[this.kind[i]!]!;
     const likes = Math.min(this.likes[i]!, l.limit[c]! * 1.08);
     this.lookAhead(l, s, lane, AHEAD, i);
@@ -600,6 +620,18 @@ export class MotorwaySim {
       }
     }
     if (this.turning[i]) this.blink(i, 0);
+  }
+
+  /** Metres it moves over for the siren behind it: the left lane to the left, all others to the right; 0 = it is not meant. */
+  private makesWay(a: Siren, i: number, l: Line, s: number, lane: number): number {
+    this.net.at(l, s, this.net.sideOf(l, s, lane), this.p);
+    const { ahead, aside } = fromSiren(a, this.p.x, this.p.z);
+    if (ahead < -4 || ahead > Math.max(HEARD, this.v[i]! * HEARD_FOR) || aside > WIDE) return 0;
+    this.net.at(l, s + 2, this.net.sideOf(l, s + 2, lane), this.q);
+    const [dx, dz] = [this.q.x - this.p.x, this.q.z - this.p.z];
+    if (-dx * Math.sin(a.heading) - dz * Math.cos(a.heading) < 0.6 * Math.hypot(dx, dz)) return 0; // the other carriageway
+    const c = this.net.cut(l, s);
+    return lane === l.lo[c] && l.hi[c]! - l.lo[c]! > 1 ? -LANE.left : LANE.right;
   }
 
   /** At every exit ahead it is decided once whether to take it. */
@@ -855,6 +887,6 @@ export class MotorwaySim {
     }
     // the tail was where the front is now a moment ago
     const t = this.tail(i, back);
-    this.net.at(l, s, this.net.sideOf(l, s, lane) + (this.done[i]! < 1 || t < 1 ? this.from[i]! * (1 - ease(t)) : 0), out);
+    this.net.at(l, s, this.net.sideOf(l, s, lane) + (this.done[i]! < 1 || t < 1 ? this.from[i]! * (1 - ease(t)) : 0) + this.aside[i]!, out);
   }
 }

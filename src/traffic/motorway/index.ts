@@ -4,6 +4,7 @@ import type { Body, TrafficSim } from '../sim';
 import { Motorist, motorists } from './cars';
 import { MOTOR_KINDS } from './kinds';
 import { MotorwayNet, type NetFile } from './net';
+import type { Siren } from '../../siren/rules';
 import { GUESTS, MOST, MotorwaySim } from './sim';
 
 /** Nearer to the player than this they are vehicles like all others, metres; and until they are that much farther. */
@@ -19,8 +20,8 @@ export interface Motorway {
   setShare(share: number | null): void;
   /** Those within `radius` metres of a place that the town's traffic does not know: for a rival far ahead of the player. */
   near(x: number, z: number, radius: number): Body[];
-  /** `drives`: the player's vehicle if he sits in one; `others`: rivals, patrol cars. */
-  update(dt: number, me: { x: number; z: number }, drives: (Body & { vx?: number; vz?: number }) | null, others: readonly Body[], jumped: boolean, amount: number): void;
+  /** `siren`: for whom a lane is formed. `drives`: the player's vehicle if he sits in one; `others`: rivals, patrol cars. */
+  update(dt: number, me: { x: number; z: number }, drives: (Body & { vx?: number; vz?: number }) | null, others: readonly Body[], jumped: boolean, amount: number, siren?: Siren | null): void;
 }
 
 export function createMotorway(file: NetFile, town: TrafficSim, open: (x: number, z: number) => boolean): Motorway {
@@ -53,7 +54,8 @@ export function createMotorway(file: NetFile, town: TrafficSim, open: (x: number
       far.length = 0;
     },
     near: (x, z, radius) => far.filter((v) => !v.hidden && Math.hypot(v.x - x, v.z - z) < radius + v.kind.length / 2).map((v) => v.boxes()[0]!),
-    update(dt, me, drives, others, jumped, amount) {
+    update(dt, me, drives, others, jumped, amount, siren = null) {
+      sim.siren = siren;
       if (jumped) sim.clear();
       sim.amount = share ?? amount;
       Object.assign(watcher, { x: me.x, z: me.z, vx: 0, vz: 0 });
