@@ -14,7 +14,7 @@ These rows of it are about files of this folder:
 | `content/traffic/city-lines.json` | OpenStreetMap | "Bus lines for the traffic of the whole city" (World data) |
 | `content/traffic/tram-lines.json` | OpenStreetMap; heights Geobasis NRW | "Tram lines of the north" (World data) |
 | `content/traffic/lines.json` | OpenStreetMap | "Bus and tram lines with stops" (Models, sounds, fonts) |
-| `content/traffic/rails/lines.json` | OpenStreetMap; heights Geobasis NRW | "Tracks, stops and speeds of tram 701 and S-Bahn S6" (Models, sounds, fonts) |
+| `content/traffic/rails/lines.json` | OpenStreetMap; heights Geobasis NRW | "Tracks, stops and speeds of tram 701, the S-Bahn lines S1, S6, S8, S28, S68 and the regional lines RE1 and RE5" (Models, sounds, fonts) |
 | `content/traffic/rails/stations.json` | OpenStreetMap; heights Geobasis NRW; furniture placed by rule | "Platforms of the S-Bahn stations" (Models, sounds, fonts) |
 | `content/traffic/rails/ends.json` | OpenStreetMap; heights Geobasis NRW | "Tracks behind the last stops of the trams" (Models, sounds, fonts) |
 | `content/history/boards/` | own texts on facts from the sources named in each file; positions set by hand on OpenStreetMap | "History boards" (World data) |

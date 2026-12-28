@@ -61,6 +61,8 @@ export interface Edge {
   exit: boolean;
   /** What stands here is not loaded yet: nobody drives on it before `recheck` has looked. */
   unsure?: boolean;
+  /** The way up an entry of a motorway: the number of its line (src/traffic/motorway/ramps.ts). */
+  ramp?: number;
   /** Bicycles: metres one may leave the line to pass somebody, to the left and to the right. */
   room?: { left: number; right: number };
 }

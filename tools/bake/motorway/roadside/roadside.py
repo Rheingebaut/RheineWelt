@@ -29,6 +29,7 @@ import faces as fa  # noqa: E402
 import rails as ra  # noqa: E402
 import screens  # noqa: E402
 import traffic as tr  # noqa: E402
+import words  # noqa: E402
 import space  # noqa: E402
 import works  # noqa: E402
 from mesh import Soup  # noqa: E402
@@ -36,11 +37,6 @@ from region import region_dir  # noqa: E402
 from way import T, Ways, even  # noqa: E402
 
 CREDITS = ["© OpenStreetMap contributors, ODbL 1.0", "Geobasis NRW, Datenlizenz Deutschland – Zero – 2.0"]
-# where a motorway leads when the map does not say: by the way it runs (towards east/west or north/south)
-CITIES = {"A 46": ("Wuppertal", "Neuss"), "A 57": ("Krefeld", "Köln"), "A 3": ("Oberhausen", "Köln"), "A 59": ("Düsseldorf", "Leverkusen"), "A 44": ("Velbert", "Mönchengladbach"),
-          "A 535": ("Velbert", "Wuppertal"), "A 1": ("Dortmund", "Köln"), "A 52": ("Essen", "Mönchengladbach"),
-          "L 418": ("W.-Ronsdorf", "Düsseldorf")}
-EAST = {"A 46", "A 44", "L 418"}
 OVER = 5.0  # metres of room under a board over the road
 turn = lambda d: float(np.arctan2(d[0], d[1]))  # a face that looks against the traffic
 parts_of = lambda v: [t.strip() for t in re.split(r"[;,]", v or "") if t.strip() and t.strip() != "none"]
@@ -105,26 +101,11 @@ class Roadside:
                 return i * l.step
         return max(0.0, x["at"] - 220)
 
-    def leads(self, l):
-        """(numbers, places) a link leads to."""
-        for w in l.d["ways"]:
-            t = w["tags"]
-            r, p = refs_of(t.get("destination:ref")), parts_of(t.get("destination"))
-            if r or p:
-                return r, list(dict.fromkeys(p))
-        return [], []
-
-    def onward(self, l, s):
-        """(numbers, places) of the road that goes on."""
-        ref = (refs_of(l.ref) or [""])[0]
-        if (l.ref or "") in CITIES and not ref:  # the numbers of state roads stand on no board
-            d = l.dir(s)
-            return [], [CITIES[l.ref][0 if (d[0] > 0 if l.ref in EAST else d[1] < 0) else 1]]
-        if ref not in CITIES:
-            return ([ref] if ref else []), []
-        d = l.dir(s)
-        first = d[0] > 0 if ref in EAST else d[1] < 0
-        return [ref], [CITIES[ref][0 if first else 1]]
+    def onward(self, x):
+        """(numbers, places) of the road that goes on past exit `x` (words.py)."""
+        l = x["line"]
+        gone = [p for o in x["off"] for p in words.leads(o)[1]]
+        return refs_of(l.ref)[:1], words.onward(l, x["at"], gone)[0]
 
     # ------------------------------------------------------------------ putting up a board
     def stands(self, l, s, q, high=OVER + 3):
@@ -181,10 +162,10 @@ class Roadside:
             name = x["name"]
             refs, places = [], []
             for o in x["off"]:
-                r, p = self.leads(o)
+                r, p = words.leads(o)
                 refs += [v for v in r if v not in refs]
                 places += [v for v in p if v not in places]
-            on = self.onward(l, at) if x["goes"] else ([], [])
+            on = self.onward(x) if x["goes"] else ([], [])
             out_rows, on_rows = fa.rows_of(refs, places), fa.rows_of(*on)
             big = l.kind == "main" and self.grand(x)
             for ahead in (1000, 500) if l.kind == "main" else ():
@@ -263,7 +244,7 @@ class Roadside:
         n = max(1, int(round(l.v("lanes", s))))
         out, panels = 1 if n < 4 else 2, []
         if x["goes"] and n > 1:
-            panels.append((0, n - out, self.onward(l, s), None, False))
+            panels.append((0, n - out, self.onward(x), None, False))
         panels.append((n - out if panels else 0, n, (refs, places), (x["name"], x["num"], metres), False))
         self.frame(l, s, panels)
         return True
@@ -279,13 +260,13 @@ class Roadside:
         if x["goes"]:
             o = max(x["off"], key=lambda o: o.val["lanes"][0])
             out = max(1, min(n - 1, int(o.val["lanes"][0]))) if n > 1 else 1
-            panels = [(0, n - out, self.onward(l, s), None, False), (n - out, n, self.leads(o), None, True)]
+            panels = [(0, n - out, self.onward(x), None, False), (n - out, n, words.leads(o), None, True)]
         else:  # all of it parts: from left to right
             off = sorted(x["off"], key=lambda o: l.local(o.at(np.array([min(60.0, o.L)])))[1][0])
             total, k, panels = sum(int(o.val["lanes"][0]) for o in off), 0, []
             for i, o in enumerate(off):
                 to = k + int(o.val["lanes"][0]) * n / total
-                panels.append((k, to, self.leads(o), None, i == len(off) - 1 and len(off) > 1))
+                panels.append((k, to, words.leads(o), None, i == len(off) - 1 and len(off) > 1))
                 k = to
         self.frame(l, s, [p for p in panels if p[1] > p[0]])
 
@@ -462,7 +443,7 @@ class Roadside:
         tr.displays(self, km, refs_of, OVER)
         tr.lane_ends(self)
         tr.lorries(self)
-        tr.distances(self, EAST, refs_of)
+        tr.distances(self, refs_of)
         tr.phones(self, km)
         wall = screens.build(self)
         jersey = shapely.STRtree([shapely.LineString(p) for _, t, p, _ in self.strip["ways"] if t.get("barrier") == "jersey_barrier" and len(p) > 1])
@@ -537,7 +518,7 @@ class Roadside:
 
     def save(self, out, folder, posts, delin, spots, files, solids):
         T_ = lambda q: self.w.square(np.asarray(q))
-        sq = {t: {"v": 1, "faces": files, "guard": [], "rail": [], "delin": [], "signs": [], "displays": [], "arrows": []} for t in self.w.squares}
+        sq = {t: {"v": 1, "words": 1, "faces": files, "guard": [], "rail": [], "delin": [], "signs": [], "displays": [], "arrows": []} for t in self.w.squares}
         r2, r3 = lambda v: round(float(v), 2), lambda v: round(float(v), 3)
         for x, y, z, r, over in posts:
             t = T_((x, z))

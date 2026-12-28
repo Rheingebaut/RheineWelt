@@ -1,6 +1,7 @@
 {
-  "about": "Corrections laid over published landmark models (src/world/landmark-finish.ts, switch palaceLook). Colours are linear 0..1 per channel, as in the files; `like` is the baked colour, every shade of it is multiplied by to / like. `faces`: only level (up) or only upright (side) faces.",
+  "about": "Corrections laid over published landmark models (src/world/landmark-finish.ts), each with its switch. Colours are linear 0..1 per channel, as in the files; `like` is the baked colour, every shade of it is multiplied by to / like. `faces`: only level (up) or only upright (side) faces.",
   "schloss": {
+    "switch": "palaceLook",
     "extra": ["schloss-edges.glb"],
     "keepSteps": true,
     "colours": [
@@ -10,5 +11,14 @@
       { "what": "lions, pedestals and garden figures: weathered stone instead of chalk", "parts": ["terrace", "garden"], "material": "stone", "like": [0.839, 0.823, 0.768], "to": [0.6, 0.575, 0.505] },
       { "what": "slates of the wings and gatehouses as light as those of the main house", "parts": ["wing_west", "wing_east", "gatehouse_east", "gatehouse_west"], "material": "slate", "like": [0.0745, 0.0765, 0.0885], "to": [0.125, 0.132, 0.15] }
     ]
+  },
+  "rathaus": {
+    "what": "the monument to Jan Wellem: the rider, plinth and railing baked into the town hall's model make way for a model of their own (tools/bake/landmarks/jan_wellem.py)",
+    "switch": "janWellem",
+    "cut": [{ "min": [-7, 30, 10], "max": [10, 46, 26] }],
+    "railing": [[-6577.5, -8305.25], [-6565, -8306.6], [-6563.6, -8295.5], [-6576, -8294]],
+    "extra": ["jan-wellem.glb"],
+    "extraNear": ["jan-wellem-near.glb"],
+    "colours": []
   }
 }

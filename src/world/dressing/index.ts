@@ -29,10 +29,13 @@ import { REACH } from '../../vehicles/shade';
 import { collisionOf, fetchOk, planTown, surfaceFiles, type DressingPlan, type DressingStats, type PlanInput } from './plan';
 import { withSignModels } from './place-signs';
 import { loadSigns, SIGNS, type SignBook } from './sign-facts';
+import { CYCLE_FACE, drawCycleAtlas } from './cycle-atlas';
+import { cycleBook, type CycleBook, type CycleData, type RouteInserts } from './cycle-signs';
 import { BIN, SHELTER_LIGHT, isShelter, shelterFit } from './shelter-fit';
 import { shelterModels } from './shelter-look';
 import { bladeFittings, kitModels, loadSignKit, signKit } from './sign-kit';
 import { footOfSign, nameIds, plateItems, plateMaterial, postItems, signIds, signLook } from './sign-layer';
+import { ownRailings } from '../barriers/own-railing';
 import type { KeepFree, SiteTile, readDecks } from './site';
 import { sheetAt } from '../../water/flat-water';
 import { SurfaceMap } from './surface-map';
@@ -76,7 +79,7 @@ const catalogues = (): Promise<[StreetCatalogue, CarCatalogue]> =>
 /** What the traffic signs need; null when they are switched off or their files are missing (then the kit's simple signs stand). */
 const signBook = async (base: string): Promise<SignBook | null> =>
   isOn('signs')
-    ? loadSigns(base).catch((e) => {
+    ? Promise.all([loadSigns(base), isOn('cycleSigns') ? Promise.all([import('@region/content/cycle.json'), import('@region/content/cycle-routes.json')]) : null]).then(([book, cycle]) => (cycle ? { ...book, cycle: cycleBook(cycle[0].default as unknown as CycleData, cycle[1].default as unknown as RouteInserts) } : book)).catch((e) => {
         console.warn('world: traffic signs not loaded, simple ones are used', e);
         return null;
       })
@@ -123,7 +126,7 @@ export class DressingPlanner {
     };
     this.send({
       base: new URL(base, location.href).href, manifest, first, fences, whole: isOn('realFences'), railings: isOn('oneRailing'), gardens: (dressingParts().gardens || dressingParts().pits) ?? false,
-      level: isOn('levelStreets'), still, even: isOn('realPavements'), drives: isOn('garageDrives'), tidy: isOn('realPavements') && isOn('cleanGround'),
+      level: isOn('levelStreets'), still, even: isOn('realPavements'), drives: isOn('garageDrives'), tidy: isOn('realPavements') && isOn('cleanGround'), rings: ownRailings(),
     });
     this.signs = signBook(base);
     Promise.all([this.books, this.signs]).then(([[kit, cars], signs]) => this.send({ books: { keepFree, kit, cars, signs, on: dressingParts() } }), () => undefined);
@@ -807,6 +810,15 @@ export class Dressing {
     return { layer, items, free };
   }
 
+  private async cyclePicture(book: CycleBook, anisotropy: number): Promise<THREE.Texture> {
+    await new FontFace(CYCLE_FACE, `url(${STREET}/barlow-semi-condensed-600.woff2)`, { weight: '600' }).load().then((f) => document.fonts.add(f), (e: unknown) => console.warn('world: typeface of the cycle signs', e));
+    const t = new THREE.CanvasTexture(drawCycleAtlas(book));
+    t.flipY = false;
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = anisotropy;
+    return t;
+  }
+
   /** Traffic signs: one list for the faces, one for the boards with words, one for all posts. */
   private async addSigns(book: SignBook, anisotropy: number): Promise<void> {
     const picture = async (url: string): Promise<THREE.Texture> => {
@@ -817,7 +829,8 @@ export class Dressing {
       return t;
     };
     const [faces, words] = await Promise.all([picture(`${SIGNS}/signs.webp`), book.words ? picture(book.words) : null, loadSignKit()]);
-    const look = signLook(faces, words, this.night);
+    const cycle = book.cycle ? await this.cyclePicture(book.cycle, anisotropy) : null;
+    const look = signLook(faces, words, this.night, cycle);
     const shapes = signKit();
     const { widths } = this;
     if (shapes) {
@@ -832,7 +845,7 @@ export class Dressing {
     }
     this.flags = flags;
     const plain = (p: { objects: readonly Placed[] }): readonly Placed[] => (flags ? p.objects.filter((o) => stopName(o, flags) === null) : p.objects);
-    for (const l of look.plates) this.layer(new InstanceLayer(l.name, l.models, { name: 'iRect', size: 4 }), (p) => plateItems(plain(p), book, l.words, matrixOf));
+    for (const l of look.plates) this.layer(new InstanceLayer(l.name, l.models, { name: 'iRect', size: 4 }), (p) => plateItems(plain(p), book, l.words, matrixOf, l.cycle));
     this.layer(new InstanceLayer('sign posts', look.posts), (p) => postItems(plain(p), matrixOf, book));
   }
 

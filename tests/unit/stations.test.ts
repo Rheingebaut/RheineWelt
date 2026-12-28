@@ -28,7 +28,7 @@ const track = (x: number, z: number): { d: number; y: number } => {
 const edgePoints = (p: Platform): { t: number; u: number }[] => p.edges.flatMap(({ line }) => Array.from({ length: line.length / 2 }, (_, i) => ({ t: line[i * 2]!, u: line[i * 2 + 1]! })));
 
 describe('stations', () => {
-  it('every stop of the S6 has a platform', () => {
+  it('every stop of the railway has a platform', () => {
     const names = new Set(S6.flatMap((p) => p.line.stops.map((s) => s.name)));
     expect(STATIONS.filter((s) => s.platforms.length).map((s) => s.name).sort()).toEqual([...names].sort());
   });
@@ -40,7 +40,8 @@ describe('stations', () => {
         const r = track(w.x, w.z);
         expect(r.d, `${s.name} ${p.id} at ${q.t}`).toBeGreaterThan(1.6);
         if (r.d > 2.6) continue;
-        expect(topAt(p, q.t) - r.y, `${s.name} ${p.id} at ${q.t}`).toBeGreaterThan(p.height - 0.15);
+        // the two tracks beside one platform may lie a hand's breadth apart in height (Bilk)
+        expect(topAt(p, q.t) - r.y, `${s.name} ${p.id} at ${q.t}`).toBeGreaterThan(p.height - 0.25);
         expect(topAt(p, q.t) - r.y, `${s.name} ${p.id} at ${q.t}`).toBeLessThan(p.height + 0.3);
       }
     }

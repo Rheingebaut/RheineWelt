@@ -10,6 +10,7 @@ import { boardModels, plateModel, postModels } from '../dressing/sign-layer';
 import { MotorwayDisplays, type DisplayGantry, type LitArrow } from './displays';
 import { guardMesh, type GuardLine, type Raised } from './guard';
 import { delineator, railPost } from './posts';
+import { OWN_PICTURE, signWords } from './words';
 
 export interface RoadsideEntry {
   path: string;
@@ -20,6 +21,8 @@ export interface RoadsideEntry {
 /** `{path}/{tile}.json`. All turns as for models: a face looks to −z at 0. */
 export interface RoadsideTile {
   v: 1;
+  /** 1 = the words of the direction boards in the pictures follow words.py: nothing is replaced at load (words.ts). */
+  words?: 1;
   /** Pictures the numbers in `signs[].face` mean. */
   faces: string[];
   /** Solid of the rails (guard.ts). */
@@ -38,6 +41,7 @@ export interface RoadsideTile {
   signs: { x: number; y: number; z: number; r: number; light?: 1; /** [across, height, radius] */ posts: [number, number, number][]; /** [picture, height of the middle, width, height, u0, v0, u1, v1] */ face: number[] }[];
 }
 
+const reword = signWords();
 const POST = { height: 1.02, half: [0.06, 0.51, 0.05] as [number, number, number] };
 /** Metres from which a board is one of the large ones, seen from far away. */
 const LARGE = 1.4;
@@ -123,7 +127,7 @@ export class Roadside {
     if (!p) {
       p = fetch(`${this.base}/${id}.json`).then((r) => {
         if (!r.ok) throw new Error(`roadside ${id}: ${r.status}`);
-        return r.json() as Promise<RoadsideTile>;
+        return (r.json() as Promise<RoadsideTile>).then(reword);
       });
       p.catch(() => this.files.delete(id));
       this.files.set(id, p);
@@ -213,7 +217,7 @@ export class Roadside {
   private async picture(file: string, user: string): Promise<Picture> {
     let p = this.pictures.get(file);
     if (!p) {
-      p = new THREE.TextureLoader().loadAsync(`${this.base}/${file}`).then((map) => {
+      p = new THREE.TextureLoader().loadAsync(file.startsWith(OWN_PICTURE) ? file.slice(OWN_PICTURE.length) : `${this.base}/${file}`).then((map) => {
         map.flipY = false;
         map.colorSpace = THREE.SRGBColorSpace;
         map.anisotropy = this.anisotropy;

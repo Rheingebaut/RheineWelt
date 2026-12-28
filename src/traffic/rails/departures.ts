@@ -22,7 +22,7 @@ export function departures(rails: Pick<RailRuns, 'tracks'>, stop: string): Depar
     if ((!k.line.under && k.line.kind !== 'sbahn') || !plan) continue;
     const { length } = plan.formation.kind;
     const mark = k.path.marks(length).find((m) => m.name === stop);
-    if (!mark) continue;
+    if (!mark || (k.line.turns && k.line.stops.at(-1)!.name === stop)) continue; // where it ends, nobody gets on
     const { x, y, z } = k.path.spot(mark.s - length / 2);
     const at = plan.table.timeAt(mark.s);
     const add = (seconds: number): void => {
