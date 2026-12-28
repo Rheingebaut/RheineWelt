@@ -35,6 +35,8 @@ export interface Way {
 export interface Line {
   id: number;
   link: boolean;
+  /** Does it begin, end at the edge of the older world? */
+  open: readonly [boolean, boolean];
   length: number;
   step: number;
   x: Float32Array;
@@ -99,7 +101,7 @@ export class MotorwayNet {
       }
       const cuts = l.lanes;
       this.lines.push({
-        id, link: l.kind === 'link', length: l.length, step: l.step, x, z, y, zero, width, bend,
+        id, link: l.kind === 'link', open: l.open ?? [false, false], length: l.length, step: l.step, x, z, y, zero, width, bend,
         cuts: Float32Array.from(cuts, (c) => c[0]), lo: Int8Array.from(cuts, (c) => c[1]), hi: Int8Array.from(cuts, (c) => c[2]),
         limit: Float32Array.from(cuts, (c) => (c[3] > 0 ? c[3] / 3.6 : Infinity)), out: [], in: [], shift: null,
       });
@@ -128,6 +130,15 @@ export class MotorwayNet {
       for (const dx of [0, -9, 9]) for (const dz of [0, -9, 9]) if (map.has(key(x + dx, z + dz))) return true;
       return false;
     };
+  }
+
+  /** One arrives at the end of these lines no faster than `speed` m/s, and has braked before. */
+  brake(ids: readonly number[], speed: number): void {
+    for (const id of ids) {
+      const b = this.lines[id]!.bend;
+      b[b.length - 1] = Math.min(b[b.length - 1]!, speed);
+    }
+    for (let round = 0; round < 2; round++) for (const l of this.lines) this.slow(l);
   }
 
   private slow(l: Line): void {

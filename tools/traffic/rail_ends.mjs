@@ -12,7 +12,9 @@ const TRAM = 45;
 /** A tram cannot turn more sharply than this from one piece of track to the next (cosine). */
 const BEND = 0.75;
 /** Farther than this it does not go for a loop, metres; without one so far at most, and out of the map. */
-const FAR = 400;
+const FAR = 700;
+/** Where the way back runs no farther from the end than this, a tram without a loop changes ends there (runs.ts), metres. */
+const TURNS = 30;
 const ON = 220;
 const OUT = 90;
 const RAIL = 0.03;
@@ -159,6 +161,8 @@ for (const l of lines) {
   } else if (found) for (const q of found.way) add(q);
   else add({ x: end.x + end.ux * OUT, z: end.z + end.uz * OUT });
   const known = (q) => q.y ?? ((g) => (g === null ? undefined : g + RAIL))(ground(q.x, q.z));
+  // no loop, and the way back runs beside the end: no track behind it, the tram changes ends there. In the tunnel lines' file only loops are wanted.
+  if (onto === null && (l.under || Array.from({ length: 500 }, (_, m) => other.at(Math.min(m, other.length - 0.01))).some((q) => Math.hypot(q.x - end.x, q.z - end.z) < TURNS))) continue;
   pts.forEach((q) => (q.y = known(q)));
   pts.forEach((q, i) => (q.y ??= pts.slice(0, i).findLast((p) => p.y !== undefined).y));
   // no steps, and both ends as they are

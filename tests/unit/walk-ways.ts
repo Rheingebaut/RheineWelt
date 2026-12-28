@@ -91,7 +91,7 @@ export function walkWays(ways: readonly Way[] = WAYS): string[] {
           break;
         }
       }
-      const platform = down ? [Math.max(...w.parts.flatMap((q) => q.f))] : STATIONS.find((s) => s.name === w.station)!.platforms.filter((q) => q.tracks === to).map((q) => q.y[0]!);
+      const platform = down ? [Math.max(...w.parts.flatMap((q) => q.f))] : STATIONS.find((s) => s.name === w.station)!.platforms.filter((q) => q.tracks === to).flatMap((q) => q.y); // a platform slopes
       if (Math.min(...platform.map((y) => Math.abs(y - me.curr.y))) > 0.6) trouble.push(`${label}: ends at a height of ${me.curr.y.toFixed(2)}`);
       me.setEnabled(false);
     }

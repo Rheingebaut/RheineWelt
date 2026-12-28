@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import type { BoxCollision, PostCollision } from '../../core/types';
 import data from '@region/content/traffic/rails/stations.json';
 import { fitOf, ownKind, solidFit } from './benrath/plan';
+import { underSteps } from './access';
 import { arrives, cutsFree, inCut, lifted, wallFoot } from './ways';
 
 export type Kind = 'board' | 'clock' | 'case' | 'shelter' | 'bench' | 'bin' | 'lamp' | 'low';
@@ -46,7 +47,10 @@ export interface Station {
   platforms: Platform[];
 }
 
-export const STATIONS = (data as unknown as { stations: Station[] }).stations;
+export const STATIONS = (data as unknown as { stations: Station[] }).stations.map((s): Station => ({
+  ...s,
+  platforms: s.platforms.map((p) => ({ ...p, items: p.items.filter(([, t, u]) => !underSteps(p.x + p.dx * t - p.dz * u, p.z + p.dz * t + p.dx * u)) })),
+}));
 
 /** Metres of the wall round a flight of stairs above the platform. */
 export const PARAPET = 1.05;

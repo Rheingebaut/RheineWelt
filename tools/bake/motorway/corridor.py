@@ -288,6 +288,32 @@ class Corridor:
                     todo.append(a)
         self.live = [c for c in self.chains if c.i in live]
         self.log(len(self.tiles), "squares,", len(self.live), "chains")
+        self.narrow_ends()
+
+    def narrow_ends(self):
+        """Where the finished road goes on narrower, the paving gets as narrow over 60 m before it, and its lanes with it, down to 2.9 m: else
+        its outer metres stop at the border."""
+        for c in self.live:
+            for e, cut in ((0, c.cut[0]), (-1, c.cut[1])):
+                if c.kind not in ("main", "link") or not cut:
+                    continue
+                out, w = c.d[e] * (1 if e else -1), smooth((np.abs(c.s - c.s[e]) - 35) / 60)
+                room = []
+                for side, wide in ((-1, c.wl[e]), (1, c.wr[e])):
+                    o, found = np.arange(0, wide + 0.05, 0.1), []
+                    for v in (3, 5, 7):
+                        gap = np.isnan(self.ground.floor.height(c.p[e] + out * v + c.n[e] * (side * o)[:, None], np.full(len(o), c.h[e])))
+                        found.append(o[np.argmax(gap)] if gap.any() else wide)
+                    room.append(float(np.median(found)) if min(found) > 1 else wide)
+                if c.wl[e] - room[0] < 0.3 and c.wr[e] - room[1] < 0.3:
+                    continue
+                was, n = (c.wl[e] + c.wr[e], c.lw[e]), c.lanes[e]
+                la = min(c.la[e], room[0] - 0.3)
+                lb = min(c.lb[e], max(room[1] - 0.3, 2.9 * n - la))
+                for name, to in (("wl", min(c.wl[e], max(room[0], la + 0.3))), ("wr", min(c.wr[e], max(room[1], lb + 0.3))), ("la", la), ("lb", lb), ("lw", (la + lb) / n)):
+                    old = getattr(c, name)
+                    setattr(c, name, np.where(w < 1, to + (old - to) * w, old))
+                self.log(f"  line {c.i} gets narrower towards the finished road at {c.p[e].round().tolist()}: {was[0]:.1f} to {c.wl[e] + c.wr[e]:.1f} m, lanes {was[1]:.2f} to {c.lw[e]:.2f} m")
 
     # ------------------------------------------------------------------ roads
     def roads(self):
@@ -351,7 +377,7 @@ class Corridor:
 
     def relations(self):
         C = self.chains
-        self.rims = {}
+        self.rims, self.streets = {}, {}
         self.tied = defaultdict(list)
         for b, run, a, s in self.ties:
             self.tied[b].append((a, C[b].s[run[0]] - 90, C[b].s[run[-1]] + 90))
@@ -432,7 +458,25 @@ class Corridor:
             self.rims[c.i] = q[m], d[m], cKDTree(q[m]) if m.any() else None
         return self.rims[c.i]
 
-    def y(self, c, q, rim=True):
+    def mouths(self, c):
+        """Streets a slip road ends on, with the stretch (from, to) before it: a street on a slope is tilted across the slip road, and the slip
+        road, level across, would end with a step."""
+        if c.i not in self.streets:
+            out = []
+            for e in (0, -1) if c.kind == "link" else ():
+                near = np.abs(c.s - c.s[e]) < 40
+                if c.cut[e] or c.bridge[near].any() or c.tunnel[near].any():
+                    continue
+                for o in self.chains:
+                    if o.kind == "road" and o.inside(c.p[e:][:1])[0] > -4 and all(a != o.i for a, *_ in self.tied.get(c.i, ())) and all(a != c.i for a, *_ in self.tied.get(o.i, ())):
+                        at, _, off = o.local(c.p[e:][:1])
+                        if off[0] < 0.01 and abs(o.val("h", at)[0] - c.h[e]) < 0.6 and not o.flag("bridge", at)[0]:
+                            out.append((o, c.s[near].min(), c.s[near].max()))
+                            break
+            self.streets[c.i] = out
+        return self.streets[c.i]
+
+    def y(self, c, q, rim=True, mouths=True):
         """Height of a chain's surface at points: level across, running into earlier chains and into the old squares."""
         q = np.asarray(q, float)
         s, lat, off = c.local(q)
@@ -441,11 +485,16 @@ class Corridor:
             m = (s >= s0) & (s <= s1)
             if m.any():
                 o = self.chains[a]
-                w, yo = smooth(1 + o.inside(q[m]) / 4), self.y(o, q[m], rim=False)
+                w, yo = smooth(1 + o.inside(q[m]) / 4), self.y(o, q[m], rim=False, mouths=mouths)
                 # only where they do share ground and a few metres on: further along the other one climbs away beside it, or passes over
                 past = np.maximum(np.maximum(s0 + 90 - s[m], s[m] - s1 + 90), 0)
                 w = w * smooth(1 - past / 25) * smooth(2 - np.abs(yo - y[m]) / 0.5)
                 y[m] = y[m] * (1 - w) + yo * w
+        for o, s0, s1 in self.mouths(c) if mouths else ():
+            m = (s >= s0) & (s <= s1)
+            if m.any():  # on the street itself a little lower than its own paving
+                w = smooth(1 + o.inside(q[m]) / 20)
+                y[m] = y[m] * (1 - w) + (self.y(o, q[m], rim=False, mouths=False) - me.UNDER) * w
         if not rim:
             return y
         P, d, tree = self.rim(c)
@@ -579,6 +628,8 @@ class Corridor:
             if c.kind != "path":
                 for _, s0, s1 in self.tied.get(c.i, ()):
                     fine |= (c.s > s0 + 80) & (c.s < s1 - 80)
+                for _, s0, s1 in self.mouths(c):
+                    fine |= (c.s >= s0) & (c.s <= s1)
             K = np.union1d(me.thin(c), np.flatnonzero(fine))
             c.K = K
             L, R = c.p[K] - c.n[K] * c.wl[K][:, None], c.p[K] + c.n[K] * c.wr[K][:, None]

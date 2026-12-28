@@ -41,7 +41,7 @@ function motor(puller: Kind, share: number, from: number, to: number, pull: numb
 }
 const car = (id: string, share: number, from: number, to: number, pull = 1.7): MotorKind => motor(TOWN.get(id)!, share, from, to, pull);
 
-export const MOTOR_KINDS: readonly MotorKind[] = [
+const MOTOR_KINDS_OWN: readonly MotorKind[] = [
   car('car_hatch_a', 0.17, 112, 140),
   car('car_hatch_b', 0.18, 115, 150),
   car('car_small_b', 0.1, 105, 130, 1.4),
@@ -61,6 +61,13 @@ export const MOTOR_KINDS: readonly MotorKind[] = [
   motor(COACH, 0.045, 94, 100, 0.8, true),
   motor(TOWN.get('car_estate_a')!, 0.015, 82, 98, 0.9, true, CARAVAN),
 ];
+
+/** Every other vehicle of the town can drive up an entry too; none of these comes into being on the motorway itself. */
+const VISITORS: readonly MotorKind[] = [...TOWN.values()]
+  .filter((k) => !MOTOR_KINDS_OWN.some((m) => !m.trailer && m.puller.id === k.id))
+  .map((k) => motor(k, 0, k.heavy ? 82 : 105, k.heavy ? 89 : 150, k.pull, !!k.heavy));
+
+export const MOTOR_KINDS: readonly MotorKind[] = [...MOTOR_KINDS_OWN, ...VISITORS];
 
 /** Vehicles per kilometre on a full day: lorries and cars in the right lane, cars in the middle, cars in the left lane. */
 export const DENSITY = { lorries: 7.5, right: 4, middle: 11, left: 6 };
