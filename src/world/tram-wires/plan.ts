@@ -5,7 +5,7 @@ import { face, rectSamples, type Rect } from '../dressing/geometry';
 import type { Placed } from '../dressing/catalogue';
 import { POST, type Area, type Site, type SiteTile } from '../dressing/site';
 import { Surface } from '../dressing/surface-map';
-import { insideRing } from '../lines';
+import { Squares, insideRing } from '../lines';
 import { LAMP_MAST, MAST, MAST_HIGH, MAST_RADIUS } from './mast-model';
 import { missing, placeAt, runsOf, Tracks, type Place, type Run } from './tracks';
 
@@ -68,7 +68,10 @@ export function planTramWires(site: Site, tiles: readonly SiteTile[], objects: r
   const reach = site.area;
   const inReach = (x: number, z: number): boolean => !reach || (x > reach.x0 && x < reach.x1 && z > reach.z0 && z < reach.z1);
   const decks = new Map(site.decks.flatMap((d) => d.ways.map((w) => [w, d] as const)));
-  const posts = objects.filter((o) => POST.test(o.model));
+  const posts = new Squares<Placed>(4);
+  const stand = (o: Placed): void => posts.add(o.x - 1.5, o.x + 1.5, o.z - 1.5, o.z + 1.5, o);
+  for (const o of objects) if (POST.test(o.model)) stand(o);
+  const nearPost = (x: number, z: number): boolean => posts.in(posts.of(x), posts.of(z)).some((o) => Math.abs(o.x - x) < 1.5 && Math.abs(o.z - z) < 1.5);
   const heights = houseHeights(tiles);
 
   // ---- heights
@@ -117,13 +120,14 @@ export function planTramWires(site: Site, tiles: readonly SiteTile[], objects: r
   const square = (x: number, z: number): Rect => ({ x, z, hx: MAST_RADIUS, hz: MAST_RADIUS, r: 0 });
   /** What holds for every mast. `beds`: it may stand on the bed between two tracks. */
   const stands = (x: number, z: number, rail: number, beds: boolean): number | null => {
-    const y = site.standAt(x, z);
-    if (y === null || Math.abs(y - rail) > 1.2) return null;
     const q = square(x, z);
+    if (site.onRoad(x, z, 0) && !beds) return null; // the cheapest question first: most places are street
     if (tracks.away(x, z, CLEAR + MAST_RADIUS) < CLEAR) return null;
-    if (posts.some((o) => Math.abs(o.x - x) < 1.5 && Math.abs(o.z - z) < 1.5) || site.trunk(q, 1) || site.inPassage(x, z)) return null;
+    if (nearPost(x, z) || site.trunk(q, 1) || site.inPassage(x, z)) return null;
     const way = site.ways.nearest(x, z, 2);
     if (way && way.distance < (beds ? 2 : 0.8) && !/^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living|service)/.test(way.road.class)) return null;
+    const y = site.standAt(x, z);
+    if (y === null || Math.abs(y - rail) > 1.2) return null;
     if (!beds) return site.free(q, 0.3, MAST_HIGH) ? y : null;
     const ground = rectSamples({ ...q, hx: 0.4, hz: 0.4 }, 0.2);
     if (ground.some(([a, b]) => site.surface.at(a, b) === Surface.lane || site.surface.at(a, b) === Surface.drive || site.houses.has(a, b))) return null;
@@ -158,7 +162,7 @@ export function planTramWires(site: Site, tiles: readonly SiteTile[], objects: r
       out.lamps.push(at.lamp.id);
     }
     const mast: Placed = { id: `${MAST}:${Math.round(at.x * 10)}_${Math.round(at.z * 10)}`, model: at.lamp ? LAMP_MAST : MAST, x: at.x, y: at.foot, z: at.z, rotation: at.lamp?.rotation ?? rotation, invented: true };
-    posts.push(mast);
+    stand(mast);
     if (isOwn(tile)) out.masts.push(mast);
   };
 
@@ -208,7 +212,8 @@ export function planTramWires(site: Site, tiles: readonly SiteTile[], objects: r
         if (arm <= LONG_ARM) offer({ kind: 'arm', cost: (arm <= ARM ? 2 : 14) + late + arm * 0.1 + bonus(q), p, hung, sides: [q] });
       }
       if (left && right) offer({ kind: 'span', cost: 4 + late + (right.t - left.t) * 0.15 + (left.foot === null ? 2 : 0) + (right.foot === null ? 2 : 0) + bonus(left) + bonus(right), p, hung, sides: [left, right] });
-      if (offers.some((o) => o.cost < 1)) break;
+      // good enough where it is, and no lamp near by whose place would be better
+      if (offers.some((o) => o.cost < 1 || (o.sides.every((q) => q.foot !== null) && (o.kind === 'span' || o.cost < 4))) && !lamps.some((o) => Math.abs(o.x - p.x) < 15 && Math.abs(o.z - p.z) < 15 && !taken.has(o.id))) break;
     }
     const best = offers.reduce<Choice | null>((m, o) => (m && m.cost <= o.cost ? m : o), null);
     if (!best) {
