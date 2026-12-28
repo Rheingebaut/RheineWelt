@@ -1,6 +1,6 @@
 # Website concept (draft)
 
-A rough concept for a new landing page: one static file, `index.html`, with its pictures in `img/`. Open the file in a browser; nothing is built and nothing is sent anywhere. `preview.jpg` shows the whole page.
+A rough concept for a new landing page: one static file, `index.html`, with its pictures in `img/` and the map in `karte/`. Open the file in a browser; nothing has to be built to look at it and nothing is sent anywhere. `preview.jpg` shows the whole page.
 
 ![The whole page](preview.jpg)
 
@@ -26,8 +26,26 @@ Pictures of places are taken in the game on a local preview branch (state of 28 
 | `img/a59.jpg` | new: the A59 before junction Düsseldorf-Süd with its advance sign (work in progress, local branch) |
 | `clips/clip-schloss.mp4`, `clips/clip-strasse.mp4` | 7 s each, 1280x720, no sound: palace across the pond, a street with traffic; meant as moving background behind the headline or a tile |
 
+## The map
+
+The map section shows the real map of the game: drag, zoom, symbols that say what they are. Bring it up to date with
+
+```
+pnpm world:get --full     # once per world version: the whole city, about 8 GB
+pnpm website:map          # some seconds; writes karte/karte-daten.js and karte/karte.js
+```
+
+Then put `karte/` online with the page. Only colours or symbols of the game have changed: `pnpm website:map --page` writes the program alone and needs no world. The same input gives the same files, so `git status` shows whether anything changed.
+
+- **Nothing is copied by hand.** Ground, colours, symbols and names come from `src/ui/map/`, the kinds of streets and areas from its `fromTiles`, races, dealers, garage and jumps from the game's lists, district names from the region. `tests/unit/website-map.test.ts` fails when the symbols of the game are no longer those of `karte.js`.
+- **Businesses** show what the game map shows: their kind, or a name the game invented (`src/core/names.ts`).
+- **Explored** is every tile of the baked world; everything else is hatched. A new world version with more tiles opens up more of the map by itself.
+- **Left out** to stay under 3 MB: footpaths, houses under 22 m, corners under 1.5 m, jobs (taxi, delivery, rescue), and what the game puts on the map only while playing. The numbers stand at the top of `tools/website-map/collect.ts`; the command fails above 3 MB.
+- **In another page:** an element with `data-spielkarte`, a size of its own and a picture inside, and the two scripts with `defer`. The picture stays where the map cannot run.
+- The plain mouse wheel and one finger up or down scroll the page; Ctrl or ⌘ with the wheel, a pinch, a double click and the buttons zoom.
+
 ## Open
 
 - "Bekannt aus" has empty logo places on purpose: no names or logos until there are real ones. The line that the press pictures are free to use with the credit "RheineWelt" needs the owners' yes.
 - "Sponsoren" shows ideas as tiles without pictures or brands: how a real company could appear in the city. The line about the number of players and the line on how the money is used are drafts for the owners to confirm.
-- The map is a picture of the game map for now; an interactive one is an idea. The trailer button has no film behind it yet.
+- The trailer button has no film behind it yet.

@@ -249,7 +249,9 @@ footer a{color:inherit}
 @media(max-width:800px){.pb{grid-template-columns:1fr 1fr}}@media(max-width:520px){.pb{grid-template-columns:1fr}}
 .ev.bild{background-size:cover;background-position:center;min-height:190px;display:flex;flex-direction:column;justify-content:flex-end;border-radius:18px;padding:16px 18px;border:1px solid rgba(255,255,255,.18)}
 .events .bg{background-image:url(img/event-feuerwerk.jpg)!important;background-size:cover;background-position:center}
-.spielkarte{display:block;width:100%;border-radius:22px;border:1px solid rgba(255,255,255,.18);box-shadow:0 20px 60px rgba(0,0,0,.35)}
+.spielkarte{display:block;width:100%;aspect-ratio:1;border-radius:22px;overflow:hidden;box-sizing:border-box;border:1px solid rgba(255,255,255,.18);box-shadow:0 20px 60px rgba(0,0,0,.35)}
+.spielkarte img{display:block;width:100%;height:100%;object-fit:cover}
+@media(max-width:900px){.spielkarte{aspect-ratio:4/5}}
 </style>
 </head>
 <body>
@@ -375,14 +377,16 @@ footer a{color:inherit}
 
 <section class="karte" id="karte">
   <div class="wrap grid">
-    <img class="spielkarte" src="img/karte-benrath.jpg" alt="Die Karte aus dem Spiel: Benrath mit Schloss, Park und Rhein">
+    <div class="spielkarte" data-spielkarte>
+      <!-- the picture stays where the map cannot run -->
+      <img src="img/karte-benrath.jpg" alt="Die Karte aus dem Spiel mit Schloss Benrath, Bahnhof und Rhein">
+    </div>
     <div>
       <h2>Es fehlen noch viele Regionen. Hilf mit!</h2>
       <p>Ein Klick, und du bist da.</p>
       <ul class="legende">
-        <li><span class="dot jetzt"></span><span><b>Spielbar:</b> Benrath mit Schloss, Bahnhof und Innenstadt</span></li>
-        <li><span class="dot bald"></span><span><b>Als Nächstes:</b> Hauptbahnhof, Altstadt, Medienhafen</span></li>
-        <li><span class="dot spaeter"></span><span><b>Danach:</b> die ganze Stadt, 891 Kacheln</span></li>
+        <li><span class="dot jetzt"></span><span><b>Spielbar:</b> der größte Teil von Düsseldorf, von Hellerhof bis Derendorf</span></li>
+        <li><span class="dot bald"></span><span><b>Fehlt noch:</b> der Norden mit Kaiserswerth, Angermund und Lohausen</span></li>
         <li><span class="dot spaeter"></span><span><b>Flussauf noch frei:</b> 0221 Köln · 0228 Bonn · 0261 Koblenz · 06131 Mainz · 0621 Mannheim · 0721 Karlsruhe · Basel. Deine Stadt muss nicht am Rhein liegen.</span></li>
       </ul>
     </div>
@@ -538,5 +542,7 @@ function tipp(el,z,dann){var t=el.textContent;if(t.length<z.length){el.textConte
 function runde(){zeig(2);loesch(b,function(){zeig(1);loesch(a,function(){i=(i+1)%n.length;setTimeout(function(){tipp(a,n[i][0],function(){zeig(2);setTimeout(function(){tipp(b,n[i][1],function(){setTimeout(runde,3200)})},200)})},250)})})}
 b.style.display='inline-block';b.style.minHeight='1em';setTimeout(runde,3200)})();
 </script>
+<script defer src="karte/karte-daten.js"></script>
+<script defer src="karte/karte.js"></script>
 </body>
 </html>
