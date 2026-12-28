@@ -166,3 +166,11 @@ it('the hands of the town hall clock show the minute of the day', () => {
   near(tip('clock_minutetrim', 19 * 60 + 45), -1, 0); // a quarter to: to the left
   near(tip('clock_hourtrim', 6 * 60), 0, -1);
 });
+
+it('cuts out one lantern of the square at each place where a new one stands, and nothing else', () => {
+  const [f] = finishesOf('marktplatz');
+  expect(f!.cut).toHaveLength(4);
+  for (const c of f!.cut!) expect(Math.max(c.max[0] - c.min[0], c.max[2] - c.min[2])).toBeLessThan(1.3);
+  expect(f!.extra).toEqual(['marktplatz-lamps.glb']);
+  expect(f!.keepSteps).toBeUndefined();
+});

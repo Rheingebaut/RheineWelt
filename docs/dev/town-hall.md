@@ -42,3 +42,12 @@ switch would delete what belongs to the other; a test holds this. Collision stay
 - Small things that repeat eat the budget: 330 small leaves per flower box were a third of the whole building; 110 larger ones over a dark core look
   the same from the square.
 - Look at it without the game first: the shape shows in a simple picture of the triangles; colours only in the game.
+
+## The lanterns round the monument
+
+- Wing, link, Grupello house, paving and the places of the lanterns are those of `marktplatz.py`; only the shape of the lantern is another.
+  It is one function, `lantern()`, used by the bake and by the files that replace the lanterns of worlds baked earlier. When a world has been
+  baked with it, `marktplatz_lamps.py`, its two files, the entry `marktplatz` in `finish.json` and the switch can go.
+- A cage without panes with a small bright burner reads as clear glass; a cage filled with one lit surface reads as a paper lamp.
+- Look at a lamp from below: the plate under the hood must face down, or one sees the sky through the hood.
+- Leave `keepSteps` out for a landmark that is only corrected in part: it changes the stone of everything that stays.
