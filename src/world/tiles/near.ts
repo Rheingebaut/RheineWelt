@@ -11,6 +11,7 @@ import { breathe } from './pace';
 import type { Triangles } from './solids';
 import type { InventedFurniture, KerbLine, Manifest, ParkingRow, PointObject, StreetEdges } from '../../core/types';
 import type { Levels } from '../levels';
+import type { FirmEdge } from '../railed-edge';
 import type { EvenKerbs } from '../kerb-line';
 import { type BarrierFile, inUse } from '../barriers/plan';
 import { parseShrubs, parseTrees, type ShrubRecord, type TreeRecord } from '../layers';
@@ -35,6 +36,8 @@ export interface NearFiles {
   even?: EvenKerbs;
   /** How the ground was laid even (switch `levelStreets`). */
   levels?: Levels;
+  /** Ground raised behind railings beside water. */
+  firm?: FirmEdge;
   /** Ground classes; null = the tile has none, or it was read in a hurry (`whole` tells). */
   classes: Uint8Array | null;
   whole: boolean;
