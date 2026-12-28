@@ -37,15 +37,18 @@ ${M} .keys kbd { background: ${INK}; color: ${LAND}; }
 export function cardOf(b: Board, close: () => void, done: () => void): MenuSpec {
   const from = `Quellen: ${b.sources.join('. ')}.`;
   const { more } = b;
+  const host = (url: string): string => new URL(url).hostname.replace(/^www\./, '');
+  const links = b.links ?? [];
   return {
     id: CARD_ID,
     title: b.title,
     note: [b.when, ...b.text, from].join('\n'),
-    verb: more ? 'wählen' : 'weiter',
+    verb: more || links.length ? 'wählen' : 'weiter',
     // „Weiter“ stands first, so that pressing the key twice never leaves the game
     rows: () => [
       { id: 'history-close', label: 'Weiter', detail: '', enabled: true, run: close },
-      ...(more ? [{ id: 'history-more', label: `Mehr erfahren: ${more.label}`, detail: new URL(more.url).hostname.replace(/^www\./, ''), enabled: true, run: () => visit(more.url) }] : []),
+      ...(more ? [{ id: 'history-more', label: `Mehr erfahren: ${more.label}`, detail: host(more.url), enabled: true, run: () => visit(more.url) }] : []),
+      ...links.map((l, i) => ({ id: `history-link-${i}`, label: `Quelle: ${l.label}`, detail: host(l.url), enabled: true, run: () => visit(l.url) })),
     ],
     onClose: done,
   };
