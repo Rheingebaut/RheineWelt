@@ -1,8 +1,13 @@
 <h1 align="center">RheineWelt</h1>
 
 <p align="center">
+<b>Your town. Open to all.</b><br>
 An open-world driving game for the browser, and the engine behind it.<br>
 It turns open map data of a real town into a world you can drive, walk, fly and swim in.
+</p>
+
+<p align="center">
+<a href="https://rheinewelt.de"><b>rheinewelt.de</b></a> · <a href="#quick-start">Run it yourself</a> · <a href="#bring-your-town">Bring your town</a> · <a href="https://discord.gg/YuFnGA62p9">Discord</a>
 </p>
 
 <p align="center">
@@ -15,11 +20,14 @@ It turns open map data of a real town into a world you can drive, walk, fly and 
 | **Built with** | TypeScript, three.js, Rapier, Vite |
 | **Licence** | Code MIT, own content CC BY 4.0, map-derived data ODbL 1.0 ([details](#data-licences-credits)) |
 | **Status** | Playable. Developed on macOS; Linux and Windows are untested. The texts in the game are German. |
+| **Play online** | Nothing to install: put yourself on the waiting list at [rheinewelt.de](https://rheinewelt.de) (the site is German). Every drive costs data traffic, so places are limited. |
 | **Community** | [Discord](https://discord.gg/YuFnGA62p9), in German and English |
 
 **[Quick start](#quick-start) · [What you can do](#what-you-can-do) · [Bring your town](#bring-your-town) · [Build on it](#build-on-it) · [Contribute](#contribute) · [Discord](https://discord.gg/YuFnGA62p9) · [Licences](#data-licences-credits)**
 
 **Düsseldorf is where it starts, not where it ends.** The engine builds a town from open map data, so every town with open data can become a region. If you want to drive through yours, [build it with us](#bring-your-town).
+
+Other open worlds belong to a studio. This one belongs to everyone who builds it. Two people from Düsseldorf started it on Christmas Eve 2026. If you would like to see where it goes, a star on this repository helps others find it.
 
 ## What you can do
 
@@ -98,6 +106,8 @@ More: [tools/world/README.md](tools/world/README.md).
 RheineWelt is meant to grow beyond its first region: one engine, many towns, each built by people who know it. A region is a folder with its places, races, jobs and lines, plus a world baked from open data. Its id names country, dialling code and town, like `de-0211-duesseldorf`.
 
 What you need: open map data of the town (OpenStreetMap everywhere; terrain and building models where the state or the country gives them away freely, as North Rhine-Westphalia does), a computer that can bake for some hours, and patience. What is there: the bake tools, the format of a world pack, and [docs/new-region.md](docs/new-region.md), which says honestly what still ties the tools and the engine to Düsseldorf. Nobody has built a second town yet, so the first one will also clear the way for the others: the open work on the tools is in [issue #10](https://github.com/YoungFaithful/RheineWelt/issues/10).
+
+Still free up the Rhine, as examples and not as plans: 0221 Cologne, 0228 Bonn, 0261 Koblenz, 06131 Mainz, 0621 Mannheim, 0721 Karlsruhe, Basel. Your town does not have to lie on the Rhine.
 
 Say which town you are thinking of on the [Discord server](https://discord.gg/YuFnGA62p9) or in an issue, and we help you start.
 
