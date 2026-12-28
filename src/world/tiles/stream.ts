@@ -1144,7 +1144,8 @@ export class TileStream {
       host.props.group.add(t.furniture);
       await host.props.add(t.id, [...things.props, ...t.props], t.furniture);
     }
-    if (await planned) await this.dress(t);
+    // a tile with bare streets is better than a hole in the world
+    if (await planned) await this.dress(t).catch((e: unknown) => console.warn(`world: no street kit in ${t.id}`, e));
     if (this.roadside?.has(t.id)) {
       const light = await this.roadside.bring(t.id);
       await breathe();
