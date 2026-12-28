@@ -23,7 +23,20 @@ export const PLANE = {
   nimble: 1.35,
   span: 5,
   wing: 2.05,
+  /** Behind the middle of the wing, and how deep its solid is. */
+  chord: { z: -0.25, half: 0.6 },
+  /** Per second towards the wanted attitude. */
+  grab: 2.6,
+  /** Lever per second, and seconds until the engine is at full turns. */
+  throw: 1.4,
+  spool: 1.4,
+  /** Metres to the edge of the world at which it starts to turn back, and at which it stops. */
+  edge: { turn: 650, clear: 950 },
+  /** Nose up near the ground, so that the tail stays off it: radians at rest, and more per metre of height. */
+  tail: { nose: Infinity, more: 0 },
 };
+/** What one aircraft of this kind of flying differs from another in. */
+export type PlaneSpec = typeof PLANE;
 const G = 9.81;
 
 export class Plane extends Aircraft {
@@ -36,19 +49,27 @@ export class Plane extends Aircraft {
   /** The way it turns back at the edge of the world; 0 = it does not. */
   private back = 0;
   private mayBack = true;
-  private airDrag = (PLANE.pull * PLANE.fade) / this.profile.maxSpeed ** 2;
+
+  get spec(): PlaneSpec {
+    return PLANE;
+  }
+
+  private get airDrag(): number {
+    return (this.spec.pull * this.spec.fade) / this.profile.maxSpeed ** 2;
+  }
 
   /** The wing stops at walls; people pass below it. */
   addWing(): void {
     this.physics.world.createCollider(
-      RAPIER.ColliderDesc.cuboid(PLANE.span, 0.08, 0.6).setTranslation(0, PLANE.wing - this.rideHeight, -0.25).setMass(0).setFriction(0.2).setRestitution(0.05).setCollisionGroups(groups(G_CAR, G_ALL & ~G_WALKER & ~G_BARRIER)),
+      RAPIER.ColliderDesc.cuboid(this.spec.span, 0.08, this.spec.chord.half).setTranslation(0, this.spec.wing - this.rideHeight, this.spec.chord.z).setMass(0).setFriction(0.2).setRestitution(0.05).setCollisionGroups(groups(G_CAR, G_ALL & ~G_WALKER & ~G_BARRIER)),
       this.body,
     );
   }
 
   override fixedUpdate(controls: CarControls | null, dt: number): void {
     if (this.alone) controls = { throttle: 0.2, steer: 0, handbrake: false, rise: this.height < 200 ? 0.3 : 0 };
-    this.measure(PLANE.hard, dt);
+    const spec = this.spec;
+    this.measure(spec.hard, dt);
     const m = this.profile.mass;
     const v = this.body.linvel();
     const f = this.forward();
@@ -59,18 +80,18 @@ export class Plane extends Aircraft {
     const rise = controls ? clamp(controls.rise ?? 0, -1, 1) : 0;
     let steer = controls ? clamp(controls.steer, -1, 1) : 0;
 
-    const idle = ground || !controls ? 0 : PLANE.cruise;
+    const idle = ground || !controls ? 0 : spec.cruise;
     const wanted = t >= 0 ? idle + (1 - idle) * t : idle * (1 + t);
-    this.lever += clamp(wanted - this.lever, -1.4 * dt, 1.4 * dt);
+    this.lever += clamp(wanted - this.lever, -spec.throw * dt, spec.throw * dt);
     this.throttle = this.lever;
     const engine = this.vigour();
-    this.prop += clamp((controls && engine > 0 ? 1 : 0) - this.prop, -dt / 3, dt / 1.4);
+    this.prop += clamp((controls && engine > 0 ? 1 : 0) - this.prop, -dt / 3, dt / spec.spool);
     this.handbrake = this.braking = this.reversing = false;
 
-    const flies = !ground || (rise > 0.1 && along > PLANE.rotate) || along > PLANE.rotate * 1.45;
+    const flies = !ground || (rise > 0.1 && along > spec.rotate) || along > spec.rotate * 1.45;
     // ---- the engine and the air along the fuselage
-    let push = this.lever * engine * this.prop * PLANE.pull * (1 - ((1 - PLANE.fade) * Math.max(0, along)) / this.profile.maxSpeed) - this.airDrag * along * Math.abs(along);
-    if (!ground && t < 0) push -= 1.8 * -t * Math.min(1, along / PLANE.stall); // flaps out
+    let push = this.lever * engine * this.prop * spec.pull * (1 - ((1 - spec.fade) * Math.max(0, along)) / this.profile.maxSpeed) - this.airDrag * along * Math.abs(along);
+    if (!ground && t < 0) push -= 1.8 * -t * Math.min(1, along / spec.stall); // flaps out
     let brake = 0;
     // backwards only after the brake was let go once while it stood
     if (along > 2) this.mayBack = false;
@@ -89,8 +110,8 @@ export class Plane extends Aircraft {
     }
 
     // ---- lift
-    const carries = clamp((Math.max(0, along) / PLANE.stall) ** 2, 0, 1);
-    this.stalling = !ground && along < PLANE.stall * 0.95;
+    const carries = clamp((Math.max(0, along) / spec.stall) ** 2, 0, 1);
+    this.stalling = !ground && along < spec.stall * 0.95;
     let [ax, ay, az] = [f.x * push, f.y * push, f.z * push];
     if (flies) {
       ay += G * carries;
@@ -111,23 +132,24 @@ export class Plane extends Aircraft {
 
     // ---- the edge of the world: it flies a turn by itself until there is room ahead again
     if (flies && controls) {
-      if (!this.back && this.room < 650) this.back = this.roomTowards(f.x * 0.5 + f.z, f.z * 0.5 - f.x) >= this.roomTowards(f.x * 0.5 - f.z, f.z * 0.5 + f.x) ? 1 : -1;
-      else if (this.back && this.room > 950) this.back = 0;
+      if (!this.back && this.room < spec.edge.turn) this.back = this.roomTowards(f.x * 0.5 + f.z, f.z * 0.5 - f.x) >= this.roomTowards(f.x * 0.5 - f.z, f.z * 0.5 + f.x) ? 1 : -1;
+      else if (this.back && this.room > spec.edge.clear) this.back = 0;
       if (this.back) steer = this.back;
     } else this.back = 0;
 
     if (flies) {
       const over = clamp((this.aboveGround() - AIR.ceiling) / 40, 0, 1);
-      let pitch = (rise > 0 ? rise * PLANE.up : rise * PLANE.down) * (1 - (rise > 0 ? over : 0)) - 0.12 * over;
-      pitch -= (0.12 * Math.max(0, PLANE.cruise - this.lever)) / PLANE.cruise; // less gas: it goes down by itself
+      let pitch = (rise > 0 ? rise * spec.up : rise * spec.down) * (1 - (rise > 0 ? over : 0)) - 0.12 * over;
+      pitch -= (0.12 * Math.max(0, spec.cruise - this.lever)) / spec.cruise; // less gas: it goes down by itself
       pitch = Math.max(pitch, -0.03 - this.height * 0.03); // it does not land on its nose
-      const s = clamp((along / PLANE.stall - 0.85) / 0.3, 0, 1);
+      pitch = Math.min(pitch, spec.tail.nose + this.height * spec.tail.more);
+      const s = clamp((along / spec.stall - 0.85) / 0.3, 0, 1);
       pitch = pitch * s - 0.24 * (1 - s) * Math.min(1, this.height / 8);
-      const lowest = this.height < 0.6 ? 0.06 : clamp(0.1 + this.height * 0.07, 0, PLANE.bank);
-      const bank = clamp(-steer * PLANE.bank, -lowest, lowest);
-      const yaw = (-G * Math.tan(clamp(this.rollAngle(), -1.1, 1.1)) * PLANE.nimble * Math.max(0.35, carries)) / Math.max(PLANE.stall, along);
+      const lowest = this.height < 0.6 ? 0.06 : clamp(0.1 + this.height * 0.07, 0, spec.bank);
+      const bank = clamp(-steer * spec.bank, -lowest, lowest);
+      const yaw = (-G * Math.tan(clamp(this.rollAngle(), -1.1, 1.1)) * spec.nimble * Math.max(0.35, carries)) / Math.max(spec.stall, along);
       // low above the ground, where it must not bank, the rudder alone turns it a little
-      this.attitude(pitch, bank, yaw + (steer * 0.25 * (PLANE.bank - lowest)) / PLANE.bank, 2.6, dt);
+      this.attitude(pitch, bank, yaw + (steer * 0.25 * (spec.bank - lowest)) / spec.bank, spec.grab, dt);
     }
     const want = steer * this.profile.steerLock * clamp(1.15 - along / 26, 0.08, 1);
     this.steer += clamp(want - this.steer, -2.5 * dt, 2.5 * dt);
