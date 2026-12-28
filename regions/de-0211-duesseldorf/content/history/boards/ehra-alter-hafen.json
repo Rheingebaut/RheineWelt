@@ -16,5 +16,9 @@
     "Wikipedia: Düsseldorfer Gedenkorte für Opfer des Nationalsozialismus"
   ],
   "review": "draft",
-  "quiet": true
+  "quiet": true,
+  "more": {
+    "label": "Landeshauptstadt Düsseldorf",
+    "url": "https://www.duesseldorf.de/aktuelles/news/detailansicht/newsdetail/gedenken-an-die-waehrend-der-ns-zeit-ermordeten-duesseldorfer-sinti-6"
+  }
 }

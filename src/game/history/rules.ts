@@ -19,6 +19,10 @@ export interface Board {
   quiet?: boolean;
   /** Why it does not stand yet (its part of the town is not built). It is not placed and not counted. */
   waits?: string;
+  /** One historical picture of the place, a file in content/history/pictures/. */
+  picture?: { file: string; caption: string; credit: string };
+  /** The institution's own page on this place, opened in a new tab. */
+  more?: { label: string; url: string };
 }
 
 export interface Award {
@@ -39,6 +43,15 @@ export interface HistoryRecord {
 export const REACH = 2.6;
 export const FOUND = 35;
 
+/** Whose pages a board may link to. */
+const HOSTS = ['duesseldorf.de', 'erinnerungsort-duesseldorf.de', 'landtag.nrw.de', 'kuladig.de', 'lvr.de'];
+
+function institution(url: string): boolean {
+  if (!URL.canParse(url)) return false;
+  const { protocol, hostname } = new URL(url);
+  return protocol === 'https:' && HOSTS.some((h) => hostname === h || hostname.endsWith(`.${h}`));
+}
+
 /** Faults in the content, one line each. */
 export function faults(b: Board): string[] {
   const out: string[] = [];
@@ -50,6 +63,12 @@ export function faults(b: Board): string[] {
   if (b.text.some((t) => !t.trim() || t.includes('\n'))) out.push('paragraph');
   if (!b.sources.length) out.push('no source');
   if (b.review !== 'draft' && b.review !== 'checked') out.push('review');
+  const { picture: p, more } = b;
+  if (p && !/^[a-z0-9-]+\.jpg$/.test(p.file)) out.push('picture file');
+  if (p && !/\b(1[6-9]|20)\d\d\b/.test(p.caption)) out.push('picture caption without a year');
+  // public domain, CC0 or CC BY only; share-alike does not get in
+  if (p && !/\b(gemeinfrei|CC0|CC BY [1-4]\.\d)/.test(p.credit)) out.push('picture licence');
+  if (more && (!more.label || !institution(more.url))) out.push('more');
   return out;
 }
 

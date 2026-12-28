@@ -17,5 +17,9 @@
     "Gedenkstätte Buchenwald: Außenlager Düsseldorf-Friedrichstadt und Friedrichstadt (DESt)"
   ],
   "review": "draft",
-  "quiet": true
+  "quiet": true,
+  "more": {
+    "label": "KuLaDig",
+    "url": "https://www.kuladig.de/Objektansicht/KLD-354226"
+  }
 }

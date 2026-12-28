@@ -13,5 +13,10 @@
   "sources": [
     "Wikipedia: Landtagsgebäude Nordrhein-Westfalen; Landtag Nordrhein-Westfalen"
   ],
-  "review": "draft"
+  "review": "draft",
+  "picture": {
+    "file": "landtag.jpg",
+    "caption": "Der Eingang des Landtags, 2009.",
+    "credit": "Andreas Lischka, CC BY 2.0"
+  }
 }

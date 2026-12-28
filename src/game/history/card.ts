@@ -17,6 +17,10 @@ ${M} .note ol { margin: 12px 0 0; }
 ${M} .note li { display: block; margin: 0 0 11px; padding: 0; background: none; color: ${INK}; font: 500 20px/1.42 ${FONT}; white-space: normal; }
 ${M} .note li::before { content: none; }
 ${M} .note li:last-child { margin: 16px 0 0; font-size: 15px; line-height: 1.35; color: ${QUIET}; }
+${M}:has(figure) { width: min(980px, 94%); }
+${M} .note figure { float: right; width: 42%; margin: 12px 0 10px 26px; }
+${M} .note img { display: block; width: 100%; max-height: 46vh; object-fit: contain; }
+${M} .note figcaption { margin-top: 7px; font: 500 14px/1.35 ${FONT}; color: ${QUIET}; }
 ${M} .rows { flex: none; overflow: hidden; margin-top: 10px; padding: 0 22px; }
 ${M} .rows::after { display: none; }
 ${M} .row.on::before { background: ${ACCENT}; }
@@ -26,12 +30,33 @@ ${M} .keys kbd { background: ${INK}; color: ${LAND}; }
 
 export function cardOf(b: Board, close: () => void, done: () => void): MenuSpec {
   const from = `Quellen: ${b.sources.join('. ')}.${b.review === 'draft' ? ' Entwurf, noch nicht geprüft.' : ''}`;
+  const { more } = b;
   return {
     id: CARD_ID,
     title: b.title,
     note: [b.when, ...b.text, from].join('\n'),
-    verb: 'weiter',
-    rows: () => [{ id: 'history-close', label: 'Weiter', detail: '', enabled: true, run: close }],
+    verb: more ? 'wählen' : 'weiter',
+    // „Weiter“ stands first, so that pressing the key twice never leaves the game
+    rows: () => [
+      { id: 'history-close', label: 'Weiter', detail: '', enabled: true, run: close },
+      ...(more ? [{ id: 'history-more', label: `Mehr erfahren: ${more.label}`, detail: more.url.replace(/^https:\/\/(www\.)?/, ''), enabled: true, run: () => visit(more.url) }] : []),
+    ],
     onClose: done,
   };
+}
+
+/** Opens the page in a new tab that knows nothing of the game. */
+function visit(url: string): void {
+  Object.assign(document.createElement('a'), { href: url, target: '_blank', rel: 'noopener noreferrer' }).click();
+}
+
+/** Puts the picture with its caption into the open card; the list menu itself shows text only. */
+export function hang(picture: NonNullable<Board['picture']>, src: string): void {
+  const note = document.querySelector(`#menu[data-menu="${CARD_ID}"] .note`);
+  if (!note || note.querySelector('figure')) return;
+  const figure = document.createElement('figure');
+  const img = Object.assign(document.createElement('img'), { src, alt: picture.caption });
+  const caption = Object.assign(document.createElement('figcaption'), { textContent: `${picture.caption} Bild: ${picture.credit}` });
+  figure.append(img, caption);
+  note.prepend(figure);
 }

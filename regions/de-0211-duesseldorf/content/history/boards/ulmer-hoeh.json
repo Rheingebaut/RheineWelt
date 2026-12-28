@@ -17,5 +17,9 @@
     "Wikipedia: Justizvollzugsanstalt Düsseldorf"
   ],
   "review": "draft",
-  "quiet": true
+  "quiet": true,
+  "more": {
+    "label": "Mahn- und Gedenkstätte",
+    "url": "https://www.duesseldorf.de/mahn-und-gedenkstaette/publikationen/ulmer-hoeh"
+  }
 }

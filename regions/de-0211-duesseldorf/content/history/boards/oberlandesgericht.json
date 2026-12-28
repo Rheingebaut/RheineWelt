@@ -15,5 +15,14 @@
     "Grundgesetz, Artikel 19 und 97",
     "Justiz NRW: Sondergericht Düsseldorf"
   ],
-  "review": "draft"
+  "review": "draft",
+  "picture": {
+    "file": "oberlandesgericht.jpg",
+    "caption": "Das neue Oberlandesgericht, 1910.",
+    "credit": "Peter Lölgen, gemeinfrei (Wikimedia Commons)"
+  },
+  "more": {
+    "label": "KuLaDig",
+    "url": "https://www.kuladig.de/Objektansicht/Drucken/O-83154-20140106-2"
+  }
 }

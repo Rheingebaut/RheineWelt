@@ -14,5 +14,10 @@
     "Wikipedia: Ständehaus (Düsseldorf)",
     "Stadtarchiv Düsseldorf, Zeitleiste: 1949"
   ],
-  "review": "draft"
+  "review": "draft",
+  "picture": {
+    "file": "staendehaus.jpg",
+    "caption": "Das umgebaute Ständehaus von hinten, 1913.",
+    "credit": "Julius Söhn, gemeinfrei (Wikimedia Commons)"
+  }
 }

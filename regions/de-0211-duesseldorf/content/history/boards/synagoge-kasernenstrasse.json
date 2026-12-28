@@ -19,5 +19,14 @@
     "Landeshauptstadt Düsseldorf: „missing link_“ als dauerhafte Lichtinstallation"
   ],
   "review": "draft",
-  "quiet": true
+  "quiet": true,
+  "picture": {
+    "file": "synagoge-kasernenstrasse.jpg",
+    "caption": "Die Große Synagoge an der Kasernenstraße, Ansichtskarte um 1910.",
+    "credit": "unbekannt, gemeinfrei (Wikimedia Commons)"
+  },
+  "more": {
+    "label": "Landeshauptstadt Düsseldorf",
+    "url": "https://www.duesseldorf.de/medienportal/pressedienst-einzelansicht/pld/gedenkstein-am-ehemaligen-standort-der-grossen-synagoge-wieder-aufgestellt"
+  }
 }

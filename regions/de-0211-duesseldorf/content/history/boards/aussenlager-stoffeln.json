@@ -16,5 +16,9 @@
     "KuLaDig (LVR): Erinnerungszeichen an die KZ-Außenlager in Düsseldorf"
   ],
   "review": "draft",
-  "quiet": true
+  "quiet": true,
+  "more": {
+    "label": "KuLaDig",
+    "url": "https://www.kuladig.de/Objektansicht/KLD-354225"
+  }
 }

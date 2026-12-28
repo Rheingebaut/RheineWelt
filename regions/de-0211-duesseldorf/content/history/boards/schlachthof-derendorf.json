@@ -17,5 +17,9 @@
     "Erinnerungsort Alter Schlachthof: Die Verschleppung der jüdischen Bevölkerung"
   ],
   "review": "draft",
-  "quiet": true
+  "quiet": true,
+  "more": {
+    "label": "Erinnerungsort Alter Schlachthof",
+    "url": "https://www.erinnerungsort-duesseldorf.de/"
+  }
 }

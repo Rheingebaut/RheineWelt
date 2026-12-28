@@ -16,5 +16,14 @@
     "Landeshauptstadt Düsseldorf: Hausgeschichte der Mahn- und Gedenkstätte"
   ],
   "review": "draft",
-  "quiet": true
+  "quiet": true,
+  "picture": {
+    "file": "stadthaus-muehlenstrasse.jpg",
+    "caption": "Das Stadthaus mit dem Eingang zur Mahn- und Gedenkstätte, 2016.",
+    "credit": "Kürschner, gemeinfrei (Wikimedia Commons)"
+  },
+  "more": {
+    "label": "Mahn- und Gedenkstätte",
+    "url": "https://www.duesseldorf.de/mahn-und-gedenkstaette/gedenkstaette/hausgeschichte/"
+  }
 }

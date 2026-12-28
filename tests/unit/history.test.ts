@@ -26,6 +26,31 @@ describe('content', () => {
     expect(faults(board('A b', { sources: [], text: ['kurz'] }))).toEqual(['id', '1 words', 'no source']);
   });
 
+  it('takes a picture only with year and free licence, and a link only to an institution', () => {
+    const text = [Array(60).fill('x').join(' ')];
+    const picture = { file: 'a.jpg', caption: 'Das Haus, um 1910.', credit: 'unbekannt, gemeinfrei' };
+    const more = { label: 'Stadt', url: 'https://www.duesseldorf.de/x' };
+    expect(faults(board('a', { text, picture, more }))).toEqual([]);
+    expect(faults(board('a', { text, picture: { ...picture, caption: 'Das Haus.', credit: 'X, CC BY-SA 3.0' } }))).toEqual(['picture caption without a year', 'picture licence']);
+    for (const url of ['http://www.duesseldorf.de', 'https://de.wikipedia.org/wiki/X', 'https://duesseldorf.de.example.org', 'x']) expect(faults(board('a', { text, more: { ...more, url } })), url).toEqual(['more']);
+  });
+
+  it('every picture is there, small, without metadata, and on a board', () => {
+    const folder = join(dir, 'pictures');
+    const named = boards.flatMap((b) => (b.picture ? [b.picture.file] : []));
+    const there = existsSync(folder) ? readdirSync(folder) : [];
+    expect([...new Set(named)].sort()).toEqual(there.sort());
+    for (const file of there) {
+      const jpg = readFileSync(join(folder, file));
+      // walk the JPEG's segments up to the picture data
+      for (let i = 2; i + 8 < jpg.length && jpg[i + 1] !== 0xda; i += 2 + jpg.readUInt16BE(i + 2)) {
+        const marker = jpg[i + 1]!;
+        expect([0xe1, 0xed, 0xfe], `${file} carries metadata`).not.toContain(marker);
+        if (marker >= 0xc0 && marker <= 0xc2) expect(Math.max(jpg.readUInt16BE(i + 5), jpg.readUInt16BE(i + 7)), file).toBeLessThanOrEqual(1200);
+      }
+    }
+  });
+
   it('two boards never share the key', () => {
     for (const a of boards) for (const b of boards) if (a !== b) expect(Math.hypot(a.x - b.x, a.z - b.z), `${a.id} ${b.id}`).toBeGreaterThan(8);
   });

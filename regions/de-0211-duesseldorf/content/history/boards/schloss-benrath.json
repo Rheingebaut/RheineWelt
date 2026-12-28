@@ -14,5 +14,10 @@
     "Wikipedia: Schloss Benrath",
     "Stadtarchiv Düsseldorf, Zeitleiste: 1756–1770"
   ],
-  "review": "draft"
+  "review": "draft",
+  "picture": {
+    "file": "schloss-benrath.jpg",
+    "caption": "Schloss Benrath, 2022.",
+    "credit": "Robert von Oliva, CC0"
+  }
 }

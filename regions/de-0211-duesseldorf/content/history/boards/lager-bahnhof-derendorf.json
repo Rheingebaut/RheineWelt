@@ -15,5 +15,9 @@
     "Ddorf-Aktuell, 30. August 2018: Stele erinnert an Zwangsarbeitslager"
   ],
   "review": "draft",
-  "quiet": true
+  "quiet": true,
+  "more": {
+    "label": "Landeshauptstadt Düsseldorf",
+    "url": "https://www.duesseldorf.de/medienportal/pressedienst-einzelansicht/pld/erinnerung-an-zwangsarbeitslager-in-duesseldorf"
+  }
 }

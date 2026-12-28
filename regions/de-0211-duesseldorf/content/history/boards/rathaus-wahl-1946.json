@@ -17,5 +17,9 @@
     "Stadtarchiv Düsseldorf, Chronik 1945",
     "Landeshauptstadt Düsseldorf: Wahlstatistik 2022"
   ],
-  "review": "draft"
+  "review": "draft",
+  "more": {
+    "label": "Landeshauptstadt Düsseldorf, Rathausführung",
+    "url": "https://www.duesseldorf.de/rathaus-online/rathausfuehrung"
+  }
 }
