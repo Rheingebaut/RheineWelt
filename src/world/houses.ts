@@ -336,13 +336,35 @@ export class Houses {
 
   /** `buildings`: the outlines of the tile's houses; without them the fronts stay as they were baked. `roads`: for the fronts that go by the street.
    *  `round`: buildings of the tiles beside and the streets here and there, for the colours of the rows; without it the houses keep the baked ones. */
-  async loadTile(id: string, buildings?: readonly { id: string; fn: string; h: number; ring: number[] }[], roads: FrontData['roads'] = [], round?: Omit<Around, 'own'>): Promise<void> {
+  private files = new Map<string, ReturnType<Houses['read']>>();
+
+  /** Asks for the files of a tile ahead of `loadTile`, which then finds them on their way. */
+  ahead(id: string): void {
+    if (this.files.has(id)) return;
+    const p = this.read(id);
+    p.catch(() => this.files.delete(id)); // told to `loadTile`, which asks again
+    this.files.set(id, p);
+  }
+
+  /** Lets go of what was asked for ahead and is not wanted any more. */
+  keepAhead(wanted: ReadonlySet<string>): void {
+    for (const id of this.files.keys()) if (!wanted.has(id)) this.files.delete(id);
+  }
+
+  private read(id: string) {
     const dir = `${this.base}/${id}`;
-    const [index, near, far, bin] = await Promise.all([
+    return Promise.all([
       fetch(`${dir}/index.json`).then((r) => r.json() as Promise<Index>),
       this.loader.loadAsync(`${dir}/near.glb`), this.loader.loadAsync(`${dir}/far.glb`),
       fetch(`${dir}/instances.bin`).then((r) => r.arrayBuffer()),
     ]);
+  }
+
+  async loadTile(id: string, buildings?: readonly { id: string; fn: string; h: number; ring: number[] }[], roads: FrontData['roads'] = [], round?: Omit<Around, 'own'>): Promise<void> {
+    this.ahead(id);
+    const files = this.files.get(id)!;
+    this.files.delete(id); // the geometry goes into the scene: it is read once
+    const [index, near, far, bin] = await files;
     const map = new Map<string, Chunk>();
     for (const [c, info] of Object.entries(index.chunks)) {
       if (!info.box) continue;
