@@ -107,6 +107,10 @@ with tempfile.TemporaryDirectory() as d:
     rails = [{"line": [20, 12, 90, 12]}, {"line": [20, -14, 90, -14], "bridge": True}]
     (g.world / "tiles" / "0_0" / "data.json").write_text(json.dumps({"buildings": [], "rails": rails}))
     q, free = g.spared("0_0")
+    (g.world / "bridges" / "0_0").mkdir(parents=True)
+    (g.world / "bridges" / "0_0" / "edit.json").write_bytes(b"{}")
+    edits = graft.missing_edits(g.world, {"bridges/0_0/bridges.glb": 0, "bridges/1_0/bridges.glb": 0, "tiles/2_0/height.bin": 0})
+    assert list(edits) == ["bridges/1_0/edit.json"], "only a square that has a model and no edit file gets one"
 at = lambda x, z: free[np.flatnonzero((q == (x, z)).all(1))[0]]  # noqa: E731
 assert at(50, 12) == 0 and at(50, 10) == 0 and abs(at(50, 16) - 2) < 0.01 and at(150, 12) > 20, "the ground under a track does not move"
 assert len(graft.tracks({"rails": rails})) == 1, "a track on a bridge does not hold the ground"

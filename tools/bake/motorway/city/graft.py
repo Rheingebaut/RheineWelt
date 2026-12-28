@@ -35,6 +35,7 @@ SEAM = 24.0  # metres before a square that stays in which road and ground run in
 TRENCH = 3.8  # metres beside the paving that a tunnel is dug wide: one step of the grid behind the wall, which stands 0.9 m beside it
 TRACK = 2.0  # metres from the middle of a railway track to the edge of its bed
 SPARE = 1.5  # metres round houses and other streets where the ground stays
+NO_EDIT = json.dumps({"carve": [], "hideRoads": [], "settle": {"minDrop": 1e9, "radius": 0, "keep": [], "drops": []}}, separators=(",", ":")).encode()
 CLEAR = 4.7  # metres that stay free over a lane under an old deck
 ROOM = 4.95  # over a tunnel's road everything old goes up to here: the new ceiling is at 4.87
 FLAT = ("road_", "drive_", "mark_", "verge_", "gutter", "kerb", "pave_", "path_", "bank_")
@@ -642,6 +643,7 @@ class Graft:
     def write(self):
         keep = lambda k: k.split("/")[1].split(".")[0] in self.w
         tubes, upper = self.heights_told()
+        self.files.update(missing_edits(self.world, self.files))
         mine, n = one_deck.write(self.world, self.out, self.files, {k for k in self.files if keep(k)}, upper, tubes)
         m = json.loads((self.out / "manifest.json").read_text())
         for layer in ("roadside", "structures"):
@@ -655,6 +657,12 @@ class Graft:
         if (self.part / "roadside-lines.json").exists():
             shutil.copyfile(self.part / "roadside-lines.json", self.out / "roadside-lines.json")
         print(len(mine), "squares,", n, "files changed")
+
+
+def missing_edits(world, files):
+    """The game asks for an edit file beside every bridge model: a square that gets its first model gets one that changes nothing."""
+    names = (f"bridges/{k.split('/')[1]}/edit.json" for k in files if k.startswith("bridges/") and k.endswith("/bridges.glb"))
+    return {n: NO_EDIT for n in names if not (world / n).exists()}
 
 
 if __name__ == "__main__":
