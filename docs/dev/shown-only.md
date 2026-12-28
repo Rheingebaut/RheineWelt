@@ -7,7 +7,7 @@ Most of the scene is hidden at any moment: houses in their other level, plants a
 
 `src/world/shown-only.ts` leaves out everything below an object with `visible = false`. three.js does not draw that either, neither in the picture nor in the shadows.
 
-Measured at the avenue in Benrath on an M-series Mac with 16 GB that had other work too (quality medium, pixel ratio 1.3, 1966 × 1164 points, all tiles in; six rounds, each off, on, on, off twice in one page; median and range):
+Measured at the avenue in Benrath on a Mac with 16 GB that had other work too (load 8 to 9, so take the times as a rough size; quality medium, pixel ratio 1.3, 1966 × 1164 points, all tiles in; six rounds, each off, on, on, off twice in one page; median and range):
 
 | | whole scene | only what shows |
 | --- | --- | --- |
@@ -16,7 +16,7 @@ Measured at the avenue in Benrath on an M-series Mac with 16 GB that had other w
 | script time of a picture | 27.0 ms (25.6 to 28.6) | 20.5 ms (18.9 to 26.2) |
 | whole picture, with the graphics card | 54.2 ms (52.7 to 54.9) | 47.6 ms (45.7 to 54.0) |
 
-Every drawing call was checked too: is the matrix of the object and of its bones the one that its parents give? None was wrong in the picture, the mirrors or the map of what is sheltered, on foot, driving, after jumps, at all three qualities.
+Drawing calls were checked too, on foot, driving with mirrors, after a jump to the old town and at all three qualities: is the matrix of the object and of its bones the one that its parents give? In the picture and the mirrors none was found wrong. After the jump about a hundred calls were: those listed were landmarks being sent to the graphics card in advance (`warm` in `src/world/tiles/stream.ts`), three corners each into a picture of its own that nobody sees, where the place does not matter.
 
 ## Why nothing stands still
 
