@@ -30,7 +30,7 @@ import { collisionOf, fetchOk, planTown, surfaceFiles, type DressingPlan, type D
 import { withSignModels } from './place-signs';
 import { loadSigns, SIGNS, type SignBook } from './sign-facts';
 import { CYCLE_FACE, drawCycleAtlas } from './cycle-atlas';
-import { cycleBook, type CycleBook, type CycleData } from './cycle-signs';
+import { cycleBook, type CycleBook, type CycleData, type RouteInserts } from './cycle-signs';
 import { BIN, SHELTER_LIGHT, isShelter, shelterFit } from './shelter-fit';
 import { shelterModels } from './shelter-look';
 import { bladeFittings, kitModels, loadSignKit, signKit } from './sign-kit';
@@ -78,7 +78,7 @@ const catalogues = (): Promise<[StreetCatalogue, CarCatalogue]> =>
 /** What the traffic signs need; null when they are switched off or their files are missing (then the kit's simple signs stand). */
 const signBook = async (base: string): Promise<SignBook | null> =>
   isOn('signs')
-    ? Promise.all([loadSigns(base), isOn('cycleSigns') ? import('@region/content/cycle.json') : null]).then(([book, cycle]) => (cycle ? { ...book, cycle: cycleBook(cycle.default as unknown as CycleData) } : book)).catch((e) => {
+    ? Promise.all([loadSigns(base), isOn('cycleSigns') ? Promise.all([import('@region/content/cycle.json'), import('@region/content/cycle-routes.json')]) : null]).then(([book, cycle]) => (cycle ? { ...book, cycle: cycleBook(cycle[0].default as unknown as CycleData, cycle[1].default as unknown as RouteInserts) } : book)).catch((e) => {
         console.warn('world: traffic signs not loaded, simple ones are used', e);
         return null;
       })

@@ -50,6 +50,28 @@ const HEAD = '#include <common>\nattribute vec4 iRect; attribute float aPart; va
 /** Thin the edge less in the smaller levels of the picture, so that far signs keep their size. */
 const CUT = `{ vec2 tx = vMapUv * vec2(textureSize(map, 0)); float lv = max(0., .5 * log2(max(dot(dFdx(tx), dFdx(tx)), dot(dFdy(tx), dFdy(tx))))); diffuseColor.a = vPart > 1.5 ? 1. : min(1., diffuseColor.a * (1. + lv * .3)); }`;
 
+/** `aPart` of a cycle sign's parts: printed face like 0, but new and clean, so that the plates of one board do not differ from each other. */
+const CLEAN = -1;
+
+/** A flat plate's front alone, for what has something solid or its other side behind it. */
+function front(): THREE.BufferGeometry {
+  const g = plate(false);
+  g.setIndex([0, 1, 2, 0, 2, 3]);
+  g.setAttribute('aPart', new THREE.Float32BufferAttribute(new Array(g.getAttribute('position').count).fill(CLEAN), 1));
+  return g;
+}
+
+/** A cube of one metre in one colour: the middle of its cell, scaled to a board, a clamp. */
+function solid(): THREE.BufferGeometry {
+  const g = new THREE.BoxGeometry(1, 1, 1);
+  const n = g.getAttribute('position').count;
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Array(2 * n).fill(0.5), 2));
+  g.setAttribute('aPart', new THREE.Float32BufferAttribute(new Array(n).fill(CLEAN), 1));
+  g.clearGroups();
+  g.computeBoundingSphere();
+  return g;
+}
+
 /** A grey-green film in the lower corners and along the edges, where the rain leaves what it carries. */
 const FILM = `{ vec2 q = min(vAt, 1. - vAt); float edge = smoothstep(.12, 0., min(q.x, q.y)), low = smoothstep(.65, 1., vAt.y);
             float patchy = .5 + .5 * sin(vAt.x * 19. + vAge * 50.) * sin(vAt.y * 27. + vAge * 31.); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.2, .205, .15), (.3 + .5 * vAge) * patchy * max(edge * .8, low * .6)); }`;
@@ -67,12 +89,12 @@ export function plateMaterial(map: THREE.Texture, night: { value: number }, beam
   m.name = 'traffic sign';
   m.onBeforeCompile = (s) => {
     s.uniforms.uNight = night;
-    s.vertexShader = s.vertexShader.replace('#include <common>', `${HEAD} varying float vAge; ${bare ? 'varying vec2 vSize;' : ''}`).replace(RECT[0], `${RECT[1]}\nvAge = fract(sin(dot(floor(instanceMatrix[3].xz * 4.), vec2(12.9898, 78.233))) * 43758.5453);${bare ? ' vSize = vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz));' : ''}`);
+    s.vertexShader = s.vertexShader.replace('#include <common>', `${HEAD} varying float vAge; ${bare ? 'varying vec2 vSize;' : ''}`).replace(RECT[0], `${RECT[1]}\nvAge = aPart < -.5 ? 0. : fract(sin(dot(floor(instanceMatrix[3].xz * 4.), vec2(12.9898, 78.233))) * 43758.5453);${bare ? ' vSize = vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz));' : ''}`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vAt; varying float vPart; varying float vAge; uniform float uNight;' + (bare ? `varying vec2 vSize; ${BACK}` : ''))
       .replace('#include <map_fragment>', `#include <map_fragment>\n${CUT}
         if (vPart > .5) diffuseColor.rgb = ${bare ? 'signBack(vAt, vSize, vAge, vPart)' : 'vec3(.36, .37, .38) * (.86 + .14 * vAge) * (vPart > 1.5 ? .8 : 1.)'};
-        else { // sun-bleached a little, and dirt that ran down from the upper edge
+        else if (vPart > -.5) { // sun-bleached a little, and dirt that ran down from the upper edge
           float g = dot(diffuseColor.rgb, vec3(.3, .6, .1)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(g * .8 + .06), .16 * vAge * vAge);
           ${isOn('mouldedStops') ? FILM : ''}
           float run = .5 + .5 * sin(vAt.x * (23. + 17. * vAge) + vAge * 40.) * sin(vAt.x * 61. + vAge * 9.);
@@ -119,10 +141,16 @@ export function signLook(faces: THREE.Texture, words: THREE.Texture | null, nigh
     const [material, depth] = [plateMaterial(map, night, true), plateDepth(map)];
     return new Map(outlined(shapes, 'plate', near, (geometry) => ({ levels: [{ parts: [{ geometry, material, depth }], to: NEAR, shadow: 'both' }, { parts: [{ geometry: far, material }], to: FAR, shadow: 'receive' }], radius: 0.75 })));
   };
-  /** The cycle signs are flat: their plates make up boards, so no rolled edges. */
+  /** The cycle signs: their plates make up boards, so no rolled edges; boards and clamps are solids, seen near only. */
   const flat = (map: THREE.Texture): Map<string, LayerModel> => {
     const material = plateMaterial(map, night, true);
-    return new Map([['plate-flat', { levels: [{ parts: [{ geometry: far, material, depth: plateDepth(map) }], to: NEAR, shadow: 'both' }, { parts: [{ geometry: far, material }], to: FAR, shadow: 'receive' }], radius: 0.75 }]]);
+    const [depth, face, box] = [plateDepth(map), front(), solid()];
+    const plates = (geometry: THREE.BufferGeometry, shadow: 'both' | 'receive'): LayerModel => ({ levels: [{ parts: [{ geometry, material, depth }], to: NEAR, shadow }, { parts: [{ geometry, material }], to: FAR, shadow: 'receive' }], radius: 0.75 });
+    return new Map([
+      ['plate-flat', plates(far, 'both')],
+      ['plate-front', plates(face, 'receive')],
+      ['plate-box', { levels: [{ parts: [{ geometry: box, material, depth }], to: NEAR, shadow: 'both' }], radius: 0.75 }],
+    ]);
   };
   const tube = (sides: number): THREE.BufferGeometry => {
     const g = new THREE.CylinderGeometry(1, 1, 1, sides, 1, false).translate(0, 0.5, 0);
@@ -171,9 +199,10 @@ export function* plateItems(objects: readonly Placed[], book: SignBook, words: b
     for (const [i, f] of (o.signs?.faces ?? []).entries()) {
       const own = f.cell in book.facts.cells;
       if ((f.off !== undefined) !== cycle || (!cycle && own !== words)) continue;
-      const [w, h, ...rect] = cycle ? book.cycle!.cells[f.cell]! : own ? book.facts.cells[f.cell]! : book.faces[f.cell]!;
-      const matrix = footOfSign(o, matrixOf).multiply(new THREE.Matrix4().makeRotationY(turnOf(o, i))).multiply(move(f.aside, f.y, f.off ?? -0.036 - o.signs!.radius)).multiply(size(w, h, 1));
-      yield { id: `${o.id}#sign${i}`, model: cycle ? 'plate-flat' : plateModel('plate', outlineOfSign(f.cell)), matrix, data: rect };
+      const [cw, ch, ...rect] = cycle ? book.cycle!.cells[f.cell]! : own ? book.facts.cells[f.cell]! : book.faces[f.cell]!;
+      const [w, h] = [f.wide ?? cw, f.tall ?? ch];
+      const matrix = footOfSign(o, matrixOf).multiply(new THREE.Matrix4().makeRotationY(turnOf(o, i))).multiply(move(f.aside, f.y, f.off ?? -0.036 - o.signs!.radius)).multiply(size(w, h, f.deep ?? 1));
+      yield { id: `${o.id}#sign${i}`, model: cycle ? `plate-${f.model ?? 'flat'}` : plateModel('plate', outlineOfSign(f.cell)), matrix, data: rect };
     }
   }
 }

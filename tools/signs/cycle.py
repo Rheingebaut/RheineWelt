@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.12,<3.13"
-# dependencies = ["osmium>=4", "pyproj"]
+# dependencies = ["osmium>=4", "pyproj", "shapely>=2"]
 # ///
 """What each cycle signpost of the open map shows: the baked world has the posts, but no cycle routes.
 
@@ -10,12 +10,14 @@
 For every mapped guidepost and route marker in the world: what its boards show. Where mappers wrote
 the boards down (direction_north="Kalkum 2.4 km;..."), that text; else, from the cycle routes
 (route=bicycle) through the post, per direction the places reached along them with the distance along
-the route. Also the names of the routes and the junction numbers (rcn_ref) of the node network. Read by
+the route. Also per direction the themed routes and the junction numbers (rcn_ref) of the node network.
+A board inside a town calls that town's centre "Stadtmitte". Read by
 src/world/dressing/cycle-signs.ts. Map data (c) OpenStreetMap contributors, ODbL 1.0.
 x = E - 351000, z = 5669000 - N.
 """
 import argparse, collections, heapq, json, math, pathlib, re
 import osmium
+import shapely
 from pyproj import Transformer
 
 SNAP = 30.0      # metres from a post to the route it signs
@@ -83,8 +85,37 @@ def written(t):
     return boards, sorted(routes)
 
 
+def angle(a, b):
+    return abs((a - b + 180) % 360 - 180)
+
+
+def centred(entry, town):
+    """Inside a town its own name on a board means the centre."""
+    for arm in entry.get("arms", ()):
+        seen, lines = set(), []
+        for name, km in arm[1]:
+            if name in (town, f"{town}-Stadtmitte"):
+                name = "Stadtmitte"
+            if name not in seen:
+                seen.add(name)
+                lines.append([name, km])
+        arm[1] = lines
+
+
+towns = []  # (name, outline in longitude and latitude) of the municipalities
+wkb = osmium.geom.WKBFactory()
+for o in osmium.FileProcessor(str(a.pbf)).with_areas(osmium.filter.KeyFilter("boundary")):
+    if o.is_area() and o.tags.get("boundary") == "administrative" and o.tags.get("admin_level") in ("6", "8") and o.tags.get("name"):
+        try:
+            shape = shapely.from_wkb(wkb.create_multipolygon(o))
+        except RuntimeError:
+            continue
+        shapely.prepare(shape)
+        towns.append((o.tags["name"], shape))
+
 # ---------------------------------------------------------------- routes, posts, places
 member = collections.defaultdict(set)  # way -> route titles
+on = collections.defaultdict(set)  # (route point, next one) -> route titles
 for o in osmium.FileProcessor(str(a.pbf), osmium.osm.RELATION):
     t = dict(o.tags)
     if t.get("type") == "route" and t.get("route") == "bicycle":
@@ -93,6 +124,7 @@ for o in osmium.FileProcessor(str(a.pbf), osmium.osm.RELATION):
             if m.type == "w":
                 member[m.ref].add(name)
 
+lonlat = {}  # post -> where it stands
 posts, numbered, places, at, link, names = [], [], [], {}, collections.defaultdict(dict), collections.defaultdict(set)
 newest = ""
 for o in osmium.FileProcessor(str(a.pbf)).with_locations():
@@ -110,6 +142,7 @@ for o in osmium.FileProcessor(str(a.pbf)).with_locations():
         if town and 0 < len(t.get("name", "")) <= 24:
             places.append((t["name"], x, z, t["place"] in ("city", "town")))
         if info in ("guidepost", "route_marker") and f"{math.floor(x / SIZE)}_{math.floor(z / SIZE)}" in TILES:
+            lonlat[o.id] = (o.lon, o.lat)
             posts.append((o.id, x, z, info == "route_marker", t.get("hiking") == "yes" and t.get("bicycle") != "yes", written(t)))
     elif o.is_way() and o.id in member:
         line = []
@@ -121,6 +154,8 @@ for o in osmium.FileProcessor(str(a.pbf)).with_locations():
         for u, v in zip(line, line[1:]):
             if u != v:
                 link[u][v] = link[v][u] = math.dist(at[u], at[v])
+                on[u, v] |= member[o.id] - {None}
+                on[v, u] |= member[o.id] - {None}
 
 # ---------------------------------------------------------------- a grid over the route's points
 grid = collections.defaultdict(list)
@@ -215,11 +250,16 @@ for i, x, z, marker, walkers, (boards, named) in sorted(posts):
     number = min(((math.dist((x, z), (p, q)), r) for p, q, r in numbered), default=(math.inf, ""))
     if number[0] < SNAP:
         entry["number"] = number[1]
+    # at most five route plates a direction: with the junction's they fill a board
+    along = lambda start, firsts: sorted(set().union(*(on[start, n] for n in firsts)))[:5]
+    ways = arms(start) if start is not None else []
     if boards and not marker:
+        for board in boards:
+            way = min(ways, key=lambda w: angle(w[0], board[0]), default=None)
+            routes = named or (along(start, way[1]) if way and angle(way[0], board[0]) < 45 else [])
+            if routes:
+                board[:] = [board[0], board[1], board[2] if len(board) > 2 else [], routes[:5]]
         entry["arms"] = boards
-        routes = named or sorted(set().union(names[start], *(names[n] for n in link[start])) if start is not None else ())
-        if routes:
-            entry["routes"] = routes[:2]
         tally["guidepost, boards as mapped"] += 1
     elif walkers:
         tally["for walkers only"] += 1
@@ -227,13 +267,19 @@ for i, x, z, marker, walkers, (boards, named) in sorted(posts):
     elif start is None:
         tally["no cycle route within 30 m"] += 1
     else:
-        ways = arms(start)
         found = [[] for _ in ways] if marker else reached(start, ways)
-        entry["arms"] = [[round(b), rows(f)] for (b, _), f in zip(ways, found) if marker or f]
-        routes = sorted(set().union(names[start], *(names[n] for n in link[start])))
-        if routes:
-            entry["routes"] = routes[:2]
-        tally["route marker" if marker else "guidepost with destinations" if any(r for _, r in entry["arms"]) else "guidepost, no place on the routes"] += 1
+        entry["arms"] = []
+        for (b, firsts), f in zip(ways, found):
+            if marker:
+                entry["arms"].append([round(b), rows(f)])
+            elif f:
+                routes = along(start, firsts)
+                entry["arms"].append([round(b), rows(f), *([[], routes] if routes else [])])
+        tally["route marker" if marker else "guidepost with destinations" if any(arm[1] for arm in entry["arms"]) else "guidepost, no place on the routes"] += 1
+    spot = shapely.Point(lonlat[i])
+    town = next((name for name, shape in towns if shape.contains(spot)), None)
+    if town:
+        centred(entry, town)
     out[f"n{i}"] = entry
 a.out.write_text(json.dumps({"credit": "© OpenStreetMap contributors, ODbL 1.0", "extract": newest, "posts": out}, ensure_ascii=False, separators=(",", ":")) + "\n")
 print(len(out), "posts", dict(tally))
