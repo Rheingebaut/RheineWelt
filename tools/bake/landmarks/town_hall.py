@@ -24,6 +24,7 @@ BLUE, WHITE, COPPER, GOLD, IRON = lin("#22323F"), lin("#D5D6D0"), lin("#6FA08C")
 DOOR, LEAF, WOOD = lin("#214A64"), lin("#3F5A2A"), lin("#5C5348")
 PALE, MID, DEEP = lin("#A5A297"), lin("#6E716E"), lin("#33322F")  # panes: a blind behind the glass, a bright room, a dark one
 
+EDGE = .5  # light along gable edges and courses at night: faint, the windows stay brighter
 JOINT = 18.4  # along the front, metres from its west corner: the plain west part ends, the old hall begins
 WEST = (1.3, 3.3, 5.5, 8.2, 11.0, 13.65, 16.35)
 LEFT, PORTAL, RIGHT = (20.0, 22.6, 27.7), 25.25, (34.2, 36.25, 38.8, 41.35)
@@ -203,7 +204,8 @@ def gable(m, f, t, rng, east):
             q0, q1 = a + o, b + o
             m.add(mat, np.stack([f(q0[:, 0], q0[:, 1], u1), f(q1[:, 0], q1[:, 1], u1), f(q1[:, 0], q1[:, 1], u0), f(q0[:, 0], q0[:, 1], u1), f(q1[:, 0], q1[:, 1], u0), f(q0[:, 0], q0[:, 1], u0)], 1).reshape(-1, 3, 3), shade(c, .85))
             if off:  # front edge of the coping
-                m.add(mat, np.stack([f(a[:, 0], a[:, 1], u1), f(b[:, 0], b[:, 1], u1), f(q1[:, 0], q1[:, 1], u1), f(a[:, 0], a[:, 1], u1), f(q1[:, 0], q1[:, 1], u1), f(q0[:, 0], q0[:, 1], u1)], 1).reshape(-1, 3, 3), shade(c, .8))
+                with lit_parts(m, WARM, EDGE) as q:
+                    q.add(mat, np.stack([f(a[:, 0], a[:, 1], u1), f(b[:, 0], b[:, 1], u1), f(q1[:, 0], q1[:, 1], u1), f(a[:, 0], a[:, 1], u1), f(q1[:, 0], q1[:, 1], u1), f(q0[:, 0], q0[:, 1], u1)], 1).reshape(-1, 3, 3), shade(c, .8))
     if not far:
         for s in (-1, 1):
             for x, y in ((2.8, 49.6), (1.45, 51.5)):  # piers with their green cones
@@ -463,7 +465,8 @@ def build(far):
     for t0, t1 in ((JOINT, PORTAL - 1.32), (PORTAL + 1.32, a), (b, L)):  # thin weathered courses, on the old hall only
         for y in (40.18, 44.2):
             if not (y > 44 and t0 == JOINT):
-                box(m, "stone", f, t0, t1, y, y + .11, 0, PROUD + .07, WORN, "flrtd")
+                with lit_parts(m, WARM, EDGE) as q:
+                    box(q, "stone", f, t0, t1, y, y + .11, 0, PROUD + .07, WORN, "flrtd")
     if not far:
         box(m, "stone", f, JOINT, PORTAL + 1.32, 44.2, 44.31, 0, PROUD + .07, WORN, "flrtd")
         for x in (6.85, 12.3, 15.0, 21.3, 24.1, 26.5, 35.2, 37.5, 40.1, 42.4):  # wall anchors
