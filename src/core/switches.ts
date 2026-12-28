@@ -149,6 +149,8 @@ const DEFAULTS = {
   campers: PLAYER,
   /** The avenue with its moat: shop fronts, the department store with its Christmas windows, the Triton fountain, the house on the square (src/world/boulevard/). */
   boulevard: PLAYER, // not approved yet
+  /** House fronts designed one by one for a street: storeys, windows, ground floors, lettering (src/world/street-fronts/). */
+  streetFronts: PLAYER,
   /** The children's cartwheel contest on the quay in June (src/game/events/cartwheel/); needs `riverside`. */
   cartwheel: PLAYER, // not approved yet
   /** The fish market below the concert hall on eight Sundays a year (src/game/events/fishmarket/). */

@@ -93,6 +93,7 @@ import { Riverside } from './world/riverside';
 import { Campers, clearPitches } from './world/campers';
 import { keepFree as pitchGround } from './world/campers/rules';
 import { Boulevard, keepFree as boulevardGround } from './world/boulevard';
+import { StreetFronts } from './world/street-fronts';
 import { bedUnder } from './world/riverside/low-water';
 import { lowQuay } from './world/riverside/square';
 import { SquareBikes } from './world/square-bikes';
@@ -255,6 +256,7 @@ async function boot(): Promise<void> {
     const date = game.street?.date();
     return { month: date?.month ?? 12, hour: date ? date.hour + date.minute / 60 : lampOn(0.5) ? 18 : 14, rain: ['rain', 'storm'].includes(weather.getWeather().state) };
   }) : null;
+  const streetFronts = isOn('streetFronts') ? new StreetFronts(scene, world) : null;
   const stations = isOn('stations') ? new Stations(scene, world, player.physics) : null;
   const underground = isOn('underground') ? new Underground(scene, world, player.physics, 4, models.figures) : null;
   const mainStation = isOn('mainStation') && stations && underground ? new MainStation(scene, world, player.physics, 4, models.figures) : null;
@@ -484,6 +486,7 @@ async function boot(): Promise<void> {
     riverside?.update(dt, camera);
     campers?.update(dt, camera, look.quality === 'low' ? 0.6 : 1);
     boulevard?.update(dt, camera);
+    streetFronts?.update(camera.position);
     stations?.update(camera.position);
     underground?.update(camera.position, () => traffic?.tunnelRed() ?? null, dt);
     if (underground && !underground.trains && traffic) underground.trains = traffic.departures;
@@ -638,6 +641,7 @@ async function boot(): Promise<void> {
       perf.watch('riverside', riverside, 'update');
       perf.watch('campers', campers, 'update');
       perf.watch('boulevard', boulevard, 'update');
+      perf.watch('street fronts', streetFronts, 'update');
       perf.watch('pubs', pubs, 'update', 'draw');
       perf.watch('history boards', history, 'update');
       perf.watch('stations', stations, 'update');
@@ -792,6 +796,8 @@ async function boot(): Promise<void> {
     campers,
     /** The avenue (switch `boulevard`): `state()`; or null. */
     boulevard,
+    /** House fronts designed one by one (switch `streetFronts`): `state()`; or null. */
+    streetFronts,
     /** Breweries and pub lanes (switch `pubs`), or null. */
     pubs,
     /** History boards (switch `historyBoards`), or null. */

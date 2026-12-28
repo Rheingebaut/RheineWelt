@@ -5,6 +5,7 @@
 // Light and shadows come from look.ts by themselves; `userData.shadow` says who casts.
 import { isOn } from '../core/switches';
 import { covered, NONE } from './boulevard/covers';
+import { covered as behindStreetFront } from './street-fronts/plan';
 import { LAMP_NOW, dark } from './night/dark';
 import { EVENING, FAR_GLOW, HOME_ROOM, WHERE, WHO, setEvening } from './night/evening';
 import * as THREE from 'three';
@@ -273,8 +274,11 @@ const atRiver = new Set(Object.values(SECTIONS).flatMap((walls) => walls.map((w)
 /** Houses whose fronts are built by hand (at the river, on the boulevard): the fronts with depth leave them alone. */
 function handMade({ id, ring }: { id: string; ring: number[] }): boolean {
   if (isOn('riverside') && atRiver.has(id)) return true;
-  if (!isOn('boulevard')) return false;
-  return ring.some((x, i) => i % 2 === 0 && covered((x + ring[(i + 2) % ring.length]!) / 2, -Infinity, (ring[i + 1]! + ring[(i + 3) % ring.length]!) / 2));
+  return ring.some((x, i) => {
+    if (i % 2) return false;
+    const [mx, mz] = [(x + ring[(i + 2) % ring.length]!) / 2, (ring[i + 1]! + ring[(i + 3) % ring.length]!) / 2];
+    return (isOn('boulevard') && covered(mx, -Infinity, mz)) || (isOn('streetFronts') && behindStreetFront(mx, mz));
+  });
 }
 
 export class Houses {
@@ -387,7 +391,7 @@ export class Houses {
     const size = new Float32Array(count * 4), t1 = new Float32Array(count * 4), t2 = new Float32Array(count * 4);
     const mesh = new THREE.InstancedMesh(g, part === 'stain' ? this.dirtMat : this.kitMat, count);
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), c = new THREE.Color();
-    const skinned = isOn('boulevard');
+    const [skinned, streetSkinned] = [isOn('boulevard'), isOn('streetFronts')];
     const tilted = part === 'roofwin' || part === 'solar';
     for (let i = 0; i < count; i++) {
       const o = (start + i) * bytes;
@@ -395,7 +399,7 @@ export class Houses {
       const param = v.getUint8(o + 22) / 255;
       e.set(tilted ? (-param * Math.PI) / 2 : 0, v.getInt16(o + 12, true) / 10000, 0);
       // fittings under a front of the boulevard are not drawn
-      mesh.setMatrixAt(i, m.compose(p, q.setFromEuler(e), skinned && covered(p.x, p.y, p.z) ? NONE : one));
+      mesh.setMatrixAt(i, m.compose(p, q.setFromEuler(e), (skinned && covered(p.x, p.y, p.z)) || (streetSkinned && behindStreetFront(p.x, p.z)) ? NONE : one));
       size.set([v.getUint16(o + 16, true) / 1000, v.getUint16(o + 18, true) / 1000, v.getUint16(o + 20, true) / 1000, tilted ? 0 : param], i * 4);
       for (const [arr, at, extra] of [[t1, 24, v.getUint8(o + 15) / 255], [t2, 28, v.getUint8(o + 23)]] as const) {
         c.setRGB(v.getUint8(o + at) / 255, v.getUint8(o + at + 1) / 255, v.getUint8(o + at + 2) / 255, THREE.SRGBColorSpace);

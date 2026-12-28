@@ -1,0 +1,98 @@
+// House fronts of one street, each designed by hand (switch `streetFronts`): where they stand and what they are made of,
+// read from the region's content/street-fronts/. Pure, no three.js. A front runs from a to b, x along it, y above its
+// pavement, z out into the street; the baked wall is at z = 0.
+import file from '@region/content/street-fronts/fronts.json';
+import { businessName } from '../../core/names';
+import { Frame, type XZ } from '../boulevard/plan';
+import type { LayerName } from '../boulevard/look';
+
+export type Surface = readonly [LayerName, string];
+/** What one kind of house looks like above its ground floor. Lengths in metres. */
+export interface LookData {
+  wall: Surface;
+  /** Sills, bands, cornices. */
+  trim: Surface;
+  /** Window bars. */
+  frame: string;
+  /** Width of a window axis. */
+  axis: number;
+  /** Width of the window in its axis, 0..1; 1 = a ribbon from end to end, with a mullion at every axis. */
+  open: number;
+  /** Height of the window's foot above the floor, and of the wall above its head. */
+  sill: number;
+  head: number;
+  /** How deep the glass lies behind the wall. */
+  deep?: number;
+  /** Panel below each window. */
+  panel?: Surface;
+  /** Uprights between the axes that stand out of the wall by `out`. */
+  pier?: { out: number; width: number; face?: Surface };
+  /** A string course at every floor, standing out so far. */
+  band?: number;
+  /** A ledge under every window. */
+  ledge?: boolean;
+  /** How far the cornice stands out; 0 = a plain coping. */
+  cornice: number;
+  /** A glass storey on top, set back, with a thin roof that stands out over the wall. */
+  attic?: { high: number; back: number; roof: string };
+}
+export type BayKind = 'shop' | 'cafe' | 'glass' | 'door' | 'wall' | 'window' | 'portal' | 'gate';
+export interface BayData {
+  /** Its share of the front's width. */
+  w: number;
+  kind: BayKind;
+  /** Invented name over it; `real` = the name on the real house, for private builds only. */
+  name?: string;
+  real?: string;
+  /** Colour of the board behind the name, and of the letters. */
+  board?: string;
+  ink?: string;
+  awning?: string;
+}
+export interface GroundData {
+  high: number;
+  wall: Surface;
+  frame: string;
+  bays: BayData[];
+}
+export interface FrontData {
+  id: string;
+  /** For readers: the address. */
+  house: string;
+  a: XZ;
+  b: XZ;
+  /** Top of the wall above the pavement. */
+  high: number;
+  look: string;
+  storeys: number;
+  ground: GroundData;
+  /** A rounded bay up the storeys, its middle so far from a, with its radius. */
+  oriel?: { at: number; r: number };
+  /** Lettering high on the wall. */
+  lettering?: { text: string; real?: string; y: number; size: number; ink: string; at?: number };
+  /** Stepped gables over the cornice: so many, so high. */
+  gables?: { n: number; high: number };
+}
+export interface Front extends FrontData {
+  frame: Frame;
+  style: LookData;
+}
+
+const data = file as unknown as { looks: Record<string, LookData>; fronts: FrontData[] };
+export const FRONTS: readonly Front[] = data.fronts.map((f) => ({ ...f, frame: new Frame(f.a, f.b), style: data.looks[f.look]! }));
+
+export const signOf = (b: { name?: string; real?: string }, type = 'clothes'): string | null => (b.name ? businessName({ type, invented: b.name, name: b.real }) : null);
+
+/** Thickness of the new wall before the baked one. */
+export const SKIN = 0.32;
+
+/** Is a fitting of the baked front (window, door, sign, balcony) behind one of these? */
+export function covered(x: number, z: number): boolean {
+  return FRONTS.some((f) => {
+    const [dx, dz] = [x - f.a[0], z - f.a[1]];
+    const out = dx * f.frame.n[0] + dz * f.frame.n[1];
+    if (out < -0.75 || out > 1.2) return false;
+    const t = dx * f.frame.u[0] + dz * f.frame.u[1];
+    return t > -0.2 && t < f.frame.long + 0.2;
+  });
+}
