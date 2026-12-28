@@ -46,6 +46,7 @@ import { dateOfDay } from '../../world/sun';
 import { Clock, type GameDate } from './clock';
 import { Duty } from './jobs/duty';
 import { DARING, Daring, type Deed } from './daring';
+import { quietAt } from '../history/zone';
 import { describeRide } from '../blaulicht/describe';
 import { canRepaint, exhaustOf } from '../../vehicles/bodies';
 import { rearOf } from '../../vehicles/new-cars';
@@ -1158,7 +1159,7 @@ export function createStreet(c: StreetContext): Street | null {
     const size = bottle(tune);
     if (nitro.id !== mine.id) nitro = { id: mine.id, left: size, on: false };
     // the bottle fills slowly by itself and fast for daring driving
-    const dared = riding && size > 0 && door
+    const dared = riding && size > 0 && door && !quietAt(mine.x, mine.z)
       ? daring.update(dt, { x: mine.x, z: mine.z, heading: mine.heading, speed, slip: door.slip(), air: door.air(), hit: crashed }, [...door.traffic(mine.x, mine.z, 40), ...(running?.race?.rivals ?? [])])
       : { gain: dt / DARING.idle, deed: null };
     cheered -= dt;

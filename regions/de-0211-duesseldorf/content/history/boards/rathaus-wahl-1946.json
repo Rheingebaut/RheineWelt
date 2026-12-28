@@ -1,0 +1,25 @@
+{
+  "id": "rathaus-wahl-1946",
+  "title": "Rathaus: Wieder wählen",
+  "when": "13. Oktober 1946",
+  "x": -6590,
+  "z": -8319,
+  "to": 180,
+  "text": [
+    "Über vieles vor deiner Haustür, von den Straßen bis zu den Schulen, entscheidet der Stadtrat mit. Er tagt hier im Rathaus. Wer drin sitzt, bestimmen die Menschen, die hier leben.",
+    "Am 12. April 1933 stürmten der Gauleiter, SA und SS eine Sitzung und nahmen den Oberbürgermeister Robert Lehr fest. Die Nationalsozialisten beseitigten die gewählte Selbstverwaltung. Nach dem Krieg setzten zuerst die Besatzungsmächte Oberbürgermeister und Stadtrat ein.",
+    "Am 13. Oktober 1946 durften die Menschen wieder selbst wählen, zum ersten Mal seit 1933. 73 von 100 Wahlberechtigten gingen hin. Oberbürgermeister blieb Karl Arnold."
+  ],
+  "sources": [
+    "Stadtarchiv Düsseldorf, Chronik 1946",
+    "Grundgesetz, Artikel 28",
+    "Landeshauptstadt Düsseldorf: Pressedienst zum 12. April 1933 (2023)",
+    "Stadtarchiv Düsseldorf, Chronik 1945",
+    "Landeshauptstadt Düsseldorf: Wahlstatistik 2022"
+  ],
+  "review": "draft",
+  "more": {
+    "label": "Landeshauptstadt Düsseldorf, Rathausführung",
+    "url": "https://www.duesseldorf.de/rathaus-online/rathausfuehrung"
+  }
+}

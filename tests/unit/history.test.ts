@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { TileData } from '../../src/core/types';
-import { faults, nearest, noteRead, readRecord, tally, titleOf, type Award, type Board } from '../../src/game/history/rules';
+import { faults, nearest, noteRead, readRecord, tally, titleOf, wholeSentences, type Award, type Board } from '../../src/game/history/rules';
 import { insideRing } from '../../src/world/lines';
 import { PROFILES } from '../../src/world/routing/profiles';
 import { regionDir } from '../../tools/region.mjs';
@@ -24,6 +24,37 @@ describe('content', () => {
 
   it('finds faults', () => {
     expect(faults(board('A b', { sources: [], text: ['kurz'] }))).toEqual(['id', '1 words', 'no source']);
+  });
+
+  it('takes a picture only with year and free licence, and a link only to an institution', () => {
+    const text = [Array(60).fill('x').join(' ')];
+    const picture = { file: 'a.jpg', caption: 'Das Haus, um 1910.', credit: 'unbekannt, gemeinfrei' };
+    const more = { label: 'Stadt', url: 'https://www.duesseldorf.de/x' };
+    expect(faults(board('a', { text, picture, more }))).toEqual([]);
+    expect(faults(board('a', { text, picture: { ...picture, caption: 'Das Haus.', credit: 'X, CC BY-SA 3.0' } }))).toEqual(['picture caption without a year', 'picture licence']);
+    for (const url of ['http://www.duesseldorf.de', 'https://de.wikipedia.org/wiki/X', 'https://duesseldorf.de.example.org', 'x']) expect(faults(board('a', { text, more: { ...more, url } })), url).toEqual(['more']);
+  });
+
+  it('every picture is there, small, without metadata, and on a board', () => {
+    const folder = join(dir, 'pictures');
+    const named = boards.flatMap((b) => (b.picture ? [b.picture.file] : []));
+    const there = existsSync(folder) ? readdirSync(folder) : [];
+    expect([...new Set(named)].sort()).toEqual(there.sort());
+    for (const file of there) {
+      const jpg = readFileSync(join(folder, file));
+      // walk the JPEG's segments up to the picture data
+      for (let i = 2; i + 8 < jpg.length && jpg[i + 1] !== 0xda; i += 2 + jpg.readUInt16BE(i + 2)) {
+        const marker = jpg[i + 1]!;
+        expect([0xe1, 0xed, 0xfe], `${file} carries metadata`).not.toContain(marker);
+        if (marker >= 0xc0 && marker <= 0xc2) expect(Math.max(jpg.readUInt16BE(i + 5), jpg.readUInt16BE(i + 7)), file).toBeLessThanOrEqual(1200);
+      }
+    }
+  });
+
+  it('cuts the text of a slab between sentences only', () => {
+    const text = ['Am 12. April 1933 kam Dr. Ernst. Er ging 1946.', 'Dann war Ruhe. Und sie blieb.'];
+    expect(wholeSentences(text, (some) => some.join(' ').length <= 62)).toEqual({ text: ['Am 12. April 1933 kam Dr. Ernst. Er ging 1946.', 'Dann war Ruhe.'], whole: false });
+    expect(wholeSentences(text, () => true)).toEqual({ text, whole: true });
   });
 
   it('two boards never share the key', () => {

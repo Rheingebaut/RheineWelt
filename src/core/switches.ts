@@ -14,6 +14,8 @@ const search = typeof location === 'undefined' ? null : new URLSearchParams(loca
 const PLAYER = !!search && (search.get('as') === 'player' || !(typeof navigator !== 'undefined' && navigator.webdriver));
 
 const DEFAULTS = {
+  /** Quiet zones round the remembrance boards: nothing scores or pays, radio and horn are silent (src/game/history/zone.ts). */
+  quietPlaces: PLAYER,
   /** People models from the people pack for the player, the clique and the named people. */
   figures: PLAYER,
   /** Passers-by on the pavements; cars, buses and bicycles stop for them (src/traffic/street.ts). */

@@ -13,12 +13,18 @@ export interface Board {
   /** Paragraphs, German, 60 to 120 words together. */
   text: string[];
   sources: string[];
-  /** 'draft' until a person has checked text and sources; the card says so. */
+  /** 'draft' until a person has checked text and sources; a mark for us, the player sees nothing of it. */
   review: 'draft' | 'checked';
   /** A place of persecution or remembrance: darker board, no title, no money, no sound. */
   quiet?: boolean;
+  /** Metres round a quiet board in which nothing scores or pays (switch `quietPlaces`); ZONE when not given. */
+  zone?: number;
   /** Why it does not stand yet (its part of the town is not built). It is not placed and not counted. */
   waits?: string;
+  /** One historical picture of the place, a file in content/history/pictures/. */
+  picture?: { file: string; caption: string; credit: string };
+  /** The institution's own page on this place, opened in a new tab. */
+  more?: { label: string; url: string };
 }
 
 export interface Award {
@@ -38,6 +44,38 @@ export interface HistoryRecord {
 /** Metres at which a board can be read, and at which it has been found and goes on the map. */
 export const REACH = 2.6;
 export const FOUND = 35;
+export const ZONE = 5;
+
+/** Whose pages a board may link to. */
+const HOSTS = ['duesseldorf.de', 'erinnerungsort-duesseldorf.de', 'landtag.nrw.de', 'kuladig.de', 'lvr.de'];
+
+function institution(url: string): boolean {
+  if (!URL.canParse(url)) return false;
+  const { protocol, hostname } = new URL(url);
+  return protocol === 'https:' && HOSTS.some((h) => hostname === h || hostname.endsWith(`.${h}`));
+}
+
+/** Where a sentence ends: not after the day of a date or a short form. */
+const BETWEEN = /(?<=[.!?][“”"]?)(?<!\b(?:\d{1,2}|Dr|St|bzw)\.)\s+(?=[„(]?[A-ZÄÖÜ0-9])/;
+
+/**
+ * The longest run of whole sentences from the start that `fits` says yes to, as paragraphs; `whole` when nothing is
+ * left over. The slab never ends in the middle of a sentence.
+ */
+export function wholeSentences(paragraphs: readonly string[], fits: (some: string[], whole: boolean) => boolean): { text: string[]; whole: boolean } {
+  const parts = paragraphs.map((p) => p.split(BETWEEN));
+  const all = parts.reduce((n, p) => n + p.length, 0);
+  for (let n = all; n > 0; n--) {
+    let left = n;
+    const text = parts.flatMap((p) => {
+      const some = p.slice(0, Math.max(0, left));
+      left -= p.length;
+      return some.length ? [some.join(' ')] : [];
+    });
+    if (fits(text, n === all)) return { text, whole: n === all };
+  }
+  return { text: [], whole: all === 0 };
+}
 
 /** Faults in the content, one line each. */
 export function faults(b: Board): string[] {
@@ -49,7 +87,14 @@ export function faults(b: Board): string[] {
   if (words < 60 || words > 120) out.push(`${words} words`);
   if (b.text.some((t) => !t.trim() || t.includes('\n'))) out.push('paragraph');
   if (!b.sources.length) out.push('no source');
+  if (b.zone !== undefined && (!b.quiet || !(b.zone > 0))) out.push('zone');
   if (b.review !== 'draft' && b.review !== 'checked') out.push('review');
+  const { picture: p, more } = b;
+  if (p && !/^[a-z0-9-]+\.jpg$/.test(p.file)) out.push('picture file');
+  if (p && !/\b(1[6-9]|20)\d\d\b/.test(p.caption)) out.push('picture caption without a year');
+  // public domain, CC0 or CC BY only; share-alike does not get in
+  if (p && !/\b(gemeinfrei|CC0|CC BY [1-4]\.\d)/.test(p.credit)) out.push('picture licence');
+  if (more && (!more.label || !institution(more.url))) out.push('more');
   return out;
 }
 
@@ -68,6 +113,11 @@ export function nearest(boards: readonly Board[], x: number, z: number, within: 
     if (d <= at) [best, at] = [b, d];
   }
   return best;
+}
+
+/** The quiet board whose zone holds this point, or null. */
+export function zoneAt(boards: readonly Board[], x: number, z: number): Board | null {
+  return boards.find((b) => b.quiet && !b.waits && Math.hypot(b.x - x, b.z - z) <= (b.zone ?? ZONE)) ?? null;
 }
 
 /** Read boards of one sort, and how many there are. */

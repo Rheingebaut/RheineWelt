@@ -1,0 +1,23 @@
+{
+  "id": "lager-bahnhof-derendorf",
+  "title": "Lager am Güterbahnhof",
+  "when": "Zweiter Weltkrieg",
+  "x": -5016.5,
+  "z": -9267.5,
+  "to": 90,
+  "text": [
+    "Mehr als 35.000 Menschen wurden laut Stadt Düsseldorf zum Arbeiten in diese Stadt verschleppt. Sie lebten in über 400 Lagern und Unterkünften.",
+    "Eines davon betrieb die Reichsbahn hier an der Schinkelstraße. Die Menschen mussten auf dem Güterbahnhof Derendorf Gleise instand halten und Wagen rangieren. 110 von ihnen sind heute bekannt. Sie kamen aus Belgien, Frankreich, den Niederlanden, Polen und der Ukraine.",
+    "Bei einem Luftangriff am 23. Januar 1945 starben in der nahen Franklinschule 34 Niederländer. Seit 2018 erinnert eine Stele an das Lager."
+  ],
+  "sources": [
+    "Landeshauptstadt Düsseldorf: Erinnerung an Zwangsarbeitslager in Düsseldorf (Pressedienst, 2018)",
+    "Ddorf-Aktuell, 30. August 2018: Stele erinnert an Zwangsarbeitslager"
+  ],
+  "review": "draft",
+  "quiet": true,
+  "more": {
+    "label": "Landeshauptstadt Düsseldorf",
+    "url": "https://www.duesseldorf.de/medienportal/pressedienst-einzelansicht/pld/erinnerung-an-zwangsarbeitslager-in-duesseldorf"
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "id": "stadthaus-muehlenstrasse",
+  "title": "Das Stadthaus",
+  "when": "1933–1945",
+  "x": -6442,
+  "z": -8472,
+  "to": 339,
+  "text": [
+    "In diesem Haus wurden Menschen festgehalten, verhört und misshandelt. Es war von 1926 bis 1934 das Polizeipräsidium. Ab April 1933 arbeitete hier auch die Geheime Staatspolizei, die Gestapo. Später zogen die SS und städtische Ämter ein.",
+    "Verfolgt wurde auch vom Schreibtisch aus, mit Akten, Listen und Befehlen.",
+    "Seit 1987 ist hier die Mahn- und Gedenkstätte der Stadt. Sie erzählt von Verfolgung und Widerstand in Düsseldorf, von Opfern, Tätern und Mitläufern, besonders mit Blick auf Kinder und Jugendliche."
+  ],
+  "sources": [
+    "Bundeszentrale für politische Bildung: Mahn- und Gedenkstätte Düsseldorf",
+    "Landeshauptstadt Düsseldorf: Mahn- und Gedenkstätte, Gedenkstätte",
+    "Landeshauptstadt Düsseldorf: Hausgeschichte der Mahn- und Gedenkstätte"
+  ],
+  "review": "draft",
+  "quiet": true,
+  "picture": {
+    "file": "stadthaus-muehlenstrasse.jpg",
+    "caption": "Das Stadthaus mit dem Eingang zur Mahn- und Gedenkstätte, 2016.",
+    "credit": "Kürschner, gemeinfrei (Wikimedia Commons)"
+  },
+  "more": {
+    "label": "Mahn- und Gedenkstätte",
+    "url": "https://www.duesseldorf.de/mahn-und-gedenkstaette/gedenkstaette/hausgeschichte/"
+  }
+}

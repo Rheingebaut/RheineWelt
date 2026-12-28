@@ -6,12 +6,26 @@
   "z": -7468.5,
   "to": 339,
   "text": [
-    "Hier arbeitet das Parlament von Nordrhein-Westfalen. Die Menschen im Land wählen es. Es beschließt Gesetze, zum Beispiel über Schulen und Polizei, und wählt den Ministerpräsidenten oder die Ministerpräsidentin.",
-    "Das Haus wurde von 1981 bis 1988 gebaut und am 2. Oktober 1988 eröffnet, genau 42 Jahre nach der ersten Sitzung im Opernhaus. Die Architekten setzten es aus Kreisen zusammen. Das soll zeigen: In einem Parlament müssen die Teile ineinandergreifen.",
-    "Das Haus soll offen sein: Die Sitzungen sind öffentlich, und wer will, kann von der Besuchertribüne aus zusehen. Streit gehört dazu. Entschieden wird mit Mehrheit, und die Minderheit darf widersprechen."
+    "Hier wird entschieden, wie viele Lehrerinnen und Lehrer es an den Schulen gibt, wie die Polizei arbeiten darf und wofür das Land sein Geld ausgibt. Die Abgeordneten da drin hat sich niemand ausgesucht außer den Menschen in Nordrhein-Westfalen: Alle fünf Jahre wählen sie neu.",
+    "Das Haus ist rund gebaut, und das ist Absicht. Im Plenarsaal sitzen Regierung und Opposition im Kreis, damit jeder jeden ansehen kann. Eröffnet wurde es am 2. Oktober 1988, auf den Tag 42 Jahre nach der ersten Sitzung des Landtags im Düsseldorfer Opernhaus.",
+    "Geheim soll hier nichts sein: Die Sitzungen sind öffentlich. Du kannst dich als Besucher anmelden oder im Netz zusehen. Und wenn dir etwas nicht passt, darfst du dem Landtag schreiben. Er muss antworten."
   ],
   "sources": [
-    "Wikipedia: Landtagsgebäude Nordrhein-Westfalen; Landtag Nordrhein-Westfalen"
+    "Verfassung für das Land Nordrhein-Westfalen",
+    "Hausordnung und Geschäftsordnung des Landtags (recht.nrw.de)",
+    "Visit Düsseldorf: Landtag NRW (2023)",
+    "Landtag NRW: Neubau am Rhein (2023)",
+    "Stadtarchiv Düsseldorf, Zeitleiste: 1946",
+    "Wikipedia: Landtagsgebäude Nordrhein-Westfalen"
   ],
-  "review": "draft"
+  "review": "draft",
+  "picture": {
+    "file": "landtag.jpg",
+    "caption": "Der Eingang des Landtags, 2009.",
+    "credit": "Andreas Lischka, CC BY 2.0"
+  },
+  "more": {
+    "label": "Landtag NRW, Besuch",
+    "url": "https://www.landtag.nrw.de/home/ubersichtsseite/individuelle-besuche-.html"
+  }
 }

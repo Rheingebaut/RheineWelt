@@ -13,12 +13,16 @@ export class PickupField {
   private filled = new Set<number>();
   private timer = 0;
   private spot = (i: number): XZ => this.spots[i]!;
+  /** Spots that may be filled: none in the quiet zone of a remembrance place. */
+  private readonly open: number[];
 
   constructor(
     readonly def: PickupDef,
     private random: () => number = Math.random,
+    quiet: (x: number, z: number) => boolean = () => false,
   ) {
     this.spots = def.spots.map(([lat, lon]) => latLonToWorld(lat, lon));
+    this.open = this.spots.map((_, i) => i).filter((i) => !quiet(this.spots[i]!.x, this.spots[i]!.z));
     this.fill();
   }
 
@@ -55,7 +59,7 @@ export class PickupField {
     this.timer = 0;
     this.filled.clear();
     if (!Array.isArray(saved)) return this.fill();
-    for (const i of saved) if (Number.isInteger(i) && this.spots[i as number] && this.filled.size < this.max()) this.filled.add(i as number);
+    for (const i of saved) if (Number.isInteger(i) && this.open.includes(i as number) && this.filled.size < this.max()) this.filled.add(i as number);
   }
 
   private fill(): void {
@@ -63,11 +67,11 @@ export class PickupField {
   }
 
   private max(): number {
-    return Math.min(this.def.maxActive, this.spots.length);
+    return Math.min(this.def.maxActive, this.open.length);
   }
 
   private free(): number[] {
-    return this.spots.map((_, i) => i).filter((i) => !this.filled.has(i));
+    return this.open.filter((i) => !this.filled.has(i));
   }
 
   private any(list: number[]): number {

@@ -1,0 +1,30 @@
+{
+  "id": "buecherverbrennung",
+  "title": "Die Bücherverbrennung",
+  "when": "11. April 1933",
+  "x": -6500,
+  "z": -9043,
+  "to": 8,
+  "text": [
+    "Am 11. April 1933 verbrannten junge Menschen hier Bücher, vor dem damaligen Planetarium, der heutigen Tonhalle. Beteiligt waren die Hitlerjugend und weitere Jugendverbände, auch evangelische.",
+    "Ins Feuer kamen Werke von Schriftstellern, die den Nationalsozialisten nicht passten, zum Beispiel von Erich Maria Remarque und Lion Feuchtwanger. Einen Monat später folgte die große Bücherverbrennung in Berlin.",
+    "Seit 1993 erinnert eine Tafel an der Tonhalle daran. Sie zitiert den Düsseldorfer Dichter Heinrich Heine, dessen Schriften schon 1835 im Deutschen Bund verboten worden waren."
+  ],
+  "sources": [
+    "Landeshauptstadt Düsseldorf: Erinnerung an die Bücherverbrennung (Pressedienst, 2023)",
+    "verbrannte-orte.de: Düsseldorf, Planetarium",
+    "Deutsches Historisches Museum (LeMO): Bücherverbrennung",
+    "Wikipedia: Düsseldorfer Gedenkorte für Opfer des Nationalsozialismus"
+  ],
+  "review": "draft",
+  "quiet": true,
+  "picture": {
+    "file": "buecherverbrennung.jpg",
+    "caption": "Die Rheinhalle, früher Planetarium, heute Tonhalle, 1965.",
+    "credit": "Willy Pragher, Landesarchiv Baden-Württemberg, CC BY 4.0"
+  },
+  "more": {
+    "label": "Landeshauptstadt Düsseldorf",
+    "url": "https://www.duesseldorf.de/medienportal/pressedienst-einzelansicht/pld/erinnerung-an-die-buecherverbrennung-in-duesseldorf-vor-90-jahren"
+  }
+}

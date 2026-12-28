@@ -6,13 +6,18 @@
   "z": -935,
   "to": 0,
   "text": [
-    "Von außen sieht das Schloss aus, als hätte es nur ein Stockwerk. Das täuscht: Innen liegen die Räume auf mehreren Ebenen. In den dicken Mauern verlaufen Gänge und Treppen nur für die Dienerschaft.",
+    "Zähl die Stockwerke. Von außen siehst du eines. Innen liegen die Räume aber auf mehreren Ebenen, und in den dicken Mauern laufen Gänge und Treppen nur für die Dienerschaft.",
     "Kurfürst Karl Theodor ließ das Schloss ab 1755 bauen. Der Architekt Nicolas de Pigage plante Haus und Park als ein Ganzes. Um 1770 war es fertig; die Quellen nennen verschiedene Jahre. Der Kurfürst selbst war nur ein einziges Mal hier, für einen Tag.",
-    "1911 kaufte die Gemeinde Benrath das Schloss vom preußischen Staat. Seit der Eingemeindung 1929 gehört es zu Düsseldorf."
+    "1911 kaufte die Gemeinde Benrath das Schloss vom preußischen Staat. Seit 1929 gehört es zu Düsseldorf."
   ],
   "sources": [
     "Wikipedia: Schloss Benrath",
     "Stadtarchiv Düsseldorf, Zeitleiste: 1756–1770"
   ],
-  "review": "draft"
+  "review": "draft",
+  "picture": {
+    "file": "schloss-benrath.jpg",
+    "caption": "Schloss Benrath, 2022.",
+    "credit": "Robert von Oliva, CC0"
+  }
 }

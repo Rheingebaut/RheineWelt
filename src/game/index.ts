@@ -15,6 +15,7 @@ import { Dialogue } from './dialogue';
 import { Inventory } from './inventory';
 import { ListMenu, type MenuItem, type MenuSpec } from './menu';
 import { People, type Person } from './people';
+import { quietAt } from './history/zone';
 import { PickupField, PickupView } from './pickups';
 import { readSave, type GameSave } from './progress';
 import { Navigation } from '../world/routing/navigation';
@@ -91,7 +92,7 @@ export function createGame(ctx: GameContext): Game {
   const menu = new ListMenu(events, () => wallet.get('money'));
   const guide = new RouteGuide(ctx.scene, world.standAt);
   const navigation = new Navigation(world, events);
-  const pickups = content.pickups.map((def) => new PickupField(def));
+  const pickups = content.pickups.map((def) => new PickupField(def, Math.random, quietAt));
   const shopCtx: ShopContext = { item: content.item, wallet, inventory };
   const turns = new Map<string, number>();
   let people: People | null = null;

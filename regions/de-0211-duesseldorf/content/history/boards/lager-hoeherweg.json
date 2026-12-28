@@ -1,0 +1,26 @@
+{
+  "id": "lager-hoeherweg",
+  "title": "Das Lager am Höherweg",
+  "when": "1937–1945",
+  "x": -1857.5,
+  "z": -7498.5,
+  "to": 335,
+  "text": [
+    "1937 mussten Sinti, die in Düsseldorf lebten, in ein städtisches Lager am Höherweg ziehen. Rund 200 Menschen wohnten dort beengt hinter Stacheldraht, in Baracken mit vergitterten Fenstern. Hinaus durften sie nur zur Zwangsarbeit.",
+    "Am 16. Mai 1940 verschleppten Polizei und SS etwa 130 von ihnen über Köln in das besetzte Polen. Am 10. März 1943 wurden die meisten, die noch dort waren, nach Auschwitz-Birkenau deportiert. Die meisten Düsseldorfer Sinti wurden ermordet.",
+    "Wer überlebte, musste nach dem Krieg wieder hier wohnen. Seit 1993 erinnert eine Gedenktafel an das Lager."
+  ],
+  "sources": [
+    "Landeshauptstadt Düsseldorf: Gedenken an die während der NS-Zeit ermordeten Düsseldorfer Sinti (Pressedienst, 2021)",
+    "Ddorf-Aktuell, 16. Mai 2021",
+    "Gedenktafel am Höherweg, Wortlaut nach OpenStreetMap",
+    "Mahn- und Gedenkstätte: Verfolgung Düsseldorfer Sinti und Roma (ns-gedenkstaetten.de)",
+    "ERINNERN:AT: romasintigenocide.eu"
+  ],
+  "review": "draft",
+  "quiet": true,
+  "more": {
+    "label": "Landeshauptstadt Düsseldorf",
+    "url": "https://www.duesseldorf.de/aktuelles/news/detailansicht/newsdetail/gedenken-an-die-waehrend-der-ns-zeit-ermordeten-duesseldorfer-sinti-6"
+  }
+}

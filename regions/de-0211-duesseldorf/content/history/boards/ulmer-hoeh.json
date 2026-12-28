@@ -1,0 +1,24 @@
+{
+  "id": "ulmer-hoeh",
+  "title": "Die Ulmer Höh",
+  "when": "1933–1945",
+  "x": -5717.5,
+  "z": -10995.5,
+  "to": 159,
+  "text": [
+    "Zehntausende Menschen waren von 1933 bis 1945 auf diesem Gelände eingesperrt, im Gefängnis Düsseldorf-Derendorf, das viele „Ulmer Höh“ nannten: politische Gegner, Juden, Sinti, Christen, Kriegsgegner, homosexuelle Männer, Künstler und Zwangsarbeiter, aber auch Straftäter.",
+    "Viele wurden von der Gestapo misshandelt oder von hier in Konzentrationslager gebracht. Im Gefängniskrankenhaus wurden Menschen gegen ihren Willen unfruchtbar gemacht.",
+    "Das Gefängnis bestand bis 2012. Erhalten blieb die Kapelle."
+  ],
+  "sources": [
+    "Landeshauptstadt Düsseldorf: Mahn- und Gedenkstätte, Publikation „Ulmer Höh“",
+    "Ddorf-Aktuell, 22. Juni 2021: Studie zur Ulmer Höh im Nationalsozialismus",
+    "Wikipedia: Justizvollzugsanstalt Düsseldorf"
+  ],
+  "review": "draft",
+  "quiet": true,
+  "more": {
+    "label": "Mahn- und Gedenkstätte",
+    "url": "https://www.duesseldorf.de/mahn-und-gedenkstaette/publikationen/ulmer-hoeh"
+  }
+}

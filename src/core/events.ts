@@ -187,6 +187,8 @@ export interface GameEvents {
   'player.kerb': { hard: number };
   /** The player used the horn. */
   'player.horn': Record<string, never>;
+  /** The player entered or left the quiet zone of a remembrance place. */
+  'place.quiet': { on: boolean };
   /**
    * Any part: the player did something the police could be told about (`DEEDS` in
    * src/game/blaulicht/rules.ts), at his place or at x, z. Without a witness nothing comes of it.

@@ -1,5 +1,6 @@
 // Klingelstreich in the world (switch `klingelstreich`): the bell in reach and its key, who comes to the door or the
 // window, whether he sees the player, what follows, and the plate. The rules are in rules.ts, the bells in homes.ts.
+import { quietAt } from '../../history/zone';
 import type * as THREE from 'three';
 import { prompt } from '../../../core/actions';
 import type { Events } from '../../../core/events';
@@ -365,7 +366,7 @@ export function createStreich(c: StreichContext): Streich | null {
       show(dt, free);
     },
     action(e) {
-      if (!at) return null;
+      if (!at || quietAt(at.x, at.z)) return null;
       const home = at;
       return { hint: `${e} – klingeln${home.kind === 'flats' ? `   ${prompt('decline')} – alle Klingeln` : ''}`, run: () => press(home, 'one') };
     },

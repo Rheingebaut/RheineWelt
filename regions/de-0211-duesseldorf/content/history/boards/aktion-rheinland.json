@@ -1,0 +1,30 @@
+{
+  "id": "aktion-rheinland",
+  "title": "Die Aktion Rheinland",
+  "when": "April 1945",
+  "x": -6933.5,
+  "z": -7142,
+  "to": 127,
+  "text": [
+    "Im April 1945 standen die Amerikaner vor Düsseldorf. Die „Aktion Rheinland“, Bürger und Polizisten, wollte die Stadt kampflos übergeben. Am 16. April setzte sie den Polizeipräsidenten fest, wurde aber verraten.",
+    "August Wiedenhofen und Aloys Odenthal erreichten die Amerikaner. Theodor Andresen, Karl Kleppe, Josef Knab, Hermann Weill und Franz Jürgens wurden bald darauf erschossen. Am 17. April zogen die Amerikaner kampflos ein.",
+    "Jürgens, Chef der Schutzpolizei, hatte den NS-Staat lange mitgetragen. Laut Stadt war er an Deportationen von Juden aus Darmstadt mitverantwortlich. Erst zuletzt wandte er sich gegen das Regime."
+  ],
+  "sources": [
+    "Landeshauptstadt Düsseldorf: Erinnerung an die Aktion Rheinland und das Kriegsende (2026)",
+    "Bundeszentrale für politische Bildung: Weg der Befreiung",
+    "Landeshauptstadt Düsseldorf: Erinnerung an die Aktion Rheinland (2026)",
+    "Landeshauptstadt Düsseldorf: Umbenennung des Platzes am Polizeipräsidium (2025)"
+  ],
+  "review": "draft",
+  "quiet": true,
+  "picture": {
+    "file": "aktion-rheinland.jpg",
+    "caption": "Gedenktafel am Mahnmal „Aktion Rheinland“, Foto von 2019.",
+    "credit": "Kürschner, gemeinfrei (Wikimedia Commons)"
+  },
+  "more": {
+    "label": "Landeshauptstadt Düsseldorf",
+    "url": "https://www.duesseldorf.de/aktuelles/news/detailansicht/newsdetail/erinnerung-an-die-aktion-rheinland-und-das-kriegsende-vor-81-jahren"
+  }
+}

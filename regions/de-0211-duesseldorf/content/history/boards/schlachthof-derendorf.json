@@ -1,0 +1,25 @@
+{
+  "id": "schlachthof-derendorf",
+  "title": "Der Schlachthof",
+  "when": "1941–1944",
+  "x": -5112.5,
+  "z": -10740.5,
+  "to": 251,
+  "text": [
+    "Fast 6.000 jüdische Männer, Frauen und Kinder aus dem ganzen Regierungsbezirk mussten sich von 1941 bis 1944 in dieser Halle melden. Sie gehörte zum städtischen Schlachthof.",
+    "Hier wurden sie registriert, durchsucht und beraubt. Sie verbrachten eine Nacht in der Halle. Am Morgen brachte man sie zum nahen Güterbahnhof Derendorf. Sieben Transporte fuhren in Ghettos im besetzten Osten Europas, nach Łódź, Minsk, Riga, Izbica und Theresienstadt, der letzte in Arbeitslager. Organisiert hat das die Gestapo, die Geheime Staatspolizei.",
+    "Nur wenige überlebten. Heute ist in der Halle der Erinnerungsort Alter Schlachthof der Hochschule Düsseldorf."
+  ],
+  "sources": [
+    "Hochschule Düsseldorf: Erinnerungsort Alter Schlachthof",
+    "Bundeszentrale für politische Bildung: Erinnerungsort Alter Schlachthof",
+    "Ddorf-Aktuell, 27. Oktober 2021: Beginn der Deportationen",
+    "Erinnerungsort Alter Schlachthof: Die Verschleppung der jüdischen Bevölkerung"
+  ],
+  "review": "draft",
+  "quiet": true,
+  "more": {
+    "label": "Erinnerungsort Alter Schlachthof",
+    "url": "https://www.erinnerungsort-duesseldorf.de/"
+  }
+}

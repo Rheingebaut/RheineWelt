@@ -1,0 +1,19 @@
+{
+  "id": "neues-land-1946",
+  "title": "Ein neues Land",
+  "when": "1946",
+  "x": -6885,
+  "z": -7770.5,
+  "to": 293,
+  "text": [
+    "Das Land, in dem du hier stehst, gibt es erst seit 1946. Am 23. August löste die britische Militärregierung die alten preußischen Provinzen auf und bildete Nordrhein-Westfalen. 1947 kam Lippe dazu.",
+    "In diesem Haus am Rhein, dem Behrensbau, arbeiteten bis 1953 die ersten Landesregierungen. Den ersten Ministerpräsidenten, Rudolf Amelunxen, hatte niemand gewählt. Die Briten hatten ihn ernannt.",
+    "Dann entschieden die Menschen Schritt für Schritt selbst. 1947 wählten sie ihren Landtag, und der wählte Karl Arnold. 1950 stimmten sie über die Landesverfassung ab, die wichtigsten Regeln des Landes, und nahmen sie an."
+  ],
+  "sources": [
+    "Land Nordrhein-Westfalen: Geschichte des Landes",
+    "Haus der Geschichte NRW: Behrensbau",
+    "Stadtarchiv Düsseldorf, Chronik 1946"
+  ],
+  "review": "draft"
+}

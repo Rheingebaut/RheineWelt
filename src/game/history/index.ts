@@ -13,8 +13,8 @@ import { LAYER_DETAIL } from '../../world/look';
 import { warmUp } from '../../world/night/dark';
 import type { Action } from '../events';
 import type { MenuItem, MenuSpec } from '../menu';
-import { AWARDS, BOARDS, QUIET } from './boards';
-import { CARD_CSS, cardOf } from './card';
+import { AWARDS, BOARDS, pictureUrl, QUIET } from './boards';
+import { CARD_CSS, CARD_ID, cardOf, hang } from './card';
 import { FOUND, nearest, noteRead, REACH, readRecord, tally, titleOf, type Board, type HistoryRecord } from './rules';
 import { SLAB, steles, type Steles } from './stele';
 
@@ -43,6 +43,8 @@ export class History {
   private meshes = new Map<string, THREE.Mesh>();
   private steles: Steles;
   private search = 0;
+  /** The board whose card was opened last. */
+  private reading: Board | null = null;
   /** Stage of the chase: nobody reads with the police behind him. */
   private chased = 0;
 
@@ -54,6 +56,12 @@ export class History {
     void loadFace().then(() => this.steles.repaint());
     // drawn once while the game loads, so that the first board stops no picture
     c.scene.add(warmUp(new THREE.Mesh(new THREE.PlaneGeometry(0.01, 0.01).setAttribute('color', new THREE.BufferAttribute(new Float32Array(12), 3)), this.steles.material)));
+    // the menu draws its note anew at every step: the picture goes back in after it
+    c.events.on('menu.show', ({ id }) => {
+      const picture = id === CARD_ID ? this.reading?.picture : undefined;
+      const src = picture && pictureUrl(picture.file);
+      if (picture && src) queueMicrotask(() => hang(picture, src));
+    });
     c.events.on('pursuit.changed', ({ stage }) => void (this.chased = stage));
     c.events.on('game.start', () => {
       this.record = readRecord(c.save.get('history'));
@@ -103,6 +111,7 @@ export class History {
   }
 
   private read(b: Board, open: (spec: MenuSpec) => unknown, after?: () => void): void {
+    this.reading = b;
     open(cardOf(b, () => (after ? after() : this.c.closeList()), () => this.done(b)));
   }
 

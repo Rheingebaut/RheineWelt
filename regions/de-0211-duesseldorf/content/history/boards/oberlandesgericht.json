@@ -1,0 +1,28 @@
+{
+  "id": "oberlandesgericht",
+  "title": "Unabhängige Richter",
+  "when": "seit 1906",
+  "x": -6530,
+  "z": -9752,
+  "to": 262,
+  "text": [
+    "Auch gegen den Staat kannst du vor Gericht gehen. Dafür müssen Richter frei entscheiden können. Im Grundgesetz steht: Sie sind unabhängig und nur dem Gesetz unterworfen. Keine Regierung darf ihnen ein Urteil vorschreiben.",
+    "Unter den Nationalsozialisten war das anders. In Düsseldorf verurteilte ein Sondergericht Tausende aus politischen Gründen, manche zum Tod.",
+    "Dieses Haus am Rhein wurde 1910 eingeweiht. Es gehört dem Oberlandesgericht, das es seit 1906 gibt. Bis heute ist es eines der höchsten Gerichte in Nordrhein-Westfalen."
+  ],
+  "sources": [
+    "Wikipedia: Oberlandesgericht Düsseldorf",
+    "Grundgesetz, Artikel 19 und 97",
+    "Justiz NRW: Sondergericht Düsseldorf"
+  ],
+  "review": "draft",
+  "picture": {
+    "file": "oberlandesgericht.jpg",
+    "caption": "Das neue Oberlandesgericht, 1910.",
+    "credit": "Peter Lölgen, gemeinfrei (Wikimedia Commons)"
+  },
+  "more": {
+    "label": "KuLaDig",
+    "url": "https://www.kuladig.de/Objektansicht/Drucken/O-83154-20140106-2"
+  }
+}

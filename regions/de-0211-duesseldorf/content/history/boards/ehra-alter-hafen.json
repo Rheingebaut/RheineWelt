@@ -1,0 +1,24 @@
+{
+  "id": "ehra-alter-hafen",
+  "title": "Ehra – Kind mit Ball",
+  "when": "seit 1997",
+  "x": -6653.5,
+  "z": -8175,
+  "to": 60,
+  "text": [
+    "Die kleine Figur aus Bronze zeigt ein Mädchen mit einem Ball. Sie heißt Ehra, war eine Düsseldorfer Sintiza und hat den Völkermord überlebt. Die Figur entstand nach Entwürfen des Künstlers Otto Pankok, der mit Düsseldorfer Sinti befreundet war.",
+    "Seit 1997 erinnert sie an die Sinti und Roma, die von den Nationalsozialisten ermordet wurden. Viele Düsseldorfer Sinti mussten seit 1937 in einem Lager am Höherweg leben und wurden von dort verschleppt.",
+    "Jedes Jahr im Mai gedenkt die Stadt hier gemeinsam mit Düsseldorfer Sinti der Opfer."
+  ],
+  "sources": [
+    "Landeshauptstadt Düsseldorf: Gedenken an die ermordeten Düsseldorfer Sinti (2026)",
+    "Visit Düsseldorf: Denkmal „Ehra“",
+    "Wikipedia: Düsseldorfer Gedenkorte für Opfer des Nationalsozialismus"
+  ],
+  "review": "draft",
+  "quiet": true,
+  "more": {
+    "label": "Landeshauptstadt Düsseldorf",
+    "url": "https://www.duesseldorf.de/aktuelles/news/detailansicht/newsdetail/gedenken-an-die-waehrend-der-ns-zeit-ermordeten-duesseldorfer-sinti-6"
+  }
+}

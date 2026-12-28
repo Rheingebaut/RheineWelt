@@ -3,13 +3,17 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FONT, INK, QUIET, RIVER, SHEET } from '../../ui/look';
-import type { Board } from './rules';
+import { wholeSentences, type Board } from './rules';
 
 /** Metres: half width, height and half depth of the slab. */
 export const SLAB = { half: 0.29, high: 1.62, deep: 0.045 };
 const FACE = { wide: 0.5, low: 0.82, high: 1.54 };
 const CELL = { w: 256, h: 368 };
 const COLUMNS = 8;
+/** Letter sizes of the text on the face, the larger first; smaller than the last is not readable from the pavement. */
+const SIZES = [12, 11];
+/** Under a text that does not all fit. */
+const MORE = 'Weiterlesen: E';
 
 function wrap(g: CanvasRenderingContext2D, text: string, wide: number): string[] {
   const lines: string[] = [];
@@ -46,9 +50,23 @@ function paint(c: HTMLCanvasElement, boards: readonly Board[]): void {
     at += 8;
     write(b.title, 27, 600, INK, 150);
     at += 4;
-    for (const t of b.text) {
-      write(t, 12, 500, INK, CELL.h - 14);
+    const last = y + CELL.h - 14;
+    /** Whether these paragraphs end above the lower edge, leaving room for the line below them. */
+    const fits = (size: number) => (text: string[], whole: boolean): boolean => {
+      g.font = `500 ${size}px ${FONT}`;
+      const lines = text.map((t) => wrap(g, t, CELL.w - 36).length);
+      const end = at + lines.reduce((sum, n) => sum + n * size * 1.22 + 5, 0) - size * 1.22 - 5;
+      return end <= last - (whole ? 0 : 19);
+    };
+    const size = SIZES.find((n) => fits(n)(b.text, true)) ?? SIZES.at(-1)!;
+    const shown = wholeSentences(b.text, fits(size));
+    for (const t of shown.text) {
+      write(t, size, 500, INK, CELL.h - 14);
       at += 5;
+    }
+    if (!shown.whole) {
+      at = last;
+      write(MORE, 12, 600, QUIET, CELL.h - 14);
     }
   });
   // the last cell is plain: the metal takes its colour from the points

@@ -1,0 +1,25 @@
+{
+  "id": "aussenlager-kirchfeldstrasse",
+  "title": "Häftlinge in der Schule",
+  "when": "1943–1945",
+  "x": -6075,
+  "z": -6793.5,
+  "to": 182,
+  "text": [
+    "In dieser Schule an der Kirchfeldstraße waren von 1943 bis März 1945 Häftlinge des Konzentrationslagers Buchenwald eingesperrt.",
+    "Ein Kommando musste Bomben ausgraben und entschärfen, die nicht explodiert waren. Ein zweites brach Ruinen ab, säuberte Ziegel und stellte Steine her, für eine Firma der SS, die „Deutschen Erd- und Steinwerke“. Mehrere Häftlinge starben bei dieser Arbeit.",
+    "Kurz vor Kriegsende brachte die SS die Überlebenden zurück nach Buchenwald. Heute ist hier wieder eine Schule. Seit 2017 erinnert ein Zeichen an beide Lager."
+  ],
+  "sources": [
+    "KuLaDig (LVR): Erinnerungszeichen KZ-Außenlager Deutsche Erd- und Steinwerke",
+    "Ddorf-Aktuell, 1. September 2017: die fünf KZ-Außenlager",
+    "KuLaDig (LVR): Erinnerungszeichen an die KZ-Außenlager in Düsseldorf",
+    "Gedenkstätte Buchenwald: Außenlager Düsseldorf-Friedrichstadt und Friedrichstadt (DESt)"
+  ],
+  "review": "draft",
+  "quiet": true,
+  "more": {
+    "label": "KuLaDig",
+    "url": "https://www.kuladig.de/Objektansicht/KLD-354226"
+  }
+}

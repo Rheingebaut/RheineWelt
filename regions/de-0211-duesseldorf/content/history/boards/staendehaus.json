@@ -6,13 +6,18 @@
   "z": -7299.5,
   "to": 183,
   "text": [
-    "Das Haus wurde zwischen 1876 und 1880 gebaut. Hier tagte der Landtag der preußischen Rheinprovinz. In den 1930er Jahren war damit Schluss: Die Nationalsozialisten ließen keine freien Parlamente zu. 1943 brannte das Haus im Krieg.",
-    "Nach dem Wiederaufbau zog 1949 der Landtag von Nordrhein-Westfalen ein. Fast vierzig Jahre lang wurde hier über die Gesetze des Landes gestritten und abgestimmt. 1988 zog das Parlament an den Rhein.",
-    "Danach stand das Haus mehrere Jahre leer. Heute zeigt es moderne Kunst und heißt K21."
+    "Fast vierzig Jahre lang wurde in diesem Haus entschieden, welche Gesetze in Nordrhein-Westfalen gelten. Von 1949 bis 1988 tagte hier der Landtag.",
+    "Gebaut wurde es von 1876 bis 1880 für den Landtag der preußischen Rheinprovinz. In den 1930er Jahren war damit Schluss: Die Nationalsozialisten ließen keine freien Parlamente zu. 1943 brannte das Haus im Krieg. Erst nach dem Wiederaufbau zog wieder ein Parlament ein.",
+    "1988 gingen die Abgeordneten an den Rhein. Das Haus stand mehrere Jahre leer. Heute heißt es K21, und du findest darin moderne Kunst."
   ],
   "sources": [
     "Wikipedia: Ständehaus (Düsseldorf)",
     "Stadtarchiv Düsseldorf, Zeitleiste: 1949"
   ],
-  "review": "draft"
+  "review": "draft",
+  "picture": {
+    "file": "staendehaus.jpg",
+    "caption": "Das umgebaute Ständehaus von hinten, 1913.",
+    "credit": "Julius Söhn, gemeinfrei (Wikimedia Commons)"
+  }
 }

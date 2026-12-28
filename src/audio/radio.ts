@@ -40,6 +40,8 @@ export interface RadioState {
 }
 
 export class Radio {
+  private talking = false;
+  private quiet = false;
   private settings = loadRadioSettings();
   private tapes = new Tapes([emptyOwnTape()]);
   private mixer: Mixer | null = null;
@@ -246,8 +248,23 @@ export class Radio {
     window.addEventListener('pagehide', () => this.remember());
 
     // quieter while somebody talks
-    events.on('dialogue.show', () => this.sound?.setDuck(0.22));
-    events.on('dialogue.hide', () => this.sound?.setDuck(1));
+    events.on('dialogue.show', () => {
+      this.talking = true;
+      this.duck();
+    });
+    events.on('dialogue.hide', () => {
+      this.talking = false;
+      this.duck();
+    });
+    // and silent at a remembrance place; the tape runs on
+    events.on('place.quiet', ({ on }) => {
+      this.quiet = on;
+      this.duck();
+    });
+  }
+
+  private duck(): void {
+    this.sound?.setDuck(this.quiet ? 0 : this.talking ? 0.22 : 1);
   }
 
   private unlock(): void {
@@ -255,6 +272,7 @@ export class Radio {
       this.mixer = createMixer();
       const s = (this.sound = new RadioSound(this.mixer));
       s.setVolume(this.settings.volume);
+      if (this.quiet) this.duck();
       s.setCarSound(this.settings.carSound);
       if (this.inCar) s.setPlace(IN_CAR);
       s.onTime = (seconds, left) => this.time(seconds, left);
