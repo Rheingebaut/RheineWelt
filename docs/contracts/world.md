@@ -680,6 +680,10 @@ first four tiles `full_area/decks.py` writes the same layout; both use `bridges_
   — what the game changes when drawing houses and streets; `crossings.json` (which way runs on
   which level, height lines of the upper ones) lies beside them;
 - the manifest records `"bridges": { "path": "bridges", "tiles": [{ "id", "model" }], "bytes", "credit" }`.
+- A joined world may also have `bridges/edits.json`, `{ "version": 1, "tiles": { "<id>": <its edit.json> or null } }`,
+  named by `"edits": "edits.json"` in that entry. The game then asks for this one file instead of one per tile; a tile
+  that is not in it is still asked for by itself. Only `tools/mix_world.py --bridge-edits` writes it (`tools/stable.sh`
+  does, for the world it serves). Whoever changes an `edit.json` in such a world runs the join again or removes the entry.
 
 `groundAt` stays the lower level everywhere. Walker and car are carried by the collision of the
 decks; the road network finds deck heights from the collision by itself (`RoadNetwork.readStructures`).
