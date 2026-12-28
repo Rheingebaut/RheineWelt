@@ -81,6 +81,7 @@ import { readSettings } from '../../core/settings';
 import { makeThings, type Things } from './things';
 import { Towers, towersOf } from './towers';
 import type { PictureAnswer, PictureRequest } from './worker';
+import { useBundles } from '../bundles';
 
 /** What the Player offers beyond `CollisionSink` for tiles that come and go. */
 export interface TileSink extends CollisionSink {
@@ -306,6 +307,7 @@ export class TileStream {
     const t0 = performance.now();
     const { manifest: m, base, host, sink } = this;
     setStreaming(false);
+    useBundles(base, m.bundles);
     // asked for first: what the whole city needs is large, and the rest can load meanwhile
     const survey = Far.read(base, m, get);
     const bridging = m.bridges ? Bridges.create(`${base}/${m.bridges.path}`, m.bridges, dataUrl('/textures/buildings'), this.anisotropy, host.openings?.doors) : null;
@@ -966,7 +968,7 @@ export class TileStream {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => this.answered({ ticket, error: 'the picture worker does not answer' }), WORKER_WAIT);
       this.tickets.set(ticket, (a) => (clearTimeout(timer), a.error ? reject(new Error(a.error)) : resolve(a)));
-      this.worker.postMessage({ ...q, url: new URL(q.url, location.href).href, ticket } satisfies PictureRequest);
+      this.worker.postMessage({ ...q, url: new URL(q.url, location.href).href, ticket, bundles: this.manifest.bundles && { base: new URL(this.base, location.href).href, spec: this.manifest.bundles } } satisfies PictureRequest);
     });
   }
 
