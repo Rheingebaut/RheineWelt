@@ -156,6 +156,12 @@ export class MotorwaySim {
   private p: Pose = { x: 0, y: 0, z: 0 };
   private q: Pose = { x: 0, y: 0, z: 0 };
 
+  /** Slip roads that end in the town: trailers do not take them, the town's traffic cannot pull them. */
+  mouths: ReadonlySet<number> = new Set();
+  /** By line: metres along it where somebody of the town's traffic stands. */
+  readonly stops = new Map<number, number>();
+  /** Colour a vehicle brought with it from the town, by its number. */
+  readonly paint = new Map<number, string | null>();
   /** Hour of the day, 0–24. */
   hour = 12;
   /** Share of the full traffic: quality of the picture. */
@@ -467,6 +473,8 @@ export class MotorwaySim {
     // whoever is in its lane, or still half in it
     let a = Math.min(free, this.trail(i, l, lane, AHEAD, free, pull));
     if (this.mask[i]! & ~(1 << (lane + LOW))) a = Math.min(a, this.trail(i, l, this.old[i]!, 200, free, pull));
+    const held = this.stops.get(l.id);
+    if (held !== undefined && held > s) a = Math.min(a, this.follow(i, v, 0, held - s - nose, free, pull));
     // the lane ends and does not go on
     if (!way && stop < l.length - 1) a = Math.min(a, this.follow(i, v, 0, stop - s - nose + 1, free, pull, stop - s > 250 ? 0 : HARD));
     // nobody passes on the right, except where the lanes part or in a jam
@@ -645,6 +653,7 @@ export class MotorwaySim {
       if (w.at <= this.asked[i]! || w.at > l.length - 1) continue;
       if (w.at - s > 1200 || w.at - s < 350) return;
       this.asked[i] = w.at;
+      if (this.mouths.has(w.to.id) && this.kinds[this.kind[i]!]!.trailer) return;
       if (this.leaving > 0 && this.random() < this.leaving) this.exit[i] = k;
       return;
     }
@@ -812,7 +821,7 @@ export class MotorwaySim {
   }
 
   /** One vehicle there, if it fits; it has been driving for a while. */
-  put(l: Line, s: number, lane: number, heavy: boolean): boolean {
+  put(l: Line, s: number, lane: number, heavy: boolean, as?: { kind: number; v: number; colour: string | null }): boolean {
     let i = 0;
     while (i < MOST && (this.alive[i] || this.place[i]! >= 0)) i++;
     if (i === MOST) {
@@ -820,7 +829,7 @@ export class MotorwaySim {
       return false;
     }
     let pick = this.random() * this.kinds.reduce((n, k) => n + (k.heavy === heavy ? k.share : 0), 0);
-    let k = this.kinds.findIndex((q) => q.heavy === heavy && (pick -= q.share) <= 0);
+    let k = as ? as.kind : this.kinds.findIndex((q) => q.heavy === heavy && (pick -= q.share) <= 0);
     if (k < 0) k = this.kinds.findIndex((q) => q.heavy === heavy);
     const kind = this.kinds[k]!;
     const c = this.net.cut(l, s);
@@ -829,7 +838,7 @@ export class MotorwaySim {
     const t = heavy ? this.random() : left && lanes > 1 ? 0.55 + 0.45 * this.random() : lane === l.hi[c]! - 1 ? 0.45 * this.random() : 0.15 + 0.6 * this.random();
     let likes = (kind.from + (kind.to - kind.from) * t) / 3.6;
     if (!heavy && left && lanes > 2) likes = Math.max(likes, (148 + 50 * this.random() ** 2) / 3.6);
-    let v = Math.min(likes, l.limit[c]!, bendAt(l, s));
+    let v = Math.min(as?.v ?? likes, l.limit[c]!, bendAt(l, s));
     const nose = kind.length / 2;
     this.lookAhead(l, s, lane, AHEAD, -1);
     if (this.found.who >= 0) {
@@ -847,6 +856,7 @@ export class MotorwaySim {
     this.alive[i] = 1;
     this.kind[i] = k;
     this.seed[i] = ++this.born;
+    if (as) this.paint.set(this.born, as.colour);
     this.line[i] = l.id;
     this.s[i] = s;
     this.lane[i] = this.old[i] = lane;

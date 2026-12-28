@@ -625,6 +625,15 @@ export class TrafficSim {
     private random: () => number = Math.random,
   ) {}
 
+  /** The way up a motorway's entry for one who comes along `e`, or null (src/traffic/motorway/ramps.ts). */
+  ramp: ((e: Edge, kind: Kind) => Edge | null) | null = null;
+
+  /** Takes over a vehicle that is already on its way, such as one that leaves the motorway. */
+  adopt(v: Vehicle): void {
+    v.place(0, this.groundAt);
+    this.enter(v);
+  }
+
   /** Fills the streets at once, seen or not: before the first picture. */
   fill(env: Surroundings): void {
     for (let i = 0; i < env.budget * 12 && this.driving() < env.budget; i++) this.add({ ...env, sees: () => false }, 25);
@@ -739,6 +748,12 @@ export class TrafficSim {
     if (v.service) return;
     while (v.path.length < v.s + PLAN && !v.path.last.exit) {
       const e = v.path.last;
+      const up = v.kind && this.ramp?.(e, v.kind);
+      if (up) {
+        v.path.extend(up);
+        v.path.finish();
+        continue;
+      }
       // not out of the world where the player would see it
       const sure = e.next.filter((n) => !n.unsure);
       const inside = sure.filter((n) => !n.exit || !env.sees(n.bx, n.bz, n.deckB));
