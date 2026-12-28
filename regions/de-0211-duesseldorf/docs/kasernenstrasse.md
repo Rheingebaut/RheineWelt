@@ -22,9 +22,9 @@ All on Wikimedia Commons.
 | Targobank vor der Targo-Bank, Düsseldorf, Februar 2026.jpg | Kürschner | CC0 |
 | Tram Track Duesseldorf 2017 (V-0229).jpg | Velopilger | CC BY-SA 4.0 |
 | UBS Niederlassung Düsseldorf.jpg | Dacse | CC BY-SA 4.0 |
-| AOK-Gebäude, Düsseldorf 01.jpg | <a href="//commons.wikimedia.org/w/index.php?title=User:Marwel65&amp;action=edit&amp;redlink=1" class="new" title="User: | CC BY 4.0 |
-| AOK-Gebäude, Düsseldorf 02.jpg | <a href="//commons.wikimedia.org/w/index.php?title=User:Marwel65&amp;action=edit&amp;redlink=1" class="new" title="User: | CC BY 4.0 |
-| AOK-Gebäude, Düsseldorf 03.jpg | <a href="//commons.wikimedia.org/w/index.php?title=User:Marwel65&amp;action=edit&amp;redlink=1" class="new" title="User: | CC BY 4.0 |
+| AOK-Gebäude, Düsseldorf 01.jpg | Marwel65 | CC BY 4.0 |
+| AOK-Gebäude, Düsseldorf 02.jpg | Marwel65 | CC BY 4.0 |
+| AOK-Gebäude, Düsseldorf 03.jpg | Marwel65 | CC BY 4.0 |
 | Düsseldorf Kasernenstraße 61 photo-7.jpg | Velopilger | CC0 |
 | Düsseldorf Kasernenstraße 61 photo-8.jpg | Velopilger | CC0 |
 | Figurenreihe am Walzstahlhaus in Duesseldorf-Stadtmitte, von Westen.jpg | Wiegels | CC BY 3.0 |
