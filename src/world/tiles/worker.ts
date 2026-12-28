@@ -1,4 +1,5 @@
 // Pictures of a detailed tile, unpacked away from the main thread.
+import { limitFetch } from '../../core/fetch-limit';
 import type { Field } from '../fields/data';
 import { mapFields } from '../fields/map';
 import { paintFields } from '../fields/paint';
@@ -10,6 +11,8 @@ import { groundPlan, painted } from '../ground-picture';
 import type { Reasons } from '../ground-reason';
 import { mended, type StreetFiles } from '../mend';
 import { CLASS_N, readClasses, readColours, type ReadPicture } from '../vegetation/ground-info';
+
+limitFetch();
 
 export interface PictureRequest {
   ticket: number;
