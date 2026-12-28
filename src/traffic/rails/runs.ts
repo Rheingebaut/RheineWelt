@@ -22,8 +22,10 @@ const LEAVE = 520;
 const STUCK = 90;
 /** Metres before the end of its track where a train stands. */
 const AT_END = 3;
-/** Where the other direction begins no farther from the end of a tram's track than this, it changes ends there and goes back, metres. */
+/** Where the other direction runs no farther from the end of a tram's track than this, it changes ends there and goes back, metres. */
 const TURNS = 30;
+/** So far into the other direction that place is looked for, metres. */
+const TURNS_WITHIN = 500;
 /** A train whose front is nearer to its mark than this stands at that stop, metres. */
 const AT_MARK = 8;
 /** Metres between two trains behind each other. */
@@ -126,7 +128,7 @@ export class RailRuns {
       const track = this.tracks.find((o) => o !== k && o.line.kind === 'tram' && o.line.ref === k.line.ref);
       if (s && track && sameTrack(k.path, track.path, s)) k.back = { track, s };
       // no loop: the driver walks to the other end
-      else if (k.line.kind === 'tram' && track && apart(k.path.spot(k.path.length), track.path.spot(0)) < TURNS) k.other = track;
+      else if (k.line.kind === 'tram' && track && beside(k.path, k.path.length, track.path) !== null) k.other = track;
     }
     const trams = this.tracks.flatMap((k) => (k.line.kind === 'tram' ? [k.path] : []));
     // the S-Bahn lines share their tracks too, and part and join again
@@ -287,9 +289,8 @@ export class RailRuns {
     const s = k.back?.s ?? null;
     const plan = track.plans.find((p) => p.formation === r.plan.formation)!;
     const { stay, kind } = plan.formation;
-    // changing ends: it stands at the first stop of the way back, or with its whole length on it
-    const first = plan.stops[0]?.s ?? Infinity;
-    const front = s === null ? (first < kind.length + 60 ? first : kind.length + 2) : s - (k.path.length - old.end);
+    // changing ends: its new front is where its back end is, or with its whole length on the track
+    const front = s === null ? Math.max(kind.length + 2, beside(k.path, old.end - kind.length, track.path) ?? 0) : s - (k.path.length - old.end);
     const train = this.make(track, plan, front, front + 20, [{ s: front, stay }]); // people get in where it stands now
     if (s === null && !this.shared.appears(train, 0, this.sim.vehicles.filter((v) => v !== old))) return null;
     train.gate = old.gate;
@@ -355,7 +356,17 @@ export class RailRuns {
   }
 }
 
-const apart = (a: { x: number; z: number }, b: { x: number; z: number }): number => Math.hypot(a.x - b.x, a.z - b.z);
+/** Metres along the way back `b` at the place beside metre `s` of `a`; null = it does not run there. */
+function beside(a: RailPath, s: number, b: RailPath): number | null {
+  const p = a.spot(s);
+  let best: number | null = null;
+  for (let t = 0, near = TURNS; t <= Math.min(TURNS_WITHIN, b.length); t += 1) {
+    const q = b.spot(t);
+    const d = Math.hypot(q.x - p.x, q.z - p.z);
+    if (d < near) [near, best] = [d, t];
+  }
+  return best;
+}
 
 /** The last forty metres of one track are the other one's up to `s`. */
 function sameTrack(a: RailPath, b: RailPath, s: number): boolean {
