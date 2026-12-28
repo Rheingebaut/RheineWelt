@@ -66,9 +66,9 @@ import { guardMesh, type SlideTile } from '../motorway/guard';
 import { Roadside } from '../motorway/roadside';
 import { Graffiti } from '../motorway/graffiti';
 import { Weeds } from '../motorway/weeds';
-import { breathe, nextPicture, picture, setStreaming } from './pace';
+import { breathe, hurry, nextPicture, picture, setStreaming } from './pace';
 import { inStrips, writeStrips } from './strips';
-import { REACH, REACHES, atStart, flightOf, footing, gap, retryAfter, toDrop, toLoad, type Anchor, type Flight, type Reach } from './rules';
+import { REACH, REACHES, atStart, flightOf, footing, gap, needed, retryAfter, toDrop, toLoad, type Anchor, type Flight, type Reach } from './rules';
 import { Fields } from '../fields';
 import { fieldsShown } from '../fields/tiles';
 import { solidPieces } from './solids';
@@ -829,6 +829,7 @@ export class TileStream {
     for (const id of this.askedAt.keys()) if (!wanted.has(id)) this.askedAt.delete(id);
     for (const id of wanted) if (!this.askedAt.has(id)) this.askedAt.set(id, now);
     if (!this.coming && load[0] && !afoot && !this.footed) void this.load(load[0]); // in the air the solids below go first
+    hurry(!!load[0] && needed(load[0], anchors, this.size));
     const next = load.filter((t) => t !== this.coming).slice(0, 1); // the one after it is on its way meanwhile
     const read = new Set([this.coming, ...next].flatMap((t) => (t ? [t.id] : [])));
     this.houses?.keepAhead(read);
