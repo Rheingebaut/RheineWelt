@@ -79,7 +79,8 @@ interface Plan {
 }
 /** A tile is asked for twice, first its classes and then its pictures: the plan of the last few is kept. */
 const plans = new Map<string, Promise<Plan>>();
-const KEPT = 6;
+/** More than the nine tiles of the start, whose classes are all asked for before their pictures. */
+const KEPT = 12;
 
 async function streetsOf({ x0, z0, streets }: NonNullable<PictureRequest['reasons']>, data: Promise<TileData>): Promise<StreetFiles | null> {
   if (!streets) return null;

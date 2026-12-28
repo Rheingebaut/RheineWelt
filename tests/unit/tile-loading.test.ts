@@ -1,7 +1,7 @@
 // Rules of loading the world by distance: what comes, what goes, in which order.
 import { describe, expect, it } from 'vitest';
 import { SLOTS, slotOf } from '../../src/world/tiles/colours';
-import { REACH, REACHES, atStart, flightOf, footing, gap, retryAfter, toDrop, toLoad, type Anchor, type TileSpot } from '../../src/world/tiles/rules';
+import { REACH, REACHES, atStart, flightOf, footing, gap, needed, retryAfter, toDrop, toLoad, underFoot, type Anchor, type TileSpot } from '../../src/world/tiles/rules';
 import { solidPieces } from '../../src/world/tiles/solids';
 
 const grid = (x0: number, x1: number, z0: number, z1: number): TileSpot[] => {
@@ -18,6 +18,13 @@ describe('tiles by distance', () => {
     expect(atStart(grid(0, 1, -2, -1), [at(250, -750)])).toHaveLength(4);
   });
 
+  it('at a quick start waits for the tiles under somebody and right beside him only', () => {
+    const tiles = [0, 1, 2].flatMap((i) => [0, 1, 2].map((j) => ({ id: `${i}_${j}`, x0: i * 500, z0: j * 500 })));
+    const at = (x: number, z: number): Anchor => ({ x, z, vx: 0, vz: 0 }) as Anchor;
+    expect(underFoot(tiles, [at(750, 750)]).map((t) => t.id)).toEqual(['1_1']);
+    expect(underFoot(tiles, [at(950, 750)]).map((t) => t.id)).toEqual(['1_1', '2_1']);
+  });
+
   it('tries a failed tile again, ever later, and never gives it up', () => {
     expect([1, 2, 3, 7, 50].map(retryAfter)).toEqual([1000, 2000, 4000, 60_000, 60_000]);
   });
@@ -27,6 +34,23 @@ describe('tiles by distance', () => {
     expect(toLoad(world, [at(250, -750)], none, REACH)[0]!.id).toBe('0_-2');
     const north = toLoad(world, [at(250, -750, 0, -69)], new Set(['0_-2']), REACH).map((t) => t.id);
     expect(north.indexOf('0_-3')).toBeLessThan(north.indexOf('0_-1'));
+  });
+
+  it('lets the tiles behind a fast car wait for all that lie ahead', () => {
+    const order = toLoad(world, [at(250, -750, 0, -55)], new Set(['0_-2']), REACH);
+    const behind = order.findIndex((t) => t.z0 >= -500);
+    expect(behind).toBeGreaterThan(-1);
+    expect(order.slice(behind).every((t) => t.z0 >= -500)).toBe(true); // after the first one behind, nothing ahead
+    expect(order.slice(0, behind).some((t) => t.id === '0_-3')).toBe(true);
+  });
+
+  it('presses only for ground that somebody is on or about to reach', () => {
+    const [here, next, far] = ['0_-2', '0_-3', '0_-6'].map((id) => world.find((t) => t.id === id)!);
+    const car = [at(250, -900, 0, -55)];
+    expect(needed(here!, car)).toBe(true);
+    expect(needed(next!, car)).toBe(true);
+    expect(needed(far!, car)).toBe(false);
+    expect(needed(next!, [at(250, -750)])).toBe(false);
   });
 
   it('has a tile on the way wanted at least 5 s before 250 km/h gets there', () => {

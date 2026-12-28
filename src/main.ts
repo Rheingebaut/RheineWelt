@@ -94,6 +94,9 @@ import { Riverside } from './world/riverside';
 import { Campers, clearPitches } from './world/campers';
 import { keepFree as pitchGround } from './world/campers/rules';
 import { Boulevard, keepFree as boulevardGround } from './world/boulevard';
+import { StreetFronts } from './world/street-fronts';
+import { keepFree as streetFrontGround, skybridgeCarves } from './world/street-fronts/plan';
+import { Openings } from './world/openings';
 import { bedUnder } from './world/riverside/low-water';
 import { lowQuay } from './world/riverside/square';
 import { SquareBikes } from './world/square-bikes';
@@ -108,6 +111,7 @@ import { Lifts } from './world/underground/lifts';
 import { clearRoof, keepFree as mainStationGround, MainStation } from './world/main-station';
 import { clearHouses, keepFree as suttnerGround, SuttnerPlatz } from './world/suttner-platz';
 import { Ships } from './water/ships';
+import { Ladders } from './ladders';
 import { Wash } from './water/wash';
 import { keepFree as stationGround } from './world/stations/plan';
 import { openings } from './world/stations/ways';
@@ -256,6 +260,7 @@ async function boot(): Promise<void> {
     const date = game.street?.date();
     return { month: date?.month ?? 12, hour: date ? date.hour + date.minute / 60 : lampOn(0.5) ? 18 : 14, rain: ['rain', 'storm'].includes(weather.getWeather().state) };
   }) : null;
+  const streetFronts = isOn('streetFronts') ? new StreetFronts(scene, world, player.physics) : null;
   const stations = isOn('stations') ? new Stations(scene, world, player.physics) : null;
   const underground = isOn('underground') ? new Underground(scene, world, player.physics, 4, models.figures) : null;
   const mainStation = isOn('mainStation') && stations && underground ? new MainStation(scene, world, player.physics, 4, models.figures) : null;
@@ -364,6 +369,8 @@ async function boot(): Promise<void> {
     events.on('look.preset', ({ preset }) => traffic?.setNight(preset !== 'day'));
   }
   const ships = isOn('ships') ? new Ships({ scene, world, player, desk: () => radio.desk }) : null;
+  const ladders = isOn('ladders') ? new Ladders({ scene, events, player, groundAt: world.surfaceTop }) : null;
+  if (ladders) game.moreActions.push((key) => ladders.action(key));
   /** One step of the streets; the people go by the game's clock and the weather. */
   const stepOutside = (dt: number): void => {
     const date = game.street?.date();
@@ -485,6 +492,7 @@ async function boot(): Promise<void> {
     riverside?.update(dt, camera);
     campers?.update(dt, camera, look.quality === 'low' ? 0.6 : 1);
     boulevard?.update(dt, camera);
+    streetFronts?.update(camera.position);
     stations?.update(camera.position);
     underground?.update(camera.position, () => traffic?.tunnelRed() ?? null, dt);
     if (underground && !underground.trains && traffic) underground.trains = traffic.departures;
@@ -497,6 +505,7 @@ async function boot(): Promise<void> {
     trackside?.update(camera.position);
     trackside?.red(tram?.driven() ? tram.cab.redAhead() : []);
     ships?.update(camera);
+    ladders?.update();
     if (game.calendar) game.calendar.draw();
     else for (const p of Object.values(eventParts)) p.draw?.(); // shown by hand, for pictures
     const drawn = Object.values(eventParts).map((p) => p.picture?.(started && !paused && !held && !game.still ? dt : 0, camera));
@@ -609,6 +618,7 @@ async function boot(): Promise<void> {
       perf.watch('physics step', player.physics, 'step');
       perf.watch('game', game, 'update');
       perf.watch('sounds', sounds, 'update');
+      if (ladders) perf.watch('ladders', ladders, 'update');
       perf.watch('weather', weather, 'update', 'draw');
       perf.watch('tyre effects', tyres, 'update');
       perf.watch('rotor wind', rotorWind, 'update');
@@ -639,6 +649,7 @@ async function boot(): Promise<void> {
       perf.watch('riverside', riverside, 'update');
       perf.watch('campers', campers, 'update');
       perf.watch('boulevard', boulevard, 'update');
+      perf.watch('street fronts', streetFronts, 'update');
       perf.watch('pubs', pubs, 'update', 'draw');
       perf.watch('history boards', history, 'update');
       perf.watch('stations', stations, 'update');
@@ -793,6 +804,8 @@ async function boot(): Promise<void> {
     campers,
     /** The avenue (switch `boulevard`): `state()`; or null. */
     boulevard,
+    /** House fronts designed one by one (switch `streetFronts`): `state()`; or null. */
+    streetFronts,
     /** Breweries and pub lanes (switch `pubs`), or null. */
     pubs,
     /** History boards (switch `historyBoards`), or null. */
@@ -811,6 +824,8 @@ async function boot(): Promise<void> {
     suttnerPlatz,
     /** Ships on the Rhine (switch `ships`), or null. */
     ships,
+    /** Quay ladders (switch `ladders`): `state()`; or null. */
+    ladders,
     /** Damage, the last blow and pushed cars (switch `crash`), or null. */
     crash: () => crash?.state() ?? null,
     /** Electronic signs over the motorways (src/world/motorway/displays.ts): `list()`, `set(id, limit | null | undefined, warning?)`. */
@@ -881,6 +896,7 @@ async function boot(): Promise<void> {
           birds?.update(FIXED_DT * 2);
           animals?.update(FIXED_DT * 2);
           jumps?.update(FIXED_DT * 2);
+          ladders?.update();
         }
       }
       player.render(1, FIXED_DT);
@@ -998,6 +1014,7 @@ async function boot(): Promise<void> {
   if (riverside) world.keepFree.push(...riverGround());
   if (campers) world.keepFree.push(...pitchGround());
   if (boulevard) world.keepFree.push(...boulevardGround());
+  if (streetFronts) world.keepFree.push(...streetFrontGround());
   if (stations) {
     world.keepFree.push(...stationGround());
     world.openings = openings();
@@ -1014,6 +1031,8 @@ async function boot(): Promise<void> {
       world.keepFree.push(...suttnerGround());
     }
   }
+  // the bridges over the Kasernenstraße: cut out of the baked walls, drawn and solid
+  if (streetFronts) (world.openings ??= new Openings([])).add([], [], skybridgeCarves());
   if (isOn('camping')) world.keepFree.push(...campGround());
   if (isOn('churchFire')) world.drawnElsewhere.push(firePlace.instead);
   if (isOn('skiRace')) world.keepFree.push(...skiGround());
