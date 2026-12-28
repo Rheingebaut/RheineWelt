@@ -18,6 +18,7 @@ One page per part, for whoever works on it. Where a page and the code differ, th
 | [menu.md](menu.md) | change the start screen or the pause menu |
 | [warm-up.md](warm-up.md) | add anything that is drawn, above all what appears only later: its shader has to be there before one plays |
 | [perf.md](perf.md) | want to know what a part costs per frame, or make it cheaper |
+| [performance-findings.md](performance-findings.md) | want to know where start and driving lose their time, issue by issue |
 | [closed-exits.md](closed-exits.md) | change the motorways, the roads beside them or the edge of the world, or the works closures at exits that lead nowhere |
 | [fields.md](fields.md) | change the farm fields: crops, colours, rows, wheel tracks |
 | [photo-mode.md](photo-mode.md) | want a still of the game with all its detail, or a part to show more in one |
