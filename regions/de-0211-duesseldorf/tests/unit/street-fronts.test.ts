@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Form } from '../../../../src/world/boulevard/form';
 import { buildStreetFront } from '../../../../src/world/street-fronts/build';
-import { covered, FRONTS } from '../../../../src/world/street-fronts/plan';
+import { covered, FRONTS, SKYBRIDGES, skybridgeCarves } from '../../../../src/world/street-fronts/plan';
 
 describe('the house fronts designed for a street', () => {
   it('has one id per front, a look that exists and a wall that faces somewhere', () => {
@@ -33,6 +33,16 @@ describe('the house fronts designed for a street', () => {
     }
     expect(triangles).toBeLessThan(200_000);
     console.log('fronts', FRONTS.length, 'triangles', triangles);
+  });
+
+  it('cuts the baked wall of a bridge out down to the street, between its two houses only', () => {
+    for (const [n, carve] of skybridgeCarves().entries()) {
+      const s = SKYBRIDGES[n]!;
+      expect(carve.half[0], s.id).toBeCloseTo(s.frame.long / 2 - 0.5);
+      expect(carve.y[0], s.id).toBeLessThan(30);
+      expect(carve.half[1], s.id).toBeLessThan(2);
+      expect(covered(carve.centre[0], carve.centre[1]), s.id).toBe(true);
+    }
   });
 
   it('knows which fittings of the baked houses are behind a front', () => {

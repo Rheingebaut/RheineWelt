@@ -8,8 +8,8 @@ import { looks, word, type Looks } from '../boulevard/look';
 import type { BoxCollision } from '../../core/types';
 import type { Physics } from '../../player/physics';
 import type { World } from '../world';
-import { buildStreetFront, buildStreetThing } from './build';
-import { FRONTS, signOf, THING_SIZE, type Front } from './plan';
+import { buildSkybridge, buildStreetFront, buildStreetThing } from './build';
+import { FRONTS, signOf, SKYBRIDGES, THING_SIZE, type Front } from './plan';
 
 allWords();
 for (const f of FRONTS) {
@@ -24,6 +24,7 @@ const NEAR = 600;
 
 interface Block {
   fronts: Front[];
+  bridges: typeof SKYBRIDGES;
   x: number;
   z: number;
   mesh: THREE.Mesh | null;
@@ -46,7 +47,12 @@ export class StreetFronts {
     }
     for (const fronts of by.values()) {
       const at = fronts.map((f) => f.frame.at(f.frame.long / 2));
-      this.blocks.push({ fronts, x: at.reduce((n, p) => n + p.x, 0) / at.length, z: at.reduce((n, p) => n + p.z, 0) / at.length, mesh: null });
+      this.blocks.push({ fronts, x: at.reduce((n, p) => n + p.x, 0) / at.length, z: at.reduce((n, p) => n + p.z, 0) / at.length, bridges: [], mesh: null });
+    }
+    // a bridge goes with the stretch nearest to it
+    for (const s of SKYBRIDGES) {
+      const p = s.frame.at(s.frame.long / 2);
+      this.blocks.reduce((a, b) => (Math.hypot(b.x - p.x, b.z - p.z) < Math.hypot(a.x - p.x, a.z - p.z) ? b : a)).bridges.push(s);
     }
     // one point of the material, so that its shader is there from the start
     const none = new Form([0, -60, 0]);
@@ -88,6 +94,13 @@ export class StreetFronts {
         const [hx, hz, h] = THING_SIZE[kind];
         solids.push({ x: p.x, z: p.z, y0: foot, y1: foot + h, hx, hz, rotation: turn });
       }
+    }
+    for (const s of b.bridges) {
+      const { frame } = s;
+      const mid = frame.at(frame.long / 2);
+      const street = this.world.standAt(mid.x, mid.z, 45) ?? 36.5;
+      const m = new THREE.Matrix4().makeRotationY(Math.atan2(-frame.u[1], frame.u[0])).setPosition(mid.x, street + s.deck, mid.z);
+      f.in(m, () => buildSkybridge(f, frame.long, s.half, s.high));
     }
     this.triangles += f.triangles;
     b.mesh = this.hang(f, [b.x, y, b.z]);

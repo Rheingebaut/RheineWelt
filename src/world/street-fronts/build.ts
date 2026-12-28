@@ -265,3 +265,23 @@ export function buildStreetThing(f: Form, kind: ThingKind, n: number): void {
     }
   }
 }
+
+/** A glazed bridge `long` m long: x from its middle, y from its floor, z across. */
+export function buildSkybridge(f: Form, long: number, half: number, high: number): void {
+  const [steel, pane] = [paint('brushed', '#c9cdcf'), paint('panes')];
+  const [x0, x1] = [-long / 2, long / 2];
+  f.block(x0, x1, -half, half, [0, 0], [0.45, 0.45], steel, '');
+  f.block(x0, x1, -half - 0.12, half + 0.12, [high - 0.3, high - 0.3], [high, high], steel, '');
+  const n = Math.round(long / 1.5);
+  for (const z of [-half + 0.06, half - 0.06]) {
+    const e = Math.sign(z);
+    for (let i = 0; i < n; i++) {
+      const [a, b] = [x0 + (long * i) / n, x0 + (long * (i + 1)) / n];
+      const [l, r] = e > 0 ? [a, b] : [b, a];
+      f.quad([l, 0.45, z], [r, 0.45, z], [r, high - 0.3, z], [l, high - 0.3, z], pane, POLISHED, quarter(i % 4));
+      f.box(a, 0.45, z, 0.07, high - 0.75, 0.1, steel);
+    }
+    f.box(x1, 0.45, z, 0.07, high - 0.75, 0.1, steel);
+    f.box(0, 1.5, z, long, 0.05, 0.08, steel);
+  }
+}

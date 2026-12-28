@@ -1,6 +1,7 @@
 // House fronts of one street, each designed by hand (switch `streetFronts`): where they stand and what they are made of,
 // read from the region's content/street-fronts/. Pure, no three.js. A front runs from a to b, x along it, y above its
 // pavement, z out into the street; the baked wall is at z = 0.
+import type { Carve } from '../passages';
 import file from '@region/content/street-fronts/fronts.json';
 import { businessName } from '../../core/names';
 import { Frame, type XZ } from '../boulevard/plan';
@@ -82,8 +83,25 @@ export interface Front extends FrontData {
   style: LookData;
 }
 
-const data = file as unknown as { looks: Record<string, LookData>; fronts: FrontData[] };
+/** A glass bridge over the street, from house to house. The bake has it as a wall down to the ground, with a narrow way through. */
+export interface SkybridgeData {
+  id: string;
+  /** Its middle line, from one house to the other. */
+  a: XZ;
+  b: XZ;
+  /** Half its depth, the height of its floor above the street, and its own height. */
+  half: number;
+  deck: number;
+  high: number;
+}
+
+const data = file as unknown as { looks: Record<string, LookData>; fronts: FrontData[]; skybridges?: SkybridgeData[] };
 export const FRONTS: readonly Front[] = data.fronts.map((f) => ({ ...f, frame: new Frame(f.a, f.b), style: data.looks[f.look]! }));
+
+export const SKYBRIDGES = (data.skybridges ?? []).map((b) => ({ ...b, frame: new Frame(b.a, b.b) }));
+
+/** What of the baked wall is cut away for them: drawn and solid, from below the street to above the roofs. */
+export const skybridgeCarves = (): Carve[] => SKYBRIDGES.map((s) => s.frame.box(`street fronts ${s.id}`, 0.5, s.frame.long - 0.5, -s.half - 0.4, s.half + 0.4, 25, 140));
 
 export const signOf = (b: { name?: string; real?: string }, type = 'clothes'): string | null => (b.name ? businessName({ type, invented: b.name, name: b.real }) : null);
 
@@ -92,7 +110,12 @@ export const SKIN = 0.32;
 
 /** Is a fitting of the baked front (window, door, sign, balcony) behind one of these? */
 export function covered(x: number, z: number): boolean {
-  return FRONTS.some((f) => {
+  const bridge = SKYBRIDGES.some((s) => {
+    const [dx, dz] = [x - s.a[0], z - s.a[1]];
+    const t = dx * s.frame.u[0] + dz * s.frame.u[1];
+    return t > 0.3 && t < s.frame.long - 0.3 && Math.abs(dx * s.frame.n[0] + dz * s.frame.n[1]) < s.half + 0.5;
+  });
+  return bridge || FRONTS.some((f) => {
     const [dx, dz] = [x - f.a[0], z - f.a[1]];
     const out = dx * f.frame.n[0] + dz * f.frame.n[1];
     if (out < -0.75 || out > 1.2) return false;

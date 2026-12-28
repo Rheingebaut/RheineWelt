@@ -42,3 +42,6 @@ All on Wikimedia Commons.
 | Gebäude der Verlagsgruppe Handelsblatt.jpg | Nutzungsrechtinhaber: Verlagsgruppe Handelsblatt | CC BY-SA 3.0 de |
 | Düsseldorf - Kasernenstraße - Handelsblatt 01 ies.jpg | Frank Vincentz | CC BY-SA 3.0 |
 | Luisen-Gymnasium in Duesseldorf-Stadtmitte, von Suedwesten.jpg | Wiegels | CC BY 3.0 |
+
+The two glazed bridges over the street (by the memorial and at number 39) follow the city model in place and length;
+their height above the street (about 8 m) and their glazing are estimated from photographs.

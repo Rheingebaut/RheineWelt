@@ -94,7 +94,8 @@ import { Campers, clearPitches } from './world/campers';
 import { keepFree as pitchGround } from './world/campers/rules';
 import { Boulevard, keepFree as boulevardGround } from './world/boulevard';
 import { StreetFronts } from './world/street-fronts';
-import { keepFree as streetFrontGround } from './world/street-fronts/plan';
+import { keepFree as streetFrontGround, skybridgeCarves } from './world/street-fronts/plan';
+import { Openings } from './world/openings';
 import { bedUnder } from './world/riverside/low-water';
 import { lowQuay } from './world/riverside/square';
 import { SquareBikes } from './world/square-bikes';
@@ -1021,6 +1022,8 @@ async function boot(): Promise<void> {
       world.keepFree.push(...suttnerGround());
     }
   }
+  // the bridges over the Kasernenstraße: cut out of the baked walls, drawn and solid
+  if (streetFronts) (world.openings ??= new Openings([])).add([], [], skybridgeCarves());
   if (isOn('camping')) world.keepFree.push(...campGround());
   if (isOn('churchFire')) world.drawnElsewhere.push(firePlace.instead);
   if (isOn('skiRace')) world.keepFree.push(...skiGround());
