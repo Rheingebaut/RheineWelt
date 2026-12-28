@@ -2,7 +2,9 @@
 
 Measured with `tools/perf/player.mjs` on world pack 2026.12.28, with everything a player gets (`?as=player`).
 These are **first numbers, not a baseline**: the machine (M2 Pro) ran on battery for the first tables, and on mains power where it says so. Most were taken once or a few times, with 4 to 7 GB of swap in use.
-Everything measured in a running game (rides, standing, parts) was drawn with **one device pixel per point**, also at medium and high: attaching to the browser takes away its Retina setting. Ordinary laptop screens are near that; a Retina screen has more to draw.
+The page was opened as on a Retina screen, where medium draws 1.3 device pixels per point. Measuring in the running game (`--attach`) lost that setting on the way:
+the table of the parts and the last motorway ride were drawn with **one device pixel per point**, the standing rounds at least from the first picture taken on,
+and for the other rides it was not recorded (probably 1.3). Ordinary laptop screens are near one; a Retina screen has more to draw.
 Nothing here says how a weak laptop does; that has not been measured.
 
 ## Start (#205, #206, #208)
@@ -122,7 +124,7 @@ None of them has been tried.
 
 ## Lessons
 
-- Compare the size of two pictures before you compare their content: that is how the lost Retina setting showed.
+- Write the device pixels per point beside every row. An attached browser loses its Retina setting, probably with the first screenshot; it showed only because two pictures had different sizes.
 - A measuring ride must not move the camera more than 12 m in one picture: the grass takes that for a jump and lays everything at once (`grass.ts`, `update`). The first motorway rides along the line did so, and one slow picture caused the next (2 to 3 pictures a second). Those rides are not counted. In play this does not happen on the ground, because a picture moves the game by 0.1 s at most.
 - Note power as well as load and swap beside every number. A closed lid puts the machine to sleep in the middle of a run.
 - After a jump the tiles did not settle within 120 s, so a standing measurement has to wait for the workers too.

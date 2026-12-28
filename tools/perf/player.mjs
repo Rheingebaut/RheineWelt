@@ -2,7 +2,7 @@
 //   node tools/perf/player.mjs spots                      places at low, medium, high in turns
 //   node tools/perf/player.mjs start [--fresh] [--mbit=50] one start: times, bytes by kind, long tasks, profile
 //   node tools/perf/player.mjs drive [--throttle=4]        real-time rides through town and on the motorway
-//   node tools/perf/player.mjs hold                       keeps a started game open; the others measure in it with --attach, at one device pixel per point
+//   node tools/perf/player.mjs hold                       keeps a started game open; the others measure in it with --attach, which may lose the Retina setting (one device pixel per point)
 //   node tools/perf/player.mjs path [--times=3]            fixed line at fixed speed, the car is set
 //   node tools/perf/player.mjs still                       two places with all tiles loaded, as a player gets it
 //   node tools/perf/player.mjs cost                        profile, memory by kind, every part left out in turns
