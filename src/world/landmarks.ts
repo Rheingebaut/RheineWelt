@@ -171,9 +171,10 @@ export class Landmark {
     return this.info?.skyline === true;
   }
 
-  private async level(files: string[], into: THREE.Group, detail: boolean, extra = false): Promise<void> {
+  /** `ours`: the files lie with the game, not with the world. */
+  private async level(files: string[], into: THREE.Group, detail: boolean, ours = !!this.finish?.files): Promise<void> {
     const info = this.info!;
-    const from = extra ? dataUrl('/models/landmarks') : `${this.base}/${this.entry.path}`;
+    const from = ours ? dataUrl('/models/landmarks') : `${this.base}/${this.entry.path}`;
     for (const f of files) {
       const gltf = await this.loader.loadAsync(`${from}/${f}`);
       gltf.scene.updateMatrixWorld(true);
@@ -181,7 +182,7 @@ export class Landmark {
       for (const o of meshesOf(gltf.scene)) {
         await breathe();
         const name = (o.material as THREE.Material).name;
-        if (!extra && this.finish?.cut) cutOut(o.geometry, o.matrixWorld, this.finish.cut);
+        if (!ours && this.finish?.cut) cutOut(o.geometry, o.matrixWorld, this.finish.cut);
         this.part(o, name, detail);
         const wet = name === 'water';
         if (name === 'glass') {
@@ -218,7 +219,7 @@ export class Landmark {
   /** The simple level: small, loaded with the world. */
   async loadFar(): Promise<void> {
     this.info = (await (await fetch(`${this.base}/${this.entry.path}/manifest.json`)).json()) as LandmarkInfo;
-    await this.level(this.entry.far, this.far, false);
+    await this.level(this.finish?.files?.far ?? this.entry.far, this.far, false);
     if (this.entry.name === STORE.landmark) this.group.add(roofName(this.group.position, this.night));
     // parts of their own names; without a file in `extraNear` they show at every distance
     if (this.finish?.extra) await this.level(this.finish.extra, this.far, false, true);
@@ -242,7 +243,7 @@ export class Landmark {
     const summer = this.info.states?.summer;
     const more = (typeof summer === 'object' ? (summer.files ?? []) : []).filter((f) => !this.entry.near.includes(f));
     try {
-      await this.level([...this.entry.near, ...more], this.near, true);
+      await this.level(this.finish?.files?.near ?? [...this.entry.near, ...more], this.near, true);
       if (this.finish?.extraNear) await this.level(this.finish.extraNear, this.near, true, true);
       await ready?.(this.near);
     } catch (e) {
