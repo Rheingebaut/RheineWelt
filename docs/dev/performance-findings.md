@@ -1,7 +1,7 @@
 # Where the game loses its time (first findings, 28 December 2026)
 
 Measured with `tools/perf/player.mjs` on world pack 2026.12.28, with everything a player gets (`?as=player`).
-These are **first numbers, not a baseline**: the machine (M2 Pro) ran on battery during all of them, most were taken once,
+These are **first numbers, not a baseline**: the machine (M2 Pro) ran on battery during all of them except the fixed ride, most were taken once,
 and swap was about 5 GB. Comparisons within the table hold better than the absolute values. A repeat on mains power is due.
 Nothing here says how a weak laptop does; that has not been measured.
 
@@ -40,6 +40,23 @@ Medium, real time, one ride each, load 7:
 **#207, automatic quality.** `Steady` (`src/core/steady.ts`) leaves out every picture while a tile is loading and every picture above 250 ms.
 In the town ride that left 0.9 % of the time to judge, on the motorway 24 %. The game stayed on medium in both, at 17 and 24 pictures a second.
 
+### The fixed ride, on mains power
+
+The baseline for later fixes: `player.mjs path`, medium, the car set along a line, load 4 to 9, swap 5.3 to 5.9 GB. The JavaScript share includes the time of the drawing calls.
+
+| Ride | Tiles still missing at the start | Pictures per second | Median | 99th percentile | Worst | JavaScript, median | Time with a tile loading | Time that automatic quality judges |
+|---|---|---|---|---|---|---|---|---|
+| Benrath, 50 km/h, run 1 | 0 | 23 | 33 ms | 133 ms | 567 ms | 31 ms | 68 % | 32 % |
+| Benrath, run 2 | 2 | 18 | 50 ms | 167 ms | 467 ms | 32 ms | 99 % | 1 % |
+| Benrath, run 3 | 1 | 21 | 33 ms | 133 ms | 550 ms | 32 ms | 99 % | 1 % |
+| motorway, 130 km/h, run 1 | 0 | 17 | 50 ms | 167 ms | 233 ms | 29 ms | 53 % | 48 % |
+| motorway, run 2 | 0 | 27 | 33 ms | 100 ms | 133 ms | 27 ms | 47 % | 53 % |
+
+- In these five runs the car was never on a tile that was not drawn yet; at least 147 m of road were ready ahead. So the tiles keep up, but the pictures pay for it.
+- A picture takes 27 to 32 ms of JavaScript by itself, so 60 pictures a second are out of reach however fast the graphics chip is.
+- A third motorway run lost mains power on its way and is not counted: 16 pictures a second, 47 ms of JavaScript.
+- One start on mains power: 99 s until playable (load 5).
+
 ## Standing (#209)
 
 Median of 5 rounds in turns, with the wait for the graphics chip, so slower than in play; load 5 to 7:
@@ -57,7 +74,7 @@ Median of 5 rounds in turns, with the wait for the graphics chip, so slower than
 
 The pass test for every fix: a ride along a fixed line (`path`, the car is set and cannot get stuck), standing with all tiles loaded (`still`),
 three starts (`start`), and a stand-in for a slower machine (`--throttle=4 --mbit=50`). Then `cost`: parts left out one by one, processor profile, memory by kind.
-`path` has run once on battery and was then corrected; the others have not run yet. The script refuses to measure on battery.
+`path` is done but for one motorway run; the others have not run yet. The script refuses to measure on battery.
 
 ## Lessons
 
