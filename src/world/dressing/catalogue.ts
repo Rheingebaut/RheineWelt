@@ -85,7 +85,7 @@ export interface Placed {
   blades?: { name: string; y: number; rotation: number }[];
   /** Traffic signs on their post or posts (place-signs.ts): the face, height of its middle, metres to the
    * side, turn against the object, and the way the traffic goes that it speaks to. */
-  signs?: { faces: { cell: string; y: number; aside: number; turn: number; go: [number, number] }[]; posts: number[]; height: number; radius: number; arm?: number };
+  signs?: { faces: { cell: string; y: number; aside: number; turn: number; go: [number, number]; /** Set on the flat plates of the cycle signs: metres in front of the post's middle (negative), no clamps, never slipped. */ off?: number }[]; posts: number[]; height: number; radius: number; arm?: number };
   /** The sign of a bus or tram stop (src/world/stops/). */
   stop?: true;
   /** Paint (sRGB hex) and number plate of a car. */
