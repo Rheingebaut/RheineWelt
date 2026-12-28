@@ -26,6 +26,8 @@ import type { Events } from '../../core/events';
 import { isOn } from '../../core/switches';
 import type { SolidMesh } from '../../player/physics';
 import { loadBuildings } from '../buildings';
+import { still } from '../meshes';
+import { liftDecks, partsGone, turfOf } from '../bridge-kit';
 import { Bridges, leaveOut } from '../bridges';
 import { clearWalls, roofsGone } from '../boulevard/tile';
 import { bridgesGone, clearSlope, editTile, housesGone, plantsAt, streetEdit } from '../riverside/tile';
@@ -545,6 +547,7 @@ export class TileStream {
     // bus shelters have a model of their own: their building goes, also as a solid
     const rings = this.goneIn(t);
     if (f.walls && rings.length) f.walls.indices = cutOutlines(f.walls.vertices, f.walls.indices, rings);
+    if (f.walls) liftDecks(t.id, f.walls.vertices);
     editTile(t.id, f, t.t);
     clearWalls(t.id, f);
     if (f.walls && host.openings) f.walls = host.openings.clearWalls(f.walls, t.x0, t.z0, m.tileSize);
@@ -1074,6 +1077,8 @@ export class TileStream {
     }
     const water = buildWater(ground, files.heights, { id: t.id, sink: this.sink });
     if (water) root.add(water);
+    const turf = turfOf(t.id, { x0: t.x0, z0: t.z0, size: m.tileSize }, host.field.groundAt);
+    if (turf) root.add(still(new THREE.Mesh(turf, ground.material), 'turf behind bank walls', 'receive'));
     const pieces = chunkGround(ground, t.x0, t.z0, m.tileSize);
     this.riverGround?.finish(t.id, ground, pieces, m.samples);
     root.add(pieces);
@@ -1082,6 +1087,7 @@ export class TileStream {
       bridges.into = root;
       await bridges.loadTile({ id: t.id, x0: t.x0, z0: t.z0, size: m.tileSize, photo }, streets, [...(host.openings?.clearOf(t.x0, t.z0, m.tileSize) ?? []), ...bridgesGone(t.id)], clearSlope(t.id));
       bridges.into = null;
+      this.sink.addObjects(t.id, [], bridges.boxes.get(t.id) ?? []);
       await breathe();
     }
     if (houses && m.houses?.tiles.includes(t.id)) {
@@ -1222,7 +1228,7 @@ export class TileStream {
     let rings = this.shelters.get(t.id);
     if (!rings) {
       rings = isOn('streetKit') ? touching(sheltersOf(neighbourhood(this.tiles, t, this.size)), t, this.size) : [];
-      rings = [...rings, ...housesGone(t.id), ...touching(roofsGone(t.id), t, this.size)];
+      rings = [...rings, ...housesGone(t.id), ...touching(roofsGone(t.id), t, this.size), ...partsGone(t.id, t.data?.buildings ?? [])];
       this.shelters.set(t.id, rings);
     }
     return rings;
