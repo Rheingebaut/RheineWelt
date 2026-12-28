@@ -71,6 +71,14 @@ assert abs(q[np.abs(q[:, 2]) > 7.5][:, 1].min() - 42) < 1e-6 and q[:, 1].max() =
 low = wall(20, 41, 43, r=8)  # no deck above it
 q = graft.lift(strip, low, none(low))[0].reshape(-1, 3, 3)
 assert not (np.abs(q[:, :, 2]) < 5).any(), "a loose piece leaves the lanes"
+stub = wall(20, 37, 42.5, r=1)  # from under the road to over it, on a piece that reaches higher elsewhere
+tall = np.concatenate([stub, wall(20, 42, 47, r=8)])
+q = graft.lift(strip, tall, none(tall))[0].reshape(-1, 3, 3)
+assert not ((q[:, :, 1].min(1) < 39) & (q[:, :, 1].max(1) > 41)).any(), "no wall is stretched across a lane"
+b = graft.buries(np.array([42.0, 42, 42, 49]), np.array([50.0, 50, 41, 50]), np.full(4, 50.0), np.array([1.0, 12, 1, 12]))
+assert b.tolist() == [True, True, False, False], "the ground does not rise over a track or into its cutting"
+floor = type("Old", (), {"ground": lambda self, q: np.full(len(q), 40.0), "floors": lambda self, q: (np.array([0, 0, 1]), np.array([40.35, 46.0, 39.0]))})()
+assert np.allclose(graft.old_road(floor, np.zeros((2, 2))), [40.35, 40.03]), "the old road is its own solid, not a deck above nor a floor below"
 A, X = graft.split(beam, beam.copy(), np.ones(len(beam), bool))
 assert np.allclose(A, X), "values of the corners go along when a triangle is halved"
 area = lambda P: np.linalg.norm(np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]), axis=1).sum() / 2  # noqa: E731
@@ -90,7 +98,7 @@ f = g.seam("0_0", np.array([[0.0, 250], [12, 250], [30, 250], [500, 250], [250, 
 assert f[0] == 0 and 0 < f[1] < 1 and f[2] == 1, "the ground keeps its height at the edge to a square that stays"
 assert f[3] == 1 and f[4] == 1 and f[5] == 0, "but not to a renewed one, nor where the world ends"
 g.strip = strip
-g.old = type("Old", (), {"grid": lambda self, n: True, "ground": lambda self, q: np.full(len(q), 40.3)})()
+g.old = type("Old", (), {"grid": lambda self, n: True, "ground": lambda self, q: np.full(len(q), 40.3), "floors": lambda self, q: (np.zeros(0, int), np.zeros(0))})()
 g.moved = {"0_0": np.zeros((251, 251))}
 g.seam = lambda t, q: np.array([0.0, 0.5, 1.0])  # at the edge, on the way, inside
 q = np.array([[10.0, 0], [20, 0], [30, 0]])

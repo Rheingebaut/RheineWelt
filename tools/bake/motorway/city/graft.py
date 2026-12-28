@@ -34,6 +34,8 @@ FULL, BLEND = 5.0, 12.0  # metres beside the paving: up to here the new ground, 
 SEAM = 24.0  # metres before a square that stays in which road and ground run into its height
 TRENCH = 3.8  # metres beside the paving that a tunnel is dug wide: one step of the grid behind the wall, which stands 0.9 m beside it
 TRACK = 2.0  # metres from the middle of a railway track to the edge of its bed
+EDGE = 4.0  # metres beside a square that stays in which the old solid floor stays under the new one
+CUTTING = 20.0  # metres beside a track that a road carried over it leaves open
 SPARE = 1.5  # metres round houses and other streets where the ground stays
 NO_EDIT = json.dumps({"carve": [], "hideRoads": [], "settle": {"minDrop": 1e9, "radius": 0, "keep": [], "drops": []}}, separators=(",", ":")).encode()
 CLEAR = 4.7  # metres that stay free over a lane under an old deck
@@ -142,6 +144,22 @@ def split(P, extra, need, size=0.8, rounds=7):
     return P, extra
 
 
+def old_road(old, q):
+    """Height of the road a square that stays has at points: the highest floor just over its ground, or the ground itself. A road of the city's own
+    bake is a solid of its own, up to some decimetres over the ground, and new paving that runs to the ground would end in a step there."""
+    g = old.ground(q)
+    have = g + 0.03
+    i, h = old.floors(q)
+    ok = (h > g[i] - 0.1) & (h < g[i] + 0.7)
+    np.maximum.at(have, i[ok], h[ok])
+    return have
+
+
+def buries(before, after, road, track):
+    """Where raising the ground would bury a railway: on its bed, and in the cutting under a road that is carried over it."""
+    return (after > before) & ((track < TRACK + 1) | ((track < CUTTING) & (road - before > 3)))
+
+
 def lift(strip, P, extra):
     """Old concrete that hangs lower than CLEAR over a lane is raised to that height; what has no deck above it leaves. → triangles, their extra values, how many were touched."""
     if not len(P):
@@ -161,7 +179,12 @@ def lift(strip, P, extra):
     up = q[:, 1] - v["y"]
     over = ((v["in"] > -0.25) & (up > -1.6) & (up < CLEAR) & ~v["tunnel"] & ~v["bridge"]).reshape(-1, 3)
     y = np.where(over, v["y"].reshape(-1, 3) + CLEAR, A[:, :, 1])
-    gone = over.any(1) & ((X[:, 0, -1] - v["y"].reshape(-1, 3).min(1) < CLEAR) | (over.all(1) & (np.ptp(A[:, :, 1], axis=1) > 0.3)))
+    road = v["y"].reshape(-1, 3).min(1)
+    nn = np.cross(A[:, 1] - A[:, 0], A[:, 2] - A[:, 0])
+    upright = np.abs(nn[:, 1]) <= 0.7 * np.linalg.norm(nn, axis=1)
+    # a wall that would only be raised at some of its corners would stand stretched across the lane: it leaves
+    torn = upright & ~over.all(1) & (A[:, :, 1].max(1) - road < CLEAR)
+    gone = over.any(1) & ((X[:, 0, -1] - road < CLEAR) | (over.all(1) & (np.ptp(A[:, :, 1], axis=1) > 0.3)) | torn)
     A[:, :, 1] = y
     return np.concatenate([P[~low], A[~gone]]), np.concatenate([extra[~low], X[~gone, :, :-1]]), int(over.any(1).sum())
 
@@ -243,11 +266,22 @@ class Graft:
         if not len(k):
             return out
         e = self.strip.at(q[k])
-        have = self.old.ground(q[k]) + 0.03
+        have = old_road(self.old, q[k])
         to = np.clip((have - (e["y"] if y is None else y[k])) * (1 - f[k]), -0.8, 0.8)
         if y is None:
             to = np.where(e["in"] > -1.5, to, self.height(t, q[k], self.moved))
         out[k] = np.where(e["bridge"] | e["tunnel"] | np.isnan(have), 0, np.nan_to_num(to))
+        return out
+
+    def track_distance(self, t, q):
+        """Metres from each point to the nearest railway track on the ground, 99 where none is near."""
+        i, j = map(int, t.split("_"))
+        files = (self.world / "tiles" / f"{i + a}_{j + b}" / "data.json" for a in (-1, 0, 1) for b in (-1, 0, 1))
+        lines = [l for f in files if f.exists() for l in tracks(json.loads(f.read_text()))]
+        out = np.full(len(q), 99.0)
+        if lines:
+            (k, _), d = shapely.STRtree(lines).query_nearest(shapely.points(q), max_distance=CUTTING, return_distance=True, all_matches=False)
+            out[k] = d
         return out
 
     def ground(self, t):
@@ -271,6 +305,7 @@ class Graft:
         f = np.where(e["tunnel"], 1.0, self.seam(t, q))
         self.moved[t] = ((h0 - h) * (1 - f)).astype("<f4").reshape(251, 251)
         h = h0 * (1 - f) + h * f
+        h = np.where(buries(h0, h, e["y"], self.track_distance(t, q)), h0, h)
         return h.astype("<f4").reshape(251, 251), w.reshape(251, 251)
 
     def glb(self, name, t):
@@ -369,11 +404,15 @@ class Graft:
         V = P[tri].astype(float)
         n = np.cross(V[:, 1] - V[:, 0], V[:, 2] - V[:, 0])
         flat = np.abs(n[:, 1]) > 0.7 * np.maximum(np.linalg.norm(n, axis=1), 1e-9)
-        keep = V[~(goes(self.strip, V, flat) | (stubs(self.strip, V) if name.endswith("buildings_col.bin") else False))] if len(V) else V
+        out = goes(self.strip, V, flat) | (stubs(self.strip, V) if name.endswith("buildings_col.bin") else False) if len(V) else np.zeros(0, bool)
+        # at the edge of a square that stays the old floor stays as it is: the new triangles there may belong to that square, and a hole would open
+        edge = flat & (self.seam(t, V.mean(1)[:, [0, 2]]) < smooth(EDGE / SEAM)) if len(V) else out
+        keep, floor = V[~out & ~edge], V[edge]
         self.report[t]["old solids gone"] += len(V) - len(keep)
         if name.endswith("buildings_col.bin"):
             keep, _, n = lift(self.strip, keep, np.zeros((len(keep), 3, 0)))
             self.report[t]["raised solids"] += n
+        keep = np.concatenate([keep, floor]) if len(floor) else keep
         if extra is None and len(keep) == len(V) and not self.report[t]["raised solids"]:
             return
         s = me.Soup([t])
