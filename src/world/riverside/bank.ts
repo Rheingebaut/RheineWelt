@@ -27,6 +27,7 @@ import trade from '@region/content/riverside/trade-harbour.json';
 import tradeWest from '@region/content/riverside/trade-harbour-west.json';
 import type { HeightTile } from '../heightgrid';
 import { isOn } from '../../core/switches';
+import { LADDERS } from '../../ladders/content';
 import { sampleTile } from '../heightgrid';
 import { insideRing } from '../lines';
 import type { NearFiles } from '../tiles/near';
@@ -184,7 +185,17 @@ export class Bank {
 
   /** Gaps in the railing at the edge of the quay. */
   get gates(): [number, number][] {
-    return [...(this.data.gates ?? []), ...(isOn('ships') ? (this.data.stages ?? []) : [])] as [number, number][];
+    return [...(this.data.gates ?? []), ...(isOn('ships') ? (this.data.stages ?? []) : []), ...(isOn('ladders') ? this.ladderGaps : [])] as [number, number][];
+  }
+
+  private rungs: [number, number][] | null = null;
+  /** Where a quay ladder comes over the edge (src/ladders/). */
+  private get ladderGaps(): [number, number][] {
+    return (this.rungs ??= LADDERS.flatMap((l): [number, number][] => {
+      const top = l.path[l.path.length - 1]!;
+      const q = this.find(top.x, top.z);
+      return q && q.s > 0 && q.s < this.length && Math.abs(q.d - this.wide(q.s)) < 0.6 ? [[q.s - 0.45, q.s + 0.45]] : [];
+    }));
   }
 
   /** On the lower quay or its steps, as far as the ground was dug: a flood gets there, whatever stood there when the river was asked. */
