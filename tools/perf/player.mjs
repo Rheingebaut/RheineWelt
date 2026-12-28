@@ -2,7 +2,7 @@
 //   node tools/perf/player.mjs spots                      places at low, medium, high in turns
 //   node tools/perf/player.mjs start [--fresh] [--mbit=50] one start: times, bytes by kind, long tasks, profile
 //   node tools/perf/player.mjs drive [--throttle=4]        real-time rides through town and on the motorway
-//   node tools/perf/player.mjs hold                       keeps a started game open; the others measure in it with --attach
+//   node tools/perf/player.mjs hold                       keeps a started game open; the others measure in it with --attach, at one device pixel per point
 //   node tools/perf/player.mjs path [--times=3]            fixed line at fixed speed, the car is set
 //   node tools/perf/player.mjs still                       two places with all tiles loaded, as a player gets it
 //   node tools/perf/player.mjs cost                        profile, memory by kind, every part left out in turns
@@ -732,7 +732,7 @@ if (mode === 'cost') {
   const weight = Object.entries(first.draws).map(([k, d]) => [k, d.calls + d.shadowCalls, d.triangles + d.shadowTriangles]).sort((a, b) => b[2] - a[2]);
   say({ quality: 'medium', calls: first.calls, triangles: first.triangles, all: r1(at(first.all, 0.5)), script: r1(at(first.script, 0.5)), systems: first.systems, draws: weight.slice(0, 45) });
   const groups = { 'cars, people, animals': /car|person|people|walker|traffic|tram|bird|animal|cyclist|crow|parked/, 'house details': /^(depth_|win|door|sill|shutter|gutter)/, 'plants (all)': /forest|grass|weed|plant|hedge|shrub|leaf|garden/ };
-  const specs = { 'ambient shadow pass': { ao: 'off' }, 'glow (bloom)': { bloom: false }, 'smoothing (2 samples)': { samples: 0 }, 'pixels 1.3 to 1': { pixelRatio: 1 }, 'pixels 1.3 to 0.7': { pixelRatio: 0.7 } };
+  const specs = { 'ambient shadow pass': { ao: 'off' }, 'glow (bloom)': { bloom: false }, 'smoothing (2 samples)': { samples: 0 }, 'pixels 0.7': { pixelRatio: 0.7 } };
   const parts = weight.filter(([k, c, t]) => k !== 'finishing' && (c > 15 || t > 25000)).slice(0, 14).map(([k]) => k);
   const tries = [['(nothing, control)', []], ['shadows', ['shadows']], ...Object.entries(groups).map(([k, re]) => [k, weight.map(([n]) => n).filter((n) => re.test(n))]), ...parts.map((k) => [k, [k]]), ['everything', weight.map(([n]) => n)], ...Object.keys(specs).map((k) => [k, null])];
   for (const [name, list] of tries) {
