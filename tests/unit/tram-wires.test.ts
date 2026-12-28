@@ -1,4 +1,5 @@
 // The overhead line of the trams: where masts may stand, that neighbouring tiles agree, and that no wire goes through anything.
+import * as THREE from 'three';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -11,6 +12,7 @@ import { TilePlanner, type Crossings, type TileFiles, type TilePart } from '../.
 import { parseShrubs, parseTrees } from '../../src/world/layers';
 import { CONTACT, planTramWires, together } from '../../src/world/tram-wires/plan';
 import { MAST_HIGH, isMast, withTramMasts } from '../../src/world/tram-wires/mast-model';
+import { addMasts, wireMesh } from '../../src/world/tram-wires/look';
 import { Tracks, missing, placeAt, runsOf } from '../../src/world/tram-wires/tracks';
 
 const rail = (id: string, line: number[], more: Partial<RailLine> = {}): RailLine => ({ id, class: 'tram', width: 3, electrified: 'contact_line', line, ...more });
@@ -72,6 +74,30 @@ describe('an overhead line on open ground', () => {
     const w = planTramWires(s, tiles, [lamp], own);
     expect(w.lamps).toEqual(['lamp']);
     expect(w.masts.find((m) => m.model === 'tram-mast-lamp')).toMatchObject({ x: lamp.x, z: lamp.z, rotation: 1 });
+  });
+});
+
+describe('its shapes', () => {
+  const triangles = (g: THREE.BufferGeometry): number => (g.index ?? g.getAttribute('position')).count / 3;
+  it('have the number of triangles the catalogue names, and a lamp gives its head to the mast', () => {
+    const box = new THREE.BoxGeometry(0.2, 8, 0.2).translate(0, 4, 0);
+    const lamp = new THREE.BoxGeometry(0.3, 0.2, 0.8).translate(0, 8.2, -1.5);
+    for (const g of [box, lamp]) g.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(24 * 4).fill(10), 4, true));
+    const joined = new THREE.BufferGeometry();
+    for (const n of ['position', 'normal', 'uv', 'color']) {
+      const [a, b] = [box.getAttribute(n), lamp.getAttribute(n)];
+      joined.setAttribute(n, new THREE.BufferAttribute(new (a.array.constructor as Float32ArrayConstructor)([...a.array, ...b.array]), a.itemSize, a.normalized));
+    }
+    joined.setIndex([...box.index!.array, ...[...lamp.index!.array].map((i) => i + 24)]);
+    const kit = new Map([['lamp-led-street.near.opaque', joined], ['lamp-led-street.far.opaque', joined], ['lamp-park.near.opaque', box]]);
+    addMasts(kit);
+    const { tris } = withTramMasts({ models: {}, decals: {}, lamps: {} }, true).models['tram-mast']!;
+    expect(triangles(kit.get('tram-mast.near.opaque')!)).toBe(tris.near);
+    expect(triangles(kit.get('tram-mast.far.opaque')!)).toBe(tris.far);
+    expect(triangles(kit.get('tram-mast-lamp.near.opaque')!)).toBe(tris.near! + 12);
+  });
+  it('are two triangles for a piece of wire', () => {
+    expect(triangles(wireMesh(new Float32Array(21), 0, 0).geometry)).toBe(6);
   });
 });
 

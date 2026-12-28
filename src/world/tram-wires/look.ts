@@ -46,7 +46,7 @@ function tube(profile: readonly (readonly [number, number])[], sides: number, ca
 /** The kit's paint lies in one cell of its picture: every point takes the spot of a painted post of the kit. */
 function mast(near: boolean, uv: readonly [number, number]): THREE.BufferGeometry {
   const R = MAST_RADIUS;
-  // a collar at the ground, the shaft, a strap where the wires are tied
+  // a collar at the ground, then the shaft, one width up to its flat top
   const { p, n } = near
     ? tube([[R + 0.045, -0.3], [R + 0.045, 0.05], [R, 0.05], [R, MAST_HIGH]], 12, true)
     : tube([[R, -0.3], [R, MAST_HIGH]], 5, true);

@@ -20,7 +20,8 @@ const mast = (lamp: KitModel | undefined): KitModel => ({
   far: 320,
   tall: true,
   ...(lamp?.light ? { light: lamp.light } : {}),
-  tris: { near: 104, far: 16 },
+  // with a lamp its arm and head come on top (look.ts)
+  tris: { near: 84, far: 15 },
 });
 
 export const withTramMasts = (kit: StreetCatalogue, on: boolean): StreetCatalogue =>
