@@ -81,7 +81,8 @@ describe('a carriageway that only the structures file draws', () => {
     const p = new Uint8Array(N * N).fill(LAWN);
     put(p, 40, 40, 60, 60, ASPHALT);
     expect(at(reasonGround(p, N, M, [], none).picture, 50, 50)).toBe(LAWN);
-    expect(at(reasonGround(p, N, M, [], { ...none, decks: street('road_motorway') }).picture, 50, 50)).toBe(ASPHALT);
+    const driven = reasonGround(p, N, M, [], { ...none, decks: street('road_motorway') });
+    expect([at(driven.picture, 50, 50), at(driven.street, 50, 50)]).toEqual([ASPHALT, ASPHALT]);
     expect(at(reasonGround(p, N, M, [], { ...none, decks: street('concrete') }).picture, 50, 50)).toBe(LAWN);
   });
 });

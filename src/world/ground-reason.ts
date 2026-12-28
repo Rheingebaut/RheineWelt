@@ -30,6 +30,8 @@ const COURT = 12;
 const YARD = 3;
 /** From so wide a yard is laid in asphalt, not in small stones. */
 const TARRED = 16;
+/** How far a neighbour's file may hold the carriageway at the rim of a tile, metres. */
+const RIM = 4;
 /** Dust and gravel beside tracks, metres. */
 const RAILS = 9;
 
@@ -173,7 +175,7 @@ export interface Reasoned {
   picture: Uint8Array;
   /** 1 in parks. */
   park: Uint8Array;
-  /** What a street covers there, 0 where nothing does: for whoever asks what the ground is, not how it is drawn. */
+  /** What a street or a carriageway of the structures' file covers there, 0 where nothing does: for whoever asks what the ground is, not how it is drawn. */
   street: Uint8Array;
 }
 
@@ -204,8 +206,19 @@ export function reasonGround(picture: Uint8Array, n: number, metres: number, sla
       paint([ax + ox, az + oz, bx + ox, bz + oz, bx - ox, bz - oz, ax - ox, az - oz], tagged);
     }
   }
-  // carriageways in the structures' file are a reason of their own: else grass grows on the lanes of a motorway far from houses
-  if (r.decks) covered(r.decks, n, metres, r.x0, r.z0, /^road_/).forEach((v, k) => (tagged[k] ||= v ? 1 : 0));
+  // carriageways in the structures' file are a reason of their own: else grass grows on the lanes of a motorway far from houses.
+  // `deck` holds what the picture calls laid there, and stays so for whoever asks even where an outline is drawn straight
+  const deck = new Uint8Array(N2);
+  if (r.decks) {
+    const driven = covered(r.decks, n, metres, r.x0, r.z0, /^road_/);
+    // a triangle lies in the file of the square its middle is in: at the rim the carriageway is taken from a little further in
+    const rim = Math.min(Math.round(RIM / metres), (n - 1) >> 1);
+    const inner = (v: number): number => Math.min(n - 1 - rim, Math.max(rim, v));
+    for (let k = 0; k < N2; k++) {
+      if ((picture[k] !== ASPHALT && picture[k] !== PAVED) || !(driven[k] || driven[inner(Math.floor(k / n)) * n + inner(k % n)])) continue;
+      [tagged[k], deck[k]] = [1, picture[k]!];
+    }
+  }
   const [toHome, toOther] = [distances(n, metres, (k) => home[k] === 1), distances(n, metres, (k) => other[k] === 1)];
   const toRails = distances(n, metres, (k) => cover[k] === Cover.track || (picture[k] === BALLAST && !cover[k]));
 
@@ -249,5 +262,5 @@ export function reasonGround(picture: Uint8Array, n: number, metres: number, sla
   });
   // below the streets
   spread(out, n, (k) => cover[k]! > 0 && picture[k] !== HOUSE && picture[k] !== WATER, (c) => c !== HOUSE && c !== WATER && c !== SOIL, LAWN);
-  return { picture: out, park, street: cover.map((c) => CLASS[c]!) };
+  return { picture: out, park, street: cover.map((c, k) => CLASS[c]! || deck[k]!) };
 }
