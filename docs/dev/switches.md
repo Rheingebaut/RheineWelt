@@ -126,3 +126,4 @@
 - `motorwayRaces`: the races on the motorways, with a list entry "Autobahn" of their own; on for players. Needs `street` and a world that holds the motorways.
 - `quietPlaces`: quiet zones round the remembrance boards (`src/game/history/zone.ts`, `docs/dev/history.md`); on for players.
 - **`pondMirror`** (needs `waterLevel`): still water mirrors what stands at its bank and behind it: the ray is followed over the map of the waters to the bank instead of being looked up after 25 m, where the far half of a pond saw only its own last picture as a pale veil. No program more.
+- **`ladders`** (needs `riverside`): galvanised ladders on the river walls of the town, climbed out of the water and back down with E (`src/ladders/`, [ladders.md](ladders.md); places in the region's `content/ladders/ladders.json`). On for players.
