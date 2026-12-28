@@ -1,6 +1,8 @@
 // Decides away from the main thread what stands where in the streets, one tile at a time (loading by
 // distance; the rules are in tile-plan.ts). It reads a tile's files when the tile or a neighbour is
 // asked for, never the whole world.
+import { limitFetch } from '../../core/fetch-limit';
+import { useBundles } from '../bundles';
 import { EvenKerbs, fixedBy } from '../kerb-line';
 import { mended } from '../mend';
 import { townOf } from '../town';
@@ -19,6 +21,8 @@ import { stripsOf, type Slab } from '../drives/plan';
 import { drivesOfTile, slabsIn } from '../drives/tile';
 import type { SiteTile } from './site';
 import { TilePlanner, hasTunnel, neighbourhood, type Books, type Crossings, type TileFiles, type TilePart } from './tile-plan';
+
+limitFetch();
 
 export type PlanRequest =
   /**
@@ -149,6 +153,7 @@ self.onmessage = (e: MessageEvent<PlanRequest>) => {
   const q = e.data;
   if ('base' in q) {
     const { base, manifest: m, fences, whole = false, railings = false, gardens = false, level = false, still = { tiles: [], round: [] }, drives = false, tidy = false, even = false, alike = false, rings = [] } = q;
+    useBundles(base, m.bundles);
     const crossings = m.bridges ? fetchOk(`${base}/${m.bridges.path}/crossings.json`).then((r) => r.json() as Promise<Crossings>) : Promise.resolve(null);
     crossings.catch(() => undefined); // told with the first plan
     planner = new TilePlanner(m, (t) => read(base, m, t, fences, whole, railings, gardens, level ? still : null, drives, tidy, even, alike, rings), crossings, new Promise((r) => (books = r)));
