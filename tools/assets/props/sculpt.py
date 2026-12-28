@@ -124,12 +124,13 @@ class Clay:
         return points, np.concatenate(faces)
 
 
-def finish(part, clay, budget, colour, extra=None, seed=0, around=None):
+def finish(part, clay, budget, colour, extra=None, seed=0, around=None, care=None):
     """Thins the surface to `budget` triangles; points take normal and shade from the fine one. `colour(p, n, open)` in the frame of the eye."""
     points, faces = clay.surface() if extra is None else extra
     used, faces = np.unique(faces, return_inverse=True)
     points, faces = points[used], faces.reshape(-1, 4)
     G = lambda p: (-p[0], p[1], -p[2])
+    # `care(points)` = 0..1, where the form keeps more of its triangles
     # `around` = surface that takes light away besides its own: a list of (points, faces)
     fine = bpy.data.meshes.new('fine')
     fine.from_pydata([Vector(p) for p in points], [], faces.tolist())
@@ -145,6 +146,11 @@ def finish(part, clay, budget, colour, extra=None, seed=0, around=None):
     o = bpy.data.objects.new('fine', fine)
     bpy.context.collection.objects.link(o)
     m = o.modifiers.new('thin', 'DECIMATE')
+    if care is not None:
+        group = o.vertex_groups.new(name='care')
+        for i, w in enumerate(care(points)):
+            group.add([i], float(w), 'REPLACE')
+        m.vertex_group, m.vertex_group_factor, m.invert_vertex_group = 'care', 1.0, True
     fine.calc_loop_triangles()
     m.ratio = min(1, budget / len(fine.loop_triangles))
     thin = o.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()

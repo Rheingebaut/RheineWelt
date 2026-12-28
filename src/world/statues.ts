@@ -3,8 +3,10 @@
 // the boxes of the same switch in content/landmarks/finish.json. The world folder and the bodies for physics stay as they are.
 import * as THREE from 'three';
 import data from '@region/content/landmarks/statues.json';
+import { dataUrl } from '../core/base';
 import { isOn } from '../core/switches';
 import { InstanceLayer, type LayerItem, type LayerModel } from './dressing/layer';
+import type { KitMaterials } from './dressing/materials';
 import { mouldedModels } from './dressing/moulded';
 
 export interface Statue {
@@ -47,14 +49,15 @@ export function statueItems(statues: readonly Statue[]): LayerItem[] {
     model: mirror ? `${model}-mirrored` : model,
     // front = −z at 0 degrees = north; the compass turns the other way round than y
     matrix: new THREE.Matrix4().makeRotationY(-THREE.MathUtils.degToRad(front)).scale(new THREE.Vector3(scale, scale, scale)).setPosition(...at),
-    data: [1, 1, 1, 0],
   }));
 }
 
-/** All statues of the region, always there; null when there are none or a file is missing. `material`: that of the parked cars. */
-export async function statueLayer(material: THREE.Material): Promise<InstanceLayer | null> {
+/** All statues of the region, always there; null when there are none or a file is missing. They wear the street kit's shader with pictures
+ *  of their own, one set of painted sandstone for all (tools/assets/props/stone_pictures.py). */
+export async function statueLayer(kit: Pick<KitMaterials, 'repaint'>): Promise<InstanceLayer | null> {
   const statues = all();
   if (!statues.length) return null;
+  const material = await kit.repaint(dataUrl('/models/props/stone'));
   const models = new Map<string, LayerModel>();
   for (const name of new Set(statues.map((s) => s.model))) {
     const found = (await mouldedModels(FILES[name]!, material, STATUE_LEVELS, 2.6))?.get(name);
@@ -62,7 +65,7 @@ export async function statueLayer(material: THREE.Material): Promise<InstanceLay
     models.set(name, found);
     if (statues.some((s) => s.model === name && s.mirror)) models.set(`${name}-mirrored`, { ...found, levels: found.levels.map((l) => ({ ...l, parts: l.parts.map((q) => ({ ...q, geometry: mirrored(q.geometry) })) })) });
   }
-  const layer = new InstanceLayer('statues', models, { name: 'iPaint', size: 4 });
+  const layer = new InstanceLayer('statues', models);
   layer.add('statues', statueItems(statues));
   layer.reveal('statues');
   return layer;

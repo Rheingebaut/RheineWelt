@@ -560,7 +560,7 @@ export class Dressing {
     ]);
     for (const [name, g] of [...lamps, ...finerBins]) kitMeshes.set(name, g);
     if (isOn('finerProps')) for (const [name, g] of kitMeshes) if (isPost(name)) markPost(g);
-    const statues = carLook ? await statueLayer(carLook.opaque) : null;
+    const statues = await statueLayer(kitLook);
     if (statues) this.addLayer(statues);
     const bins = carLook && isOn('mouldedBins') ? await binModels(carLook.opaque) : null;
     // without `signals` nobody lights the lamps of the modelled ones: the kit's have theirs painted on
