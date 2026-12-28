@@ -66,13 +66,13 @@ if [ -f "$FULL/manifest.json" ] && [ -f "$CITY/manifest.json" ]; then
 fi
 # its centre tiles, bridges and landmarks are those of this build's own world (tools/mix_world.py)
 if [ -f "$FULL/manifest.json" ]; then
-  python3 "$ROOT/tools/mix_world.py" --centre "$S/dist.new/world" --link-as "$S/dist/world" --around "$FULL" --out "$J/full"
+  python3 "$ROOT/tools/mix_world.py" --centre "$S/dist.new/world" --link-as "$S/dist/world" --around "$FULL" --out "$J/full" --bridge-edits
   # what loading by distance reads first: road facts, a coarse ground, the map of the whole city (tools/far.mjs).
   # The join above links its centre to where this build will stand after the swap, so the survey reads a
   # second join that links to where it stands now. A world without far/ works and starts slower: a failure
   # here does not stop the build.
   if [ -f "$S/src.new/tools/far.mjs" ]; then
-    python3 "$ROOT/tools/mix_world.py" --centre "$S/dist.new/world" --around "$FULL" --out "$J/survey" >/dev/null
+    python3 "$ROOT/tools/mix_world.py" --centre "$S/dist.new/world" --around "$FULL" --out "$J/survey" --bridge-edits >/dev/null
     # The survey takes minutes (twenty on a busy machine), so its result is kept under a sum over everything it
     # reads (tools/far_key.py: the joined tiles' files and the survey's own code) and reused while that sum stays
     # the same. FAR=make makes it anew whatever the sum says. The line printed says "far made" or "far reused".
@@ -128,6 +128,11 @@ if a<b: print(f"WARNING: {b-a} of the {b} motorway lines of the city world are m
     else
       echo "WARNING: the city world has motorway squares, but their traffic lanes were not written (MOTORWAY_PART=$PART):"; tail -3 "$S/motorway.log" 2>/dev/null
     fi
+  fi
+  # many small files as few (tools/world/bundle.py): a bundle per tile and one for the start at the Burgplatz. It comes
+  # last, because it repeats what is in the folder; without it the game asks for every file by itself.
+  if [ -f "$S/src.new/tools/world/bundle.py" ]; then
+    python3 "$S/src.new/tools/world/bundle.py" "$J/full" --start="${START_AT:--6600,-8420}" || echo "WARNING: no bundles written"
   fi
   ln -s "$J/full" "$S/dist.new/world-full"
 fi

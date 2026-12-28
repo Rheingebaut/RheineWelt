@@ -41,6 +41,24 @@ class Mix(unittest.TestCase):
             decks = json.loads((d / "out" / "bridges" / "crossings.json").read_text())["upperLines"]
             self.assertEqual([(u["structure"], u["line"][0][1]) for u in decks], [("a", 40), ("b", 42), ("c", 43)])
 
+    def test_bridge_edits_in_one_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            around = world(d / "around", ["0_0", "1_0", "2_0"])
+            centre = world(d / "centre", ["0_0"])
+            for w, ids in ((around, ["0_0", "1_0", "2_0"]), (centre, ["0_0"])):
+                m = json.loads((w / "manifest.json").read_text())
+                m["bridges"]["tiles"] = [{"id": t} for t in ids]
+                (w / "manifest.json").write_text(json.dumps(m))
+                for t in ids:
+                    (w / "bridges" / t).mkdir()
+                    if t != "2_0":
+                        (w / "bridges" / t / "edit.json").write_text(json.dumps({"from": w.name}))
+            subprocess.run([sys.executable, HERE / "mix_world.py", "--centre", centre, "--link-as", d / "later", "--around", around, "--out", d / "out", "--bridge-edits"], check=True, stdout=subprocess.DEVNULL)
+            self.assertEqual(json.loads((d / "out" / "manifest.json").read_text())["bridges"]["edits"], "edits.json")
+            one = json.loads((d / "out" / "bridges" / "edits.json").read_text())["tiles"]
+            self.assertEqual(one, {"0_0": {"from": "centre"}, "1_0": {"from": "around"}, "2_0": None})
+
 
 if __name__ == "__main__":
     unittest.main()

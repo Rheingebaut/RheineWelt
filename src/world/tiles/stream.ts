@@ -68,7 +68,7 @@ import { Graffiti } from '../motorway/graffiti';
 import { Weeds } from '../motorway/weeds';
 import { breathe, nextPicture, picture, setStreaming } from './pace';
 import { inStrips, writeStrips } from './strips';
-import { REACH, REACHES, atStart, flightOf, footing, gap, toDrop, toLoad, type Anchor, type Flight, type Reach } from './rules';
+import { REACH, REACHES, atStart, flightOf, footing, gap, retryAfter, toDrop, toLoad, type Anchor, type Flight, type Reach } from './rules';
 import { Fields } from '../fields';
 import { fieldsShown } from '../fields/tiles';
 import { solidPieces } from './solids';
@@ -81,6 +81,7 @@ import { readSettings } from '../../core/settings';
 import { makeThings, type Things } from './things';
 import { Towers, towersOf } from './towers';
 import type { PictureAnswer, PictureRequest } from './worker';
+import { useBundles } from '../bundles';
 
 /** What the Player offers beyond `CollisionSink` for tiles that come and go. */
 export interface TileSink extends CollisionSink {
@@ -148,6 +149,8 @@ interface Tile {
   planted: boolean;
   state: 'out' | 'coming' | 'in' | 'going';
   failed: number;
+  /** After a failure it is not asked for before this (`performance.now()`). */
+  retryAt: number;
   root: THREE.Group | null;
   furniture: THREE.Group | null;
   photo: THREE.Texture | null;
@@ -201,6 +204,8 @@ async function get(url: string): Promise<Response> {
   return r;
 }
 
+/** Milliseconds a tile's pictures may take in the worker, with all that waits before them. */
+const WORKER_WAIT = 120_000;
 /** So many tiles ask for their small files at the same time at the start. */
 const AT_ONCE = 12;
 /** Heights of so many far tiles are kept for the next question. */
@@ -251,7 +256,7 @@ export class TileStream {
   private gw = 0;
   private gh = 0;
   private size = 500;
-  private worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
+  private worker!: Worker;
   private tickets = new Map<number, (a: PictureAnswer) => void>();
   private ticket = 0;
   private shown = new Set<string>();
@@ -291,10 +296,7 @@ export class TileStream {
     this.size = manifest.tileSize;
     this.riverGround = level.now && new RiverGround(level.now, sink, (t) => host.openings?.of(t.x0, t.z0, t.size));
     this.anisotropy = Math.min(8, host.renderer?.capabilities.getMaxAnisotropy() ?? 1);
-    this.worker.onmessage = (e: MessageEvent<PictureAnswer>) => {
-      this.tickets.get(e.data.ticket)?.(e.data);
-      this.tickets.delete(e.data.ticket);
-    };
+    this.startWorker();
     this.warmScene.overrideMaterial = new THREE.MeshBasicMaterial();
     this.warmScene.matrixWorldAutoUpdate = false;
     this.warmCamera.layers.enableAll();
@@ -305,6 +307,7 @@ export class TileStream {
     const t0 = performance.now();
     const { manifest: m, base, host, sink } = this;
     setStreaming(false);
+    useBundles(base, m.bundles);
     // asked for first: what the whole city needs is large, and the rest can load meanwhile
     const survey = Far.read(base, m, get);
     const bridging = m.bridges ? Bridges.create(`${base}/${m.bridges.path}`, m.bridges, dataUrl('/textures/buildings'), this.anisotropy, host.openings?.doors) : null;
@@ -512,7 +515,7 @@ export class TileStream {
     const tile: Tile = {
       t, id: t.id, x0: t.x0, z0: t.z0, ix, iz, n, data: await data, asked: null,
       things: null, props: [],
-      jobs: null, solid: false, dressed: false, whole: false, planted: false, state: 'out', failed: 0, root: null, furniture: null, photo: null, surface: null, colours: null, painted: null,
+      jobs: null, solid: false, dressed: false, whole: false, planted: false, state: 'out', failed: 0, retryAt: 0, root: null, furniture: null, photo: null, surface: null, colours: null, painted: null,
     };
     progress(this.smallBytes(t), 'Karte');
     return tile;
@@ -791,7 +794,7 @@ export class TileStream {
     }
     const anchors = [...this.sink.anchors(), this.eye];
     const { flight, air } = this;
-    const up = flight === 'ground' ? [] : footing(this.tiles, air, this.size).filter((t) => t.failed < 3);
+    const up = flight === 'ground' ? [] : footing(this.tiles, air, this.size).filter((t) => t.retryAt <= now);
     const afoot = flight === 'low' ? up.find((t) => !t.solid && t.state === 'out') : undefined;
     if (afoot && !this.footed) void this.foot(afoot);
     if (flight !== 'ground') this.towers ??= new Towers(towersOf(this.mapTiles, this.landmarks.filter((l) => l.skyline).map((l) => ({ name: l.entry.name, x: l.entry.anchor[0], z: l.entry.anchor[2], far: l.far })), this.far.groundAt), this.sink);
@@ -805,7 +808,7 @@ export class TileStream {
     // high in the air nothing is wanted for him; what else stands about (a parked car) keeps its squares
     const looking = flight === 'high' ? bound.filter((a) => Math.hypot(a.x - air.x, a.z - air.z) > WITH_HIM) : bound;
     const first = [...this.held].map((id) => this.byId.get(id)!).filter((t) => t.state === 'out');
-    const load = [...new Set([...first, ...toLoad(this.tiles, looking, loaded, this.reach, this.size)])].filter((t) => t.failed < 3);
+    const load = [...new Set([...first, ...toLoad(this.tiles, looking, loaded, this.reach, this.size)])].filter((t) => t.retryAt <= now);
     this.missing = load.length + (this.coming ? 1 : 0);
     if (!this.coming && load[0] && !afoot && !this.footed) void this.load(load[0]); // in the air the solids below go first
     const away = quiet && !rolls ? [] : toDrop(this.tiles, anchors, new Set(this.tiles.filter((t) => t.state === 'in' && !this.held.has(t.id)).map((t) => t.id)), this.reach, this.size);
@@ -855,6 +858,13 @@ export class TileStream {
     this.overview?.travel(air.vx, air.vz, this.flight !== 'ground');
   }
 
+  /** A tile is never given up: it is asked for again, later each time. */
+  private missed(t: Tile, what: string, why: unknown): void {
+    const wait = retryAfter(++t.failed);
+    t.retryAt = performance.now() + wait;
+    console.warn(`world: tile ${t.id} ${what} (try ${t.failed}, again in ${wait / 1000} s): ${why instanceof Error ? why.message : String(why)}`);
+  }
+
   /** The solids of one square in slices, ahead of its picture. */
   private async foot(t: Tile): Promise<void> {
     this.footed = t;
@@ -863,8 +873,7 @@ export class TileStream {
       await this.makeSolid(t);
       this.sink.refreshQueries();
     } catch (e) {
-      t.failed++;
-      console.warn(`world: the solids of tile ${t.id} are not there`, e);
+      this.missed(t, 'has no solids', e);
     }
     this.footed = null;
     this.lastLook = Math.min(this.lastLook, performance.now() - 250); // the next one at once
@@ -936,12 +945,30 @@ export class TileStream {
     this.markBusy = false;
   }
 
+  private startWorker(): void {
+    this.worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
+    this.worker.onmessage = (e: MessageEvent<PictureAnswer>) => this.answered(e.data);
+    // one that broke down answers nothing any more: a new one, and the tiles that waited are asked for again
+    this.worker.onerror = (e) => {
+      console.warn('world: the picture worker broke down, a new one is started', e.message);
+      this.worker.terminate();
+      this.startWorker();
+      for (const ticket of [...this.tickets.keys()]) this.answered({ ticket, error: 'the picture worker broke down' });
+    };
+  }
+
+  private answered(a: PictureAnswer): void {
+    this.tickets.get(a.ticket)?.(a);
+    this.tickets.delete(a.ticket);
+  }
+
   // ── one tile in ────────────────────────────────────────────────────────────────────
   private ask(q: Omit<PictureRequest, 'ticket'>): Promise<PictureAnswer> {
     const ticket = ++this.ticket;
     return new Promise((resolve, reject) => {
-      this.tickets.set(ticket, (a) => (a.error ? reject(new Error(a.error)) : resolve(a)));
-      this.worker.postMessage({ ...q, url: new URL(q.url, location.href).href, ticket } satisfies PictureRequest);
+      const timer = setTimeout(() => this.answered({ ticket, error: 'the picture worker does not answer' }), WORKER_WAIT);
+      this.tickets.set(ticket, (a) => (clearTimeout(timer), a.error ? reject(new Error(a.error)) : resolve(a)));
+      this.worker.postMessage({ ...q, url: new URL(q.url, location.href).href, ticket, bundles: this.manifest.bundles && { base: new URL(this.base, location.href).href, spec: this.manifest.bundles } } satisfies PictureRequest);
     });
   }
 
@@ -976,11 +1003,13 @@ export class TileStream {
     try {
       await this.bring(t, this.pictures(t));
       this.counts.slowestMs = Math.max(this.counts.slowestMs, performance.now() - t0);
+      t.failed = 0;
     } catch (e) {
       this.counts.errors++;
-      t.failed++;
-      console.warn(`world: tile ${t.id} not loaded`, e);
-      await this.free(t);
+      this.missed(t, 'not loaded', e);
+      // what had come of it goes, so that the next try starts from nothing
+      await this.free(t).catch((f: unknown) => console.warn(`world: tile ${t.id} not cleared`, f));
+      await this.dissolve(t).catch((f: unknown) => console.warn(`world: tile ${t.id} not cleared`, f));
       t.state = 'out';
     }
     this.coming = null;

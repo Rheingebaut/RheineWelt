@@ -2,6 +2,7 @@
 // Only the integrator edits this file (PLAN.md section 7, rule 9).
 import * as THREE from 'three';
 import { dataUrl } from './core/base';
+import { limitFetch } from './core/fetch-limit';
 import type { ActionName } from './core/actions';
 import { hush } from './audio/mixer';
 import { createRadio } from './audio/radio';
@@ -1075,4 +1076,5 @@ async function boot(): Promise<void> {
   }
 }
 
+limitFetch();
 void boot();
