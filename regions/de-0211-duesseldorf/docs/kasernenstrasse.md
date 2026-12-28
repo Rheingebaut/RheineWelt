@@ -2,7 +2,7 @@
 
 The house fronts are in `content/street-fronts/fronts.json` (switch `streetFronts`, [the part](../../../docs/dev/street-fronts.md)). Addresses, uses and shop names are OpenStreetMap, walls and heights the city model of Geobasis NRW. Looked up: the German Wikipedia article "Kasernenstraße (Düsseldorf)".
 
-**What is real and what is not.** Storeys, materials and window rhythm follow photographs for the numbers 15, 21, 23, 36, 39, 61, 63, 65, 10 and 69. The other houses are of the kind their neighbours are; nobody has looked at them. Every shop name shown is invented. Not built: the gables of the Stahlhof and the school are simplified to stepped gables, their sculpture is missing; the pointed roof of number 67 is the baked one; the stele of the memorial "missing link_" (an artwork in copyright) and the Stolpersteine are not built.
+**What is real and what is not.** Storeys, materials and window rhythm follow photographs for the numbers 15, 21, 23, 36, 39, 61, 63, 65, 10 and 69. The other houses are of the kind their neighbours are; nobody has looked at them. Every shop name shown is invented. Not built: the gables of the Stahlhof and the school are simplified to plain pointed gables, their sculpture is missing; the pointed roof of number 67 is the baked one; the stele of the memorial "missing link_" (an artwork in copyright) and the Stolpersteine are not built.
 
 The tram ran here until 2016; rails still lie in the road, without wires.
 

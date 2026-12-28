@@ -73,7 +73,7 @@ export interface FrontData {
   oriel?: { at: number; r: number };
   /** Lettering high on the wall. */
   lettering?: { text: string; real?: string; y: number; size: number; ink: string; at?: number };
-  /** Stepped gables over the cornice: so many, so high. */
+  /** Pointed gables over the cornice: so many, so high. */
   gables?: { n: number; high: number };
   things?: ThingData[];
 }

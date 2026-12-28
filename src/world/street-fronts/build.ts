@@ -109,14 +109,16 @@ function storeys(f: Form, w: number, y0: number, y1: number, o: Front): void {
     for (let i = 0; i < o.gables.n; i++) {
       const mid = -w / 2 + (i + 0.5) * gw;
       const half = Math.min(gw * 0.4, 4);
-      // stepped up to the point
-      for (let k = 0; k < 4; k++) {
-        const hw = half * (1 - k * 0.24);
-        const [a, b] = [top + 0.05 + (o.gables.high * k) / 4, top + 0.05 + (o.gables.high * (k + 1)) / 4];
-        slab(f, mid - hw, mid + hw, 0, S + 0.02, a, b, wall, 'u');
-        slab(f, mid - hw - 0.12, mid + hw + 0.12, 0, S + 0.14, b - 0.14, b, trim, '');
+      const [foot, peak] = [top + 0.05, top + 0.05 + o.gables.high];
+      f.tri([mid - half, foot, S + 0.02], [mid + half, foot, S + 0.02], [mid, peak, S + 0.02], wall);
+      f.tri([mid + half, foot, 0], [mid - half, foot, 0], [mid, peak, 0], wall);
+      // the two slopes and their stone edge
+      for (const e of [-1, 1]) {
+        const x = mid + e * half;
+        f.quad([x, foot, 0], [x, foot, S + 0.14], [mid, peak, S + 0.14], [mid, peak, 0], trim);
+        f.quad([x, foot, S + 0.14], [x - e * 0.3, foot, S + 0.14], [mid, peak - 0.45, S + 0.14], [mid, peak, S + 0.14], trim);
       }
-      for (const x of [-0.7, 0.7]) window_(f, mid + x - 0.4, mid + x + 0.4, top + 0.6, top + Math.min(2.4, o.gables.high * 0.55), S + 0.05, 0.1, st, seed + i);
+      for (const x of [-0.7, 0.7]) window_(f, mid + x - 0.4, mid + x + 0.4, top + 0.5, top + 0.5 + Math.min(1.8, o.gables.high * 0.3), S + 0.05, 0.02, st, seed + i);
       f.ball(mid, top + o.gables.high + 0.3, S - 0.1, 0.22, trim);
     }
   }
