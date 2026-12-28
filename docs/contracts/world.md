@@ -681,6 +681,10 @@ first four tiles `full_area/decks.py` writes the same layout; both use `bridges_
   — what the game changes when drawing houses and streets; `crossings.json` (which way runs on
   which level, height lines of the upper ones) lies beside them;
 - the manifest records `"bridges": { "path": "bridges", "tiles": [{ "id", "model" }], "bytes", "credit" }`.
+- A joined world may also have `bridges/edits.json`, `{ "version": 1, "tiles": { "<id>": <its edit.json> or null } }`,
+  named by `"edits": "edits.json"` in that entry. The game then asks for this one file instead of one per tile; a tile
+  that is not in it is still asked for by itself. Only `tools/mix_world.py --bridge-edits` writes it (`tools/stable.sh`
+  does, for the world it serves). Whoever changes an `edit.json` in such a world runs the join again or removes the entry.
 
 `groundAt` stays the lower level everywhere. Walker and car are carried by the collision of the
 decks; the road network finds deck heights from the collision by itself (`RoadNetwork.readStructures`).
@@ -699,10 +703,35 @@ uv run tools/bake/check_world.py --world <new world folder> --layers $GAME_DATA/
 
 `world-ready/`, a folder beside the world and not named in its manifest. Written by `tools/bake/finished_ground.mjs` from the finished world, read by `src/world/finished/`; without it the game works the same things out itself ([baked-ground.md](../dev/baked-ground.md)).
 
-- `manifest.json`: `{ format, rules, world, ground: [tile ids], streets: [tile ids] }`; `world` is a checksum of the world's `manifest.json`. If `format`, `rules` or `world` differ from what the game expects, nothing of the folder is used.
+- `manifest.json`: `{ format, rules, world, ground: [tile ids], streets: [tile ids] }`; `world` is a checksum of the world's `manifest.json` without its `bundles`. If `format`, `rules` or `world` differ from what the game expects, nothing of the folder is used.
 - `{tile}/ground.bin`, `{tile}/streets.bin`: gzip. Inside: four letters (`RWG1`, `RWS1`), the number of blocks and the length of each (little-endian 32-bit), then the blocks. `ground.ts` and `streets.ts` in `src/world/finished/` list them.
 - `inputs.json`: path in the world → SHA-256 of every file that went in, for the packer and `--check`.
 - `making.json`: format, rules and world of a run that may be continued.
+
+## Bundles (optional)
+
+A world may repeat many of its small files in a few: `"bundles"` in the manifest, written by
+`tools/world/bundle.py` into a freshly joined folder (`tools/stable.sh` does it last).
+
+```json
+{ "path": "bundle", "holds": ["tiles/height.bin", "barriers.json", "…"], "tiles": { "-14_-17": "-14_-17.<sum>" }, "start": "start.<sum>" }
+```
+
+- A bundle is gzip of: header length (uint32, little end first), the header `{"files": {"<path>": [from, length]}}`,
+  the files one after the other. Paths are relative to the world folder, `from` counts from the end of the header.
+- A tile's bundle holds its files of the kinds in `holds` (`tiles/height.bin` = `tiles/<id>/height.bin`,
+  `barriers.json` = `barriers/<id>.json`): what says what is there and what holds a wheel. Pictures and models
+  stay single files. The start pack holds every file of the nine tiles round the start, the landmarks and the house kit.
+- The game answers a request from a bundle and asks for the file itself when the bundle does not hold it, is
+  missing or cannot be read. The single files stay in the world: older builds and reads that cannot wait use them.
+- After a change to a file of the world, run the tool again, or the game keeps reading the old one from the bundle.
+- A pack of the world needs the `bundle/` folder and this manifest entry to start fast; without them it works as before.
+
+**Hosting.** The name of a bundle carries a sum of its content, so `bundle/*` can be served with
+`Cache-Control: public, max-age=31536000, immutable` and `Content-Type: application/octet-stream`, and must be
+served **without** `Content-Encoding: gzip` (the game unpacks it itself). `manifest.json` stays `no-cache`. The other
+files of a world keep `no-cache` with an `ETag`, unless each new world is served under a new folder name, which
+then can be `immutable` as a whole.
 
 ## Motorway layers (optional)
 

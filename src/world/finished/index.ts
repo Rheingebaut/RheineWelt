@@ -31,7 +31,8 @@ export interface FinishedFiles {
   streets: string | null;
 }
 
-export const worldSum = (m: Manifest): string => sumOf(new TextEncoder().encode(JSON.stringify(m)));
+/** Without `bundles`: they only repeat files of the world, and tools/world/bundle.py writes them into the manifest after all else. */
+export const worldSum = ({ bundles: _, ...m }: Manifest): string => sumOf(new TextEncoder().encode(JSON.stringify(m)));
 
 /** The files that belong to this world and these rules, or null. `world`: its whole address. */
 export async function findFinished(world: string, manifest: Manifest): Promise<Finished | null> {

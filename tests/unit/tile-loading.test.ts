@@ -1,7 +1,7 @@
 // Rules of loading the world by distance: what comes, what goes, in which order.
 import { describe, expect, it } from 'vitest';
 import { SLOTS, slotOf } from '../../src/world/tiles/colours';
-import { REACH, REACHES, atStart, flightOf, footing, gap, toDrop, toLoad, type Anchor, type TileSpot } from '../../src/world/tiles/rules';
+import { REACH, REACHES, atStart, flightOf, footing, gap, retryAfter, toDrop, toLoad, type Anchor, type TileSpot } from '../../src/world/tiles/rules';
 import { solidPieces } from '../../src/world/tiles/solids';
 
 const grid = (x0: number, x1: number, z0: number, z1: number): TileSpot[] => {
@@ -16,6 +16,10 @@ describe('tiles by distance', () => {
   it('starts with the tile and its neighbours only', () => {
     expect(atStart(world, [at(250, -750)]).map((t) => t.id).sort()).toEqual(grid(-1, 1, -3, -1).map((t) => t.id).sort());
     expect(atStart(grid(0, 1, -2, -1), [at(250, -750)])).toHaveLength(4);
+  });
+
+  it('tries a failed tile again, ever later, and never gives it up', () => {
+    expect([1, 2, 3, 7, 50].map(retryAfter)).toEqual([1000, 2000, 4000, 60_000, 60_000]);
   });
 
   it('loads the nearest first and the way ahead before the way back', () => {

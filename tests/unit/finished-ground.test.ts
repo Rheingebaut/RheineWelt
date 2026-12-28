@@ -92,6 +92,13 @@ describe('looking for finished tiles', () => {
     expect(filesOf(null, '0_0')).toBeUndefined();
   });
 
+  it('finds them too when the world was put into bundles afterwards', async () => {
+    serve({ [`${folder}/manifest.json`]: JSON.stringify(index) });
+    const bundled = { ...manifest, bundles: { path: 'bundle', holds: ['tiles/height.bin'], tiles: { '0_0': '0_0.abc' } } } as Manifest;
+    expect(await findFinished(world, bundled)).not.toBeNull();
+    expect(await findFinished(world, { ...bundled, tileSize: 250 })).toBeNull();
+  });
+
   it('takes none that are missing, of another world, of other rules or a start page', async () => {
     const warn = quiet();
     serve({});

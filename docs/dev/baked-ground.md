@@ -21,7 +21,7 @@ Both `.bin` files are gzip inside; the browser unpacks them itself in the worker
 
 ## When the game works it out itself
 
-Always when something does not fit: no folder, another format or rules number, another world (its `manifest.json` differs), a tile that is not in the list, a file that is missing or damaged, a `roads.glb` other than the one `streets.bin` was made from, or one of `realPavements`, `cleanGround`, `garageDrives` off. It is slow then, never wrong.
+Always when something does not fit: no folder, another format or rules number, another world (its `manifest.json` differs in more than `bundles`), a tile that is not in the list, a file that is missing or damaged, a `roads.glb` other than the one `streets.bin` was made from, or one of `realPavements`, `cleanGround`, `garageDrives` off. It is slow then, never wrong.
 
 One gap: if `edges.json`, `instances.bin` or `data.json` of the world change and its manifest does not, the game cannot notice. The packer does (`--ready` in `tools/world/pack.py`), and `--check`.
 
@@ -33,6 +33,8 @@ After the world is joined and checked, and again after every change to it: drive
 node tools/bake/finished_ground.mjs --world <joined world> --out <new folder>/world-ready --jobs=3
 node tools/bake/finished_ground.mjs --world <joined world> --out <the folder> --check --tiles=0_-1,1_-1
 ```
+
+If the world gets bundles (`tools/world/bundle.py`), write them first: the game does not mind the order, but `--check` and the packer compare the whole manifest file.
 
 It needs neither raw data nor a browser and only reads the world. It can be stopped and started again. Each process takes up to 1 GB. To try it, link the folder as `public/world-ready`. To publish: `pnpm world:pack … --ready <the folder>`, and upload it beside `world-full`.
 

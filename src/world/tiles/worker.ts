@@ -1,16 +1,22 @@
 // Pictures of a detailed tile, unpacked away from the main thread.
+import { limitFetch } from '../../core/fetch-limit';
 import type { Field } from '../fields/data';
 import { mapFields } from '../fields/map';
 import { paintFields } from '../fields/paint';
 import { read, serve } from '../files';
+import { useBundles, type BundleSpec } from '../bundles';
 import type { Drive } from '../drives/plan';
 import { painted } from '../ground-picture';
 import type { StreetFiles } from '../mend';
 import { CLASS_N, readClasses, readColours, type ReadPicture } from '../vegetation/ground-info';
 import { planTile, type Plan, type PlanQuestion } from './plan';
 
+limitFetch();
+
 export interface PictureRequest extends PlanQuestion {
   ticket: number;
+  /** The bundles of the world, if it has any (src/world/bundles.ts). */
+  bundles?: { base: string; spec: BundleSpec };
   surface: boolean;
   /** Only the ground classes (for the whole world at the start). */
   classesOnly: boolean;
@@ -75,6 +81,7 @@ function planOf(q: PictureRequest): Promise<Plan> {
 }
 
 async function work(q: PictureRequest): Promise<PictureAnswer> {
+  if (q.bundles) useBundles(q.bundles.base, q.bundles.spec);
   const planned = q.surface && (q.tidy || q.drives) ? planOf(q) : null;
   const [surfaceFile, photoFile] = await Promise.all([q.surface && !planned ? blob(`${q.url}/surface.png`) : null, q.classesOnly ? null : blob(`${q.url}/ground.webp`)]);
   const upright = surfaceFile && (await createImageBitmap(surfaceFile, plain));
