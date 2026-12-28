@@ -3,9 +3,10 @@
 # dependencies = ["numpy", "scipy", "pillow"]
 # ///
 """The skin of painted, weathered sandstone for all statues: `uv run tools/assets/props/stone_pictures.py` writes color.jpg, orm.jpg
-and normal.jpg into public/models/props/stone/. Drawn by numbers only, tiles in both directions, no photo goes in. One tile is 0.6 m wide on
-upright faces and 0.42 m on level ones (box mapping in shapes.py), so the pores stand closer where rain falls.
-Height in millimetres: open pores of 2 to 10 mm, paint flaked off in small islands down to the porous stone, hair cracks, brush marks."""
+and normal.jpg into public/models/props/stone/. Drawn by numbers only, tiles in both directions, no photo goes in. One tile is 0.36 m wide on
+upright faces and 0.28 m on level ones (box mapping in shapes.py), so the pores stand closer where rain falls.
+Height in millimetres: a dense sandy grain of small pits (1 to 3.6 mm), a larger pit (5 to 8 mm) here and there, few hair cracks, brush marks.
+White in white: a pit shows by its shadow, never by a colour of its own; coloured pits read as spots."""
 from pathlib import Path
 
 import numpy as np
@@ -13,7 +14,7 @@ from PIL import Image
 from scipy.ndimage import gaussian_filter
 
 OUT = Path(__file__).resolve().parents[3] / "public/models/props/stone"
-N, MM = 512, 600 / 512  # pixels, millimetres each
+N, MM = 512, 360 / 512  # pixels, millimetres each
 R = np.random.default_rng(1756)
 soft = lambda a, s: gaussian_filter(a, s, mode="wrap")  # noqa: E731
 
@@ -51,29 +52,23 @@ def crack(length):
 
 
 def main():
-    wide, mid = noise(90), noise(26)
-    flake = np.clip((mid + .7 * noise(9) + .5 * wide - 2.15) / .35, 0, 1)  # islands without paint
-    pits = np.maximum(pores(5200, 2, 5, np.exp(.6 * wide), 1.5), pores(420, 4.5, 11, np.exp(.8 * wide + .5 * mid), 3.2))
-    pits = np.maximum(pits, pores(5200, 1.5, 4, flake + .004, 1.2))
-    cracks = np.clip(sum(crack(int(n)) for n in R.uniform(60, 260, 7)), 0, 1)
+    wide, mid = noise(110), noise(26)
+    fine = np.maximum(pores(6500, 1.0, 2.6, np.exp(.35 * wide), .75), pores(1500, 2, 3.6, np.exp(.6 * wide), 1.1))
+    pits = np.maximum(fine, pores(14, 5, 8, np.ones((N, N)), 2.2))
+    cracks = np.clip(sum(crack(int(n)) for n in R.uniform(60, 200, 2)), 0, 1)
     brush = soft(R.normal(size=(N, N)), (.8, 7))
-    height = 1.1 * wide + .8 * mid * .6 + .42 * noise(7) + .22 * noise(2.5) + .10 * brush / brush.std() - pits - .7 * flake - .8 * cracks
+    height = .55 * wide + .22 * mid + .16 * noise(8) + .13 * noise(3.2) + .07 * brush / brush.std() - pits - .35 * cracks
     gy, gx = [(np.roll(height, -1, i) - np.roll(height, 1, i)) / (2 * MM) for i in (0, 1)]
     n = np.dstack([-gx, gy, np.ones_like(gx)])
     n /= np.linalg.norm(n, axis=2, keepdims=True)
     dark = np.clip(pits / 2.0, 0, 1)
-    stone = np.array([.70, .645, .56]) * (1 + .10 * noise(3)[..., None])
-    c = np.ones((N, N, 3)) * (.955 + .022 * noise(40) + .012 * noise(4))[..., None]
-    c = c + (stone - c) * (flake * .7)[..., None]
-    c = c * (1 - .34 * dark - .20 * cracks)[..., None] * (1 - np.array([0, .01, .04]) * dark[..., None])
-    srgb = np.clip(c, 0, 1) ** (1 / 2.2)
-    rough = np.clip(.90 + .06 * dark + .05 * flake, 0, 1)
+    c = np.ones((N, N, 3)) * (.965 + .018 * noise(60) + .010 * noise(6))[..., None]  # white in white: a pit shows by its shadow only
     save = lambda a, name, q: Image.fromarray((np.clip(a, 0, 1) * 255 + .5).astype("u1")).save(OUT / name, quality=q, subsampling=0)  # noqa: E731
     OUT.mkdir(parents=True, exist_ok=True)
-    save(srgb, "color.jpg", 84)
-    save(np.dstack([1 - .6 * dark, rough, np.zeros_like(rough)]), "orm.jpg", 80)
+    save(np.clip(c, 0, 1) ** (1 / 2.2), "color.jpg", 84)
+    save(np.dstack([1 - .5 * dark, np.full((N, N), .95), np.zeros((N, N))]), "orm.jpg", 80)
     save(n * .5 + .5, "normal.jpg", 88)
-    print("bare", round(float((flake > .5).mean()), 3), "pores", round(float((dark > .3).mean()), 3), [(f.name, f.stat().st_size) for f in OUT.iterdir()])
+    print("pits", round(float((dark > .3).mean()), 3), [(f.name, f.stat().st_size) for f in OUT.iterdir()])
 
 
 if __name__ == "__main__":

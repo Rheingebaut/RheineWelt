@@ -21,7 +21,7 @@ def unit(v):
     return v / np.linalg.norm(v)
 
 
-def lion(step=0.0095):
+def lion(step=0.0075):
     """Places are read off the photo through its own camera, metres: u to the right, v above the slab's top, w towards the eye."""
     c = Clay((-1.27, -0.01, -0.62), (1.18, 1.68, 0.70), step)
     P = lambda u, v, w=0.0: np.array((u, v + S, w))
@@ -56,40 +56,50 @@ def lion(step=0.0095):
     H = np.array((0.585, 0.775, 0.10))
     on = lambda s, u, d: tuple(H + side * s + up * u + f * d)
     ball(on(0, -0.06, -0.08), (0.300, 0.400, 0.185), 0.05, turn=turn)            # the mass of the mane round the face
-    ball(on(0, 0.03, 0.00), (0.185, 0.265, 0.185), 0.03, turn=turn)
-    ball(on(0, 0.13, 0.085), (0.135, 0.130, 0.095), 0.03, turn=turn)            # forehead, with its furrow
+    ball(on(0, 0.03, 0.00), (0.190, 0.265, 0.185), 0.03, turn=turn)
+    ball(on(0, 0.13, 0.085), (0.140, 0.130, 0.095), 0.03, turn=turn)             # forehead
     for s in (-1, 1):
-        ball(on(0.110 * s, -0.080, 0.095), (0.085, 0.120, 0.100), 0.03, turn=turn)
-        limb([on(0.034 * s, 0.062, 0.176), on(0.095 * s, 0.082, 0.166), on(0.165 * s, 0.035, 0.100)], [0.028, 0.034, 0.028], 0.02)
-    ball(on(0, -0.130, 0.150), (0.128, 0.110, 0.140), 0.05, turn=turn)          # the muzzle, one broad wedge
-    limb([on(0, 0.07, 0.140), on(0, -0.03, 0.205), on(0, -0.095, 0.255)], [0.062, 0.062, 0.062], 0.03)
+        ball(on(0.110 * s, -0.085, 0.095), (0.090, 0.120, 0.100), 0.04, turn=turn)  # cheeks
+    ball(on(0, -0.130, 0.150), (0.132, 0.110, 0.140), 0.05, turn=turn)           # the muzzle, one broad wedge
+    for s in (-1, 1):                                                         # the bridge of the nose: broad and flat
+        limb([on(0.026 * s, 0.075, 0.135), on(0.030 * s, -0.02, 0.198), on(0.032 * s, -0.095, 0.250)], [0.050, 0.047, 0.046], 0.022)
+    ball(on(0, -0.285, 0.165), (0.122, 0.074, 0.105), 0.035, turn=turn)          # lower jaw, closed against the upper lips
+    limb([on(-0.095, -0.243, 0.205), on(-0.050, -0.262, 0.250), on(0, -0.268, 0.262), on(0.050, -0.262, 0.250), on(0.095, -0.243, 0.205)], [0.030, 0.038, 0.040, 0.038, 0.030], 0.02)
     for s in (-1, 1):
-        ball(on(0.054 * s, -0.178, 0.212), (0.086, 0.066, 0.086), 0.022, turn=turn)
-    ball(on(0, -0.108, 0.292), (0.062, 0.036, 0.034), 0.012, turn=turn)
-    ball(on(0, -0.288, 0.180), (0.108, 0.064, 0.084), 0.022, turn=turn)
+        ball(on(0.050 * s, -0.178, 0.212), (0.078, 0.066, 0.084), 0.028, turn=turn)  # upper lips
+    ball(on(0, -0.106, 0.288), (0.068, 0.038, 0.036), 0.010, turn=turn)          # the leather of the nose
     skin = lambda s, u, out=0.0: c.onto(P(*on(s, u, 0.02)), f) + f * out         # a place on the face as it is so far
-    eyes = [(s, P(*on(0.100 * s, 0.002, 0.158))) for s in (-1, 1)]
-    mouth = [[skin(q * s, v, 0.004) for q, v in ((0.0, -0.236), (0.045, -0.246), (0.095, -0.240), (0.140, -0.212))] for s in (-1, 1)]
-    nose = [skin(0.030 * s, -0.124, 0.002) for s in (-1, 1)]
-    split = [skin(0, -0.140, 0.002), skin(0, -0.225, 0.002)]
-    furrow = [skin(0, 0.215, 0.004), skin(0, 0.075, 0.004)]
-    for s, e in eyes:
-        c.ball(e + f * 0.040, (0.060, 0.042, 0.046), 0.012, turn=turn, cut=True)
-        c.ball(e, (0.047, 0.037, 0.046), 0.003, turn=turn)
-        c.limb([e + side * -0.054 * s - up * 0.012 + f * 0.016, e + up * 0.035 + f * 0.030, e + side * 0.058 * s - up * 0.002 + f * 0.000], 0.012, 0.005)
-        c.limb([e + side * -0.052 * s - up * 0.014 + f * 0.014, e - up * 0.034 + f * 0.024, e + side * 0.054 * s - up * 0.010 + f * 0.000], 0.010, 0.006)
-    for line in mouth:
-        c.limb(line, [0.009, 0.010, 0.013, 0.010], 0.008, cut=True)
-    for q in nose:
-        c.ball(q, (0.015, 0.012, 0.016), 0.005, turn=turn, cut=True)
-    c.limb(split, 0.009, 0.007, cut=True)
+    mouth = [skin(q, v, 0.003) for q, v in ((-0.138, -0.200), (-0.095, -0.232), (-0.045, -0.244), (0.0, -0.236), (0.045, -0.244), (0.095, -0.232), (0.138, -0.200))]
+    split = [skin(0, -0.146, 0.002), skin(0, -0.232, 0.002)]
+    furrow = [skin(0, 0.215, 0.004), skin(0, 0.085, 0.004)]
+    c.eyes = []
+    sockets = [(s, skin(0.100 * s, 0.000)) for s in (-1, 1)]
+    c.limb(mouth, [0.006, 0.0085, 0.0085, 0.0075, 0.0085, 0.0085, 0.006], 0.006, cut=True)
+    c.limb(split, 0.007, 0.008, cut=True)
     c.limb(furrow, [0.016, 0.012], 0.03, cut=True)
-    for s in (-1, 1):                                                         # ears: cups that stand off to the side
-        out = unit(side * s + up * 0.75)
-        across = np.cross(f, out)
-        ball(on(0.225 * s, 0.245, 0.00), (0.100, 0.072, 0.048), 0.014, turn=(out, across, f))
-        c.ball(P(*on(0.238 * s, 0.252, 0.046)), (0.076, 0.050, 0.046), 0.008, turn=(out, across, f), cut=True)
-    # ---- mane: few heavy curls beside the face, a crest of knobs, long flat waves down the neck
+    for s in (-1, 1):
+        c.ball(P(*on(0.036 * s, -0.118, 0.318)), (0.016, 0.011, 0.017), 0.008, turn=turn, cut=True)  # nostrils
+    for s, e in sockets:                                                      # a smooth ball under heavy lids, the brow above
+        out = unit(f + side * 0.22 * s)
+        a_ = unit(np.cross(up, out))
+        c.ball(e + f * 0.020, (0.060, 0.048, 0.022), 0.030, turn=turn, cut=True)
+        limb([on(0.040 * s, 0.070, 0.168), on(0.095 * s, 0.092, 0.150), on(0.160 * s, 0.055, 0.095)], [0.026, 0.034, 0.026], 0.03)
+        o = e - out * 0.022
+        c.ball(o, 0.041, 0.012)                                               # the ball itself and the lids come as own pieces, see `eyes`
+        c.eyes.append((o, out, a_, up))
+        for tilt, r in ((64, 0.017), (-60, 0.014)):                           # flesh behind the lids, so that they grow out of brow and cheek
+            arc = [o + 0.046 * (out * math.cos(q) * math.cos(h) + a_ * math.sin(q) * 1.15 + up * math.sin(h))
+                   for q in np.radians(np.linspace(-80, 80, 11)) for h in (math.radians(tilt) * max(0, math.cos(q)) ** 0.5,)]
+            c.limb(arc, r, 0.018)
+    for s in (-1, 1):                                                         # ears: round cups that stand clear of the mane
+        n = unit(f * 0.85 + side * 0.5 * s + up * 0.1)
+        a_ = unit(np.cross(up, n))
+        b_ = np.cross(n, a_)
+        at = P(*on(0.262 * s, 0.262, 0.010))
+        c.limb([P(*on(0.17 * s, 0.17, 0.0)), at - n * 0.02], [0.060, 0.050], 0.02)
+        c.ball(at, (0.090, 0.086, 0.046), 0.012, turn=(a_, b_, n))
+        c.ball(at + n * 0.040, (0.066, 0.062, 0.046), 0.006, turn=(a_, b_, n), cut=True)
+    # ---- mane: strands beside the face, tufts on the crown, clumps down the neck
     rng = np.random.default_rng(4)
     def clumps(rows):
         """Heavy soft locks that fall from the crown over neck and shoulders to the cloth: (from, to, number, thickness, turn of the row)."""
@@ -117,28 +127,41 @@ def lion(step=0.0095):
     clumps(((0.62, 0.22, 11, 0.066, 0.5), (0.82, 0.46, 12, 0.064, 0.0), (1.02, 0.68, 11, 0.060, 0.5)))
     for pts, r, thick in locks:                                               # all are laid on the bare neck, the upper rows over the lower
         c.limb(pts, r, 0.008)
+    strands = []                                                             # all are found on the bare mass first, so none hangs in the air
     for s in (-1, 1):
-        for (w, d, top, low, phase) in ((0.205, 0.070, 0.15, -0.36, 0.0), (0.255, 0.010, 0.17, -0.42, 1.5), (0.285, -0.065, 0.14, -0.40, 2.6)):
-            t = np.linspace(0, 1, 15)
-            wave = np.sin(phase + 9.5 * t)
-            pts = [P(*on(s * (w - 0.045 * q * q + 0.034 * a), top + (low - top) * q, d - 0.02 * q)) for q, a in zip(t, wave)]
-            r = np.interp(t, (0, 0.2, 0.8, 1), (0.034, 0.052, 0.046, 0.014))
-            c.limb(pts, r, 0.006)
-            c.limb([p + f * (q * 0.86) + side * s * (q * 0.5) for p, q in zip(pts, r)], 0.012, 0.008, cut=True)
-    for row, (v, d, reach, count, r) in enumerate(((0.255, 0.095, 0.115, 5, 0.036), (0.310, 0.045, 0.150, 6, 0.046), (0.315, -0.050, 0.150, 5, 0.052))):
+        for i, turn_ in enumerate((62, 76, 91, 107, 124, 142)):
+            low = (-0.27, -0.33, -0.31, -0.38, -0.36, -0.40)[i]
+            t = np.linspace(0, 1, 18)
+            high = (0.175, 0.165, 0.130, 0.100, 0.080, 0.060)[i]
+            rise = high + (low - high) * t
+            a = np.radians(turn_ + (9 if s > 0 else 0) + 9.0 * np.sin(i * 0.4 + 2 * math.pi * 1.35 * t))
+            ways = [side * s * math.sin(q) + f * math.cos(q) for q in a]
+            axes = [P(*on(0, u, -0.06)) for u in rise]
+            reach = np.minimum([np.linalg.norm(c.onto(o, d) - o) for o, d in zip(axes, ways)], 0.37)
+            reach = np.convolve(np.pad(reach, 3, 'edge'), np.ones(7) / 7, 'valid')  # hangs in one sweep over cheek and neck
+            pts = [o + d * (r_ + 0.014 * min(1, 5 * q)) for o, d, r_, q in zip(axes, ways, reach, t)]
+            across = unit(np.cross(up, ways[-1])) * (1 if i % 2 else -1)
+            for q in (50, 105, 160, 215):                                     # the end rolls up into a curl
+                q = math.radians(q)
+                pts.append(pts[17] + across * 0.036 * (1 - math.cos(q)) - up * 0.036 * math.sin(q) + ways[-1] * 0.014)
+            strands.append((pts, np.interp(np.linspace(0, 1, len(pts)), (0, 0.15, 0.6, 0.85, 1), (0.022, 0.035, 0.036, 0.027, 0.018)), side * s))
+    crown = []
+    for row, (v, d, reach, count, high) in enumerate(((0.235, 0.110, 0.105, 5, 0.060), (0.285, 0.060, 0.150, 6, 0.075), (0.300, -0.010, 0.150, 5, 0.070), (0.280, -0.085, 0.150, 5, 0.050))):
         for i in range(count):
             q = (i - (count - 1) / 2) / ((count - 1) / 2)
-            a = on(reach * q, v - 0.055 * q * q, d)
-            c.limb([P(*a), P(*a) + up * 0.028 + f * 0.030 + side * rng.uniform(-.02, .02)], [r, r * 0.62], 0.007)
+            foot = P(*on(reach * q, v - 0.050 * q * q, d))
+            lean = side * (0.022 * q + rng.uniform(-.012, .012)) + f * (0.020 - 0.012 * row)
+            crown.append(([foot - up * 0.02, foot + up * high * 0.45 + lean * 0.3, foot + up * high * 0.8 + lean * 0.9, foot + up * high + lean * 1.7], [0.036, 0.034, 0.022, 0.009]))
+    for pts, r, away in strands:
+        c.limb(pts, r, 0.003)
+    for pts, r in crown:
+        c.limb(pts, r, 0.004)
     for i in range(5):                                                        # beard, down on the chest
         q = (i - 2) / 2
         c.limb([P(*on(0.075 * q, -0.315, 0.10)), P(*on(0.085 * q + 0.015, -0.41, 0.075)), P(*on(0.075 * q - 0.01, -0.50 + 0.03 * abs(q), 0.055))], [0.034, 0.032, 0.010], 0.008)
     # ---- the end of the cloth, rolled, hangs over the slab's edge
     limb([(-0.23, 0.13, 0.275), (-0.12, 0.13, 0.315), (0.00, 0.045, 0.34), (0.12, 0.035, 0.32)], [0.022, 0.026, 0.034, 0.034], 0.02)
     limb([(0.125, 0.030, 0.315), (0.130, -0.03, 0.385), (0.130, -0.145, 0.475)], [0.052, 0.062, 0.058], 0.012)
-    for i in range(4):
-        x = 0.085 + 0.030 * i
-        limb([(x, 0.035, 0.385), (x, -0.02, 0.448), (x, -0.10, 0.515)], [0.006, 0.009, 0.009], 0.008, cut=True)
     # ---- the tail lies on the slope of the slab
     limb([(-0.88, 0.26, -0.03), (-1.00, 0.12, 0.01), (-1.085, -0.02, 0.10), (-1.03, -0.075, 0.27), (-0.86, -0.055, 0.375), (-0.68, -0.085, 0.42), (-0.46, -0.085, 0.435), (-0.28, -0.080, 0.445)],
          [0.100, 0.088, 0.080, 0.075, 0.070, 0.066, 0.062, 0.058], 0.016)
@@ -158,12 +181,35 @@ def chips(c):
     p = c.surface()[0]
     p = p[(p[:, 1] > S + 0.02) & ~((p[:, 0] > 0.10) & (p[:, 1] > S + 0.38))]     # none in the face and the curls
     top = p[:, 1] - S
-    for i in rng.choice(len(p), 70, p=(0.3 + top) / (0.3 + top).sum()):
-        r = 0.010 + 0.020 * rng.random() ** 2
-        c.ball(p[i] + np.array((0, r * 0.45, 0)) + rng.normal(0, r * 0.2, 3), (r * rng.uniform(0.9, 1.7), r * rng.uniform(0.7, 1.1), r * rng.uniform(0.9, 1.7)), 0.008, cut=True)
-    q = np.stack(np.meshgrid(*[c.low[i] + c.step * np.arange(c.n[i]) for i in range(3)], indexing='ij'), -1).astype(np.float32)
-    wave = sum(np.sin(q @ np.array(k, np.float32) + a) for k, a in (((41, 23, 17), 0.3), ((-19, 37, 29), 1.7), ((13, -31, 43), 4.1), ((67, 11, -53), 2.2)))
-    c.f += 0.0009 * wave                                                       # nothing is quite even
+    for i in rng.choice(len(p), 26, p=(0.3 + top) / (0.3 + top).sum()):          # wide and shallow: a small sharp dent tears when the form is thinned
+        r = 0.035 + 0.030 * rng.random()
+        away = unit(c.at(p[i] + np.eye(3) * 0.012) - c.at(p[i] - np.eye(3) * 0.012))
+        c.ball(p[i] + away * r * 0.93, r, 0.012, cut=True)
+
+
+def eyes(places, fine):
+    """Eyeball and lids as small exact pieces: no thinning blunts them. Each ball a patch of a sphere, each lid a rope over it."""
+    pts, faces = [], []
+
+    def sheet(rows):
+        base, n = len(pts), len(rows[0])
+        pts.extend(q for r in rows for q in r)
+        faces.extend((base + i * n + k, base + i * n + k + 1, base + (i + 1) * n + k + 1, base + (i + 1) * n + k) for i in range(len(rows) - 1) for k in range(n - 1))
+    for o, out, a, up in places:
+        on = lambda q, h, r: o + r * (out * math.cos(q) * math.cos(h) + a * math.sin(q) * math.cos(h) * 1.1 + up * math.sin(h))  # noqa: B023
+        turns, tall = np.radians(np.linspace(-72, 72, 9 if fine else 5)), np.radians(np.linspace(-54, 54, 7 if fine else 4))
+        sheet([[on(q, h, 0.0465) for q in turns] for h in tall])
+        for tilt, r, lift in ((48, 0.0120, 0.002), (-45, 0.0085, 0.000)):
+            line = [on(q, math.radians(tilt) * max(0, math.cos(q * 1.12)) ** 0.55, 0.0465 + lift) for q in np.radians(np.linspace(-78, 78, 11 if fine else 6))]
+            rows = []
+            for i, m in enumerate(line):
+                along = unit(line[min(i + 1, len(line) - 1)] - line[max(i - 1, 0)])
+                away = unit(m - o - along * ((m - o) @ along))
+                across = np.cross(along, away)
+                t = r * (0.55 + 0.45 * math.sin(math.pi * i / (len(line) - 1)))
+                rows.append([m + t * (away * math.cos(w) * 0.8 + across * math.sin(w) * 1.15) for w in np.radians((-110, -55, 0, 55, 110) if fine else (-100, 0, 100))])
+            sheet(rows)
+    return np.array(pts), np.array(faces)
 
 
 def cloth(c):
@@ -236,22 +282,36 @@ def care(p):
     """Where triangles are worth most: face and curls, then the paws."""
     head = (p[:, 1] > S + 0.40) & (p[:, 0] > 0.12)
     paws = (p[:, 0] > 0.55) & (p[:, 1] < S + 0.32) & (p[:, 2] > 0)
-    return np.where(head, 0.85, np.where(paws, 0.60, 0.38))
+    return np.where(head, 0.90, np.where(paws, 0.55, 0.30))
+
+
+FACE = np.array((0.655, 0.735 + S, 0.25))                                      # between eyes and mouth
+
+
+def magnified(p, back=False):
+    """The face three times as large, for the thinning only: it then keeps its triangles for lids, lips and nose. `back` undoes it."""
+    true, large = (0, 0.19, 0.42, 4), (0, 0.57, 0.90, 4.48)
+    d = np.asarray(p, float) - FACE
+    r = np.maximum(1e-9, np.linalg.norm(d, axis=-1, keepdims=True))
+    return FACE + d / r * np.interp(r, *((large, true) if back else (true, large)))
 
 
 if __name__ == '__main__':
     whole = slab(0.05)
 
     def body(step):
-        skin = lion(step).surface()
+        form = lion(step)
+        skin = form.surface()
         keep = (skin[0][skin[1]][:, :, 1] > S - 0.24).any(1)                  # what is deep in the slab goes
         top = skin[0][skin[1]]
         inside = ((np.abs(top[..., 0]) < 0.90) & (np.abs(top[..., 2]) < 0.30) & (top[..., 1] < S - 0.015)).all(1)
-        return skin[0], skin[1][keep & ~inside]
-    fine, coarse, parts = body(0.0095), body(0.034), []
-    for name, budget, step in (('near', 9800, 0.062), ('mid', 3100, 0.16), ('far', 600, 0.5)):
+        return (skin[0], skin[1][keep & ~inside]), form.eyes
+    (fine, places), (coarse, _), parts = body(0.0075), body(0.034), []
+    for name, budget, step in (('near', 10050, 0.082), ('mid', 3100, 0.16), ('far', 600, 0.5)):
         part, skin = Part(f'lion.{name}'), coarse if name == 'far' else fine
-        finish(part, None, budget, weathered, skin, around=[whole], care=care)
+        finish(part, None, budget, weathered, skin, around=[whole], care=care, warp=magnified)
+        if name != 'far':
+            finish(part, None, 10 ** 9, weathered, eyes(places, name == 'near'), around=[skin], sure=True)
         finish(part, None, 10 ** 9, weathered, slab(step), around=[skin])
         parts.append(part)
-    export(os.path.join(HERE, '../../../public/models/props/lion.glb'), parts, box=(0.60, 0.42))
+    export(os.path.join(HERE, '../../../public/models/props/lion.glb'), parts, box=(0.36, 0.28))

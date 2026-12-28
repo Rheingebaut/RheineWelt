@@ -124,13 +124,15 @@ class Clay:
         return points, np.concatenate(faces)
 
 
-def finish(part, clay, budget, colour, extra=None, seed=0, around=None, care=None):
+def finish(part, clay, budget, colour, extra=None, seed=0, around=None, care=None, warp=None, sure=False):
     """Thins the surface to `budget` triangles; points take normal and shade from the fine one. `colour(p, n, open)` in the frame of the eye."""
     points, faces = clay.surface() if extra is None else extra
     used, faces = np.unique(faces, return_inverse=True)
     points, faces = points[used], faces.reshape(-1, 4)
     G = lambda p: (-p[0], p[1], -p[2])
     # `care(points)` = 0..1, where the form keeps more of its triangles
+    # `warp(points, back=False)` = the form for the thinning, some of it magnified, and the way back
+    # `sure` = the faces are already seen from outside
     # `around` = surface that takes light away besides its own: a list of (points, faces)
     fine = bpy.data.meshes.new('fine')
     fine.from_pydata([Vector(p) for p in points], [], faces.tolist())
@@ -138,11 +140,14 @@ def finish(part, clay, budget, colour, extra=None, seed=0, around=None, care=Non
     fine.shade_smooth()
     normals = np.array([v.normal for v in fine.vertices])
     centre = points.mean(0)
-    if np.mean(np.sum((points - centre) * normals, 1)) < 0:
+    if not sure and np.mean(np.sum((points - centre) * normals, 1)) < 0:
         fine.flip_normals()
         normals = -normals
     tree = BVHTree.FromPolygons([Vector(p) for p in points], faces.tolist())
     others = [BVHTree.FromPolygons([Vector(p) for p in a], b.tolist()) for a, b in around or ()]
+    if warp:
+        fine.vertices.foreach_set('co', warp(points).astype(np.float32).ravel())
+        fine.update()
     o = bpy.data.objects.new('fine', fine)
     bpy.context.collection.objects.link(o)
     m = o.modifiers.new('thin', 'DECIMATE')
@@ -154,6 +159,10 @@ def finish(part, clay, budget, colour, extra=None, seed=0, around=None, care=Non
     fine.calc_loop_triangles()
     m.ratio = min(1, budget / len(fine.loop_triangles))
     thin = o.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
+    if warp:
+        co = np.array([v.co for v in thin.vertices])
+        thin.vertices.foreach_set('co', warp(co, back=True).astype(np.float32).ravel())
+        thin.update()
     thin.calc_loop_triangles()
     rng = np.random.default_rng(seed)
     rays = rng.normal(size=(56, 3))
@@ -163,6 +172,8 @@ def finish(part, clay, budget, colour, extra=None, seed=0, around=None, care=Non
         hit, _, face, _ = tree.find_nearest(v.co)
         ring = faces[face]
         n = Vector(normals[ring[np.argmin(np.linalg.norm(points[ring] - np.array(hit), axis=1))]])
+        if n.dot(v.normal) < 0.3:
+            n = v.normal.copy()                                               # the nearest place lies across a crease
         n = (n + v.normal * 0.35).normalized()
         start, free, sky = hit + n * 0.012, 0, 0
         for d in rays:
