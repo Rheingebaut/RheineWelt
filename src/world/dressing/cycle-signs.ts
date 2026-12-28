@@ -102,7 +102,7 @@ export function postSigns(post: CyclePost, rotation: number): NonNullable<Placed
   const unit = (degrees: number): [number, number] => [Math.cos((degrees * Math.PI) / 180), Math.sin((degrees * Math.PI) / 180)];
   let top = 2.5;
   /** Where the plates of the route names begin, under all else. */
-  let below = 2.1;
+  let below = 2.15;
   if (post.walkers) return { faces, posts: [0], height: top, radius: POST };
   if (post.marker && arms.length) {
     // one little plate for whoever comes along each arm, with the way the route goes on from here
@@ -111,9 +111,11 @@ export function postSigns(post: CyclePost, rotation: number): NonNullable<Placed
       const [hx, hz] = [-x, -z];
       const ahead = arms.filter((_, j) => j !== i).map(([d]) => unit(d)).map(([u, v]) => ({ on: u * hx + v * hz, right: v * hx - u * hz })).sort((a, b) => b.on - a.on)[0];
       const way = !ahead || ahead.on > 0.82 ? 'up' : ahead.right > 0 ? 'right' : 'left';
-      const y = 2.3 - i * 0.31;
+      // two that look in opposite directions hang back to back
+      const [fx, fz] = unit(arms[0]![0]);
+      const y = 2.3 - (i === 1 && x * fx + z * fz < -0.82 ? 0 : i) * 0.31;
       plate(`cyc:way:${way}`, x, z, y, 0, POST + 0.006);
-      below = y - 0.15;
+      below = Math.min(below, y - 0.15);
     }
   } else if (arms.some(([, rows]) => rows.length)) {
     let high = TOP;
