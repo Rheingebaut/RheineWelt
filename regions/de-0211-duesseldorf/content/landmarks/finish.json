@@ -1,6 +1,7 @@
 {
-  "about": "Corrections laid over published landmark models (src/world/landmark-finish.ts, switch palaceLook). Colours are linear 0..1 per channel, as in the files; `like` is the baked colour, every shade of it is multiplied by to / like. `raise`: metres added to the height in the texture. `faces`: only level (up) or only upright (side) faces.",
+  "about": "Corrections laid over published landmark models (src/world/landmark-finish.ts), each with its switch. Colours are linear 0..1 per channel, as in the files; `like` is the baked colour, every shade of it is multiplied by to / like. `raise`: metres added to the height in the texture. `faces`: only level (up) or only upright (side) faces.",
   "schloss": {
+    "switch": "palaceLook",
     "extra": ["schloss-edges.glb"],
     "near": [{ "file": "schloss-steps.glb", "switch": "palaceSteps" }, { "file": "schloss-playground.glb", "switch": "parkPlayground" }, { "file": "schloss-shop.glb", "switch": "palaceShop" }],
     "keepSteps": true,
@@ -30,10 +31,20 @@
     ]
   },
   "orangerie": {
+    "switch": "palaceLook",
     "colours": [],
     "tones": {
       "dry": [],
       "colours": [{ "what": "ochre plaster as in the photos: calmer than the bake, a little stronger than the towers", "material": "render", "like": [0.708, 0.402, 0.06], "to": [0.52, 0.365, 0.14] }]
     }
+  },
+  "rathaus": {
+    "what": "the monument to Jan Wellem: the rider, plinth and railing baked into the town hall's model make way for a model of their own (tools/bake/landmarks/jan_wellem.py)",
+    "switch": "janWellem",
+    "cut": [{ "min": [-7, 30, 10], "max": [10, 46, 26] }],
+    "railing": [[-6577.5, -8305.25], [-6565, -8306.6], [-6563.6, -8295.5], [-6576, -8294]],
+    "extra": ["jan-wellem.glb"],
+    "extraNear": ["jan-wellem-near.glb"],
+    "colours": []
   }
 }

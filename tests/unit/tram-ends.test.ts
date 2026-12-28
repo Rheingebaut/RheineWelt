@@ -1,5 +1,5 @@
-// What a tram does behind its last stop, at two real ones: at Am Steinberg the 705 goes round the loop and back,
-// at Benrath Betriebshof the 701 leaves the map.
+// What a tram does behind its last stop: at Am Steinberg the 705 goes round the loop and back, at Benrath Betriebshof
+// the 701 changes ends, and every other end of a tram or light rail track has a way back too.
 import { describe, expect, it } from 'vitest';
 import { Lanes } from '../../src/traffic/lanes';
 import { LineJob } from '../../src/game/street/jobs/line';
@@ -10,18 +10,19 @@ import { RailRuns } from '../../src/traffic/rails/runs';
 import type { Train } from '../../src/traffic/rails/train';
 import { boxDistance, TrafficSim, type Surroundings } from '../../src/traffic/sim';
 import city from '@region/content/traffic/tram-lines.json';
+import under from '@region/content/underground/lines.json';
 
-const lines = [...own.lines, ...city.lines] as RailLine[];
+const lines = [...own.lines, ...city.lines, ...under.lines] as RailLine[];
 const empty = { segments: [], nodes: [] } as unknown as ConstructorParameters<typeof Lanes>[0];
 
-/** Somebody stands 17 m from the last stop and looks around, for 15 minutes. */
-function watch(ref: string, to: string): { runs: RailRuns; turned: { old: Train; now: Train; jump: number }[]; gone: { d: number; waited: number }[]; queue: number } {
+/** Somebody stands 17 m from the last stop (or from the end of the track) and looks around, for 15 minutes. */
+function watch(ref: string, to: string, atEnd = false): { runs: RailRuns; turned: { old: Train; now: Train; jump: number }[]; gone: { d: number; waited: number }[]; queue: number } {
   const pair = lines.filter((l) => l.kind === 'tram' && l.ref === ref);
   const sim = new TrafficSim(new Lanes(empty, { x0: -9e4, x1: 9e4, z0: -9e4, z1: 9e4 }), [], () => 0, new Set(), () => 0.5);
   const runs = new RailRuns(sim, pair, () => true, () => 0.5);
   const track = runs.tracks.find((k) => k.line.to === to)!;
   const p = { x: 0, z: 0, y: 0 as number | null };
-  track.path.at(track.line.stops.at(-1)!.s, p);
+  track.path.at(atEnd ? track.path.length : track.line.stops.at(-1)!.s, p);
   const [x, z] = [p.x + 12, p.z + 12];
   const env: Surroundings = { x, z, budget: 0, people: [], bodies: [], sees: (a, b) => Math.hypot(a - x, b - z) < 300 };
   const out: ReturnType<typeof watch> = { runs, turned: [], gone: [], queue: 0 };
@@ -33,9 +34,10 @@ function watch(ref: string, to: string): { runs: RailRuns; turned: { old: Train;
     const now = [...runs.trains];
     for (const old of last) {
       if (now.includes(old)) continue;
-      const next = now.find((t) => !last.includes(t) && Math.hypot(t.x - old.x, t.z - old.z) < 1);
+      // through a loop it keeps its place, at changed ends its front is where its back was
+      const next = now.find((t) => !last.includes(t) && Math.hypot(t.x - old.x, t.z - old.z) < old.kind.length + 8);
       const d = Math.min(...old.boxes().map((b) => boxDistance(b, x, z)));
-      if (next) out.turned.push({ old, now: next, jump: Math.max(...old.boxes().map((b, n) => Math.hypot(b.x - next.boxes()[n]!.x, b.z - next.boxes()[n]!.z))) });
+      if (next) out.turned.push({ old, now: next, jump: Math.max(...old.boxes().map((b) => Math.min(...next.boxes().map((c) => Math.hypot(b.x - c.x, b.z - c.z))))) });
       else if (d < 300) out.gone.push({ d, waited: old.waited });
     }
     for (const t of now) {
@@ -108,14 +110,24 @@ describe('behind the last stop', () => {
     expect(runs.trains.filter((t) => t.hand)).toHaveLength(1);
   });
 
-  it('Benrath Betriebshof: the 701 drives on out of the map, and none disappears close by or at once', () => {
-    const { turned, gone, queue } = watch('701', 'Benrath Betriebshof');
-    expect(turned).toEqual([]);
-    expect(gone.length).toBeGreaterThan(3);
-    for (const g of gone) {
-      expect(g.d).toBeGreaterThanOrEqual(60);
-      expect(g.waited).toBeGreaterThanOrEqual(39.9);
-    }
-    expect(queue).toBeLessThan(60);
+  it('has a way back at every end', () => {
+    const sim = new TrafficSim(new Lanes(empty, { x0: -9e4, x1: 9e4, z0: -9e4, z1: 9e4 }), [], () => 0, new Set(), () => 0.5);
+    const runs = new RailRuns(sim, lines.filter((l) => l.kind === 'tram'), () => true, () => 0.5);
+    expect(runs.tracks.filter((k) => !k.back && !k.other).map((k) => `${k.line.ref} ${k.line.to}`)).toEqual([]);
   });
+
+  // the ends where nothing took the trains back
+  for (const [ref, to] of [['701', 'D-Rath'], ['701', 'Benrath Betriebshof'], ['706', 'Hamm S'], ['U76', 'Holthausen'], ['U78', 'Arena/Messe Nord'], ['U79', 'Universität Ost/Botanischer Garten']]) {
+    it(`${ref} to ${to}: its trains go back, and none disappears or jumps`, () => {
+      const name = lines.find((l) => l.ref === ref && l.to.startsWith(to!.slice(0, 3)))!.to;
+      const { turned, gone, queue } = watch(ref!, name, true);
+      expect(turned.length).toBeGreaterThan(0);
+      for (const t of turned) {
+        expect(t.jump).toBeLessThan(12);
+        expect(t.now.kind).toBe(t.old.kind);
+      }
+      expect(gone).toEqual([]);
+      expect(queue).toBeLessThan(90);
+    });
+  }
 });

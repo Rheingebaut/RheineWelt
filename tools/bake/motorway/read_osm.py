@@ -54,11 +54,16 @@ def expressway(pbfs, ref):
     main, slips = {}, {}
     for pbf in pbfs:
         for o in osmium.FileProcessor(pbf, osmium.osm.NODE | osmium.osm.WAY).with_locations().with_filter(osmium.filter.KeyFilter("highway")):
-            if not o.is_way() or o.tags["highway"] not in ("trunk", "trunk_link", "motorway_link"):
+            if not o.is_way():
+                continue
+            # the same road for motor vehicles only stays an expressway where the map calls it primary for a kilometre
+            if o.tags["highway"] not in ("trunk", "trunk_link", "motorway_link") and not (o.tags["highway"] == "primary" and o.tags.get("motorroad") == "yes" and o.tags.get("oneway") == "yes"):
                 continue
             q = [n for n in o.nodes if n.location.valid()]
             if len(q) > 1:
                 own = ref in [r.strip() for r in o.tags.get("ref", "").split(";")]
+                if o.tags["highway"] == "primary" and not own:
+                    continue
                 (main if own else slips)[o.id] = (shapely.LineString([(n.lon, n.lat) for n in q]), {n.ref for n in q}, o.tags["highway"], o.tags.get("oneway") == "yes")
     slips = {i: w for i, w in slips.items() if w[2] == "trunk_link" and w[3]}
     known = set().union(*(w[1] for w in main.values()))
@@ -153,7 +158,7 @@ def main():
             n += 1
     for i in also:
         w = ways[i]
-        c = w[1]["highway"]
+        c = w[1]["highway"].replace("primary", "trunk")
         ways[i] = (i, w[1] | {"highway": c.replace("trunk", "motorway"), "_class": c, "shoulder": "yes" if w[1].get("shoulder") in ("yes", "right", "both") else "no"}, *w[2:])
     for i in a.slips:
         w = ways[i]

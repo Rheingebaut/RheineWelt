@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { beforeAll, expect, it } from 'vitest';
 import { LENGTH, part, type Part, type PartId } from '../../src/traffic/stock/parts';
+import { facePlate } from '../../src/traffic/stock/view';
 import { foldShape, folds, seatsBehind, takeTrams, tramFile, tramLevel, tramShape, type TramLevel } from '../../src/traffic/stock/tram-models';
 
 const BODIES: PartId[] = ['low_head', 'low_short', 'low_mid', 'low_long', 'low_tail', 'new_head', 'new_short', 'new_long', 'old_front', 'old_middle', 'old_rear'];
@@ -54,6 +55,17 @@ it('seats people inside the walls, one driver in a front body', () => {
     expect(seats.filter((s) => s.driver).length, id).toBeLessThanOrEqual(1);
   }
   expect(seatsBehind(put('low_head'), new THREE.Vector3(10, 1.7, 0))!.some((s) => s.driver)).toBe(true);
+});
+
+it('has a place for the fleet number on the face of every first body', () => {
+  for (const id of ['low_head', 'new_head', 'old_front'] as const) for (const level of ['near', 'mid'] as const) {
+    const plate = facePlate(tramShape(id, level).paint!, LENGTH[id])!;
+    plate.computeBoundingBox();
+    const { min, max } = plate.boundingBox!;
+    console.log(id, level, min.z.toFixed(3), LENGTH[id] / 2);
+    expect(max.z - min.z).toBeLessThan(0.001);
+    expect(Math.abs(min.z + LENGTH[id] / 2), `${id} ${level}`).toBeLessThan(0.5);
+  }
 });
 
 it('spreads the folds between two bodies that stand at an angle', () => {

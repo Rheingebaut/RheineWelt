@@ -11,11 +11,11 @@ of the two ends of a slip road that forks, when only this end leads nowhere. For
 
 | | go on | closed | spared | no room |
 |---|---|---|---|---|
-| exits | 225 | 79 | 0 | 4 |
-| entries | 255 | 62 | 0 | 1 |
-| carriageways | - | 20 | 0 | 0 |
+| exits | 242 | 85 | 0 | 3 |
+| entries | 277 | 65 | 0 | 1 |
+| carriageways | - | 24 | 1 | 0 |
 
-161 closures stand in the world. An exit is closed behind the point where its lane has left the carriageway, an entry at the same place at its
+174 closures stand in the world. An exit is closed behind the point where its lane has left the carriageway, an entry at the same place at its
 end on the motorway, where one could turn into it the wrong way. A carriageway is closed from edge to edge at the last junction from which one gets back into a network: beacons lead
 all lanes into that exit, and boards tell it 800, 400 and 200 m before.
 
@@ -28,14 +28,18 @@ all lanes into that exit, and boards tell it 800, 400 and 200 m before.
 | A 3 | (272, -21472) | w256202022 | carriageway | 2597 m at the edge of the world | closed |
 | A 3 | (9010, 12046) | w126500248 | carriageway | 2037 m at the edge of the world | closed |
 | A 44 | (-15326, -15998) | w285028319 | carriageway | 1714 m at the edge of the world | closed |
-| A 46 | (15728, -8366) | w9831614 | carriageway | 1356 m at the edge of the world | closed |
+| A 44 | (11584, -21327) | w310940710 | carriageway | 2159 m at the edge of the world | closed |
+| A 46 | (-4250, -4612) | w327576803 | carriageway | 2323 m at the edge of the world | closed |
+| A 46 | (3682, -4303) | w25682219 | carriageway | 684 m at the edge of the world | closed |
 | A 52 | (-17205, -9919) | w161276037 | carriageway | 801 m at the edge of the world | closed |
 | A 52 | (-4179, -14309) | w26481956 | carriageway | 2091 m at the edge of the world | closed |
 | A 52 | (-739, -21155) | w4486478 | carriageway | 1722 m at the edge of the world | closed |
 | A 57 | (-15864, -15260) | w285028337 | carriageway | 1758 m at the edge of the world | closed |
 | A 57 | (684, 16977) | w31415356 | carriageway | 1291 m at the edge of the world | closed |
+| A 59 | (-7009, -22614) | w259701147 | carriageway | 945 m at the edge of the world | closed |
+| A 59 | (3154, 4412) | w327576813 | carriageway | 1465 m at the edge of the world | closed |
+| A 524 | (-8189, -22406) | w9223285 | carriageway | 312 m at the edge of the world | closed |
 | B 1 | (-10081, -5449) | w159901575 | carriageway | 2235 m at the edge of the world | closed |
-| B 8 | (-7806, -13108) | w290483835 | carriageway | 951 m at the edge of the world | closed |
 | B 8 | (8414, 10951) | w771624608 | carriageway | 1413 m at the edge of the world | closed |
 | Chorweiler Zubringer | (74, 16626) | w887786632 | carriageway | 994 m at the edge of the world | closed |
 | Chorweiler Zubringer | (221, 16116) | w328974183 | carriageway | 364 m at the edge of the world | closed |
@@ -43,6 +47,7 @@ all lanes into that exit, and boards tell it 800, 400 and 200 m before.
 | Industriestraße | (4976, 14868) | w219591819 | carriageway | 136 m at the edge of the world | closed |
 | L 70 | (17310, -8528) | w6003462 | carriageway | 262 m as a stub | closed |
 | L 74 | (16062, -8372) | w31645839 | carriageway | 996 m at the edge of the world | closed |
+| L 293 | (-2271, -1859) | w26991609 | carriageway | 277 m at the edge of the world | open, though it leads nowhere: the race speedtrap-muenchener-strasse drives there |
 
 ## Exits that lead nowhere
 
@@ -58,8 +63,6 @@ all lanes into that exit, and boards tell it 800, 400 and 200 m before.
 | A 1 | (26712, -11838) | w51860994 | slip road | 60 m as a stub | closed |
 | A 1 | (27915, -15955) | w1293591442 | slip road | 2221 m at the edge of the world | closed |
 | A 3 | (-512, -22012) | w128168581 | arm of a slip road | 3738 m at the edge of the world | closed |
-| A 3 | (-462, -21573) | w176781327 | arm of a slip road | 588 m at the edge of the world | closed |
-| A 3 | (-266, -21813) | w173271139 | arm of a slip road | 885 m at the edge of the world | closed |
 | A 3 | (49, -21717) | w147469300 | arm of a slip road | 3244 m at the edge of the world | closed |
 | A 3 | (2189, -18976) | w580226919 | slip road | 71 m as a stub | closed |
 | A 3 | (6385, -680) | w23234189 | slip road | 86 m as a stub | closed |
@@ -73,12 +76,18 @@ all lanes into that exit, and boards tell it 800, 400 and 200 m before.
 | A 44 | (-15430, -15985) | w150930570 | arm of a slip road | 1279 m at the edge of the world | closed |
 | A 44 | (-6184, -13999) | w5061462 | arm of a slip road | 552 m as a stub | closed |
 | A 44 | (-6095, -14160) | w24547326 | arm of a slip road | 772 m as a stub | closed |
+| A 44 | (12213, -21623) | w22968047 | arm of a slip road | 1453 m at the edge of the world | closed |
 | A 46 | (-14151, -3038) | w38709923 | slip road | 1381 m at the edge of the world | closed |
 | A 46 | (-13875, -3294) | w224108023 | slip road up from a street | 1199 m at the edge of the world | closed |
+| A 46 | (-4113, -4583) | w18726123 | slip road up from a street | 2187 m at the edge of the world | closed |
+| A 46 | (-3659, -4493) | w33390639 | slip road up from a street | 1719 m at the edge of the world | closed |
+| A 46 | (-3652, -4463) | w525197428 | slip road up from a street | 1727 m at the edge of the world | closed |
+| A 46 | (-2061, -4178) | w10153525 | slip road | 72 m at the edge of the world | closed |
+| A 46 | (3214, -4404) | w15090642 | slip road up from a street | 334 m at the edge of the world | closed |
+| A 46 | (3433, -4402) | w25702578 | arm of a slip road | 600 m at the edge of the world | closed |
 | A 46 | (7349, -4990) | w39243603 | arm of a slip road | 137 m as a stub | closed |
 | A 46 | (7526, -4977) | w668069909 | slip road up from a street | 76 m as a stub | closed |
 | A 46 | (7543, -5008) | w123491177 | slip road up from a street | 91 m as a stub | closed |
-| A 46 | (16029, -9807) | w34132313 | arm of a slip road | 37 m at the edge of the world | closed |
 | A 46 | (24355, -15220) | w115754649 | slip road | 70 m as a stub | closed |
 | A 46 | (24618, -15335) | w115754652 | slip road | 45 m as a stub | closed |
 | A 46 | (26023, -16429) | w109440576 | slip road | 72 m as a stub | closed |
@@ -90,7 +99,6 @@ all lanes into that exit, and boards tell it 800, 400 and 200 m before.
 | A 52 | (-4639, -13740) | w85948453 | slip road up from a street | 1644 m at the edge of the world | closed |
 | A 52 | (-4494, -13860) | w30671025 | arm of a slip road | 1533 m at the edge of the world | closed |
 | A 52 | (-4122, -15310) | w1000320574 | slip road | 73 m as a stub | closed |
-| A 52 | (-647, -21282) | w246622853 | arm of a slip road | 919 m at the edge of the world | closed |
 | A 52 | (-379, -21624) | w246624321 | arm of a slip road | 3423 m at the edge of the world | closed |
 | A 52 | (-264, -21692) | w85973849 | arm of a slip road | 2551 m at the edge of the world | closed |
 | A 57 | (-15814, -15922) | w8161837 | arm of a slip road | 1090 m at the edge of the world | closed |
@@ -103,33 +111,35 @@ all lanes into that exit, and boards tell it 800, 400 and 200 m before.
 | A 57 | (-1524, 14385) | w914154088 | slip road | 97 m as a stub | closed |
 | A 57 | (770, 17104) | w152263984 | arm of a slip road | 1229 m at the edge of the world | closed |
 | A 57 | (1021, 17438) | w4008378 | arm of a slip road | 725 m at the edge of the world | closed |
+| A 59 | (3118, 4087) | w26173989 | slip road up from a street | 1506 m at the edge of the world | closed |
+| A 59 | (3171, 4083) | w5496010 | slip road up from a street | 1475 m at the edge of the world | closed |
 | A 59 | (4185, 8079) | w129521405 | arm of a slip road | 501 m at the edge of the world | closed |
+| A 524 | (-6769, -22473) | w233209554 | arm of a slip road | 1114 m at the edge of the world | closed |
+| A 535 | (12679, -21592) | w28558379 | slip road | 1267 m at the edge of the world | closed |
+| A 535 | (14121, -16009) | w37452855 | arm of a slip road | 146 m at the edge of the world | closed |
+| A 535 | (15826, -9866) | w24598732 | arm of a slip road | 617 m at the edge of the world | closed |
 | B 1 | (-10989, -3609) | w4644399 | slip road | 15 m at the edge of the world | not closed, no room: its lane never gets clear of the carriageway (0 m) |
 | B 1 | (-10989, -3609) | w23244888 | slip road | 22 m at the edge of the world | closed |
 | B 1 | (-10556, -5434) | w158027429 | slip road up from a street | 1968 m at the edge of the world | closed |
 | B 1 | (-10486, -5426) | w425060687 | slip road up from a street | 1920 m at the edge of the world | closed |
 | B 1 | (-6933, -7426) | w145191598 | arm of a slip road | 57 m at something that stands across the road | closed |
-| B 8 | (-7888, -13450) | w133539098 | arm of a slip road | 605 m at the edge of the world | closed |
-| B 8 | (-7842, -13461) | w135385382 | slip road up from a street | 635 m at the edge of the world | closed |
 | B 8 | (-7601, -12700) | w7977870 | slip road | 202 m at something that stands across the road | closed |
 | B 8 | (7809, 12869) | w91104333 | slip road up from a street | 800 m as a stub | closed |
 | B 8 | (7873, 12875) | w531395444 | arm of a slip road | 749 m as a stub | closed |
 | B 8 | (7884, 13231) | w13787496 | slip road | 373 m as a stub | closed |
 | B 8 | (8006, 13016) | w27005823 | arm of a slip road | 647 m at the edge of the world | closed |
 | B 8 | (8043, 12843) | w25091465 | slip road | 207 m as a stub | closed |
+| B 288 | (-8085, -22494) | w39837641 | slip road up from a street | 472 m at the edge of the world | closed |
+| B 288 | (-8085, -22465) | w1006377203 | slip road up from a street | 461 m at the edge of the world | closed |
 | expressway | (-12704, -2994) | w91938426 | arm of a slip road | 516 m at the edge of the world | closed |
 | expressway | (-12618, -3181) | w91731132 | arm of a slip road | 376 m at the edge of the world | not closed, no room: its lane never gets clear of the carriageway (0 m) |
-| expressway | (-276, -21821) | w128168571 | arm of a slip road | 881 m at the edge of the world | closed |
 | expressway | (-120, -22042) | w115901953 | arm of a slip road | 2021 m at the edge of the world | closed |
 | expressway | (1407, 17684) | w155444221 | arm of a slip road | 178 m at the edge of the world | closed |
 | expressway | (3984, 8041) | w205615993 | arm of a slip road | 292 m at the edge of the world | closed |
-| expressway | (15826, -9866) | w24598732 | arm of a slip road | 617 m at the edge of the world | closed |
 | Industriestraße | (4145, 14234) | w29047517 | slip road up from a street | 221 m at the edge of the world | closed |
 | Industriestraße | (4904, 14883) | w25402347 | arm of a slip road | 166 m at the edge of the world | closed |
-| L 74 | (15948, -9331) | w10069516 | arm of a slip road | 682 m at the edge of the world | closed |
 | L 288 | (8682, 11094) | w4662300 | slip road | 1108 m at the edge of the world | closed |
 | L 293 | (-4716, -3224) | w149128044 | slip road up from a street | 29 m as a stub | closed |
-| L 293 | (-1148, -1798) | w118071168 | arm of a slip road | 8 m at something that stands across the road | not closed, no room: the world ends where the lane begins |
 | Rheinalleetunnel | (-9159, -9007) | w143653939 | slip road | 303 m at something that stands across the road | closed |
 
 ## Entries that come from nowhere
@@ -147,7 +157,6 @@ all lanes into that exit, and boards tell it 800, 400 and 200 m before.
 | A 1 | (28192, -16862) | w862372009 | arm of a slip road | 1183 m at the edge of the world | closed |
 | A 1 | (28724, -17351) | w239186304 | arm of a slip road | 316 m at the edge of the world | closed |
 | A 3 | (-751, -22212) | w115901953 | slip road | 1321 m at the edge of the world | closed |
-| A 3 | (-534, -21428) | w4298430 | arm of a slip road | 877 m at the edge of the world | closed |
 | A 3 | (-262, -21876) | w152010468 | slip road | 1198 m at the edge of the world | closed |
 | A 3 | (1861, -19405) | w580227111 | slip road | 59 m as a stub | closed |
 | A 3 | (6431, -619) | w62745436 | slip road | 96 m as a stub | closed |
@@ -157,8 +166,11 @@ all lanes into that exit, and boards tell it 800, 400 and 200 m before.
 | A 3 | (9348, 12709) | w34565960 | arm of a slip road | 1300 m at the edge of the world | closed |
 | A 44 | (-16157, -15826) | w150930571 | arm of a slip road | 1331 m at the edge of the world | closed |
 | A 44 | (-15936, -15838) | w40995724 | arm of a slip road | 1087 m at the edge of the world | closed |
+| A 44 | (6613, -17776) | w218608680 | slip road | 54 m as a stub | closed |
+| A 44 | (10760, -19382) | w184857129 | arm of a slip road | 846 m at the edge of the world | closed |
+| A 44 | (12308, -21740) | w310940725 | arm of a slip road | 1282 m at the edge of the world | closed |
 | A 46 | (-13948, -3229) | w38709923 | arm of a slip road | 1088 m at the edge of the world | closed |
-| A 46 | (15875, -9317) | w473919727 | slip road | 686 m at the edge of the world | closed |
+| A 46 | (3260, -4141) | w15090641 | arm of a slip road | 287 m at the edge of the world | closed |
 | A 46 | (16028, -9700) | w24599060 | arm of a slip road | 202 m at the edge of the world | closed |
 | A 46 | (24318, -15223) | w285673069 | slip road | 56 m as a stub | closed |
 | A 46 | (24645, -15330) | w285673070 | slip road | 55 m as a stub | not closed, no room: its lane never gets clear of the carriageway (0 m) |
@@ -167,7 +179,7 @@ all lanes into that exit, and boards tell it 800, 400 and 200 m before.
 | A 46 | (28075, -17179) | w5046450 | arm of a slip road | 1166 m at the edge of the world | closed |
 | A 52 | (-4419, -13867) | w30144979 | arm of a slip road | 1580 m at the edge of the world | closed |
 | A 52 | (-4085, -15634) | w1000320571 | slip road | 174 m as a stub | closed |
-| A 52 | (-766, -21145) | w286276951 | slip road | 2673 m at the edge of the world | closed |
+| A 52 | (-662, -21316) | w29978065 | arm of a slip road | 2472 m at the edge of the world | closed |
 | A 52 | (-216, -21829) | w24615640 | arm of a slip road | 2238 m at the edge of the world | closed |
 | A 52 | (-200, -21897) | w38567137 | arm of a slip road | 788 m at the edge of the world | closed |
 | A 57 | (-15904, -15605) | w8161836 | arm of a slip road | 1195 m at the edge of the world | closed |
@@ -184,21 +196,22 @@ all lanes into that exit, and boards tell it 800, 400 and 200 m before.
 | A 57 | (-1607, 14313) | w914154092 | slip road | 68 m as a stub | closed |
 | A 57 | (1069, 17432) | w219698231 | arm of a slip road | 2930 m at the edge of the world | closed |
 | A 57 | (1228, 17705) | w9873116 | arm of a slip road | 1336 m at the edge of the world | closed |
+| A 59 | (2904, 4130) | w23737454 | arm of a slip road | 1159 m at the edge of the world | closed |
 | A 59 | (4246, 8116) | w5415109 | arm of a slip road | 285 m as a stub | closed |
+| A 524 | (-7287, -22522) | w124195727 | arm of a slip road | 1248 m at the edge of the world | closed |
 | A 524 | (-628, -21551) | w176781327 | arm of a slip road | 2328 m at the edge of the world | closed |
 | A 524 | (-355, -21745) | w128168571 | arm of a slip road | 1025 m at the edge of the world | closed |
+| A 535 | (12708, -21550) | w29191797 | slip road | 1372 m at the edge of the world | closed |
+| A 535 | (14129, -15897) | w29201478 | arm of a slip road | 159 m at the edge of the world | closed |
 | A 542 | (4383, 7896) | w5415099 | slip road | 180 m as a stub | closed |
 | B 1 | (-10467, -5422) | w54894055 | arm of a slip road | 1964 m at the edge of the world | closed |
 | B 1 | (-10418, -5409) | w7732291 | arm of a slip road | 1974 m at the edge of the world | closed |
-| B 8 | (-7954, -13434) | w5061453 | arm of a slip road | 599 m at the edge of the world | closed |
 | B 8 | (7873, 12875) | w806507313 | arm of a slip road | 609 m at the edge of the world | closed |
 | B 8 | (7898, 13239) | w175817797 | slip road | 280 m at the edge of the world | closed |
 | B 8 | (8006, 13016) | w13085015 | arm of a slip road | 563 m at the edge of the world | closed |
 | B 8 | (8049, 12814) | w349652280 | slip road | 237 m as a stub | closed |
-| L 74 | (15907, -9338) | w473919728 | slip road | 671 m at the edge of the world | closed |
 | L 288 | (8915, 11090) | w350069152 | arm of a slip road | 86 m at the edge of the world | closed |
 | L 288 | (8964, 11165) | w119004059 | slip road | 38 m at the edge of the world | closed |
-| L 293 | (-824, -1715) | w118071174 | slip road | 401 m at something that stands across the road | closed |
 
 ## Exits that go on
 
@@ -264,6 +277,14 @@ all lanes into that exit, and boards tell it 800, 400 and 200 m before.
 | A 44 | (1634, -15675) | w29378669 | slip road | 402 m  | goes on |
 | A 44 | (2082, -15948) | w521994019 | slip road | 898 m  | goes on |
 | A 44 | (2082, -15948) | w29375536 | slip road | 544 m  | goes on |
+| A 44 | (2800, -16276) | w60621033 | slip road | 605 m  | goes on |
+| A 44 | (6777, -17844) | w316936289 | slip road | 393 m  | goes on |
+| A 44 | (10576, -19215) | w60096801 | slip road | 348 m  | goes on |
+| A 44 | (10600, -19551) | w60096571 | slip road | 300 m  | goes on |
+| A 44 | (11439, -21046) | w185538606 | slip road | 335 m  | goes on |
+| A 44 | (11584, -21327) | w185538603 | slip road | 1226 m  | goes on |
+| A 44 | (12526, -21851) | w310940692 | slip road | 1122 m  | goes on |
+| A 44 | (12977, -22212) | w185538596 | slip road | 913 m  | goes on |
 | A 46 | (-14151, -3038) | w4500333 | slip road | 972 m  | goes on |
 | A 46 | (-7614, -931) | w93248579 | slip road | 1293 m  | goes on |
 | A 46 | (-7614, -931) | w93248587 | slip road | 1008 m  | goes on |
@@ -274,11 +295,6 @@ all lanes into that exit, and boards tell it 800, 400 and 200 m before.
 | A 46 | (-4250, -4612) | w10421794 | slip road | 284 m  | goes on |
 | A 46 | (-3856, -4570) | w268767800 | slip road | 494 m  | goes on |
 | A 46 | (-3290, -4414) | w23441484 | slip road | 434 m  | goes on |
-| A 46 | (-2061, -4178) | w10153525 | slip road | 204 m  | goes on |
-| A 46 | (-1711, -4159) | w10153417 | slip road | 227 m  | goes on |
-| A 46 | (-727, -4159) | w23442170 | slip road | 358 m  | goes on |
-| A 46 | (-88, -4113) | w990073681 | slip road | 694 m  | goes on |
-| A 46 | (758, -4098) | w4912489 | slip road | 1536 m  | goes on |
 | A 46 | (3030, -4239) | w15090641 | slip road | 426 m  | goes on |
 | A 46 | (3682, -4303) | w143393581 | slip road | 439 m  | goes on |
 | A 46 | (4633, -4374) | w227994571 | slip road | 810 m  | goes on |
@@ -288,7 +304,7 @@ all lanes into that exit, and boards tell it 800, 400 and 200 m before.
 | A 46 | (11980, -5770) | w9724683 | slip road | 174 m  | goes on |
 | A 46 | (12138, -5778) | w26290495 | slip road | 236 m  | goes on |
 | A 46 | (15414, -7870) | w119259772 | slip road | 1292 m  | goes on |
-| A 46 | (15728, -8366) | w924538521 | slip road | 1714 m  | goes on |
+| A 46 | (15728, -8366) | w924538521 | slip road | 1859 m  | goes on |
 | A 46 | (15858, -8961) | w119259778 | slip road | 230 m  | goes on |
 | A 46 | (16114, -9889) | w24561282 | slip road | 637 m  | goes on |
 | A 46 | (16810, -10408) | w5192232 | slip road | 296 m  | goes on |
@@ -342,12 +358,10 @@ all lanes into that exit, and boards tell it 800, 400 and 200 m before.
 | A 57 | (221, 16116) | w23450700 | slip road | 122 m  | goes on |
 | A 57 | (275, 16418) | w452272921 | slip road | 106 m  | goes on |
 | A 57 | (684, 16977) | w5367056 | slip road | 1281 m  | goes on |
-| A 59 | (167, -4061) | w141224727 | slip road | 1253 m  | goes on |
-| A 59 | (330, -3710) | w4912432 | slip road | 895 m  | goes on |
-| A 59 | (1108, -2672) | w24432081 | slip road | 384 m  | goes on |
-| A 59 | (1146, -2583) | w23558418 | slip road | 434 m  | goes on |
-| A 59 | (1505, -10) | w22338104 | slip road | 770 m  | goes on |
-| A 59 | (1549, 171) | w5496012 | slip road | 364 m  | goes on |
+| A 59 | (-7220, -22271) | w124195736 | slip road | 775 m  | goes on |
+| A 59 | (-7165, -22391) | w124195735 | slip road | 697 m  | goes on |
+| A 59 | (-7009, -22614) | w124195737 | slip road | 871 m  | goes on |
+| A 59 | (-6912, -22787) | w124195727 | slip road | 729 m  | goes on |
 | A 59 | (2962, 3797) | w5496005 | slip road | 378 m  | goes on |
 | A 59 | (3154, 4412) | w151644590 | slip road | 364 m  | goes on |
 | A 59 | (3813, 6055) | w8598072 | slip road | 628 m  | goes on |
@@ -360,8 +374,27 @@ all lanes into that exit, and boards tell it 800, 400 and 200 m before.
 | A 59 | (6209, 13099) | w6585449 | slip road | 1015 m  | goes on |
 | A 59 | (6426, 13286) | w8441264 | slip road | 79 m  | goes on |
 | A 59 | (6426, 13286) | w208308897 | slip road | 56 m  | goes on |
+| A 524 | (-8381, -22371) | w721697884 | slip road | 342 m  | goes on |
+| A 524 | (-8189, -22406) | w121152590 | slip road | 305 m  | goes on |
+| A 524 | (-7635, -22456) | w124195725 | slip road | 803 m  | goes on |
+| A 524 | (-6569, -22394) | w328735277 | slip road | 589 m  | goes on |
+| A 524 | (-5469, -22343) | w31292220 | slip road | 217 m  | goes on |
+| A 524 | (-4797, -22351) | w19745213 | slip road | 568 m  | goes on |
+| A 524 | (-2620, -21983) | w223893457 | slip road | 308 m  | goes on |
+| A 524 | (-2450, -21980) | w4309009 | slip road | 364 m  | goes on |
 | A 524 | (-754, -21584) | w61111927 | slip road | 1507 m  | goes on |
 | A 524 | (-754, -21584) | w61111928 | slip road | 524 m  | goes on |
+| A 535 | (12679, -21592) | w310940676 | slip road | 1480 m  | goes on |
+| A 535 | (13717, -20444) | w29196815 | slip road | 209 m  | goes on |
+| A 535 | (13843, -20320) | w185538611 | slip road | 278 m  | goes on |
+| A 535 | (14177, -16227) | w185538620 | slip road | 629 m  | goes on |
+| A 535 | (14269, -15529) | w185538623 | slip road | 847 m  | goes on |
+| A 535 | (14450, -18353) | w185538618 | slip road | 406 m  | goes on |
+| A 535 | (14655, -17731) | w185538615 | slip road | 333 m  | goes on |
+| A 535 | (15544, -11072) | w24586628 | slip road | 288 m  | goes on |
+| A 535 | (15606, -10930) | w9222343 | slip road | 182 m  | goes on |
+| A 535 | (15815, -10010) | w285707946 | slip road | 681 m  | goes on |
+| A 535 | (15815, -10010) | w1361281970 | slip road | 696 m  | goes on |
 | A 542 | (4545, 7739) | w60696839 | slip road | 714 m  | goes on |
 | A 542 | (5540, 6832) | w24434487 | slip road | 366 m  | goes on |
 | A 542 | (5749, 6636) | w6294298 | slip road | 324 m  | goes on |
@@ -384,15 +417,17 @@ all lanes into that exit, and boards tell it 800, 400 and 200 m before.
 | B 7 | (-8085, -10100) | w143258483 | slip road | 289 m  | goes on |
 | B 8 | (-8042, -13713) | w7978395 | slip road | 317 m  | goes on |
 | B 8 | (-7806, -13108) | w7978397 | slip road | 356 m  | goes on |
+| B 8 | (-7630, -21116) | w124192254 | slip road | 497 m  | goes on |
+| B 8 | (-7598, -20632) | w124192596 | slip road | 230 m  | goes on |
 | B 8 | (-7148, -11950) | w32011182 | slip road | 550 m  | goes on |
+| B 8 | (-6894, -18802) | w34341727 | slip road | 278 m  | goes on |
+| B 8 | (-6638, -18467) | w35221477 | slip road | 263 m  | goes on |
+| B 8 | (-6133, -17471) | w235352861 | slip road | 251 m  | goes on |
+| B 8 | (-6113, -17375) | w246777274 | slip road | 245 m  | goes on |
 | B 8 | (7915, 13064) | w13085015 | slip road | 422 m  | goes on |
 | B 8 | (8000, 12877) | w91107250 | slip road | 337 m  | goes on |
 | B 8 | (8414, 10951) | w175815867 | slip road | 571 m  | goes on |
 | B 8 | (8419, 10940) | w175815866 | slip road | 558 m  | goes on |
-| B 228 | (966, -468) | w18358318 | slip road | 215 m  | goes on |
-| B 228 | (1293, -59) | w18729075 | slip road | 487 m  | goes on |
-| B 228 | (1412, 4) | w55477397 | slip road | 388 m  | goes on |
-| B 228 | (1422, -3) | w28720074 | slip road | 399 m  | goes on |
 | Brüsseler Straße | (-9267, -9210) | w191803989 | slip road | 393 m  | goes on |
 | Chorweiler Zubringer | (292, 16507) | w80914882 | slip road | 176 m  | goes on |
 | Industriestraße | (4032, 14274) | w4291878 | slip road | 319 m  | goes on |
@@ -402,18 +437,13 @@ all lanes into that exit, and boards tell it 800, 400 and 200 m before.
 | Industriestraße | (4768, 14530) | w498404678 | slip road | 916 m  | goes on |
 | Industriestraße | (4880, 14643) | w4291899 | slip road | 852 m  | goes on |
 | Industriestraße | (4976, 14868) | w24678455 | slip road | 188 m  | goes on |
-| L 74 | (15909, -8928) | w24838055 | slip road | 1088 m  | goes on |
+| L 74 | (15909, -8928) | w24838055 | slip road | 1233 m  | goes on |
 | L 74 | (16062, -8372) | w18665949 | slip road | 633 m  | goes on |
 | L 293 | (-6353, -4748) | w1511658300 | slip road | 1025 m  | goes on |
 | L 293 | (-5545, -4245) | w327576841 | slip road | 708 m  | goes on |
 | L 293 | (-4623, -3340) | w267416779 | slip road | 151 m  | goes on |
 | L 293 | (-4501, -3236) | w18710295 | slip road | 234 m  | goes on |
 | L 293 | (-2271, -1859) | w26516496 | slip road | 220 m  | goes on |
-| L 293 | (-1556, -1849) | w20174647 | slip road | 326 m  | goes on |
-| L 293 | (-799, -1725) | w28884644 | slip road | 880 m  | goes on |
-| L 293 | (65, -1640) | w5496973 | slip road | 212 m  | goes on |
-| L 293 | (415, -1440) | w5496398 | slip road | 258 m  | goes on |
-| L 293 | (783, -764) | w5778065 | slip road | 362 m  | goes on |
 | L 417 | (23018, -8852) | w473350998 | slip road | 62 m  | goes on |
 | L 418 | (16573, -8270) | w31645843 | slip road | 1408 m  | goes on |
 | L 418 | (16573, -8270) | w9875573 | slip road | 727 m  | goes on |
@@ -463,7 +493,8 @@ all lanes into that exit, and boards tell it 800, 400 and 200 m before.
 | A 3 | (-159, -21835) | w4298357 | slip road | 1246 m  | goes on |
 | A 3 | (71, -21645) | w29207203 | slip road | 1080 m  | goes on |
 | A 3 | (2347, -16115) | w29378252 | slip road | 898 m  | goes on |
-| A 3 | (2398, -15625) | w579984196 | slip road | 544 m  | goes on |
+| A 3 | (2360, -16484) | w322472868 | slip road | 605 m  | goes on |
+| A 3 | (2398, -15625) | w579984196 | slip road | 2008 m  | goes on |
 | A 3 | (3113, -9054) | w62745355 | slip road | 93 m  | goes on |
 | A 3 | (3133, -9529) | w683222520 | slip road | 120 m  | goes on |
 | A 3 | (3446, -11439) | w29372358 | slip road | 415 m  | goes on |
@@ -507,6 +538,13 @@ all lanes into that exit, and boards tell it 800, 400 and 200 m before.
 | A 44 | (1765, -15806) | w40696980 | slip road | 1574 m  | goes on |
 | A 44 | (1821, -15802) | w29378671 | slip road | 329 m  | goes on |
 | A 44 | (2176, -16021) | w579984194 | slip road | 1108 m  | goes on |
+| A 44 | (2828, -16276) | w60621175 | slip road | 983 m  | goes on |
+| A 44 | (6724, -17806) | w507182343 | slip road | 357 m  | goes on |
+| A 44 | (10575, -19323) | w60096813 | slip road | 276 m  | goes on |
+| A 44 | (10640, -19598) | w23841850 | slip road | 297 m  | goes on |
+| A 44 | (11561, -21330) | w310940656 | slip road | 1480 m  | goes on |
+| A 44 | (12538, -21835) | w310940689 | slip road | 1054 m  | goes on |
+| A 44 | (12958, -22170) | w142158923 | slip road | 744 m  | goes on |
 | A 46 | (-14024, -3171) | w110264659 | slip road | 194 m  | goes on |
 | A 46 | (-13999, -3433) | w59018705 | slip road | 673 m  | goes on |
 | A 46 | (-13999, -3433) | w278719800 | slip road | 585 m  | goes on |
@@ -520,13 +558,6 @@ all lanes into that exit, and boards tell it 800, 400 and 200 m before.
 | A 46 | (-4354, -4642) | w27097484 | slip road | 507 m  | goes on |
 | A 46 | (-3799, -4547) | w23441339 | slip road | 319 m  | goes on |
 | A 46 | (-3239, -4374) | w23441485 | slip road | 440 m  | goes on |
-| A 46 | (-1923, -4180) | w203422490 | slip road | 243 m  | goes on |
-| A 46 | (-1896, -4160) | w166627339 | slip road | 228 m  | goes on |
-| A 46 | (-655, -4168) | w166961854 | slip road | 247 m  | goes on |
-| A 46 | (-509, -4156) | w110447985 | slip road | 1069 m  | goes on |
-| A 46 | (317, -4088) | w110447986 | slip road | 852 m  | goes on |
-| A 46 | (892, -4087) | w989297806 | slip road | 895 m  | goes on |
-| A 46 | (2941, -4250) | w15090642 | slip road | 395 m  | goes on |
 | A 46 | (3274, -4257) | w23804663 | slip road | 360 m  | goes on |
 | A 46 | (3414, -4283) | w25702578 | slip road | 367 m  | goes on |
 | A 46 | (3661, -4285) | w8403244 | slip road | 301 m  | goes on |
@@ -540,6 +571,7 @@ all lanes into that exit, and boards tell it 800, 400 and 200 m before.
 | A 46 | (12395, -5885) | w28377594 | slip road | 282 m  | goes on |
 | A 46 | (15357, -7828) | w10237526 | slip road | 1408 m  | goes on |
 | A 46 | (15846, -8684) | w102834929 | slip road | 269 m  | goes on |
+| A 46 | (15875, -9317) | w473919727 | slip road | 696 m  | goes on |
 | A 46 | (16063, -9793) | w37121964 | slip road | 1510 m  | goes on |
 | A 46 | (16733, -10327) | w9778581 | slip road | 366 m  | goes on |
 | A 46 | (16930, -10693) | w6054887 | slip road | 295 m  | goes on |
@@ -566,6 +598,7 @@ all lanes into that exit, and boards tell it 800, 400 and 200 m before.
 | A 52 | (-3815, -16586) | w6193571 | slip road | 1936 m  | goes on |
 | A 52 | (-2082, -19111) | w286671902 | slip road | 283 m  | goes on |
 | A 52 | (-1982, -19162) | w286671903 | slip road | 395 m  | goes on |
+| A 52 | (-766, -21145) | w286276951 | slip road | 1525 m  | goes on |
 | A 52 | (-300, -21757) | w152010477 | slip road | 1045 m  | goes on |
 | A 52 | (12, -22131) | w240382841 | slip road | 1469 m  | goes on |
 | A 57 | (-15903, -15491) | w150930566 | slip road | 974 m  | goes on |
@@ -597,11 +630,10 @@ all lanes into that exit, and boards tell it 800, 400 and 200 m before.
 | A 57 | (646, 16904) | w160130828 | slip road | 977 m  | goes on |
 | A 57 | (872, 17200) | w5367060 | slip road | 1015 m  | goes on |
 | A 57 | (1402, 17911) | w159182255 | slip road | 1181 m  | goes on |
-| A 59 | (121, -4063) | w141224728 | slip road | 891 m  | goes on |
-| A 59 | (358, -3604) | w961053473 | slip road | 694 m  | goes on |
-| A 59 | (1156, -2367) | w166961849 | slip road | 305 m  | goes on |
-| A 59 | (1511, -124) | w511515464 | slip road | 292 m  | goes on |
-| A 59 | (1578, 312) | w18729075 | slip road | 487 m  | goes on |
+| A 59 | (-7250, -22236) | w124195728 | slip road | 552 m  | goes on |
+| A 59 | (-7134, -22420) | w124195733 | slip road | 998 m  | goes on |
+| A 59 | (-7031, -22599) | w124195729 | slip road | 871 m  | goes on |
+| A 59 | (-6898, -22786) | w233209554 | slip road | 589 m  | goes on |
 | A 59 | (3009, 4029) | w34083950 | slip road | 621 m  | goes on |
 | A 59 | (3067, 4190) | w5496010 | slip road | 249 m  | goes on |
 | A 59 | (3836, 6280) | w5412816 | slip road | 628 m  | goes on |
@@ -613,8 +645,28 @@ all lanes into that exit, and boards tell it 800, 400 and 200 m before.
 | A 59 | (5906, 12697) | w208308893 | slip road | 1711 m  | goes on |
 | A 59 | (6311, 13251) | w22616358 | slip road | 1857 m  | goes on |
 | A 59 | (6477, 13263) | w208308897 | slip road | 56 m  | goes on |
+| A 524 | (-8349, -22387) | w234073731 | slip road | 310 m  | goes on |
+| A 524 | (-8226, -22387) | w234073730 | slip road | 329 m  | goes on |
+| A 524 | (-7532, -22483) | w328735278 | slip road | 729 m  | goes on |
+| A 524 | (-6835, -22462) | w225006158 | slip road | 803 m  | goes on |
+| A 524 | (-6519, -22362) | w328735275 | slip road | 775 m  | goes on |
+| A 524 | (-5018, -22379) | w9812657 | slip road | 249 m  | goes on |
+| A 524 | (-5017, -22391) | w5032306 | slip road | 528 m  | goes on |
+| A 524 | (-2710, -22005) | w4278161 | slip road | 359 m  | goes on |
+| A 524 | (-2385, -21960) | w4309003 | slip road | 350 m  | goes on |
 | A 524 | (-783, -21614) | w234748204 | slip road | 1557 m  | goes on |
 | A 524 | (-783, -21614) | w4838155 | slip road | 835 m  | goes on |
+| A 535 | (12708, -21550) | w310940695 | slip road | 1182 m  | goes on |
+| A 535 | (13708, -20476) | w310940770 | slip road | 227 m  | goes on |
+| A 535 | (13843, -20302) | w310940772 | slip road | 201 m  | goes on |
+| A 535 | (14211, -16360) | w310940810 | slip road | 384 m  | goes on |
+| A 535 | (14226, -15625) | w310940807 | slip road | 629 m  | goes on |
+| A 535 | (14579, -18001) | w310940811 | slip road | 248 m  | goes on |
+| A 535 | (14658, -17537) | w310940808 | slip road | 457 m  | goes on |
+| A 535 | (15457, -11349) | w118377123 | slip road | 312 m  | goes on |
+| A 535 | (15595, -10927) | w9222131 | slip road | 271 m  | goes on |
+| A 535 | (15811, -10144) | w34132313 | slip road | 620 m  | goes on |
+| A 535 | (15811, -10144) | w9622203 | slip road | 1859 m  | goes on |
 | A 542 | (4383, 7896) | w245107630 | slip road | 597 m  | goes on |
 | A 542 | (5553, 6802) | w947447364 | slip road | 385 m  | goes on |
 | A 542 | (5776, 6631) | w1262651091 | slip road | 339 m  | goes on |
@@ -638,17 +690,20 @@ all lanes into that exit, and boards tell it 800, 400 and 200 m before.
 | B 7 | (-8111, -10067) | w157966362 | slip road | 320 m  | goes on |
 | B 8 | (-8117, -13947) | w290483846 | slip road | 903 m  | goes on |
 | B 8 | (-7811, -13077) | w290483850 | slip road | 680 m  | goes on |
+| B 8 | (-7610, -21083) | w124192253 | slip road | 216 m  | goes on |
+| B 8 | (-7609, -20623) | w35221466 | slip road | 497 m  | goes on |
 | B 8 | (-7561, -12647) | w7977868 | slip road | 216 m  | goes on |
 | B 8 | (-7320, -12443) | w40926862 | slip road | 550 m  | goes on |
 | B 8 | (-7167, -12062) | w4807408 | slip road | 285 m  | goes on |
+| B 8 | (-6816, -18668) | w114440346 | slip road | 248 m  | goes on |
+| B 8 | (-6746, -18590) | w114440349 | slip road | 237 m  | goes on |
+| B 8 | (-6125, -17317) | w235352860 | slip road | 226 m  | goes on |
+| B 8 | (-6122, -17486) | w232146779 | slip road | 251 m  | goes on |
 | B 8 | (7908, 13035) | w197767689 | slip road | 229 m  | goes on |
 | B 8 | (7967, 12941) | w27005823 | slip road | 594 m  | goes on |
 | B 8 | (8414, 10951) | w49164854 | slip road | 605 m  | goes on |
 | B 8 | (8419, 10940) | w175815867 | slip road | 617 m  | goes on |
 | B 8 | (8440, 10971) | w35554627 | slip road | 619 m  | goes on |
-| B 228 | (962, -512) | w6277590 | slip road | 253 m  | goes on |
-| B 228 | (1412, 4) | w28720074 | slip road | 382 m  | goes on |
-| B 228 | (1422, -3) | w55477396 | slip road | 371 m  | goes on |
 | Brüsseler Straße | (-9394, -9260) | w800035687 | slip road | 459 m  | goes on |
 | Chorweiler Zubringer | (170, 16058) | w23450700 | slip road | 122 m  | goes on |
 | Chorweiler Zubringer | (220, 16327) | w452272921 | slip road | 106 m  | goes on |
@@ -660,6 +715,7 @@ all lanes into that exit, and boards tell it 800, 400 and 200 m before.
 | Industriestraße | (4879, 14662) | w25384981 | slip road | 881 m  | goes on |
 | Industriestraße | (4929, 14724) | w363777338 | slip road | 233 m  | goes on |
 | L 74 | (15905, -8597) | w473919723 | slip road | 369 m  | goes on |
+| L 74 | (15907, -9338) | w473919728 | slip road | 681 m  | goes on |
 | L 74 | (15907, -9338) | w24599302 | slip road | 637 m  | goes on |
 | L 74 | (15909, -8928) | w102834928 | slip road | 627 m  | goes on |
 | L 74 | (15958, -8539) | w24533647 | slip road | 727 m  | goes on |
@@ -672,10 +728,6 @@ all lanes into that exit, and boards tell it 800, 400 and 200 m before.
 | L 293 | (-4885, -3601) | w1512161314 | slip road | 538 m  | goes on |
 | L 293 | (-4492, -3193) | w422495259 | slip road | 239 m  | goes on |
 | L 293 | (-2341, -1860) | w259614922 | slip road | 287 m  | goes on |
-| L 293 | (-1662, -1889) | w259648589 | slip road | 880 m  | goes on |
-| L 293 | (104, -1644) | w26586287 | slip road | 320 m  | goes on |
-| L 293 | (448, -1374) | w343242456 | slip road | 224 m  | goes on |
-| L 293 | (811, -698) | w259813464 | slip road | 329 m  | goes on |
 | L 418 | (16588, -8262) | w9555558 | slip road | 1292 m  | goes on |
 | L 418 | (16588, -8262) | w24615293 | slip road | 633 m  | goes on |
 | L 418 | (19604, -7684) | w253808096 | slip road | 262 m  | goes on |

@@ -108,10 +108,24 @@ export function placeOf(world, strips, slip, way) {
     }
     return least;
   };
+  /** Would the barrier there stand on another road? One whose lanes are the slip road's own line further on is not among `others`. */
+  const onRoad = (s) => {
+    const c = course.at(s), [lo, hi] = [-c.left - bl, c.right + br];
+    return world.net.segments.some((t, i) => {
+      if (own.has(i) || !/^(motorway|trunk)/.test(t.road.class) || !(t.cost.car[0] < 100 || t.cost.car[1] < 100) || Math.hypot(t.ax - c.x, t.az - c.z) > t.len + 25) return false;
+      for (let u = 0; u <= 1; u += 0.5 / Math.max(t.len, 0.5)) {
+        const [x, z] = [t.ax + (t.bx - t.ax) * u - c.x, t.az + (t.bz - t.az) * u - c.z];
+        const [on, side] = [x * c.dx + z * c.dz, -x * c.dz + z * c.dx];
+        if (on > -1 && on < 3 && side > lo && side < hi) return true;
+      }
+      return false;
+    });
+  };
   let at = null, best = { s: 0, room: -Infinity };
   const last = Math.min(course.length - 4, 700);
   for (let s = 6; s <= last; s += 2) {
     const r = room(s);
+    if (onRoad(s)) continue;
     if (r > best.room) best = { s, room: r };
     if (r >= APART) { at = s; break; }
   }

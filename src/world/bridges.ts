@@ -195,12 +195,17 @@ export class Bridges {
     const edits = new Map<string, BridgeEdit>();
     // A tile without the file changes nothing: one missing file must not stop the whole game from loading.
     const none = (): BridgeEdit => ({ carve: [], hideRoads: [], settle: { minDrop: 1e9, radius: 0, keep: [], drops: [] } });
-    await Promise.all(entry.tiles.map(async (t) => {
-      const r = await fetch(`${base}/${t.id}/edit.json`);
-      const json = r.ok && (r.headers.get('content-type') ?? '').includes('json');
-      if (!json) console.warn(`bridges: no edit.json for tile ${t.id}`);
-      edits.set(t.id, json ? ((await r.json()) as BridgeEdit) : none());
-    }));
+    // A few at a time: asked for all at once, well over a thousand tiles make the browser refuse requests and the game fails to load.
+    const waiting = [...entry.tiles];
+    const take = async (): Promise<void> => {
+      for (let t = waiting.pop(); t; t = waiting.pop()) {
+        const r = await fetch(`${base}/${t.id}/edit.json`);
+        const json = r.ok && (r.headers.get('content-type') ?? '').includes('json');
+        if (!json) console.warn(`bridges: no edit.json for tile ${t.id}`);
+        edits.set(t.id, json ? ((await r.json()) as BridgeEdit) : none());
+      }
+    };
+    await Promise.all(Array.from({ length: 24 }, take));
     return new Bridges(base, entry, looks, edits, doors);
   }
 
