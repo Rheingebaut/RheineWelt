@@ -725,8 +725,7 @@ then can be `immutable` as a whole.
 
 ## Baked ground plans (optional)
 
-The ground plan of a tile (its class picture put in order, the drives of its garages, its streets with mended
-pavements) depends only on the map. `tools/plan.mjs` works it out at join time with the game's own code
+The ground plan of a tile (its class picture put in order and the drives of its garages) depends only on the map. `tools/plan.mjs` works it out at join time with the game's own code
 (`src/world/tiles/plan.ts`) and `tools/stable.sh` runs it before the bundles are written. Manifest entry:
 
 ```json
@@ -735,8 +734,8 @@ pavements) depends only on the map. `tools/plan.mjs` works it out at join time w
 
 - A file is packed like a bundle (below): gzip of header length, header and parts. Parts:
   `plan.json` `{ "version", "drives": [Drive] }`; `classes`, `drawn`, `angle`, `distance` (1024 × 1024 bytes each, row 0
-  north; `drawn` only where it differs from what the ground is); `roads.glb` (the mended streets, used instead of the
-  tile's own file) and `hide` (in place of `terrain_hide.bin`).
+  north; `drawn` only where it differs from what the ground is). The streets with mended pavements are not in the file
+  (they would be ten times its size): the picture worker makes them when the streets of the tile are built.
 - The game uses it when `version` is `BAKED_VERSION` (`src/world/tiles/baked.ts`, goes up whenever the same map would
   give another plan) and its switches are a player's (`realPavements`, `cleanGround`, `garageDrives` on). Otherwise,
   or when a file is missing or unreadable, the picture worker plans the tile itself as before.

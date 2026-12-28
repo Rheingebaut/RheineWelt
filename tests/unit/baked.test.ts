@@ -3,7 +3,7 @@ import { deflateSync, gzipSync } from 'node:zlib';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { sheetsOf, withSheets, type Sheet } from '../../src/world/mend/glb';
 import { BAKED_VERSION, joinParts, openPlan, planParts } from '../../src/world/tiles/baked';
-import { makePlan, planRequest } from '../../src/world/tiles/plan';
+import { makePlan, mendedStreets, planRequest } from '../../src/world/tiles/plan';
 import { grayPng } from '../../tools/png_gray.mjs';
 
 const N = 1024;
@@ -69,10 +69,11 @@ describe('a baked ground plan', () => {
       expect(made.ground[k]).toBeDefined();
       expect(Buffer.from(read.ground[k]!).equals(Buffer.from(made.ground[k]!)), k).toBe(true);
     }
-    expect(read.streets!.hide).toEqual(made.streets!.hide);
-    expect(sheetsOf(read.streets!.file, /./)).toEqual(sheetsOf(made.streets!.file, /./));
-    // the meshes that mending replaced are not carried along
-    expect(read.streets!.file.byteLength).toBeLessThan(made.streets!.file.byteLength);
+    // the streets are mended later, to the same result
+    expect(read.streets).toBeNull();
+    const later = (await mendedStreets(q))!;
+    expect(later.hide).toEqual(made.streets!.hide);
+    expect(sheetsOf(later.file, /./)).toEqual(sheetsOf(made.streets!.file, /./));
   });
 
   it('of another version is refused', async () => {

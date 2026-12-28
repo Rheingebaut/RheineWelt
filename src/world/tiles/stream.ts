@@ -1084,6 +1084,18 @@ export class TileStream {
     return p;
   }
 
+  /** The streets with their pavements mended: they come with the pictures, or are asked for where the plan was baked. */
+  private async streetsFor(t: Tile, pictures: Promise<PictureAnswer>): Promise<PictureAnswer['streets']> {
+    const p = await pictures.catch(() => null); // told by whoever waits for the pictures
+    if (!p?.unmended) return p?.streets;
+    try {
+      return (await this.ask({ url: `${this.base}/tiles/${t.id}`, surface: false, classesOnly: false, streetsOnly: true, ...this.planOf(t.t) })).streets;
+    } catch (e) {
+      console.warn(`world: the streets of tile ${t.id} stay as baked: ${e instanceof Error ? e.message : String(e)}`);
+      return undefined;
+    }
+  }
+
   /** Asks for the large files of a tile at once, so that building it does not wait for one after another. */
   private ahead(t: Tile): void {
     if (this.manifest.houses?.tiles.includes(t.id)) this.houses?.ahead(t.id);
@@ -1201,6 +1213,7 @@ export class TileStream {
       step('floor');
       times.drivable = this.laidAt.get(t.id)! - times.asked;
     }
+    const mending = this.streetsFor(t, t.floor ? Promise.resolve(t.floor.pictures) : pictures);
     const planned = this.dressing?.ready(t.id);
     this.roadside?.fetch(t.id)?.catch(() => undefined); // reported by `bring`
     const extras = Promise.all([this.weeds, this.graffiti].map((l) => l?.bring(t.id).catch((e: unknown) => console.warn(`world: no weeds or paint in ${t.id}`, e))));
@@ -1245,7 +1258,8 @@ export class TileStream {
     if (streets && files.road) {
       const shore = shoreGeometry(painted(ground, files.heights, t.data?.water ?? []), level.now ? (x, z) => level.now!.groundAt(x, z) ?? host.field.groundAt(x, z) : host.field.groundAt, { x0: t.x0, z0: t.z0, size: m.tileSize });
       streets.into = root;
-      await streets.loadTile({ id: t.id, x0: t.x0, z0: t.z0, size: m.tileSize, photo, ground, hide: p.streets?.hide ?? files.road.hide, file: p.streets?.file, openings, rails: t.data?.rails ?? [], groundAt: this.roughAt, roads: t.data?.roads, levels: files.levels, even: files.even, drives: p.drives, laid: p.laid && laidIn(p.laid, t.x0, t.z0, m.tileSize), stops: { roads: t.data?.roads ?? [], areas: t.data?.areas ?? [], points: t.data?.points ?? [], trees: files.trees, buildings: t.data?.buildings ?? [], pois: t.data?.pois } }, shore ? [{ geometry: shore, kind: 'path_gravel_edge' }] : [], leaveOut(bridges?.edit(t.id) ?? null, streetEdit(t.id)), host.field.groundAt);
+      const mended = await mending;
+      await streets.loadTile({ id: t.id, x0: t.x0, z0: t.z0, size: m.tileSize, photo, ground, hide: mended?.hide ?? files.road.hide, file: mended?.file, openings, rails: t.data?.rails ?? [], groundAt: this.roughAt, roads: t.data?.roads, levels: files.levels, even: files.even, drives: p.drives, laid: p.laid && laidIn(p.laid, t.x0, t.z0, m.tileSize), stops: { roads: t.data?.roads ?? [], areas: t.data?.areas ?? [], points: t.data?.points ?? [], trees: files.trees, buildings: t.data?.buildings ?? [], pois: t.data?.pois } }, shore ? [{ geometry: shore, kind: 'path_gravel_edge' }] : [], leaveOut(bridges?.edit(t.id) ?? null, streetEdit(t.id)), host.field.groundAt);
       streets.into = null;
       this.vegetation?.layAgain({ x0: t.x0, z0: t.z0, x1: t.x0 + m.tileSize, z1: t.z0 + m.tileSize });
       await breathe();

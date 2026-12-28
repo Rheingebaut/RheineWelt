@@ -10,7 +10,7 @@ import { painted } from '../ground-picture';
 import type { StreetFiles } from '../mend';
 import { CLASS_N, readClasses, readColours, type ReadPicture } from '../vegetation/ground-info';
 import { openPlan } from './baked';
-import { makePlan, type Plan, type PlanRequest } from './plan';
+import { makePlan, mendedStreets, type Plan, type PlanRequest } from './plan';
 
 limitFetch();
 
@@ -29,6 +29,8 @@ export interface PictureRequest extends Omit<PlanRequest, 'url'> {
   farm?: { fields: Field[]; x0: number; z0: number; size: number; paint: boolean };
   /** The file of the tile's ground plan from the join tool (baked.ts). With `tidy`, `surface` carries distances and directions too. */
   baked?: string;
+  /** Only the mended streets, which a baked plan leaves to be made when they are needed. */
+  streetsOnly?: boolean;
 }
 
 export interface PictureAnswer {
@@ -37,6 +39,8 @@ export interface PictureAnswer {
   laid?: { classes: Uint8Array; angle: Uint8Array };
   /** With the pictures: the streets with their pavements mended (src/world/mend/). */
   streets?: StreetFiles;
+  /** With the pictures of a baked plan: the tile has streets that are still to be mended (`streetsOnly`). */
+  unmended?: boolean;
   ticket: number;
   error?: string;
   classes?: Uint8Array;
@@ -97,10 +101,15 @@ function planOf(q: PictureRequest): Promise<Plan> {
 
 async function work(q: PictureRequest): Promise<PictureAnswer> {
   if (q.bundles) useBundles(q.bundles.base, q.bundles.spec);
+  if (q.streetsOnly) {
+    const made = await mendedStreets(q);
+    return { ticket: q.ticket, ...(made && { streets: made }) };
+  }
   const planned = q.surface && (q.tidy || q.drives) ? planOf(q) : null;
   const [surfaceFile, photoFile] = await Promise.all([q.surface && !planned ? blob(`${q.url}/surface.png`) : null, q.classesOnly ? null : blob(`${q.url}/ground.webp`)]);
   const upright = surfaceFile && (await createImageBitmap(surfaceFile, plain));
-  const { ground: plan, drives, streets } = (await planned) ?? { ground: null, drives: [], streets: null };
+  const { ground: plan, drives, streets, baked } = (await planned) ?? { ground: null, drives: [], streets: null, baked: undefined };
+  const unmended = !!baked && !!q.reasons?.streets;
   const classes = plan?.classes ?? readClasses(pixels, upright);
   upright?.close();
   // what is handed over is gone here: the plan keeps its own
@@ -125,9 +134,9 @@ async function work(q: PictureRequest): Promise<PictureAnswer> {
   for (let y = 0; y < whole.height; y += rows) photo.push(await createImageBitmap(source, 0, y, whole.width, Math.min(rows, whole.height - y), plain));
   whole.close();
   const laid = plan?.angle && { classes: (plan.drawn ?? classes).slice(), angle: plan.angle.slice() };
-  if (fieldMap) return { ticket: q.ticket, colours, photo, fieldMap, painted: farm!.paint, ...(q.drives && { drives }), ...(laid && { laid }), ...(streets && { streets: { file: streets.file.slice(0), hide: streets.hide.slice() } }) };
+  if (fieldMap) return { ticket: q.ticket, colours, photo, fieldMap, painted: farm!.paint, ...(q.drives && { drives }), ...(laid && { laid }), ...(streets && { streets: { file: streets.file.slice(0), hide: streets.hide.slice() } }), ...(unmended && { unmended }) };
   const surface = plan ? await createImageBitmap(painted(plan, CLASS_N), { ...plain, imageOrientation: 'flipY' }) : surfaceFile ? await createImageBitmap(surfaceFile, { ...plain, imageOrientation: 'flipY' }) : undefined;
-  return { ticket: q.ticket, colours, photo, ...(q.drives && { drives }), ...(surface && { surface }), ...(laid && { laid }), ...(streets && { streets: { file: streets.file.slice(0), hide: streets.hide.slice() } }) };
+  return { ticket: q.ticket, colours, photo, ...(q.drives && { drives }), ...(surface && { surface }), ...(laid && { laid }), ...(streets && { streets: { file: streets.file.slice(0), hide: streets.hide.slice() } }), ...(unmended && { unmended }) };
 }
 
 serve(work, (a) => [...(a.photo ?? []), a.surface, a.classes, a.colours, a.fieldMap, a.laid?.classes, a.laid?.angle, a.streets?.file, a.streets?.hide]);

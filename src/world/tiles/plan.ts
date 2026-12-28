@@ -28,6 +28,8 @@ export interface Plan {
   ground: ReturnType<typeof groundPlan>;
   drives: Drive[];
   streets: StreetFiles | null;
+  /** Read from the join tool's file (baked.ts), which has no streets: whoever needs them mends them (`streetsOf`). */
+  baked?: true;
 }
 
 /** What is asked for a tile of the world under `base`; the page and the join tool ask the same. */
@@ -43,6 +45,11 @@ export function planRequest(base: string, m: Pick<Manifest, 'houses' | 'roads' |
     q.drives = { base, world: { houses: only(houses), roads: only(roads), tileSize, tiles: round, even: on.even }, tile: { id, x0, z0 } };
   }
   return q;
+}
+
+/** The streets of the tile with their pavements mended, or null where it has none. */
+export async function mendedStreets(q: Pick<PlanRequest, 'url' | 'reasons'>): Promise<StreetFiles | null> {
+  return q.reasons ? streetsOf(q.reasons, read(`${q.url}/data.json`).then((r) => r.json() as Promise<TileData>)) : null;
 }
 
 async function streetsOf({ x0, z0, streets }: NonNullable<PlanRequest['reasons']>, data: Promise<TileData>): Promise<StreetFiles | null> {

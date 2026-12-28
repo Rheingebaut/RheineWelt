@@ -1,8 +1,9 @@
 // A ground plan (plan.ts) as one file, written at join time by tools/plan.mjs and read by the picture worker
 // (docs/contracts/world.md, "Baked ground plans"). The same packing as a bundle: gzip of a header and the parts.
+// Only the pictures of the ground and the drives, which the first sight of a tile waits for. The mended streets are
+// ten times as large and not needed until the streets are built: the worker makes them then.
 import type { Drive } from '../drives/plan';
 import { openBundle } from '../bundles';
-import { compacted } from '../mend/glb';
 import type { Plan } from './plan';
 
 /** Goes up whenever the same map would give another plan: a file of another version is left aside. */
@@ -22,13 +23,12 @@ export interface BakedSpec {
 const LAYERS = ['classes', 'drawn', 'angle', 'distance'] as const;
 
 /** The parts of a plan by name, not yet packed. */
-export function planParts({ ground, drives, streets }: Plan): [string, Uint8Array][] {
+export function planParts({ ground, drives }: Pick<Plan, 'ground' | 'drives'>): [string, Uint8Array][] {
   const parts: [string, Uint8Array][] = [['plan.json', new TextEncoder().encode(JSON.stringify({ version: BAKED_VERSION, drives }))]];
   for (const k of LAYERS) {
     const a = ground[k];
     if (a) parts.push([k, a]);
   }
-  if (streets) parts.push(['roads.glb', new Uint8Array(compacted(streets.file))], ['hide', streets.hide]);
   return parts;
 }
 
@@ -59,6 +59,5 @@ export async function openPlan(packed: Response): Promise<Plan> {
   const { version, drives } = (head ? JSON.parse(new TextDecoder().decode(head)) : {}) as { version?: number; drives?: Drive[] };
   if (version !== BAKED_VERSION) throw new Error(`plan of version ${version}, not ${BAKED_VERSION}`);
   const ground = Object.fromEntries(LAYERS.flatMap((k) => (files.has(k) ? [[k, files.get(k)!]] : []))) as Plan['ground'];
-  const glb = files.get('roads.glb');
-  return { ground, drives: drives ?? [], streets: glb ? { file: glb.slice().buffer, hide: files.get('hide')!.slice() } : null };
+  return { ground, drives: drives ?? [], streets: null, baked: true };
 }

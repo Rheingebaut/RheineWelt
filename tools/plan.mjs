@@ -7,7 +7,7 @@
 // holds results under a sum of all that went into them, so that a later join only works out what has changed. A tile
 // that cannot be planned cleanly gets no file: the game then plans it itself.
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { availableParallelism } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -126,7 +126,7 @@ async function main() {
   const failed = [];
   const place = (id, key) => {
     const name = `${id}.${key.slice(0, 10)}`;
-    if (keep) copyFileSync(join(out, key), join(dir, name));
+    if (keep) copyFileSync(join(out, key), join(dir, name), constants.COPYFILE_FICLONE); // a clone where the disk can: no second copy
     else renameSync(join(out, key), join(dir, name));
     files[id] = name;
     bytes += lstatSync(join(dir, name)).size;
