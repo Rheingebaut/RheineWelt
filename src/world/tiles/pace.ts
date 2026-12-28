@@ -14,8 +14,8 @@ let slice = SLICE;
 let drawn = 0;
 
 /** Called by the tile loader: is what comes in next needed within moments? */
-export const hurry = (on: boolean): void => {
-  least = on ? HURRY : SLICE;
+export const hurry = (on: boolean, ms = HURRY): void => {
+  least = on ? ms : SLICE;
   slice = Math.max(slice, least);
 };
 
@@ -68,7 +68,7 @@ function goOn(): void {
 export function picture(): void {
   const now = performance.now();
   // a long gap is a pause or a tab that was away, not a slow picture
-  slice = now - drawn > 500 ? least : Math.min(MOST, Math.max(least, (now - drawn) * SHARE));
+  slice = now - drawn > 500 ? least : Math.max(least, Math.min(MOST, (now - drawn) * SHARE));
   drawn = now;
   turn.push(...waiting.splice(0));
   if (!turn.length) return;

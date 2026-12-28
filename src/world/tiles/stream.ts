@@ -68,7 +68,7 @@ import { Graffiti } from '../motorway/graffiti';
 import { Weeds } from '../motorway/weeds';
 import { breathe, hurry, nextPicture, picture, setStreaming } from './pace';
 import { inStrips, writeStrips } from './strips';
-import { REACH, REACHES, atStart, flightOf, footing, gap, needed, retryAfter, toDrop, toLoad, type Anchor, type Flight, type Reach } from './rules';
+import { REACH, REACHES, atStart, flightOf, footing, gap, needed, underFoot, retryAfter, toDrop, toLoad, type Anchor, type Flight, type Reach } from './rules';
 import { Fields } from '../fields';
 import { fieldsShown } from '../fields/tiles';
 import { solidPieces } from './solids';
@@ -214,6 +214,9 @@ async function get(url: string): Promise<Response> {
 
 /** Milliseconds a tile's pictures may take in the worker, with all that waits before them. */
 const WORKER_WAIT = 120_000;
+/** For so long after the start, and with so many milliseconds of each picture, the rest of the surroundings comes in. */
+const SETTLING = 60_000;
+const SETTLE = 30;
 /** So many tiles ask for their small files at the same time at the start. */
 const AT_ONCE = 12;
 /** Heights of so many far tiles are kept for the next question. */
@@ -313,6 +316,11 @@ export class TileStream {
     this.warmCamera.layers.enableAll();
   }
 
+  /** What has to stand before the game is shown. */
+  private atOnce<T extends Entry | Tile>(tiles: readonly T[], anchors: readonly Anchor[]): T[] {
+    return (isOn('quickStart') ? underFoot : atStart)(tiles, anchors, this.size);
+  }
+
   // ── the start ──────────────────────────────────────────────────────────────────────
   async start(progress: (bytes: number, label: string) => void): Promise<void> {
     const t0 = performance.now();
@@ -334,7 +342,7 @@ export class TileStream {
     ]);
     this.kit = kit;
     this.flora = models?.manifest ?? null;
-    const near = atStart(m.tiles, sink.anchors(), this.size).map((t) => t.id);
+    const near = this.atOnce(m.tiles, sink.anchors()).map((t) => t.id);
     this.fields = isOn('fields') && kit ? await Fields.load(host.field.exactAt) : null;
     if (this.fields) host.view.add(this.fields.crops);
     const planner = isOn('streetKit') && m.roads ? new DressingPlanner(base, m, near, host.keepFree, isOn('barriers'), { tiles: m.tiles.filter((t) => streetEdit(t.id)).map((t) => t.id), round: host.openings?.all ?? [] }) : null;
@@ -458,7 +466,7 @@ export class TileStream {
 
     // 4. the tiles round the player (and round his car, and the saved place)
     const anchors = sink.anchors();
-    const first = atStart(this.tiles, anchors, this.size);
+    const first = this.atOnce(this.tiles, anchors);
     const pictures = new Map(first.map((t) => [t.id, this.pictures(t)] as const));
     for (const t of first) this.ahead(t);
     for (const t of first) {
@@ -502,7 +510,7 @@ export class TileStream {
 
   /** Bytes the progress bar has to wait for. */
   startBytes(): number {
-    const first = atStart(this.manifest.tiles, this.sink.anchors(), this.size);
+    const first = this.atOnce(this.manifest.tiles, this.sink.anchors());
     return this.manifest.tiles.reduce((s, t) => s + this.smallBytes(t), 0) + first.reduce((s, t) => s + this.bigBytes({ t }), 0);
   }
 
@@ -829,7 +837,10 @@ export class TileStream {
     for (const id of this.askedAt.keys()) if (!wanted.has(id)) this.askedAt.delete(id);
     for (const id of wanted) if (!this.askedAt.has(id)) this.askedAt.set(id, now);
     if (!this.coming && load[0] && !afoot && !this.footed) void this.load(load[0]); // in the air the solids below go first
-    hurry(!!load[0] && needed(load[0], anchors, this.size));
+    const pressing = !!load[0] && needed(load[0], anchors, this.size);
+    // just after a quick start, while nobody is under way yet, the surroundings come in with most of each picture
+    const settling = isOn('quickStart') && !!load[0] && now - this.begun < SETTLING && anchors.every((a) => Math.hypot(a.vx, a.vz) < 3);
+    hurry(pressing || settling, settling ? SETTLE : undefined);
     const next = load.filter((t) => t !== this.coming).slice(0, 1); // the one after it is on its way meanwhile
     const read = new Set([this.coming, ...next].flatMap((t) => (t ? [t.id] : [])));
     this.houses?.keepAhead(read);

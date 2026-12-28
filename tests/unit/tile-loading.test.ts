@@ -1,7 +1,7 @@
 // Rules of loading the world by distance: what comes, what goes, in which order.
 import { describe, expect, it } from 'vitest';
 import { SLOTS, slotOf } from '../../src/world/tiles/colours';
-import { REACH, REACHES, atStart, flightOf, footing, gap, needed, retryAfter, toDrop, toLoad, type Anchor, type TileSpot } from '../../src/world/tiles/rules';
+import { REACH, REACHES, atStart, flightOf, footing, gap, needed, retryAfter, toDrop, toLoad, underFoot, type Anchor, type TileSpot } from '../../src/world/tiles/rules';
 import { solidPieces } from '../../src/world/tiles/solids';
 
 const grid = (x0: number, x1: number, z0: number, z1: number): TileSpot[] => {
@@ -16,6 +16,13 @@ describe('tiles by distance', () => {
   it('starts with the tile and its neighbours only', () => {
     expect(atStart(world, [at(250, -750)]).map((t) => t.id).sort()).toEqual(grid(-1, 1, -3, -1).map((t) => t.id).sort());
     expect(atStart(grid(0, 1, -2, -1), [at(250, -750)])).toHaveLength(4);
+  });
+
+  it('at a quick start waits for the tiles under somebody and right beside him only', () => {
+    const tiles = [0, 1, 2].flatMap((i) => [0, 1, 2].map((j) => ({ id: `${i}_${j}`, x0: i * 500, z0: j * 500 })));
+    const at = (x: number, z: number): Anchor => ({ x, z, vx: 0, vz: 0 }) as Anchor;
+    expect(underFoot(tiles, [at(750, 750)]).map((t) => t.id)).toEqual(['1_1']);
+    expect(underFoot(tiles, [at(950, 750)]).map((t) => t.id)).toEqual(['1_1', '2_1']);
   });
 
   it('tries a failed tile again, ever later, and never gives it up', () => {

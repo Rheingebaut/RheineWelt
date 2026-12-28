@@ -98,6 +98,13 @@ const PRESSING = { seconds: 4, metres: 60 };
 export const needed = (t: TileSpot, anchors: readonly Anchor[], size = 500): boolean =>
   anchors.some((a) => [0, PRESSING.seconds / 2, PRESSING.seconds].some((s) => gap(t, a.x + a.vx * s, a.z + a.vz * s, size) < PRESSING.metres));
 
+/** Metres round somebody within which a tile has to stand before the game is shown (switch `quickStart`). */
+const UNDERFOOT = 120;
+
+/** At a quick start: the tiles somebody stands on or right beside. The rest come in once the game shows. */
+export const underFoot = <T extends TileSpot>(tiles: readonly T[], anchors: readonly Anchor[], size = 500): T[] =>
+  tiles.filter((t) => anchors.some((a) => gap(t, a.x, a.z, size) < UNDERFOOT));
+
 /** Tiles to load, the most urgent first. */
 export function toLoad<T extends TileSpot>(tiles: readonly T[], anchors: readonly Anchor[], loaded: ReadonlySet<string>, reach: Reach, size = 500): T[] {
   return ranked(tiles, (t) => (loaded.has(t.id) ? Infinity : urgency(t, anchors, reach, size)));
