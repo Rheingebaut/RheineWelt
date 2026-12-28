@@ -37,7 +37,7 @@ It turns open map data of a real town into a world you can drive, walk, fly and 
 <td><img src="docs/images/motorway.jpg" alt="A red sports car on the A 46 under a blue sign gantry"><br><b>Open it up.</b> Motorways around the city, with their signs, guard rails and noise barriers, and races of their own.</td>
 </tr>
 <tr>
-<td><img src="docs/images/map.jpg" alt="The map of the old town with races, jobs, stops and a marked route"></td>
+<td><img src="docs/images/map.jpg" alt="The in-game map of the old town with its legend: races, jobs, stops and a marked route"></td>
 <td><b>Find something to do.</b> The map shows races, jobs, dealers, stops and camp sites. You can<br><br>
 · work: food delivery, taxi, ambulance, bus and tram lines, getaway driver<br>
 · buy, repair, tune and paint vehicles<br>
