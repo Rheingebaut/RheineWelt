@@ -2,6 +2,8 @@
 
 Three steps turn a baked tile into what the player sees underfoot: pavements are mended (`src/world/mend/`), garage drives are planned (`src/world/drives/`) and the class picture of the ground is put in order (`src/world/ground-plan.ts`). They take 2 to 4 s of processor time per tile (M2 Pro; reading the result 0.12 to 0.16 s) and give every player the same result. So they are done once, by a tool, and the game reads the result (switch `finishedGround`).
 
+Seconds until the game can be played, the whole city, M2 Pro on mains, tiles round the start finished: 100 and 110 without, 62 with (one run each, load 2.5 to 5.4 at the start, 28 December 2026).
+
 ## What is stored
 
 A folder `world-ready/` **beside** `world-full/`. Where it lies is said in one place, `folderOf` in `src/world/finished/index.ts`.
@@ -46,5 +48,6 @@ While you work on these rules, start the game with `?off=finishedGround`, or you
 ## What to look at after a change
 
 - The tool compares every tile it writes with what it reads back. "NOT made" and exit code 1 mean that tile is missing in the folder, not that it is wrong.
-- Node and the browser must work out the same bytes: compare them in the browser once after a new version of Node or after new kinds of mathematics in the steps.
+- Node and a browser of another age round `sin`, `cos` and `atan2` otherwise in the last digits (seen: Node 26 against Chromium 161). On eight tiles ground and streets came out the same byte for byte; numbers of the drives differed by 0.00000000003 m at most, and through that the street kit sets a few small weeds more or fewer (well below one in a hundred) and moves other things by less than a millimetre. Two browsers differ among themselves in the same way when they work it out. Compare again after a new version of Node or new mathematics in the steps.
+- That the game reads the files shows in its requests: `ground.bin` is asked for and `surface.png` is not. The same picture proves nothing, a tile whose files do not fit is worked out without a word on the screen.
 - `-0` is not `0`: plain JSON loses the sign and a direction can turn round. `jsonOf` keeps it.
