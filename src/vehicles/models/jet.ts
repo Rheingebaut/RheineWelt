@@ -23,13 +23,29 @@ interface Part {
 }
 let parts: readonly Part[] | null = null;
 
+/** The file's three mirrors on the windscreen bow are plain grey plates in black surrounds. No mirror of an aircraft shows
+ *  anything here (switch `mirrors`), so they go. Middles x, y; metres. */
+const PLATES: readonly (readonly [number, number])[] = [[-0.202, 2.861], [0, 2.915], [0.202, 2.861]];
+
+function withoutPlates(g: THREE.BufferGeometry, at: THREE.Vector3): THREE.BufferGeometry {
+  const p = g.getAttribute('position');
+  const onPlate = (i: number): boolean => {
+    const [x, y, z] = [p.getX(i) + at.x, p.getY(i) + at.y, p.getZ(i) + at.z];
+    return z > -3.593 && z < -3.575 && PLATES.some(([px, py]) => Math.abs(x - px) < 0.06 && Math.abs(y - py) < 0.025);
+  };
+  const index = Array.from(g.index!.array);
+  const kept: number[] = [];
+  for (let i = 0; i < index.length; i += 3) if (![0, 1, 2].every((k) => onPlate(index[i + k]!))) kept.push(index[i]!, index[i + 1]!, index[i + 2]!);
+  return kept.length < index.length ? g.setIndex(kept) : g;
+}
+
 /** From the bytes of the file. */
 export async function readJet(bytes: ArrayBuffer): Promise<void> {
   const file = await new GLTFLoader().parseAsync(bytes, '');
   parts = file.scene.children.map((o) => {
     const mesh = o as THREE.Mesh;
     const extra = mesh.userData as { part?: string; axis?: [number, number, number]; turn?: number };
-    return { part: extra.part ?? 'body', material: mesh.name.split('-')[1]!, geometry: mesh.geometry, at: mesh.position.clone(), axis: new THREE.Vector3(...(extra.axis ?? [1, 0, 0])), turn: extra.turn ?? 0 };
+    return { part: extra.part ?? 'body', material: mesh.name.split('-')[1]!, geometry: withoutPlates(mesh.geometry, mesh.position), at: mesh.position.clone(), axis: new THREE.Vector3(...(extra.axis ?? [1, 0, 0])), turn: extra.turn ?? 0 };
   });
 }
 

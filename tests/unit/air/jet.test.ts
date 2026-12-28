@@ -27,6 +27,21 @@ describe('jet', () => {
     let painted = 0;
     view.body.traverse((o) => void (painted += o instanceof THREE.Mesh && /paint/.test((o.material as THREE.Material).name) ? 1 : 0));
     expect(painted).toBeGreaterThan(5);
+    // the three grey plates on the windscreen bow and their surrounds are gone
+    let plates = 0;
+    view.body.traverse((o) => {
+      if (!(o instanceof THREE.Mesh) || !o.geometry.index) return;
+      const p = o.geometry.getAttribute('position');
+      const i = o.geometry.index;
+      const v = new THREE.Vector3();
+      for (let t = 0; t < i.count; t += 3) {
+        plates += [0, 1, 2].every((k) => {
+          v.fromBufferAttribute(p, i.getX(t + k)).add(o.position);
+          return v.z > -3.593 && v.z < -3.575 && Math.abs(Math.abs(v.x) - 0.202) < 0.06 && Math.abs(v.y - 2.861) < 0.025;
+        }) ? 1 : 0;
+      }
+    });
+    expect(plates).toBe(0);
   });
 
   it('has few figures on its speed dial, far enough apart', () => {
