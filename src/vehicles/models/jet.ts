@@ -2,7 +2,10 @@
 // drawn with the materials of the game's other aircraft; lamps, glow of the nozzle and the shadow are made here.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { dataUrl } from '../../core/base';
+import { isOn } from '../../core/switches';
+import { warmLater } from '../../core/warm';
 import type { Car } from '../../player/car';
 import { AIRFRAME, LAMPS, MOVED_BY, lit, type Controls, type Lamp } from '../../vendor/ruhrside/jet/airframe';
 import type { Jet } from '../air/jet';
@@ -84,6 +87,74 @@ function dart(s: Sketch, painted: THREE.Material): void {
 
 const LAMP_LOOK: Readonly<Record<Lamp, THREE.Material>> = { red: MAT.lampRed, beacon: MAT.lampRed, green, strobe: MAT.lampWhite, landing: MAT.lampWhite, tail: MAT.lampWhite };
 
+// The flame of the afterburner: one strip of colour from the nozzle (white) to the tail (dark red, gone), laid along an outer
+// and an inner plume and over the round of the nozzle, where it runs from the middle to the rim. The material is set up as the
+// nitro flame's (src/game/street/view.ts), so it needs no shader of its own.
+/** Colour and cover along the flame: how far (0..1), red, green, blue, alpha. */
+const BURNING: readonly (readonly number[])[] = [[0, 255, 252, 235, 255], [0.14, 255, 226, 140, 245], [0.4, 255, 140, 45, 190], [0.7, 235, 80, 28, 95], [1, 170, 35, 20, 0]];
+/** Metres, at full burn. */
+const PLUME = 4.2;
+
+function burning(): THREE.DataTexture {
+  const high = 64;
+  const data = new Uint8Array(high * 4);
+  for (let i = 0; i < high; i++) {
+    const v = i / (high - 1);
+    const to = BURNING.findIndex((c, k) => k > 0 && c[0]! >= v);
+    const [a, b] = [BURNING[to - 1]!, BURNING[to]!];
+    const k = (v - a[0]!) / (b[0]! - a[0]!);
+    for (let c = 0; c < 4; c++) data[i * 4 + c] = Math.round(a[c + 1]! + (b[c + 1]! - a[c + 1]!) * k);
+  }
+  const map = new THREE.DataTexture(data, 1, high);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.magFilter = map.minFilter = THREE.LinearFilter;
+  map.needsUpdate = true;
+  return map;
+}
+
+/** From the nozzle towards +z. Drawn in this order, so the hot core lies over the sheath. */
+function flameShape(): THREE.BufferGeometry {
+  const r = AIRFRAME.nozzle.r;
+  /** A pointed body of `long` metres that takes the colours `from`..`to`. */
+  const plume = (wide: number, long: number, from: number, to: number): THREE.BufferGeometry => {
+    const steps = 12;
+    const outline = Array.from({ length: steps + 1 }, (_, i) => new THREE.Vector2(wide * (1 - (i / steps) ** 1.6) * (1 + 0.18 * Math.sin((Math.PI * i) / steps)), (long * i) / steps));
+    const g = new THREE.LatheGeometry(outline, 20);
+    const uv = g.getAttribute('uv');
+    for (let i = 0; i < uv.count; i++) uv.setY(i, from + (to - from) * uv.getY(i));
+    return g.rotateX(Math.PI / 2);
+  };
+  // what one sees from behind
+  const mouth = new THREE.CircleGeometry(r * 0.72, 24).translate(0, 0, 0.03);
+  const [at, uv] = [mouth.getAttribute('position'), mouth.getAttribute('uv')];
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.5, (0.55 * Math.hypot(at.getX(i), at.getY(i))) / (r * 0.72));
+  return mergeGeometries([plume(r * 0.8, PLUME, 0.18, 1), plume(r * 0.45, PLUME * 0.5, 0, 0.55), mouth])!;
+}
+
+let flameParts: { shape: THREE.BufferGeometry; map: THREE.DataTexture } | null = null;
+
+function flameMesh(): THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> {
+  flameParts ??= { shape: flameShape(), map: burning() };
+  const look = new THREE.MeshBasicMaterial({ map: flameParts.map, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, opacity: 0 });
+  const flame = new THREE.Mesh(flameParts.shape, look);
+  flame.name = 'afterburner';
+  flame.position.set(...AIRFRAME.nozzle.at);
+  flame.userData.shadow = 'none';
+  flame.visible = false;
+  return flame;
+}
+// a jet may come into the world only later
+if (isOn('jet')) warmLater('jet flame', flameMesh);
+
+/** How it burns: `burn` 0 = off … 1 = full, `time` in seconds for the flicker. Longer and a little wider with more gas. */
+export function setFlame(flame: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>, burn: number, time: number): void {
+  flame.visible = burn > 0.01;
+  flame.material.opacity = Math.min(1, 0.4 + 0.6 * burn);
+  const flick = 1 + 0.07 * Math.sin(time * 47) + 0.04 * Math.sin(time * 113);
+  const wide = 0.8 + 0.2 * burn;
+  flame.scale.set(wide, wide, (0.25 + 0.75 * burn) * flick);
+}
+
 export function jetView(): VehicleView {
   const white = paint(0xffffff);
   white.side = THREE.DoubleSide;
@@ -121,12 +192,7 @@ export function jetView(): VehicleView {
     body.add(ball);
     return { ball, kind };
   });
-  // the same kind of material as the blur of a propeller: no shader of its own
-  const fire = new THREE.MeshBasicMaterial({ color: 0xff8a2a, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
-  const flame = new THREE.Mesh(new THREE.ConeGeometry(AIRFRAME.nozzle.r * 0.8, 3, 20, 1, true).rotateX(Math.PI / 2).translate(0, 0, 1.5), fire);
-  flame.position.set(...AIRFRAME.nozzle.at);
-  flame.userData.shadow = 'none';
-  flame.visible = false;
+  const flame = flameMesh();
   body.add(flame);
   const ground = new THREE.Group();
   ground.add(groundShadow(9, 13));
@@ -153,9 +219,7 @@ export function jetView(): VehicleView {
         for (const m of moving) m.node.quaternion.setFromAxisAngle(m.axis, m.turn * now[m.by]);
         for (const l of lamps) l.ball.visible = j.prop > 0.05 ? lit(l.kind, time) : l.kind !== 'strobe' && l.kind !== 'beacon';
         const burn = j.prop * THREE.MathUtils.clamp((j.lever - 0.55) / 0.45, 0, 1);
-        flame.visible = burn > 0.01;
-        fire.opacity = 0.55 * burn;
-        flame.scale.set(1, 1, burn * (0.9 + 0.1 * Math.sin(time * 47)));
+        setFlame(flame, burn, time);
         ground.quaternion.copy(body.parent!.quaternion).invert();
         ground.position.set(0, -j.height, 0).applyQuaternion(ground.quaternion);
         ground.visible = j.height < 40;

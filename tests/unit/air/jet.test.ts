@@ -6,7 +6,7 @@ import { initPhysics } from '../../../src/player/physics';
 import type { Jet } from '../../../src/vehicles/air/jet';
 import { plainCluster } from '../../../src/vehicles/instruments/plain';
 import { kindOf } from '../../../src/vehicles/kinds';
-import { jetView, readJet } from '../../../src/vehicles/models/jet';
+import { jetView, readJet, setFlame } from '../../../src/vehicles/models/jet';
 import { Ground, kmh } from '../vehicles/ground';
 
 beforeAll(initPhysics);
@@ -42,6 +42,18 @@ describe('jet', () => {
       }
     });
     expect(plates).toBe(0);
+  });
+
+  it('has a flame that is off without gas and grows with it', () => {
+    const flame = jetView().body.getObjectByName('afterburner') as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+    setFlame(flame, 0, 0);
+    expect(flame.visible).toBe(false);
+    setFlame(flame, 0.3, 0);
+    const short = flame.scale.z;
+    setFlame(flame, 1, 0);
+    expect(flame.visible).toBe(true);
+    expect(flame.scale.z).toBeGreaterThan(short * 1.5);
+    expect(new THREE.Box3().setFromObject(flame).getSize(new THREE.Vector3()).z).toBeCloseTo(4.2, 1);
   });
 
   it('has few figures on its speed dial, far enough apart', () => {
