@@ -24,6 +24,8 @@ const FIXED: [string, number][] = [['castle-steps', 30]];
 const APART = 85;
 /** Height of every foot: under the river at its lowest (24.93 m, content/water/levels.json). */
 const FOOT = 24.5;
+/** On stones a ladder begins where their slope gets steeper than this (rise per metre). */
+const STEEP = 0.25;
 
 const root = process.env.MAKE_LADDERS;
 const round = (v: number): number => Math.round(v * 100) / 100;
@@ -100,6 +102,11 @@ it.runIf(root)('writes the ladders', () => {
           const stone = (d: number): number => Math.min(floor, b.surveyed(s, d) + 0.25) + 0.12;
           path = [at(w + rocks + 19, FOOT), at(w + rocks + 4.5, water - 0.38), ...[1, 2 / 3, 1 / 3].map((k) => at(w + rocks * k, stone(w + rocks * k))), at(w + 0.14, floor + 0.1)];
           for (let k = path.length - 2; k >= 0; k--) path[k]![1] = Math.min(path[k]![1]!, path[k + 1]![1]!);
+          // Only the steep part shows: where the stones lie flat one walks. From there it goes straight down, under them.
+          const rise = (k: number): number => (path[k + 1]![1]! - path[k]![1]!) / Math.hypot(path[k + 1]![0]! - path[k]![0]!, path[k + 1]![2]! - path[k]![2]!);
+          // the lowest steep piece above the water; the first piece is under it
+          const low = path.findIndex((_, k) => k > 0 && k < path.length - 1 && rise(k) > STEEP);
+          if (low > 0) path = [[path[low]![0]!, FOOT, path[low]![2]!], ...path.slice(low)];
         }
         made.push({ id: `ladder-${chain}-${n + 1}`, path, out: [round(-tz), round(tx)], stand: at(w - 1.1, b.floor(s, w - 1.1)) });
         return;

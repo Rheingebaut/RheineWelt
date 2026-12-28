@@ -612,6 +612,7 @@ async function boot(): Promise<void> {
       perf.watch('physics step', player.physics, 'step');
       perf.watch('game', game, 'update');
       perf.watch('sounds', sounds, 'update');
+      if (ladders) perf.watch('ladders', ladders, 'update');
       perf.watch('weather', weather, 'update', 'draw');
       perf.watch('tyre effects', tyres, 'update');
       perf.watch('rotor wind', rotorWind, 'update');

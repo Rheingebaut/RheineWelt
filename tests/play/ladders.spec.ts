@@ -1,5 +1,5 @@
 // Quay ladders (switch `ladders`): a swimmer in front of the castle square climbs out to the promenade, and somebody
-// on the quay climbs down into the river.
+// on the quay climbs down the river wall.
 import { expect, test, type Page } from '@playwright/test';
 import { loaded } from './_driver';
 
@@ -47,7 +47,8 @@ test('ladders: from the water in front of the castle square up to the promenade'
     g.advance(0.5);
     const took = g.ladders.state().climbing?.id ?? null;
     g.setInput({ forward: 1 });
-    for (let i = 0; i < 120 && g.ladders.state().climbing; i++) g.advance(0.25);
+    // let go of the key as soon as the top is reached, or one walks on
+    for (let i = 0; i < 600 && g.ladders.state().climbing; i++) g.advance(0.05);
     g.setInput(null);
     g.advance(2);
     return { took, at: g.player.getPosition(), swims: g.player.wet.swims, climbing: g.ladders.state().climbing };
@@ -60,7 +61,7 @@ test('ladders: from the water in front of the castle square up to the promenade'
   expect(errors).toEqual([]);
 });
 
-test('ladders: down from the quay into the river, and back up', async ({ page }) => {
+test('ladders: down from the quay to the foot of the wall, and back up', async ({ page }) => {
   test.setTimeout(600_000);
   const errors = await start(page);
   const stand = await page.evaluate(() => (window as any).__game.ladders.state().ladders.find((l: any) => l.id === 'ladder-altstadt-8').stand);
@@ -77,13 +78,12 @@ test('ladders: down from the quay into the river, and back up', async ({ page })
     for (let i = 0; i < 120 && g.ladders.state().climbing; i++) g.advance(0.25);
     g.setInput(null);
     g.advance(1.5);
-    return { reach, at: g.player.getPosition(), swims: g.player.wet.swims, after: g.ladders.state().reach };
+    return { reach, at: g.player.getPosition(), after: g.ladders.state().reach };
   }, stand);
   expect(down.reach).toBe('ladder-altstadt-8 down');
-  expect(down.swims).toBe(true);
   expect(down.at.y).toBeLessThan(stand[1] - 3);
   expect(down.after).toBe('ladder-altstadt-8 up');
-  // half way up again, let go: back in the water
+  // part of the way up again, let go: back down
   const dropped = await page.evaluate(() => {
     const g = (window as any).__game;
     g.press('interact');
@@ -95,10 +95,9 @@ test('ladders: down from the quay into the river, and back up', async ({ page })
     g.advance(0.2);
     g.setInput(null);
     g.advance(3);
-    return { high, at: g.player.getPosition(), swims: g.player.wet.swims, climbing: g.ladders.state().climbing };
+    return { high, at: g.player.getPosition(), climbing: g.ladders.state().climbing };
   });
   expect(dropped.climbing).toBeNull();
-  expect(dropped.swims).toBe(true);
   expect(dropped.high - dropped.at.y).toBeGreaterThan(1);
   expect(errors).toEqual([]);
 });

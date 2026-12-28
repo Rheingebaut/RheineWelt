@@ -14,7 +14,7 @@ from the ground before a wall, and back down. Passers-by do not use them.
 ## A ladder
 
 `path` runs from the foot to the edge of the deck: two points on an upright wall, more on a bank of stones, where the
-ladder lies on the slope. `out` points from the wall to the water, `stand` is where one stands on top. The climb is
+ladder lies on the steep part of the slope and goes on straight down under the stones. `out` points from the wall to the water, `stand` is where one stands on top. The climb is
 measured along the path, so a new shape needs no code.
 
 ## The climb
