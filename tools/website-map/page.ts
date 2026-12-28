@@ -76,6 +76,9 @@ function makeHand({ head, far, body }: Data, onFail: () => void): Hand {
   };
 }
 
+/** Where the map opens: Schloss Benrath, with about this many metres across the frame. */
+const OPENS_AT = { x: 100, z: -930, across: 1500 };
+
 function start(box: HTMLElement, from: Data): void {
   const { head } = from;
   const began = performance.now();
@@ -115,6 +118,12 @@ function start(box: HTMLElement, from: Data): void {
     const s = head.start;
     zoom = Math.min(width() / (s.x1 - s.x0), height() / (s.z1 - s.z0)) * 0.96;
     [cx, cz] = [(s.x0 + s.x1) / 2, (s.z0 + s.z1) / 2];
+    clamp();
+  }
+  /** The page opens close to one place, so streets, names and symbols show at once; the home button shows the whole city. */
+  function near(): void {
+    zoom = Math.min(width(), height()) / OPENS_AT.across;
+    [cx, cz] = [OPENS_AT.x, OPENS_AT.z];
     clamp();
   }
   /** The middle never leaves the world, and the world never gets smaller than the frame needs. */
@@ -307,8 +316,8 @@ function start(box: HTMLElement, from: Data): void {
   let touched = false;
   canvas.addEventListener('pointerdown', () => (touched = true));
   buttons.addEventListener('click', () => (touched = true));
-  new ResizeObserver(() => (touched ? clamp() : home())).observe(box);
-  home();
+  new ResizeObserver(() => (touched ? clamp() : near())).observe(box);
+  near();
 }
 
 const box = document.querySelector<HTMLElement>('[data-spielkarte]');
