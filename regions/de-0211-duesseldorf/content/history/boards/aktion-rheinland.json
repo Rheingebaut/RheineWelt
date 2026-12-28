@@ -1,0 +1,19 @@
+{
+  "id": "aktion-rheinland",
+  "title": "Die Aktion Rheinland",
+  "when": "April 1945",
+  "x": -6933.5,
+  "z": -7142,
+  "to": 127,
+  "text": [
+    "Kurz vor Kriegsende standen amerikanische Truppen vor Düsseldorf. Einige Nationalsozialisten wollten die Stadt bis zuletzt verteidigen. Eine Gruppe von Bürgern und Polizisten wollte das verhindern: die „Aktion Rheinland“. Sie setzte den Polizeipräsidenten fest, und zwei Männer gingen zu den Amerikanern, um die Übergabe zu verabreden.",
+    "Die Gruppe wurde verraten. Ein Standgericht verurteilte fünf Männer zum Tod. Sie wurden in der Nacht zum 17. April 1945 erschossen, nicht weit von hier.",
+    "Am selben Tag besetzten die Amerikaner die Stadt ohne Kampf."
+  ],
+  "sources": [
+    "Landeshauptstadt Düsseldorf: Erinnerung an die Aktion Rheinland und das Kriegsende (2026)",
+    "Bundeszentrale für politische Bildung: Weg der Befreiung"
+  ],
+  "review": "draft",
+  "quiet": true
+}

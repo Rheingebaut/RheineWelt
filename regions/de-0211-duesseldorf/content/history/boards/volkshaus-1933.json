@@ -1,0 +1,19 @@
+{
+  "id": "volkshaus-1933",
+  "title": "Das Volkshaus",
+  "when": "2. Mai 1933",
+  "x": -6476.5,
+  "z": -8210.5,
+  "to": 350,
+  "text": [
+    "Das Volkshaus an der Flinger Straße gehörte den Gewerkschaften, also den Verbänden, in denen sich Arbeiter für ihre Rechte einsetzen.",
+    "Am Morgen des 2. Mai 1933 stürmten SA und SS das Haus, wie überall in Deutschland. Sie misshandelten Gewerkschafter, verwüsteten die Büros und verbrannten Bücher, Akten und Fahnen auf dem Marktplatz. Der Geschäftsführer des Gewerkschaftsbundes kam in „Schutzhaft“: Haft ohne Richter und Urteil.",
+    "Damit waren die freien Gewerkschaften zerschlagen. Wer sich frei zusammenschließen darf, kann widersprechen. Genau das wollten die Nationalsozialisten verhindern."
+  ],
+  "sources": [
+    "Landeshauptstadt Düsseldorf: DGB und Landeshauptstadt erinnern an den 2. Mai 1933",
+    "Ddorf-Aktuell, 2. Mai 2023: Der Sturm auf die Gewerkschaftshäuser"
+  ],
+  "review": "draft",
+  "quiet": true
+}

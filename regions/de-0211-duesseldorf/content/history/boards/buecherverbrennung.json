@@ -1,0 +1,19 @@
+{
+  "id": "buecherverbrennung",
+  "title": "Die Bücherverbrennung",
+  "when": "11. April 1933",
+  "x": -6500,
+  "z": -9040,
+  "to": 8,
+  "text": [
+    "Am 11. April 1933 brannten vor dem Planetarium, der heutigen Tonhalle, Bücher. Aufgerufen hatte die Hitlerjugend, und auch andere Jugendgruppen machten mit. Ungefähr tausend junge Leute waren beteiligt.",
+    "Ins Feuer kamen Werke von Schriftstellern, die die Nationalsozialisten verfolgten, zum Beispiel von Erich Maria Remarque und Lion Feuchtwanger. Das Ganze war als große Schau aufgezogen.",
+    "Wer bestimmt, was niemand lesen darf, will auch bestimmen, was Menschen denken. In einer Demokratie darf man Bücher ablehnen und darüber streiten, aber niemand darf sie verbieten, weil ihm die Meinung nicht passt."
+  ],
+  "sources": [
+    "Landeshauptstadt Düsseldorf: Erinnerung an die Bücherverbrennung (Pressedienst, 2023)",
+    "verbrannte-orte.de: Düsseldorf, Planetarium"
+  ],
+  "review": "draft",
+  "quiet": true
+}
