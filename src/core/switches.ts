@@ -408,6 +408,8 @@ const DEFAULTS = {
   closedExits: PLAYER,
   /** Walls and roofs of a row in calm colours: one roof family, at most two of plaster besides brick (src/world/house-families/). */
   houseFamilies: PLAYER,
+  /** Hidden parts of the scene are left out when each picture looks for new meshes and works out where everything stands (src/world/shown-only.ts). */
+  shownOnly: PLAYER,
   /** Shows and measures what each picture costs, by system (docs/dev/perf.md). */
   perf: false,
   /** Draws the view as a still picture with all the detail there is: `__game.photo()` (src/photo/, docs/dev/photo-mode.md). A tool for now. */
