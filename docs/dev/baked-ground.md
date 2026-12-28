@@ -1,12 +1,12 @@
 # Finished tiles: pavements, drives and ground worked out before
 
-Three steps turn a baked tile into what the player sees underfoot: pavements are mended (`src/world/mend/`), garage drives are planned (`src/world/drives/`) and the class picture of the ground is put in order (`src/world/ground-plan.ts`). They take 2 to 4 s of processor time per tile (M2 Pro; reading the result 0.05 to 0.16 s) and give every player the same result. So they are done once, by a tool, and the game reads the result (switch `finishedGround`).
+Three steps turn a baked tile into what the player sees underfoot: pavements are mended (`src/world/mend/`), garage drives are planned (`src/world/drives/`) and the class picture of the ground is put in order (`src/world/ground-plan.ts`). They take 2 to 4 s of processor time per tile (M2 Pro; reading the result 0.12 to 0.16 s) and give every player the same result. So they are done once, by a tool, and the game reads the result (switch `finishedGround`).
 
 ## What is stored
 
 A folder `world-ready/` **beside** `world-full/`. Where it lies is said in one place, `folderOf` in `src/world/finished/index.ts`.
 
-| File | What | Zipped, four Benrath tiles |
+| File | What | Zipped, four Benrath tiles, made from a cut world without their southern neighbours |
 |---|---|---|
 | `manifest.json` | format, rules number, checksum of the world's manifest, tiles with each file | |
 | `<tile>/ground.bin` | four planes of 1024 × 1024 bytes (`classes`, `drawn`, `angle`, `distance`) and the drives | 170 to 345 KB |
