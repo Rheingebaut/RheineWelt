@@ -26,11 +26,11 @@ It turns open map data of a real town into a world you can drive, walk, fly and 
 <table>
 <tr>
 <td width="50%"><img src="docs/images/race.jpg" alt="A red sports car on a city street with a second car ahead"><br><b>Race.</b> Sprints, laps, drift, speed traps, checkpoints and duels, in a career of four levels.</td>
-<td width="50%"><img src="docs/images/night-rain.jpg" alt="A car on a wet street at night, windows and shops lit"><br><b>Drive at any hour.</b> A calendar with day and night, seasons, rain, snow and fog.</td>
+<td width="50%"><img src="docs/images/dusk.jpg" alt="A blue sports car on a wide avenue at dusk under pink clouds"><br><b>Drive at any hour.</b> A calendar with day and night, seasons, rain, snow and fog.</td>
 </tr>
 <tr>
-<td><img src="docs/images/trams.jpg" alt="An old and a newer tram in front of the main station"><br><b>Share the road.</b> Trams, buses, cars, cyclists and people on foot are on their way too.</td>
-<td><img src="docs/images/helicopter.jpg" alt="A helicopter over the Rhine with the Rhine Tower behind it"><br><b>Leave the road.</b> Helicopter, small plane, boats, bicycles and motorbikes.</td>
+<td><img src="docs/images/bus.jpg" alt="A red and silver city bus of line 815 on a tree-lined street"><br><b>Share the road.</b> Trams, buses, cars, cyclists and people on foot are on their way too.</td>
+<td><img src="docs/images/on-the-rhine.jpg" alt="An amphibious car on the Rhine with the Rhine Tower behind it"><br><b>Leave the road.</b> Helicopter, small plane, boats, an amphibious car, bicycles and motorbikes.</td>
 </tr>
 <tr>
 <td><img src="docs/images/christmas-market.jpg" alt="A Christmas market at dusk with a lit tree, stalls and a crowd"><br><b>Get out and walk.</b> A new game begins on Christmas Day 2005.</td>
