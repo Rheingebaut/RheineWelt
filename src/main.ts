@@ -94,6 +94,7 @@ import { Campers, clearPitches } from './world/campers';
 import { keepFree as pitchGround } from './world/campers/rules';
 import { Boulevard, keepFree as boulevardGround } from './world/boulevard';
 import { StreetFronts } from './world/street-fronts';
+import { keepFree as streetFrontGround } from './world/street-fronts/plan';
 import { bedUnder } from './world/riverside/low-water';
 import { lowQuay } from './world/riverside/square';
 import { SquareBikes } from './world/square-bikes';
@@ -256,7 +257,7 @@ async function boot(): Promise<void> {
     const date = game.street?.date();
     return { month: date?.month ?? 12, hour: date ? date.hour + date.minute / 60 : lampOn(0.5) ? 18 : 14, rain: ['rain', 'storm'].includes(weather.getWeather().state) };
   }) : null;
-  const streetFronts = isOn('streetFronts') ? new StreetFronts(scene, world) : null;
+  const streetFronts = isOn('streetFronts') ? new StreetFronts(scene, world, player.physics) : null;
   const stations = isOn('stations') ? new Stations(scene, world, player.physics) : null;
   const underground = isOn('underground') ? new Underground(scene, world, player.physics, 4, models.figures) : null;
   const mainStation = isOn('mainStation') && stations && underground ? new MainStation(scene, world, player.physics, 4, models.figures) : null;
@@ -1003,6 +1004,7 @@ async function boot(): Promise<void> {
   if (riverside) world.keepFree.push(...riverGround());
   if (campers) world.keepFree.push(...pitchGround());
   if (boulevard) world.keepFree.push(...boulevardGround());
+  if (streetFronts) world.keepFree.push(...streetFrontGround());
   if (stations) {
     world.keepFree.push(...stationGround());
     world.openings = openings();

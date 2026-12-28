@@ -55,6 +55,9 @@ export interface GroundData {
   frame: string;
   bays: BayData[];
 }
+export type ThingKind = 'table' | 'tub' | 'planter' | 'bench' | 'rack' | 'bollard';
+/** A thing on the pavement: what, metres from a, metres before the wall. */
+export type ThingData = readonly [ThingKind, number, number];
 export interface FrontData {
   id: string;
   /** For readers: the address. */
@@ -72,6 +75,7 @@ export interface FrontData {
   lettering?: { text: string; real?: string; y: number; size: number; ink: string; at?: number };
   /** Stepped gables over the cornice: so many, so high. */
   gables?: { n: number; high: number };
+  things?: ThingData[];
 }
 export interface Front extends FrontData {
   frame: Frame;
@@ -94,5 +98,21 @@ export function covered(x: number, z: number): boolean {
     if (out < -0.75 || out > 1.2) return false;
     const t = dx * f.frame.u[0] + dz * f.frame.u[1];
     return t > -0.2 && t < f.frame.long + 0.2;
+  });
+}
+
+/** Does a house outline (x, z, x, z …) have a wall behind one of these? */
+export function behindFront(ring: readonly number[]): boolean {
+  return ring.some((x, i) => i % 2 === 0 && covered((x + ring[(i + 2) % ring.length]!) / 2, (ring[i + 1]! + ring[(i + 3) % ring.length]!) / 2));
+}
+
+/** Half sizes and height of what is solid of a thing. */
+export const THING_SIZE: Record<ThingKind, readonly [number, number, number]> = { table: [0.35, 0.35, 0.74], tub: [0.32, 0.32, 1.4], planter: [1.6, 0.6, 0.55], bench: [0.9, 0.3, 0.85], rack: [0.9, 0.35, 0.8], bollard: [0.08, 0.08, 0.9] };
+
+/** Bins and other chance furniture stay away from these walls. */
+export function keepFree(): { ax: number; az: number; bx: number; bz: number; r: number }[] {
+  return FRONTS.map(({ frame: f }) => {
+    const [a, b] = [f.at(0, 1.2), f.at(f.long, 1.2)];
+    return { ax: a.x, az: a.z, bx: b.x, bz: b.z, r: 1.2 };
   });
 }

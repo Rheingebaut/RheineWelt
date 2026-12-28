@@ -5,9 +5,11 @@ import * as THREE from 'three';
 import { allWords } from '../boulevard/make'; // first: the avenue's words have their places in the picture of letters
 import { Form } from '../boulevard/form';
 import { looks, word, type Looks } from '../boulevard/look';
+import type { BoxCollision } from '../../core/types';
+import type { Physics } from '../../player/physics';
 import type { World } from '../world';
-import { buildStreetFront } from './build';
-import { FRONTS, signOf, type Front } from './plan';
+import { buildStreetFront, buildStreetThing } from './build';
+import { FRONTS, signOf, THING_SIZE, type Front } from './plan';
 
 allWords();
 for (const f of FRONTS) {
@@ -33,7 +35,7 @@ export class StreetFronts {
   private readonly paint: Looks;
   private triangles = 0;
 
-  constructor(scene: THREE.Scene, private readonly world: World) {
+  constructor(scene: THREE.Scene, private readonly world: World, private readonly physics: Physics) {
     this.paint = looks(world.night);
     this.group.name = 'street fronts';
     const by = new Map<string, Front[]>();
@@ -67,6 +69,7 @@ export class StreetFronts {
   private build(b: Block): void {
     const y = 40;
     const f = new Form([b.x, y, b.z]);
+    const solids: BoxCollision[] = [];
     for (const front of b.fronts) {
       const { frame } = front;
       // the lowest of the pavement before it
@@ -77,11 +80,24 @@ export class StreetFronts {
       const mid = frame.at(frame.long / 2);
       const m = new THREE.Matrix4().makeBasis(new THREE.Vector3(frame.u[0], 0, frame.u[1]), new THREE.Vector3(0, 1, 0), new THREE.Vector3(frame.n[0], 0, frame.n[1])).setPosition(mid.x, base, mid.z);
       f.in(m, () => buildStreetFront(f, front));
+      for (const [n, [kind, t, out]] of (front.things ?? []).entries()) {
+        const p = frame.at(t, out);
+        const foot = this.world.standAt(p.x, p.z, 45) ?? base;
+        const turn = Math.atan2(-frame.u[1], frame.u[0]);
+        f.in(new THREE.Matrix4().makeRotationY(turn).setPosition(p.x, foot, p.z), () => buildStreetThing(f, kind, n));
+        const [hx, hz, h] = THING_SIZE[kind];
+        solids.push({ x: p.x, z: p.z, y0: foot, y1: foot + h, hx, hz, rotation: turn });
+      }
     }
     this.triangles += f.triangles;
     b.mesh = this.hang(f, [b.x, y, b.z]);
     b.mesh.name = 'street fronts';
     this.group.add(b.mesh);
+    this.physics.addObstacles(this.solidName(b), solids);
+  }
+
+  private solidName(b: Block): string {
+    return `street fronts ${b.fronts[0]!.id}`;
   }
 
   private drop(b: Block): void {
@@ -89,6 +105,7 @@ export class StreetFronts {
     this.group.remove(b.mesh!);
     b.mesh!.geometry.dispose();
     b.mesh = null;
+    this.physics.addObstacles(this.solidName(b), []);
   }
 
   /** Once per picture; builds at most one stretch. */

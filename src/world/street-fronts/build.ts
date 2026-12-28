@@ -3,10 +3,10 @@
 import { rnd } from '../riverside/look';
 import type { Paint } from '../riverside/shape';
 import type { Form } from '../boulevard/form';
-import { awning } from '../boulevard/fronts';
+import { awning, buildThing } from '../boulevard/fronts';
 import { letters } from '../boulevard/goods';
 import { paint, POLISHED, quarter } from '../boulevard/look';
-import { SKIN, signOf, type BayData, type Front, type LookData, type Surface } from './plan';
+import { SKIN, signOf, type BayData, type Front, type LookData, type Surface, type ThingKind } from './plan';
 
 const S = SKIN;
 const at = (s: Surface): Paint => paint(s[0], s[1]);
@@ -237,4 +237,29 @@ export function buildStreetFront(f: Form, o: Front): void {
   storeys(f, w, o.ground.high, o.high, o);
   const l = o.lettering;
   if (l) letters(f, signOf({ name: l.text, real: l.real })!, (l.at ?? w / 2) - w / 2, l.y, S + 0.08, l.size, w - 1, l.ink, 0.2);
+}
+
+/** A thing on the pavement, its foot at the form's nought; the wall runs along x. Tables and tubs are the avenue's. */
+export function buildStreetThing(f: Form, kind: ThingKind, n: number): void {
+  const metal = paint('brushed', '#5d6266');
+  if (kind === 'table' || kind === 'tub') buildThing(f, { kind, x: 0, y: 0, z: 0, turn: 0, of: '', n });
+  else if (kind === 'bollard') f.turned(0, 0, [[0.06, 0], [0.05, 0.85], [0.07, 0.88], [0, 0.93]], 8, paint('plain', '#1e2022'));
+  else if (kind === 'rack') for (let i = 0; i < 4; i++) {
+    const x = -0.75 + i * 0.5;
+    for (const z of [-0.3, 0.3]) f.rod([x, 0, z], [x, 0.75, z], 0.02, metal, 5);
+    f.rod([x, 0.75, -0.3], [x, 0.75, 0.3], 0.02, metal, 5);
+  } else if (kind === 'bench') {
+    for (const x of [-0.75, 0.75]) f.box(x, 0, 0, 0.07, 0.45, 0.5, metal);
+    for (let i = 0; i < 4; i++) f.box(0, 0.45, -0.18 + i * 0.13, 1.8, 0.04, 0.1, paint('wood', '#8a6440'), '');
+    for (let i = 0; i < 3; i++) f.box(0, 0.6 + i * 0.12, -0.27, 1.8, 0.09, 0.04, paint('wood', '#8a6440'), '');
+  } else {
+    // a low concrete bed with grasses and small leaves
+    f.box(0, 0, 0, 3.2, 0.5, 1.2, paint('granite', '#8d8b86'));
+    f.box(0, 0.5, 0, 2.95, 0.03, 0.95, paint('stucco', '#3d3024'));
+    for (let i = 0; i < 46; i++) {
+      const [x, z] = [-1.35 + 2.7 * rnd(n, i, 1), -0.38 + 0.76 * rnd(n, i, 2)];
+      if (i % 3) for (let k = 0; k < 3; k++) f.rod([x, 0.5, z], [x + (rnd(i, k, 3) - 0.5) * 0.3, 0.85 + 0.35 * rnd(i, k, 4), z + (rnd(i, k, 5) - 0.5) * 0.3], 0.008, paint('plain', i % 2 ? '#b8a266' : '#6f7d45'), 3);
+      else f.ball(x, 0.62, z, 0.16, paint('leaf', '#4b6338', 0.3), 0, [1, 0.8, 1], 7);
+    }
+  }
 }

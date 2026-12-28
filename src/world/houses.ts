@@ -5,7 +5,7 @@
 // Light and shadows come from look.ts by themselves; `userData.shadow` says who casts.
 import { isOn } from '../core/switches';
 import { covered, NONE } from './boulevard/covers';
-import { covered as behindStreetFront } from './street-fronts/plan';
+import { behindFront, covered as behindStreetFront } from './street-fronts/plan';
 import { LAMP_NOW, dark } from './night/dark';
 import { EVENING, FAR_GLOW, HOME_ROOM, WHERE, WHO, setEvening } from './night/evening';
 import * as THREE from 'three';
@@ -274,11 +274,9 @@ const atRiver = new Set(Object.values(SECTIONS).flatMap((walls) => walls.map((w)
 /** Houses whose fronts are built by hand (at the river, on the boulevard): the fronts with depth leave them alone. */
 function handMade({ id, ring }: { id: string; ring: number[] }): boolean {
   if (isOn('riverside') && atRiver.has(id)) return true;
-  return ring.some((x, i) => {
-    if (i % 2) return false;
-    const [mx, mz] = [(x + ring[(i + 2) % ring.length]!) / 2, (ring[i + 1]! + ring[(i + 3) % ring.length]!) / 2];
-    return (isOn('boulevard') && covered(mx, -Infinity, mz)) || (isOn('streetFronts') && behindStreetFront(mx, mz));
-  });
+  if (isOn('streetFronts') && behindFront(ring)) return true;
+  if (!isOn('boulevard')) return false;
+  return ring.some((x, i) => i % 2 === 0 && covered((x + ring[(i + 2) % ring.length]!) / 2, -Infinity, (ring[i + 1]! + ring[(i + 3) % ring.length]!) / 2));
 }
 
 export class Houses {
