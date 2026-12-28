@@ -1,7 +1,7 @@
 // Words of motorway direction boards that are wrong in a baked world. The words are painted into the pictures of the
 // world, so a region may bring a picture of its own with the right faces (`content/motorway/signs.json` and its
-// pages): a board is named by its place and width, and gets the other face. A world baked with the rules of
-// tools/bake/motorway/roadside/words.py already says the same.
+// pages): a board is named by its place and width, and gets the other face. A square whose file says `words` was baked
+// with the rules of tools/bake/motorway/roadside/words.py and is left as it is.
 import type { RoadsideTile } from './roadside';
 
 export interface SignWords {
@@ -20,6 +20,7 @@ const url = (name: string): string | undefined => Object.entries(PICTURES).find(
 export function signWords(words: SignWords | undefined = Object.values(FILES)[0], picture: (name: string) => string | undefined = url): (tile: RoadsideTile) => RoadsideTile {
   const byPlace = new Map(words?.signs.map((s) => [`${s.at[0]},${s.at[1]}`, s]));
   return (tile) => {
+    if (tile.words) return tile;
     const faces = [...tile.faces];
     const signs = tile.signs.map((sign) => {
       const fix = byPlace.get(`${sign.x},${sign.z}`);

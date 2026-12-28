@@ -21,6 +21,8 @@ export interface RoadsideEntry {
 /** `{path}/{tile}.json`. All turns as for models: a face looks to −z at 0. */
 export interface RoadsideTile {
   v: 1;
+  /** 1 = the words of the direction boards in the pictures follow words.py: nothing is replaced at load (words.ts). */
+  words?: 1;
   /** Pictures the numbers in `signs[].face` mean. */
   faces: string[];
   /** Solid of the rails (guard.ts). */

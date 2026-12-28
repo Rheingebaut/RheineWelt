@@ -518,7 +518,7 @@ class Roadside:
 
     def save(self, out, folder, posts, delin, spots, files, solids):
         T_ = lambda q: self.w.square(np.asarray(q))
-        sq = {t: {"v": 1, "faces": files, "guard": [], "rail": [], "delin": [], "signs": [], "displays": [], "arrows": []} for t in self.w.squares}
+        sq = {t: {"v": 1, "words": 1, "faces": files, "guard": [], "rail": [], "delin": [], "signs": [], "displays": [], "arrows": []} for t in self.w.squares}
         r2, r3 = lambda v: round(float(v), 2), lambda v: round(float(v), 3)
         for x, y, z, r, over in posts:
             t = T_((x, z))
