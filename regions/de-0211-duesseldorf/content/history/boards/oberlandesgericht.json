@@ -1,0 +1,19 @@
+{
+  "id": "oberlandesgericht",
+  "title": "Unabhängige Richter",
+  "when": "seit 1906",
+  "x": -6530,
+  "z": -9752,
+  "to": 262,
+  "text": [
+    "Das Oberlandesgericht ist eines der höchsten Gerichte in Nordrhein-Westfalen. Es wurde 1906 gegründet. 1910 wurde dieses Haus am Rhein eingeweiht.",
+    "Gerichte entscheiden Streit nach den Gesetzen und urteilen, ob jemand eine Straftat begangen hat. Im Grundgesetz steht: Die Richter sind unabhängig und nur dem Gesetz unterworfen. Keine Regierung darf ihnen ein Urteil vorschreiben. Auch gegen den Staat kann man vor Gericht gehen.",
+    "Unter den Nationalsozialisten war das anders. In Düsseldorf verurteilte ein Sondergericht Tausende aus politischen Gründen, manche zum Tod."
+  ],
+  "sources": [
+    "Wikipedia: Oberlandesgericht Düsseldorf",
+    "Grundgesetz, Artikel 19 und 97",
+    "Justiz NRW: Sondergericht Düsseldorf"
+  ],
+  "review": "draft"
+}

@@ -1,0 +1,21 @@
+{
+  "id": "rathaus-wahl-1946",
+  "title": "Rathaus: Wieder wählen",
+  "when": "13. Oktober 1946",
+  "x": -6590,
+  "z": -8319,
+  "to": 180,
+  "text": [
+    "Im Rathaus tagt der Stadtrat, so etwas wie das Parlament der Stadt. Gewählt wird er von den Menschen, die hier leben.",
+    "Am 12. April 1933 stürmten der Gauleiter, SA und SS eine Sitzung im Rathaus und nahmen den Oberbürgermeister fest. Die Nationalsozialisten beseitigten die gewählte Selbstverwaltung. Nach dem Krieg setzten zunächst die Besatzungsmächte Oberbürgermeister und Stadtrat ein. Am 13. Oktober 1946 durften die Menschen wieder selbst wählen, zum ersten Mal seit 1933. 73 von 100 Wahlberechtigten gingen hin.",
+    "Wer wählt, bestimmt mit. Und wer gewählt ist, muss sich bei der nächsten Wahl wieder stellen."
+  ],
+  "sources": [
+    "Stadtarchiv Düsseldorf, Chronik 1946",
+    "Grundgesetz, Artikel 28",
+    "Landeshauptstadt Düsseldorf: Pressedienst zum 12. April 1933 (2023)",
+    "Stadtarchiv Düsseldorf, Chronik 1945",
+    "Landeshauptstadt Düsseldorf: Wahlstatistik 2022"
+  ],
+  "review": "draft"
+}

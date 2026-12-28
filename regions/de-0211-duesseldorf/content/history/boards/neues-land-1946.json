@@ -1,0 +1,19 @@
+{
+  "id": "neues-land-1946",
+  "title": "Ein neues Land",
+  "when": "1946",
+  "x": -6885,
+  "z": -7770.5,
+  "to": 293,
+  "text": [
+    "Am 23. August 1946 löste die britische Militärregierung die alten preußischen Provinzen auf und bildete das Land Nordrhein-Westfalen. 1947 kam Lippe dazu. Hauptstadt wurde Düsseldorf.",
+    "In diesem Haus am Rhein, dem Behrensbau, arbeiteten bis 1953 die ersten Landesregierungen. Der erste Ministerpräsident war nicht gewählt, sondern von den Briten ernannt.",
+    "Schritt für Schritt entschieden dann die Menschen selbst: 1947 wählten sie zum ersten Mal ihren Landtag. 1950 stimmten sie über die Landesverfassung ab, die wichtigsten Regeln des Landes, und nahmen sie an."
+  ],
+  "sources": [
+    "Land Nordrhein-Westfalen: Geschichte des Landes",
+    "Haus der Geschichte NRW: Behrensbau",
+    "Stadtarchiv Düsseldorf, Chronik 1946"
+  ],
+  "review": "draft"
+}
