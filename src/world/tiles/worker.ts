@@ -4,6 +4,7 @@ import type { Field } from '../fields/data';
 import { mapFields } from '../fields/map';
 import { paintFields } from '../fields/paint';
 import { read, serve } from '../files';
+import { useBundles, type BundleSpec } from '../bundles';
 import type { Manifest, StreetEdges, TileData } from '../../core/types';
 import type { Drive } from '../drives/plan';
 import { drivesOfTile, slabsIn, type DrivesWorld } from '../drives/tile';
@@ -16,6 +17,8 @@ limitFetch();
 
 export interface PictureRequest {
   ticket: number;
+  /** The bundles of the world, if it has any (src/world/bundles.ts). */
+  bundles?: { base: string; spec: BundleSpec };
   /** Folder of the tile. */
   url: string;
   surface: boolean;
@@ -116,6 +119,7 @@ function planOf(q: PictureRequest): Promise<Plan> {
 }
 
 async function work(q: PictureRequest): Promise<PictureAnswer> {
+  if (q.bundles) useBundles(q.bundles.base, q.bundles.spec);
   const planned = q.surface && (q.tidy || q.drives) ? planOf(q) : null;
   const [surfaceFile, photoFile] = await Promise.all([q.surface && !planned ? blob(`${q.url}/surface.png`) : null, q.classesOnly ? null : blob(`${q.url}/ground.webp`)]);
   const upright = surfaceFile && (await createImageBitmap(surfaceFile, plain));

@@ -698,6 +698,31 @@ uv run tools/bake/bake.py --raw $GAME_RAW --out <new world folder> --layers $GAM
 uv run tools/bake/check_world.py --world <new world folder> --layers $GAME_DATA/layers --roads $GAME_DATA/roads
 ```
 
+## Bundles (optional)
+
+A world may repeat many of its small files in a few: `"bundles"` in the manifest, written by
+`tools/world/bundle.py` into a freshly joined folder (`tools/stable.sh` does it last).
+
+```json
+{ "path": "bundle", "holds": ["tiles/height.bin", "barriers.json", "…"], "tiles": { "-14_-17": "-14_-17.<sum>" }, "start": "start.<sum>" }
+```
+
+- A bundle is gzip of: header length (uint32, little end first), the header `{"files": {"<path>": [from, length]}}`,
+  the files one after the other. Paths are relative to the world folder, `from` counts from the end of the header.
+- A tile's bundle holds its files of the kinds in `holds` (`tiles/height.bin` = `tiles/<id>/height.bin`,
+  `barriers.json` = `barriers/<id>.json`): what says what is there and what holds a wheel. Pictures and models
+  stay single files. The start pack holds every file of the nine tiles round the start, the landmarks and the house kit.
+- The game answers a request from a bundle and asks for the file itself when the bundle does not hold it, is
+  missing or cannot be read. The single files stay in the world: older builds and reads that cannot wait use them.
+- After a change to a file of the world, run the tool again, or the game keeps reading the old one from the bundle.
+- A pack of the world needs the `bundle/` folder and this manifest entry to start fast; without them it works as before.
+
+**Hosting.** The name of a bundle carries a sum of its content, so `bundle/*` can be served with
+`Cache-Control: public, max-age=31536000, immutable` and `Content-Type: application/octet-stream`, and must be
+served **without** `Content-Encoding: gzip` (the game unpacks it itself). `manifest.json` stays `no-cache`. The other
+files of a world keep `no-cache` with an `ETag`, unless each new world is served under a new folder name, which
+then can be `immutable` as a whole.
+
 ## Motorway layers (optional)
 
 A world with motorways has further entries in the manifest: `roadside`, `structures`, `weeds` and `graffiti`

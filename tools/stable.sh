@@ -129,6 +129,11 @@ if a<b: print(f"WARNING: {b-a} of the {b} motorway lines of the city world are m
       echo "WARNING: the city world has motorway squares, but their traffic lanes were not written (MOTORWAY_PART=$PART):"; tail -3 "$S/motorway.log" 2>/dev/null
     fi
   fi
+  # many small files as few (tools/world/bundle.py): a bundle per tile and one for the start at the Burgplatz. It comes
+  # last, because it repeats what is in the folder; without it the game asks for every file by itself.
+  if [ -f "$S/src.new/tools/world/bundle.py" ]; then
+    python3 "$S/src.new/tools/world/bundle.py" "$J/full" --start="${START_AT:--6600,-8420}" || echo "WARNING: no bundles written"
+  fi
   ln -s "$J/full" "$S/dist.new/world-full"
 fi
 echo "$TAG $(git -C "$ROOT" rev-parse --short "$TAG") built $(date '+%Y-%m-%d %H:%M')" > "$S/dist.new/stable.txt"

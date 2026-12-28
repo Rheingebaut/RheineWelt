@@ -2,6 +2,7 @@
 // distance; the rules are in tile-plan.ts). It reads a tile's files when the tile or a neighbour is
 // asked for, never the whole world.
 import { limitFetch } from '../../core/fetch-limit';
+import { useBundles } from '../bundles';
 import { EvenKerbs, fixedBy } from '../kerb-line';
 import { mended } from '../mend';
 import { townOf } from '../town';
@@ -151,6 +152,7 @@ self.onmessage = (e: MessageEvent<PlanRequest>) => {
   const q = e.data;
   if ('base' in q) {
     const { base, manifest: m, fences, whole = false, railings = false, rings = [], gardens = false, level = false, still = { tiles: [], round: [] }, drives = false, tidy = false, even = false } = q;
+    useBundles(base, m.bundles);
     const crossings = m.bridges ? fetchOk(`${base}/${m.bridges.path}/crossings.json`).then((r) => r.json() as Promise<Crossings>) : Promise.resolve(null);
     crossings.catch(() => undefined); // told with the first plan
     planner = new TilePlanner(m, (t) => read(base, m, t, fences, whole, railings, rings, gardens, level ? still : null, drives, tidy, even), crossings, new Promise((r) => (books = r)));
