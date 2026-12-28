@@ -1,5 +1,5 @@
-// The jet's own numbers, from ruhrside.com (see ../README.md): where its lamps and its nozzle are and how its surfaces,
-// gear and doors swing. In this game's frame: facing -z, x to the right, y = 0 under the tyres. The shape itself is
+// The jet's own numbers, taken over with its shape (see ../README.md): where its lamps and its nozzle are and how its
+// surfaces, gear and doors swing. In this game's frame: facing -z, x to the right, y = 0 under the tyres. The shape itself is
 // public/vendor/ruhrside/jet/jet.glb; each moving part there carries its pivot, axis and full swing.
 
 export const AIRFRAME = {

@@ -1,4 +1,4 @@
-// How the jet looks. Its airframe comes from ruhrside.com (public/vendor/ruhrside/jet, made by tools/vendor/jet_body.mjs),
+// How the jet looks. Its airframe is taken over (public/vendor/ruhrside/jet, made by tools/vendor/jet_body.mjs; see CREDITS.md),
 // drawn with the materials of the game's other aircraft; lamps, glow of the nozzle and the shadow are made here.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
