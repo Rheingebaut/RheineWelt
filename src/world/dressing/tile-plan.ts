@@ -13,6 +13,7 @@ import type { Poster } from './posters/place';
 import { facesOf, type Faces, type Graffito } from './place-graffiti';
 import type { Weeds } from './place-weeds';
 import type { Carport } from '../carports/choose';
+import { isMast } from '../tram-wires/mast-model';
 import type { GardenPart } from './gardens/design';
 import type { PitPlan } from './pits/place';
 import type { SignBook } from './sign-facts';
@@ -68,6 +69,8 @@ export interface TilePart {
   pits: PitPlan | null;
   /** Carports in the tile's own list of buildings. */
   carports: Carport[];
+  /** Pieces of the trams' overhead line (../tram-wires/); its masts are among the objects. */
+  tramWires: Float32Array | null;
 }
 
 export interface Books {
@@ -197,7 +200,7 @@ export class TilePlanner {
     const mine = plan.pits?.pits.filter((p) => here(p.tree)) ?? [];
     const trunks = new Set(mine.map((p) => `${p.tree.x.toFixed(2)} ${p.tree.z.toFixed(2)}`));
     const pits = plan.pits && { pits: mine, hoops: plan.pits.hoops.filter((h) => trunks.has(h.id.slice(5, -2))) };
-    const part = { objects: plan.objects.filter(here), cars: plan.cars.filter(here), decals: plan.decals.filter(here), hedges: [...plan.hedges.filter((h) => here({ x: h.line[0]!, z: h.line[1]! })), ...(plan.gardens?.hedges ?? [])], graves: plan.graves.filter(here), weeds: plan.weeds, graffiti: plan.graffiti, posters: plan.posters, gardens: plan.gardens, pits, carports: plan.carports.filter((c) => c.tile === own.id) };
+    const part = { objects: plan.objects.filter((o) => isMast(o.model) || here(o)), cars: plan.cars.filter(here), decals: plan.decals.filter(here), hedges: [...plan.hedges.filter((h) => here({ x: h.line[0]!, z: h.line[1]! })), ...(plan.gardens?.hedges ?? [])], graves: plan.graves.filter(here), weeds: plan.weeds, graffiti: plan.graffiti, posters: plan.posters, gardens: plan.gardens, pits, carports: plan.carports.filter((c) => c.tile === own.id), tramWires: plan.tramWires?.wires.length ? Float32Array.from(plan.tramWires.wires) : null };
     return { part, ms: performance.now() - t0 };
   }
 }
