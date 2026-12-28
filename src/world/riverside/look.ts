@@ -118,14 +118,20 @@ const PAINT: Partial<Record<LayerName, (x: number, y: number) => Pixel>> = {
     const v = mix(52, 104 + own * 12 + (grain - 0.5) * 34 + 26 * clamp((y - 0.8) / 0.2) - 26 * damp, joint);
     return [v, v * 0.985, v * 0.94, joint * 0.5 + 0.2 + (grain - 0.5) * 0.2];
   },
-  // broken tiles set without order: mostly ochre and pale yellow, specks of blue, green and red between them. Our own scatter, no copy of the artist's picture
+  // broken tiles set without order: a calm pale yellow ground whose seams hardly show, with small single specks of strong
+  // colour in it, as on a photo from 2012. Our own scatter, no copy of the artist's picture
   mosaic: (x, y) => {
-    const [seam, own] = cells(x, y, 36, 36, 0.9);
-    const t = clamp((seam - 0.06) / 0.1);
-    const tiles = [[190, 160, 96], [202, 178, 116], [178, 144, 84], [210, 196, 150], [186, 168, 112], [196, 170, 104], [206, 204, 188], [116, 148, 166], [120, 138, 90], [164, 98, 70]] as const;
-    const [r, g, b] = tiles[Math.floor(own * 9.999)]!;
-    const v = 0.94 + 0.12 * fract(own * 97);
-    return [mix(150, r * v, t), mix(142, g * v, t), mix(122, b * v, t), t * 0.4 + 0.3];
+    const [seam, own] = cells(x, y, 52, 44, 0.9);
+    const t = clamp((seam - 0.04) / 0.12);
+    const specks = [[92, 134, 146], [84, 114, 136], [142, 164, 166], [118, 138, 92], [150, 152, 92], [178, 112, 82], [194, 138, 116], [204, 150, 84], [208, 202, 180], [84, 82, 78]] as const;
+    const k = own * 1.9;
+    const speck = k < 1 ? specks[Math.floor(k * 9.4)]! : null;
+    const v = 0.95 + 0.1 * fract(own * 97);
+    const [r, g, b] = speck ?? [194, 172, 116];
+    // a speck is smaller than its cell: ground shows round it
+    const own2 = speck ? clamp((seam - 0.1) / 0.14) : 1;
+    const c = (q: number, base: number): number => mix(base * 0.88, mix(base, q * v, own2), t);
+    return [c(r, 194), c(g, 172), c(b, 116), t * 0.4 + 0.3];
   },
   asphalt: (x, y) => {
     const grain = rnd(Math.floor(x * N), Math.floor(y * N));
