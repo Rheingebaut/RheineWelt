@@ -295,6 +295,10 @@ Sources of the facts: `regions/de-0211-duesseldorf/docs/japan-day.md`.
 
 The word mark "RheineWelt" and the favicon are own drawings of the project, made in code, under the project's licence.
 
+## Sponsor mark on the website (`docs/website-concept/img/sponsor-rizm.svg`)
+
+The word mark of RIZM, handed over by the company for its sponsor band on the website. It stays the company's own mark and is not under the project's licence: do not reuse it elsewhere. It appears on the website only, not in the game.
+
 ## Carnival (`src/game/events/carnival`, `src/game/events/shared`)
 
 Stage, mustard pot, grandstands, wagons, tractors, costumes, hats and confetti are own designs made in code, without marks
