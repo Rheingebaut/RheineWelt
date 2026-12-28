@@ -92,6 +92,7 @@ export class TimetableView {
       title: `Fahrplan ${stopSign(at.id).name}`,
       note: 'Fahrplan',
       verb: 'weiter',
+      esc: true,
       rows: () => [{ id: 'timetable-close', label: 'Weiter', detail: '', enabled: true, run: () => this.close() }],
       onClose: () => void (this.open = null),
     });
