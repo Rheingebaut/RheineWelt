@@ -77,7 +77,10 @@ export const VARY_LEAF = /* glsl */ `
     float green = clamp( ( diffuseColor.g - diffuseColor.r ) / max( diffuseColor.g, 0.001 ) * 5.0, 0.0, 1.0 );
     float deep = clamp( vColor.g, 0.2, 1.0 );
     float lift = mix( 0.72, 1.0, smoothstep( 0.3, 0.95, deep ) ) / deep; // the model darkens what lies inside; this much of it is enough
-    if ( vLeaf < -1.5 ) lift = mix( 1.0, lift, green ); // the brown of a hornbeam hedge in winter is light enough (../autumn.ts)
+    if ( vLeaf < -1.5 ) { // a hornbeam hedge in winter: dry brown leaves, not the orange that ../autumn.ts turns to under a low sun
+      lift = mix( 1.0, lift, green );
+      diffuseColor.rgb = mix( diffuseColor.rgb, l * vec3( 0.66, 0.54, 0.46 ), 1.0 - green );
+    }
     vec3 olive = l * mix( vec3( 0.78, 1.1, 0.5 ), vec3( 0.84, 1.08, 0.5 ), uWinter ) * ( uHedge > 0.5 ? 0.86 : 0.66 ); // a little deeper and greener than the lawn
     diffuseColor.rgb = mix( diffuseColor.rgb, olive, green ) * lift * mix( 0.88, 1.12, smoothstep( 0.15, 0.85, spot ) );
   } else if ( uTurns < 0.5 && vLeaf > -1.5 ) { // hornbeam and beech hedges are brown in winter (../autumn.ts)
