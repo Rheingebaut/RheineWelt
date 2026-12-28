@@ -17,6 +17,7 @@ One page per part, for whoever works on it. Where a page and the code differ, th
 | [map.md](map.md) | work on the big map or the small round one |
 | [menu.md](menu.md) | change the start screen or the pause menu |
 | [warm-up.md](warm-up.md) | add anything that is drawn, above all what appears only later: its shader has to be there before one plays |
+| [statues.md](statues.md) | build a statue or monument by script from free photographs, or replace a part of a published landmark |
 | [perf.md](perf.md) | want to know what a part costs per frame, or make it cheaper |
 | [closed-exits.md](closed-exits.md) | change the motorways, the roads beside them or the edge of the world, or the works closures at exits that lead nowhere |
 | [fields.md](fields.md) | change the farm fields: crops, colours, rows, wheel tracks |

@@ -392,6 +392,9 @@ const DEFAULTS = {
   flatPuddles: PLAYER,
   /** Fields, woods, towns and water to the horizon instead of haze at the end of the far view, windows and worn roofs on the far houses by day (src/world/overview/land.ts); needs `overview`. */
   farLand: PLAYER,
+  /** The monument to Jan Wellem on the Marktplatz, modelled after photographs, in place of the rider in the town hall's model; the map's fence
+   *  along its railing is not drawn a second time (src/world/landmark-finish.ts, barriers/own-railing.ts). */
+  janWellem: PLAYER,
   /** House fronts with depth: socles, sills, bands, eaves, doors and garage doors as real geometry, windows in walls the bake left bare,
    *  colours that tell neighbours apart, weathering by maths (src/world/house-depth/). */
   deepFronts: PLAYER,
