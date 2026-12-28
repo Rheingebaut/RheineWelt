@@ -77,7 +77,7 @@ float paneNoise(vec3 p) {
         bool litWall = vPane.x > 3.5;
         if (litWall) {
           vec3 at = cameraPosition - vViewPosition * mat3(viewMatrix);
-          float grain = vPane.y < 0. ? 1. : .93 + .14 * paneNoise(at * 1.7) * (.4 + .6 * paneNoise(at * 9.));
+          float grain = 1.;
           if (vPane.x > 7.1 && vPane.y >= 0.) { // an old wall in the open: 7.2 clean … 7.9 where rain and splashes leave their dirt
             float dirt = clamp((vPane.x - 7.2) / .7, 0., 1.), off = length(vViewPosition);
             at.xz = mod(at.xz, 64.); // small numbers: the hash below runs out of digits at world coordinates
@@ -91,7 +91,7 @@ float paneNoise(vec3 p) {
             float bed = red * (paneHash(floor(at * vec3(.9, 2.3, .9))) - .5) * .32;
             lamp *= mix(vec3(1.), vec3(.55, .56, .54), clamp(worn, 0., 1.) * .62) * (1. + bed);
             grain = 1. + fine;
-          }
+          } else if (vPane.y >= 0.) grain = .93 + .14 * paneNoise(at * 1.7) * (.4 + .6 * paneNoise(at * 9.));
           diffuseColor.rgb = lamp * grain;
           vec3 hue = vPane.x < 4.5 ? vec3(1., .98, .9) : vPane.x < 5.5 ? vec3(.02, .05, 1.) : vPane.x < 6.5 ? vec3(1., .06, .03) : vec3(1., .66, .34);
           // white and warm light shows a wall in its own colour; coloured lamps paint it; a lit room shines through tinted panes in its own light
