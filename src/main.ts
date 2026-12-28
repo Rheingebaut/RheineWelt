@@ -107,6 +107,7 @@ import { Lifts } from './world/underground/lifts';
 import { clearRoof, keepFree as mainStationGround, MainStation } from './world/main-station';
 import { clearHouses, keepFree as suttnerGround, SuttnerPlatz } from './world/suttner-platz';
 import { Ships } from './water/ships';
+import { Ladders } from './ladders';
 import { Wash } from './water/wash';
 import { keepFree as stationGround } from './world/stations/plan';
 import { openings } from './world/stations/ways';
@@ -363,6 +364,8 @@ async function boot(): Promise<void> {
     events.on('look.preset', ({ preset }) => traffic?.setNight(preset !== 'day'));
   }
   const ships = isOn('ships') ? new Ships({ scene, world, player, desk: () => radio.desk }) : null;
+  const ladders = isOn('ladders') ? new Ladders({ scene, events, player, groundAt: world.surfaceTop }) : null;
+  if (ladders) game.moreActions.push((key) => ladders.action(key));
   /** One step of the streets; the people go by the game's clock and the weather. */
   const stepOutside = (dt: number): void => {
     const date = game.street?.date();
@@ -496,6 +499,7 @@ async function boot(): Promise<void> {
     trackside?.update(camera.position);
     trackside?.red(tram?.driven() ? tram.cab.redAhead() : []);
     ships?.update(camera);
+    ladders?.update();
     if (game.calendar) game.calendar.draw();
     else for (const p of Object.values(eventParts)) p.draw?.(); // shown by hand, for pictures
     const drawn = Object.values(eventParts).map((p) => p.picture?.(started && !paused && !held && !game.still ? dt : 0, camera));
@@ -810,6 +814,8 @@ async function boot(): Promise<void> {
     suttnerPlatz,
     /** Ships on the Rhine (switch `ships`), or null. */
     ships,
+    /** Quay ladders (switch `ladders`): `state()`; or null. */
+    ladders,
     /** Damage, the last blow and pushed cars (switch `crash`), or null. */
     crash: () => crash?.state() ?? null,
     /** Electronic signs over the motorways (src/world/motorway/displays.ts): `list()`, `set(id, limit | null | undefined, warning?)`. */
