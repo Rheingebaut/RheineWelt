@@ -26,7 +26,7 @@
 | `waits` | why it does not stand yet; it is neither placed nor counted |
 | `picture` | optional: `file` (JPEG in `content/history/pictures/`, long side at most 1200 px, no metadata), `caption` (German, with the year), `credit` (author or holder, and licence) |
 | `more` | optional: `label` and `url` of the institution's own page on this place (https; the city, the Erinnerungsort Alter Schlachthof, the Landtag, KuLaDig or LVR); shown as a row on the card that opens a new tab |
-| `links` | optional: sources the reader can open, each `label` and `url` (same sites as `more`, and the NS-Gedenkstätten NRW and the Gedenkbuch Düsseldorf); each is a row "Quelle: …" under the card. For a disputed number, name the figure in the label |
+| `links` | optional: sources the reader can open, each `label` and `url` (same sites as `more`, and the NS-Gedenkstätten NRW and the Gedenkbuch Düsseldorf); each is a small line at the foot of the card; three at most, the label is the name of the institution |
 
 Pictures: only public domain, CC0 or CC BY, checked on the file's own page, never guessed from its age; one line each in `CREDITS.md`. They show buildings and places: no victim or private person one could recognise, no dead, no humiliation, no swastika or other Nazi symbol. A controller cannot open a tab in every browser, so the card shows the address as text too.
 

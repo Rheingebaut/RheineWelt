@@ -22,6 +22,12 @@ ${M} .note figure { float: right; width: 42%; margin: 12px 0 10px 26px; }
 ${M} .note img { display: block; width: 100%; max-height: 46vh; object-fit: contain; }
 ${M} .note figcaption { margin-top: 7px; font: 500 14px/1.35 ${FONT}; color: ${QUIET}; }
 ${M} .row .detail { color: inherit; opacity: 0.72; }
+/* sources to open: small lines at the foot, the site's name beside the label */
+${M} .row[data-id^="history-link-"] { min-height: 0; padding-top: 3px; padding-bottom: 3px; }
+${M} .row[data-id^="history-link-"] .what { display: flex; gap: 8px; align-items: baseline; }
+${M} .row[data-id^="history-link-"] .label { font: 500 14px/1.3 ${FONT}; }
+${M} .row[data-id^="history-link-"] .detail { font: 500 12px/1.3 ${FONT}; }
+${M} .row[data-id="history-link-0"] { margin-top: 6px; }
 @media (max-height: 820px) {
 ${M} .head .title { font-size: 28px; }
 ${M} .note li { margin-bottom: 7px; font-size: 17px; line-height: 1.34; }
@@ -48,7 +54,7 @@ export function cardOf(b: Board, close: () => void, done: () => void): MenuSpec 
     rows: () => [
       { id: 'history-close', label: 'Weiter', detail: '', enabled: true, run: close },
       ...(more ? [{ id: 'history-more', label: `Mehr erfahren: ${more.label}`, detail: host(more.url), enabled: true, run: () => visit(more.url) }] : []),
-      ...links.map((l, i) => ({ id: `history-link-${i}`, label: `Quelle: ${l.label}`, detail: host(l.url), enabled: true, run: () => visit(l.url) })),
+      ...links.map((l, i) => ({ id: `history-link-${i}`, label: l.label, detail: host(l.url), enabled: true, run: () => visit(l.url) })),
     ],
     onClose: done,
   };

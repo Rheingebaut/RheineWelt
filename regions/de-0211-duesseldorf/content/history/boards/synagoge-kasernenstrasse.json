@@ -31,20 +31,16 @@
   },
   "links": [
     {
-      "label": "Stadt Düsseldorf: 13 Ermordete",
+      "label": "Zu den Zahlen: Stadt Düsseldorf",
       "url": "https://www.duesseldorf.de/aktuelles/news/detailansicht/newsdetail/landeshauptstadt-gedenkt-der-opfer-der-novemberpogrome-3"
     },
     {
-      "label": "NS-Gedenkstätten NRW: 3 und weitere 15",
+      "label": "NS-Gedenkstätten NRW",
       "url": "https://www.ns-gedenkstaetten.de/nrw/duesseldorf/forschung-und-projekte/juden-in-duesseldorf"
     },
     {
-      "label": "Gedenkbuch Düsseldorf: 15 Ermordete",
+      "label": "Gedenkbuch Düsseldorf",
       "url": "https://gedenkbuch-duesseldorf.de/historische-einfuehrung/"
-    },
-    {
-      "label": "Stadtarchiv Düsseldorf: 8 Ermordete",
-      "url": "https://www.duesseldorf.de/stadtarchiv/stadtgeschichte/zeitleiste/zeitleiste-09-1930-bis-1960/1938"
     }
   ]
 }
