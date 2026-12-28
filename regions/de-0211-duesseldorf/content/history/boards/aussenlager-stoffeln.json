@@ -1,0 +1,19 @@
+{
+  "id": "aussenlager-stoffeln",
+  "title": "Außenlager Stoffeln",
+  "when": "1942–1943",
+  "x": -4511,
+  "z": -5694,
+  "to": 356,
+  "text": [
+    "Wo heute Teile des Südparks liegen, standen acht Baracken hinter Stacheldraht. Im Oktober 1942 entstand hier das erste Außenlager eines Konzentrationslagers in Düsseldorf. Es gehörte zum KZ Sachsenhausen.",
+    "Etwa 600 Häftlinge mussten nach Luftangriffen Trümmer wegräumen. Die Todesrate war besonders hoch. Mindestens 111 Menschen starben hier in nur wenigen Monaten.",
+    "Im Februar 1943 wurde das Lager aufgelöst. Die Häftlingsarbeit in der Stadt ging aber weiter, in anderen Lagern."
+  ],
+  "sources": [
+    "KuLaDig (LVR): Erinnerungszeichen KZ-Außenlager Stoffeln",
+    "Ddorf-Aktuell, 1. September 2017: die fünf KZ-Außenlager"
+  ],
+  "review": "draft",
+  "quiet": true
+}

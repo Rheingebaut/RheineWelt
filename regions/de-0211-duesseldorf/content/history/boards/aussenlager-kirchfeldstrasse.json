@@ -1,0 +1,19 @@
+{
+  "id": "aussenlager-kirchfeldstrasse",
+  "title": "Häftlinge in der Schule",
+  "when": "1943–1945",
+  "x": -6075,
+  "z": -6796,
+  "to": 182,
+  "text": [
+    "Diese Schule an der Kirchfeldstraße wurde in der Zeit des Nationalsozialismus zu einem Außenlager: Hier waren Häftlinge eines Konzentrationslagers eingesperrt. Betreiber war eine Firma der SS, die „Deutschen Erd- und Steinwerke“.",
+    "Das Lager entstand im Frühjahr 1943, weil die Stadtverwaltung um Häftlinge gebeten hatte. Seit 1944 gehörte es zum KZ Buchenwald. Die Gefangenen mussten in der Stadt arbeiten, zum Beispiel Trümmer wegräumen.",
+    "Im März 1945 wurden sie auf einen Todesmarsch nach Buchenwald geschickt."
+  ],
+  "sources": [
+    "KuLaDig (LVR): Erinnerungszeichen KZ-Außenlager Deutsche Erd- und Steinwerke",
+    "Ddorf-Aktuell, 1. September 2017: die fünf KZ-Außenlager"
+  ],
+  "review": "draft",
+  "quiet": true
+}

@@ -1,0 +1,19 @@
+{
+  "id": "lager-bahnhof-derendorf",
+  "title": "Lager am Güterbahnhof",
+  "when": "Zweiter Weltkrieg",
+  "x": -5016.5,
+  "z": -9271,
+  "to": 90,
+  "text": [
+    "An der Schinkelstraße betrieb die Reichsbahn ein Lager für Zwangsarbeiter. Die Menschen dort mussten auf dem Güterbahnhof Derendorf Gleise instand halten, Wagen rangieren und andere Arbeit leisten. 110 von ihnen sind heute bekannt. Sie kamen aus Belgien, Frankreich, den Niederlanden, Polen und der Ukraine.",
+    "Bei einem Luftangriff am 23. Januar 1945 starben in der nahen Franklinschule 34 Niederländer.",
+    "Zwangsarbeit war überall: Mehr als 35.000 Menschen wurden zum Arbeiten nach Düsseldorf verschleppt. Sie lebten in über 400 Lagern und Unterkünften."
+  ],
+  "sources": [
+    "Landeshauptstadt Düsseldorf: Erinnerung an Zwangsarbeitslager in Düsseldorf (Pressedienst, 2018)",
+    "Ddorf-Aktuell, 30. August 2018: Stele erinnert an Zwangsarbeitslager"
+  ],
+  "review": "draft",
+  "quiet": true
+}

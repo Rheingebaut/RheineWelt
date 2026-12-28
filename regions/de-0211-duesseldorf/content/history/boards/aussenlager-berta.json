@@ -1,0 +1,19 @@
+{
+  "id": "aussenlager-berta",
+  "title": "Außenlager Berta",
+  "when": "1943–1945",
+  "x": -3068.5,
+  "z": -8946,
+  "to": 36,
+  "text": [
+    "Hier an der Schlüterstraße lag ein Außenlager des Konzentrationslagers Buchenwald mit dem Namen „Berta“. Es befand sich auf dem Gelände einer früheren Lokomotivfabrik.",
+    "Ab November 1943 mussten Häftlinge hier für den Rüstungskonzern Rheinmetall-Borsig arbeiten. Im Februar 1945 waren es etwa 900. Ein zweites Lager gehörte seit 1944 zum Werk an der Rather Straße in Derendorf.",
+    "Am 3. März 1945 wurde das Lager geräumt. Die Häftlinge wurden auf einen Todesmarsch zurück nach Buchenwald getrieben."
+  ],
+  "sources": [
+    "KuLaDig (LVR): Erinnerungszeichen KZ-Außenlager Berta I und Berta II",
+    "Wikipedia: KZ-Außenlager Düsseldorf"
+  ],
+  "review": "draft",
+  "quiet": true
+}

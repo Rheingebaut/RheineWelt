@@ -1,0 +1,20 @@
+{
+  "id": "lager-hoeherweg",
+  "title": "Das Lager am Höherweg",
+  "when": "1937–1945",
+  "x": -1857.5,
+  "z": -7498.5,
+  "to": 335,
+  "text": [
+    "Ab 1937 zwang die Stadt Düsseldorfer Sinti, in einem Lager am Höherweg zu leben. Etwa 200 Menschen waren dort festgehalten, nur weil sie Sinti waren.",
+    "Am 16. Mai 1940 umstellten Polizei und SS das Lager und holten die meisten fort. Über Köln wurden sie in das besetzte Polen verschleppt und mussten dort schwer arbeiten. Viele wurden erschossen oder in Vernichtungslagern ermordet.",
+    "Ein großer Teil der Düsseldorfer Sinti überlebte den Völkermord nicht. Eine Gedenktafel an der Brücke erinnert seit 1993 an sie."
+  ],
+  "sources": [
+    "Landeshauptstadt Düsseldorf: Gedenken an die während der NS-Zeit ermordeten Düsseldorfer Sinti (Pressedienst, 2021)",
+    "Ddorf-Aktuell, 16. Mai 2021",
+    "Gedenktafel am Höherweg, Wortlaut nach OpenStreetMap"
+  ],
+  "review": "draft",
+  "quiet": true
+}
