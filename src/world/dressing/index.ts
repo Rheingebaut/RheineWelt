@@ -605,7 +605,10 @@ export class Dressing {
     if (on.graffiti) this.layer(new InstanceLayer('graffiti', graffitiModels(graffitiSheet(anisotropy)), { name: 'iPaint', size: 4 }), (p) => graffitiItems(p.graffiti));
     if (on.posters) this.layer(new InstanceLayer('posters', posterModels(posterSheet(anisotropy)), { name: 'iRect', size: 4 }), (p) => posterItems(p.posters));
     if (on.stops && this.signs) {
-      const times = isOn('stopTimetables') ? await import('@region/content/traffic/timetables.json').then((m) => m.default as unknown as TimetableFile) : null;
+      const times = isOn('stopTimetables') ? await import('@region/content/traffic/timetables.json').then((m) => m.default as unknown as TimetableFile).catch((e) => {
+        console.warn('world: timetables not loaded, the cases keep their grey bars', e);
+        return null;
+      }) : null;
       const signs = new StopSigns(this.night, anisotropy, times);
       const layer = new InstanceLayer('stop signs', signs.models, { name: 'iSheet', size: 4 });
       this.stops = { signs, layer };
