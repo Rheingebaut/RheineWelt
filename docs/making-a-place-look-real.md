@@ -138,6 +138,45 @@ A lesson that stays in an agent's notes is lost when its session ends. Each pull
 - a rule for all places of a kind: this page, or the rule book once it is in the repository
 - a fault of the data or the bake: an issue with the label `area: world`
 
+## 9. Rules the builders brought back
+
+Each builder ends with a short list of rules that hold beyond its own place. These are the ones that came up more than once or cost us a round.
+
+**Ground and paving**
+- A dark line at a multiple of 500 m is a height step between two tiles. Fix the height, do not hide the line.
+- Anything averaged along a line must return to a shared height at the tile border.
+- If a kerb moves, lay the ground behind it and under the gutter again.
+- Two-colour paving is grey and pale, never black and white, and each stone is worn differently. Grit needs trodden, loose and single-stone parts, no grid.
+- Rain water lies in long thin strips along wheel tracks and kerb, with soft edges.
+
+**Landmarks and statues**
+- The survey decides the plan, photos decide heights and divisions; check the photo's scale against a second known height. Take side count and door direction from the air picture and photos, never from the older model.
+- Start from the straightest side view and one known length. Look for the far side before mirroring the near one, and list what no photo shows. Never invent an inscription.
+- Joints are part of the wall, not strips on it. Every recess needs a hole in the wall behind it. Window panes are never blue: mix pale blinds and dark rooms.
+- Vary brick tone every half metre. Armour, hair and harness are separate bodies with sharp edges, not one smooth skin.
+- A mapped fence along a monument's own railing is the same railing: draw one.
+- Change near and far model together, move the solid part with the drawn part, keep props clear of doors.
+- Floodlight fades upwards and stays below white: judge it at 23:00.
+- State triangles near and far for everything you add, and what it costs in draw calls and shader programs with the part on and off.
+
+**Motorways**
+- Check lawns in summer: a blue air photo turns them teal.
+- Give wood edges young growth; the laser survey misses it under the crowns.
+- Take sign text and place from the map and log every place that was refused.
+- Mend concrete per lane, not across the road. Lattice bars thinner than 10 cm vanish at a distance.
+
+**Taking pictures you can trust**
+- Compare pairs only in the same light, and judge every place in summer, winter and dusk.
+- Stop the clock while loading, set the weather, wait for the squares and the leaves, put the player off the road.
+- Choose the camera so that unfinished houses fall outside the frame, instead of cropping afterwards. In July take dusk pictures at about 22:10; at 21:30 no window is lit.
+- Judge from driver height and from a raised view, not only from below.
+- Never edit source while a picture run is going.
+
+**Measuring speed**
+- Note mains or battery, load and swap beside every number; a laptop on battery or with a full swap gives numbers that mean nothing.
+- Move the camera as the game moves (small steps per picture), or the game takes it for a jump and lays everything at once.
+- One game browser at a time on a 16 GB machine.
+
 ## For a new region: the order we would take again
 
 1. Get the region running ([new-region.md](new-region.md)).

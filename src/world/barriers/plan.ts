@@ -2,6 +2,7 @@
 // turns the lines into panels that follow the ground and into solid boxes. Pure, no three.js.
 import type { BarrierLine, BoxCollision, GroundAt, MapPoint, PostCollision } from '../../core/types';
 import { isOn } from '../../core/switches';
+import { ownRailings, type Ring, withoutTwins } from './own-railing';
 import { type OneShape, planRailings, wholeRailings } from './railings';
 import { completeRuns } from './runs';
 import { evenTop, levels } from './wall-top';
@@ -228,9 +229,10 @@ function piersOf(p: BarrierPiece, y: number, runs: readonly BarrierRun[], ground
   }
 }
 
-/** What is drawn of a tile's file as baked: railings in whole runs, and with real fences only runs that close something off. */
-export function inUse(id: string, file: BarrierFile, whole = isOn('realFences'), one = isOn('oneRailing'), alike = isOn('straightFences')): BarrierFile {
-  const f = one ? wholeRailings(id, file) : file;
+/** What is drawn of a tile's file as baked: without the railings landmark models bring themselves (`own`), railings in whole runs, and with real fences only runs that close something off. */
+export function inUse(id: string, file: BarrierFile, whole = isOn('realFences'), one = isOn('oneRailing'), alike = isOn('straightFences'), own: readonly Ring[] = ownRailings()): BarrierFile {
+  const once = withoutTwins(file, own);
+  const f = one ? wholeRailings(id, once) : once;
   return whole ? completeRuns(f, alike) : f;
 }
 
