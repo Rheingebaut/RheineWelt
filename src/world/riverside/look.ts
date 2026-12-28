@@ -2,6 +2,7 @@
 // the walls: basalt, dressed stone, setts, asphalt, slabs, boards. No light sources: what shines, shines by itself.
 import * as THREE from 'three';
 import { businessName } from '../../core/names';
+import { isOn } from '../../core/switches';
 import MARKET from '@region/content/fishmarket/market.json';
 import SQUARE from '@region/content/riverside/castle-square.json';
 import HARBOUR from '@region/content/riverside/old-harbour.json';
@@ -93,11 +94,13 @@ const PAINT: Partial<Record<LayerName, (x: number, y: number) => Pixel>> = {
     const v = mix(62, 112 + own * 48 + (grain - 0.5) * 30, t);
     return [v * (1 - moss * 0.25), v * 0.985 + moss * 14, v * 0.94 * (1 - moss * 0.4), t * 0.6 + 0.2 + grain * 0.1];
   },
-  // small setts laid in fans, as the paviours do it on squares
+  // small setts laid in fans, as the paviours do it on squares. `calmSetts`: flat bows (22 cm on 1.6 m) and stones of one
+  // grey; steep bows line up over the whole square and look like waves in the ground, bright single stones flicker
   fans: (x, y) => {
+    const calm = isOn('calmSetts');
     const column = Math.floor(x * 2);
     const u = fract(x * 2) * 2 - 1;
-    const rise = 0.2 * (1 - u * u) + 0.004 * Math.sin(x * 50.3);
+    const rise = (calm ? 0.07 : 0.2) * (1 - u * u) + 0.004 * Math.sin(x * 50.3);
     const row = Math.floor((y - rise) * 34);
     const v = fract((y - rise) * 34);
     const along = (x * 2 + 0.012 * noise(x, y, 24)) * 17 + (mod(row, 2) * 0.5) + rnd(mod(row, 34), column, 2) * 0.3;
@@ -106,6 +109,10 @@ const PAINT: Partial<Record<LayerName, (x: number, y: number) => Pixel>> = {
     const own = rnd(mod(Math.floor(along), 997), mod(row, 34), column + 3);
     const grain = noise(x, y, 128);
     const worn = cloud(x, y, 3, 7);
+    if (calm) {
+      const c = mix(70, 116 + own * 20 + (grain - 0.5) * 22 + (worn - 0.5) * 16, t);
+      return [c, c * 0.98, c * 0.935, t * 0.45 + 0.2 + grain * 0.1];
+    }
     const g = mix(58, 104 + own * 46 + (own > 0.9 ? 18 : 0) + (grain - 0.5) * 26 + (worn - 0.5) * 34, t);
     return [g, g * 0.985, g * 0.95, t * 0.6 + 0.2 + grain * 0.1];
   },
