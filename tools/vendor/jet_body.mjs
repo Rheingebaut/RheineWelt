@@ -85,7 +85,8 @@ function sort(g, into, name, to = Infinity) {
     const kind = a[i] >> 1;
     const list = (into[name ?? (PAINT.has(kind) ? 'paint' : METAL.has(kind) ? 'metal' : 'matte')] ??= []);
     for (let v = i; v < i + 3; v++) {
-      const colour = kind === 10 ? HOT : [0, 1, 2].map((k) => c[v * 3 + k] * (a[v] & 1 ? LIVERY[k] : 1));
+      // the game's glass has a tint of its own
+      const colour = name === 'glass' ? [1, 1, 1] : kind === 10 ? HOT : [0, 1, 2].map((k) => c[v * 3 + k] * (a[v] & 1 ? LIVERY[k] : 1));
       // turned half round: theirs faces +z
       list.push([-p[v * 3], p[v * 3 + 1], -p[v * 3 + 2], -n[v * 3], n[v * 3 + 1], -n[v * 3 + 2], ...colour]);
     }

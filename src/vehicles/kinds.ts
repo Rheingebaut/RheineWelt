@@ -19,7 +19,9 @@ import { CAMPER_PROFILE, camperView, solid } from './camper';
 import { CAR_PROFILES } from './car-profiles';
 import { Helicopter } from './helicopter';
 import { measured, newCars, profileOf } from './new-cars';
+import { Jet } from './air/jet';
 import { Plane } from './air/plane';
+import { jetView } from './models/jet';
 import { planeView } from './models/plane';
 import { gtTrackView, saloon80sView, saloonDieselView, suvTurboView } from './models/cars';
 import { coupeBiturboView, coupeSixView, coupeV6View, hatchTurboView, miniRetroView, muscleV8View, rallyAwdView, roadsterView, saloonV8View, wedgeV10View, hatch2000View } from './models/cars-2005';
@@ -61,7 +63,7 @@ export interface VehicleSounds {
   /** Family: `{engine}_idle`, `_low`, `_mid`, `_high`, `_start`, `_stop` (some have no `_start`/`_stop`). */
   engine?: 'engine_small_petrol' | 'engine_large_petrol' | 'engine_diesel_van' | 'engine_moped' | 'engine_motorbike' | 'engine_bus';
   /** One loop instead of a family; its pace follows the work done. */
-  loop?: 'helicopter_loop' | 'propeller_loop' | 'bicycle_chain' | 'boat_rowing';
+  loop?: 'helicopter_loop' | 'propeller_loop' | 'jet_loop' | 'bicycle_chain' | 'boat_rowing';
   /** While rolling or gliding without work. */
   idle?: 'bicycle_freewheel' | 'boat_hull_water';
   /** By class: src/vehicles/horns.ts; the moped's buzzer and the bell are recordings. */
@@ -188,6 +190,18 @@ const boat = (profile: CarProfile, oars: boolean, b: Base): VehicleKind =>
   });
 
 const M = MORE_PROFILES;
+
+/** What flies on wings: it turns back where the world or its map ends. */
+const winged = (Kind: typeof Plane, profile: CarProfile) => (w: VehicleWorld, x: number, z: number, heading: number): Car => {
+  const c = new Kind(w.physics, w.groundAt, x, z, heading, profile);
+  const inside = (px: number, pz: number): boolean => {
+    const b = w.bounds();
+    return px > b.x0 && px < b.x1 && pz > b.z0 && pz < b.z1;
+  };
+  c.builtAt = (px, pz) => inside(px, pz) && (w.builtAt?.(px, pz) ?? true);
+  c.addWing();
+  return c;
+};
 const PEDAL_HELP = '{accelerate} treten · {sprint} halten: Sprint, tippen: Hüpfer · {handbrake} Rücktritt';
 const ENGINE_HELP = '{accelerate} Gas · {brake} Bremse · {handbrake} Hinterrad blockieren';
 const HEAVY_HELP = '{accelerate} Gas · {brake} Bremse · {handbrake} Handbremse';
@@ -280,17 +294,14 @@ const LIST: readonly VehicleKind[] = [
   kind(M.plane, {
     maker: 'Lerche', group: 'air', height: 2.75, radio: false, pad: 'plane', camera: { views: [12, 16, 24, 0], eye: 1.1 }, reach: 3.2,
     help: '{accelerate} Gas, ab 90 km/h {lift} Nase hoch · {sink} Nase runter · {steer} Kurve · {brake} langsamer, am Boden bremsen', sounds: { loop: 'propeller_loop' },
-    make: (w, x, z, h) => {
-      const c = new Plane(w.physics, w.groundAt, x, z, h, M.plane);
-      const inside = (px: number, pz: number): boolean => {
-        const b = w.bounds();
-        return px > b.x0 && px < b.x1 && pz > b.z0 && pz < b.z1;
-      };
-      c.builtAt = (px, pz) => inside(px, pz) && (w.builtAt?.(px, pz) ?? true);
-      c.addWing();
-      return c;
-    },
+    make: winged(Plane, M.plane),
     view: planeView,
+  }),
+  kind(M.jet, {
+    maker: 'Lerche', group: 'air', height: 4.3, radio: false, pad: 'plane', camera: { views: [19, 26, 38, 0], eye: 2 }, reach: 4,
+    help: '{accelerate} Gas, ab 220 km/h {lift} Nase hoch · {sink} Nase runter · {steer} Kurve · {brake} langsamer, am Boden bremsen', sounds: { loop: 'jet_loop' },
+    make: winged(Jet, M.jet),
+    view: jetView,
   }),
   ...newKinds(),
 ];

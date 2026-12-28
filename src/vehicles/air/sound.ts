@@ -32,6 +32,27 @@ export function propeller(): { rate: number; data: Float32Array<ArrayBuffer> } {
   return { rate: RATE, data };
 }
 
+export const JET_ROAR: SoundDef = { id: 'jet_loop', group: 'vehicle', kind: 'loop', files: { ogg: '', m4a: '' }, loop: true, length: 2, volume: 0.6, loopStart: 0, loopEnd: 2 };
+
+/** A jet engine: a deep rush of air with the whistle of the compressor over it. Samples −1..1 at `RATE` per second. */
+export function jetRoar(): { rate: number; data: Float32Array<ArrayBuffer> } {
+  const data = new Float32Array(RATE * 2);
+  let seed = 4099;
+  const noise = (): number => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1;
+  let [deep, mid] = [0, 0];
+  for (let i = 0; i < data.length; i++) {
+    const t = i / RATE;
+    deep += (noise() - deep) * 0.03;
+    mid += (noise() - mid) * 0.25;
+    // whole cycles in two seconds, so that the tones join onto themselves
+    const whine = 0.09 * Math.sin(2 * Math.PI * 1760 * t) + 0.05 * Math.sin(2 * Math.PI * 2637.5 * t + 1) + 0.04 * Math.sin(2 * Math.PI * 1771 * t);
+    data[i] = Math.tanh(deep * 4.2 + mid * 0.55 * (1 + 0.2 * Math.sin(2 * Math.PI * 7 * t)) + whine) * 0.7;
+  }
+  const n = RATE / 25;
+  for (let i = 0; i < n; i++) data[data.length - n + i] = data[data.length - n + i]! * (1 - i / n) + data[0]! * (i / n);
+  return { rate: RATE, data };
+}
+
 /** Beats per second of the recorded `helicopter_loop` (measured: 40 in its 3.63 s): the slap comes with them. */
 const BEATS = 40 / 3.6282;
 const SLAPS = 10;

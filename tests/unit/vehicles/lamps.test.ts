@@ -8,7 +8,7 @@ import { lampSide } from '../../../src/world/night/lamp-spots';
 /** Their lamps are in the model files: tests/play/indicators.spec.ts. */
 const FROM_FILES = new Set(['estate', 'hatch', 'sport', 'offroad', 'van', 'taxi', 'streifenwagen', 'car_small_a', 'car_small_b', 'car_hatch_b', 'car_estate_a', 'car_estate_box', 'car_estate_b', 'car_saloon_a', 'car_suv_b', 'car_van_a']);
 /** Nothing of the kind on these. */
-const WITHOUT = new Set(['bicycle', 'bmx', 'rowboat', 'motorboat', 'helicopter', 'plane']);
+const WITHOUT = new Set(['bicycle', 'bmx', 'rowboat', 'motorboat', 'helicopter', 'plane', 'jet']);
 
 const meshes = (o: THREE.Object3D): THREE.Mesh[] => {
   const out: THREE.Mesh[] = [];

@@ -210,5 +210,14 @@ const plane: CarProfile = {
   lean: { roll: 0, pitch: 0 }, scaleKmh: 280, seat: seatAt(-0.25, 1.2, -0.88), bonnet: { x: 0, y: 1.72, z: -0.75 }, frame: planeFrame, noDonut: true,
 };
 
-export const MORE_PROFILES = { bicycle, bmx, moped, moped_tuned: mopedTuned, motorbike, van, lorry, tipper, bus, rowboat, motorboat, helicopter, plane } as const;
+// the jet: heavy, its hull high over the grass on long legs, the nose wheel far ahead of the middle of its weight
+const jetFrame = { ...frame(5500, [1.9, 1.7, 11], 0.95, 1.7), comZ: 0 };
+const jetLegs = { rest: 0.4, stiffness: 26, compression: 4.5, relaxation: 6, maxForce: 400_000 };
+const jet: CarProfile = {
+  id: 'jet', name: 'Düsenjet Rheinpfeil', model: 'jet', mass: 5500, wheels: wheels(jetFrame, jetLegs, 0.3, 1.2, -3.7, 1), wheelRadius: 0.3, suspension: jetLegs,
+  grip: 1, pull: 0, power: 1, driven: 'all', maxSpeed: kmh(520), maxReverse: 2, brake: 40, handbrakeGrip: 1, powerSlide: 0, slideLimit: 1, steerLock: 0.5,
+  lean: { roll: 0, pitch: 0 }, scaleKmh: 600, seat: seatAt(0, 2.36, -3.45), bonnet: { x: 0, y: 3, z: -4.6 }, frame: jetFrame, noDonut: true,
+};
+
+export const MORE_PROFILES = { bicycle, bmx, moped, moped_tuned: mopedTuned, motorbike, van, lorry, tipper, bus, rowboat, motorboat, helicopter, plane, jet } as const;
 export type MoreId = keyof typeof MORE_PROFILES;

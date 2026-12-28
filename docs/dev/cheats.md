@@ -65,6 +65,7 @@ The cars stand here under their invented names (`src/core/names.ts` decides whic
 | Motorboot (`vehicle:motorboat`) | aussenborder | down, down, square |
 | Hubschrauber (`vehicle:helicopter`) | luftikus | up, up, cross |
 | Flugzeug (`vehicle:plane`) | doppeldecker | up, down, circle |
+| Düsenjet (`vehicle:jet`, switch `jet`) | kondensstreifen | down, up, circle |
 
 A boat is put into the nearest open water within 60 m, everything else on free level ground in front of the player.
 
