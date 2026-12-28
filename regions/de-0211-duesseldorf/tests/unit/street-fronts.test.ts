@@ -14,8 +14,8 @@ describe('the house fronts designed for a street', () => {
   });
 
   it('turns every front to the street, between its two sides', () => {
-    // the Kasernenstraße runs north and south; its middle is near x = -6340
-    for (const f of FRONTS) expect(Math.sign(f.frame.n[0]), f.id).toBe(f.a[0] < -6325 ? 1 : -1);
+    // the Kasernenstraße runs north and south: ids with w stand on its west side and look east, those with e the other way
+    for (const f of FRONTS) expect(Math.sign(f.frame.n[0]), f.id).toBe(f.id.startsWith('w') ? 1 : -1);
   });
 
   it('builds every front, above its pavement and close before its wall', () => {
