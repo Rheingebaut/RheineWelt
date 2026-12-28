@@ -12,8 +12,8 @@ C3 = (C[0], 0, C[1])
 ANCHOR = (float(C[0]), 0.0, float(C[1]))
 BASE, SIDES = 34.6, 9
 LIGHT, OCHRE, FOOT = lin("#E2D8C0"), lin("#D8AE62"), lin("#D6C7AA")
-RED_, RED2, BASALT = lin("#8E5243"), lin("#744135"), lin("#4C4643")
-GREY, LEAD, SLATE = lin("#7B7568"), lin("#777A78"), lin("#4A4D52")
+RED_, RED2, BASALT = lin("#8B5A4B"), lin("#6E473B"), lin("#4C4643")
+GREY, LEAD, SLATE = lin("#5F5C50"), lin("#777A78"), lin("#4A4D52")
 IRON, PANE, DEEP = lin("#22262A"), lin("#2C353B"), lin("#17191B")
 FLOOD = .62  # floodlight on the walls, from below: a cream wall must stay under full white
 RIVER, TOWN, PORCH = 190, -10, 70  # the two columns of cross windows and the porch: middles of sides of the upper floor
@@ -488,6 +488,40 @@ def rect_down(m, f, t0, t1, n0, n1, y, col):
     quad(m, "trim", f, (t0, y, n0), (t1, y, n0), (t1, y, n1), (t0, y, n1), col)
 
 
+LEDGES = (37.46, 42.02, 47.9, 53.45, 58.9)  # upper edges of the strings: rain splashes up from them …
+EDGES = (37.15, 41.5, 47.0, 52.1, 57.3, 63.7)  # … and runs down below the next ones
+SILLS = ((RIVER, 42.0, 1.0), (RIVER, 47.86, 1.0), (RIVER, 53.9, 1.0), (TOWN, 42.0, 1.0), (TOWN, 47.86, 1.0), (TOWN, 53.9, 1.0),
+         (187, 39.2, .3), (102, 37.75, .3), (-16, 39.0, .3), (107, 43.9, .3), (28, 43.6, .3), (28, 45.9, .3), (107, 49.9, .3), (28, 49.7, .3))
+
+
+def weather(m, far):
+    """How much dirt rain leaves at every corner of the lit walls, written into the code of the light (city.lit: 7.2 to 7.9): above the
+    ledges, below the strings and sills, more on the side of the river, from where the rain comes. Upper faces are black with soot."""
+    parts = m.b[(m.group, "glass")]
+    for i, (P, N, uv, col, a) in enumerate(parts):
+        wall = (uv[..., 0] == WARM) & (uv[..., 1] >= 0)
+        if not wall.any():
+            continue
+        y, d = P[..., 1], P[..., [0, 2]] - C
+        turn = np.degrees(np.arctan2(d[..., 1], d[..., 0]))
+        rain = .5 + .5 * np.cos(np.radians(turn - RIVER))
+        if far:  # one face per storey: its corners cannot carry what lies between them
+            w = .22 + .2 * rain
+        else:
+            up = max_of([np.exp(-(y - h) / .45) * (y > h - .1) for h in LEDGES])
+            down = max_of([np.exp(-(h - y) / 1.0) * (y < h + .1) for h in EDGES])
+            sill = max_of([np.exp(-(h - y) / .9) * (y < h + .05) * (np.abs((turn - t + 180) % 360 - 180) < np.degrees(half / R2) + 2) for t, h, half in SILLS])
+            w = .1 + .25 * rain + .5 * up + .35 * down * (.5 + .5 * rain) + .45 * sill + .3 * (y < 37.2)
+        uv = uv.copy()
+        uv[..., 0] = np.where(wall, 7.2 + .7 * np.clip(w, 0, 1), uv[..., 0])
+        soot = (N[..., 1] > .6) & wall
+        parts[i] = (P, N, uv, np.where(soot[..., None], col * .42, col), a)
+
+
+def max_of(parts):
+    return np.max(np.stack(parts), 0)
+
+
 def build(far, ground, lod):
     global SLACK
     SLACK = .09 if far else .01
@@ -514,6 +548,7 @@ def build(far, ground, lod):
             slit(q, m, facing(a, radius[i], .56), .28, y)
         f = porch(m, q, far)
     lantern(m, None, far, glow)
+    weather(m, far)
     roof(m, far)
     if not far:
         vane(m)

@@ -78,6 +78,20 @@ float paneNoise(vec3 p) {
         if (litWall) {
           vec3 at = cameraPosition - vViewPosition * mat3(viewMatrix);
           float grain = vPane.y < 0. ? 1. : .93 + .14 * paneNoise(at * 1.7) * (.4 + .6 * paneNoise(at * 9.));
+          if (vPane.x > 7.1 && vPane.y >= 0.) { // an old wall in the open: 7.2 clean … 7.9 where rain and splashes leave their dirt
+            float dirt = clamp((vPane.x - 7.2) / .7, 0., 1.), off = length(vViewPosition);
+            at.xz = mod(at.xz, 64.); // small numbers: the hash below runs out of digits at world coordinates
+            float cloud = paneNoise(at * vec3(.6, 1.1, .6)) * .6 + paneNoise(at * 2.6) * .4;
+            float runs = paneNoise(vec3(at.x * 5., at.y * .4, at.z * 5.));
+            float worn = .4 * smoothstep(.45, .8, cloud) * (.4 + dirt) + dirt * dirt * (.3 + 1.1 * smoothstep(.35, .75, runs));
+            // the grain of plaster and stone, as long as it is wider than a pixel
+            float fine = off < 45. ? (paneNoise(at * 19.) - .5) * .16 * smoothstep(45., 15., off) : 0.;
+            // red stone was cut from many beds: every block a little different
+            float red = smoothstep(1.45, 1.7, lamp.r / max(lamp.g, .001));
+            float bed = red * (paneHash(floor(at * vec3(.9, 2.3, .9))) - .5) * .32;
+            lamp *= mix(vec3(1.), vec3(.55, .56, .54), clamp(worn, 0., 1.) * .62) * (1. + bed);
+            grain = 1. + fine;
+          }
           diffuseColor.rgb = lamp * grain;
           vec3 hue = vPane.x < 4.5 ? vec3(1., .98, .9) : vPane.x < 5.5 ? vec3(.02, .05, 1.) : vPane.x < 6.5 ? vec3(1., .06, .03) : vec3(1., .66, .34);
           // white and warm light shows a wall in its own colour; coloured lamps paint it; a lit room shines through tinted panes in its own light
