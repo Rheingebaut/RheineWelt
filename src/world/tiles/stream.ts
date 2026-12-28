@@ -192,6 +192,8 @@ export interface StreamStats {
 
 /** How one tile came in, for measuring: `performance.now()` when it was first wanted and begun, then each step and when it ended. */
 export interface TileTimes {
+  /** Milliseconds from asked until there was ground to drive on, if that came ahead of the rest (switch `groundFirst`). */
+  drivable?: number;
   id: string;
   asked: number;
   begun: number;
@@ -284,6 +286,7 @@ export class TileStream {
   private shown = new Set<string>();
   /** Tiles of which only the ground is there yet. */
   private laid = new Set<string>();
+  private laidAt = new Map<string, number>();
   private standby = new Set<string>();
   private shownNumbers = new Set<number>();
   private coming: Tile | null = null;
@@ -1158,6 +1161,7 @@ export class TileStream {
       await this.makeSolid(t);
       this.sink.refreshQueries();
       this.laid.add(t.id);
+      this.laidAt.set(t.id, performance.now());
       this.changed();
     })().finally(() => (t.laying = null)));
   }
@@ -1186,6 +1190,7 @@ export class TileStream {
     if (isOn('groundFirst') && this.running) {
       if (!t.floor) await this.lay(t, pictures);
       step('floor');
+      times.drivable = this.laidAt.get(t.id)! - times.asked;
     }
     const planned = this.dressing?.ready(t.id);
     this.roadside?.fetch(t.id)?.catch(() => undefined); // reported by `bring`
