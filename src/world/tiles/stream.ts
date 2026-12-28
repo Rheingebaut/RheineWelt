@@ -225,6 +225,10 @@ async function get(url: string): Promise<Response> {
   return r;
 }
 
+/** Tiles whose pictures and ground plans are worked out side by side. */
+const PICTURE_WORKERS = 3;
+/** The worker of a tile: always the same one. */
+const workerOf = (url: string, n: number): number => [...url.slice(url.lastIndexOf('/') + 1)].reduce((s, c) => (s * 31 + c.charCodeAt(0)) >>> 0, 0) % n;
 /** Milliseconds a tile's pictures may take in the worker, with all that waits before them. */
 const WORKER_WAIT = 120_000;
 /** For so long after the start, and with so many milliseconds of each picture, the rest of the surroundings comes in. */
@@ -280,7 +284,8 @@ export class TileStream {
   private gw = 0;
   private gh = 0;
   private size = 500;
-  private worker!: Worker;
+  /** The picture workers; a tile's requests go to the same one, which keeps what it worked out for it. */
+  private workers: Worker[] = [];
   private tickets = new Map<number, (a: PictureAnswer) => void>();
   private ticket = 0;
   private shown = new Set<string>();
@@ -326,7 +331,7 @@ export class TileStream {
     this.size = manifest.tileSize;
     this.riverGround = level.now && new RiverGround(level.now, sink, (t) => host.openings?.of(t.x0, t.z0, t.size));
     this.anisotropy = Math.min(8, host.renderer?.capabilities.getMaxAnisotropy() ?? 1);
-    this.startWorker();
+    for (let n = 0; n < PICTURE_WORKERS; n++) this.startWorker(n);
     this.warmScene.overrideMaterial = new THREE.MeshBasicMaterial();
     this.warmScene.matrixWorldAutoUpdate = false;
     this.warmCamera.layers.enableAll();
@@ -1023,14 +1028,14 @@ export class TileStream {
     this.markBusy = false;
   }
 
-  private startWorker(): void {
-    this.worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
-    this.worker.onmessage = (e: MessageEvent<PictureAnswer>) => this.answered(e.data);
+  private startWorker(n: number): void {
+    const worker = (this.workers[n] = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }));
+    worker.onmessage = (e: MessageEvent<PictureAnswer>) => this.answered(e.data);
     // one that broke down answers nothing any more: a new one, and the tiles that waited are asked for again
-    this.worker.onerror = (e) => {
+    worker.onerror = (e) => {
       console.warn('world: the picture worker broke down, a new one is started', e.message);
-      this.worker.terminate();
-      this.startWorker();
+      worker.terminate();
+      this.startWorker(n);
       for (const ticket of [...this.tickets.keys()]) this.answered({ ticket, error: 'the picture worker broke down' });
     };
   }
@@ -1046,7 +1051,7 @@ export class TileStream {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => this.answered({ ticket, error: 'the picture worker does not answer' }), WORKER_WAIT);
       this.tickets.set(ticket, (a) => (clearTimeout(timer), a.error ? reject(new Error(a.error)) : resolve(a)));
-      this.worker.postMessage({ ...q, url: new URL(q.url, location.href).href, ticket, bundles: this.manifest.bundles && { base: new URL(this.base, location.href).href, spec: this.manifest.bundles } } satisfies PictureRequest);
+      this.workers[workerOf(q.url, this.workers.length)]!.postMessage({ ...q, url: new URL(q.url, location.href).href, ticket, bundles: this.manifest.bundles && { base: new URL(this.base, location.href).href, spec: this.manifest.bundles } } satisfies PictureRequest);
     });
   }
 
