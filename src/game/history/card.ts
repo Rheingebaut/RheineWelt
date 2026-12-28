@@ -28,6 +28,7 @@ ${M} .row[data-id^="history-link-"] .what { display: flex; gap: 8px; align-items
 ${M} .row[data-id^="history-link-"] .label { font: 500 14px/1.3 ${FONT}; }
 ${M} .row[data-id^="history-link-"] .detail { font: 500 12px/1.3 ${FONT}; }
 ${M} .row[data-id="history-link-0"] { margin-top: 6px; }
+${M} .row[data-id^="history-link-"]:last-child { margin-bottom: 10px; }
 @media (max-height: 820px) {
 ${M} .head .title { font-size: 28px; }
 ${M} .note li { margin-bottom: 7px; font-size: 17px; line-height: 1.34; }
