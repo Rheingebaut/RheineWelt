@@ -23,7 +23,6 @@ R0, R1, R2, R3 = 6.86, 6.82, 6.79, 6.76  # foot and the three round floors
 UP_, TOP = 6.06, 6.12  # corners of the floor with nine sides and of the lantern
 HALF = 84  # half stones round the tower
 RING = HALF // 2  # facets of everything round: as wide as a stone, 2 cm from the true circle
-SUNK = .05  # joints lie this deep: less would flicker between stone and joint from 200 m on
 
 
 def at(a, r):
@@ -66,17 +65,22 @@ def without(cells, holes):
 
 
 def courses(y0, y1, halves, step, tone, high=.44, gap=.022, facet=0):
-    """Stones of a wall in running bond, `halves` half stones long, each `step` wide; gap (in the unit of step) stays open
-    between them, and the plain wall behind shows as the joint. facet: a stone breaks at every so many halves (round walls)."""
+    """Stones and joints of a wall in running bond, `halves` half stones long, each `step` wide; gap in the unit of step.
+    The joints lie flush, as cells of their own: in a real gap the game's contact shadows turn them into black dashes.
+    facet: a cell breaks at every so many halves (round walls)."""
     n = max(1, int(round((y1 - y0) / high)))
     h = (y1 - y0) / n
-    out = []
+    out, joint = [], shade(LIGHT, .81)
     for i in range(n):
         for a in range(-(i % 2), halves, 2):
             u, v, c = max(a, 0), min(a + 2, halves), tone(i, a // 2 % HALF, n)
             cuts = [u] + [k for k in range(u + 1, v) if facet and k % facet == 0] + [v]
             for p, q in zip(cuts, cuts[1:]):
                 out.append((p * step + gap * (p == a), q * step, y0 + i * h + .024, y0 + (i + 1) * h, c))
+                if p == a:
+                    out.append((p * step, p * step + gap, y0 + i * h + .024, y0 + (i + 1) * h, joint))
+        for p in range(0, halves, facet or halves):
+            out.append((p * step, (p + (facet or halves)) * step, y0 + i * h, y0 + i * h + .024, joint))
     return out
 
 
@@ -108,7 +112,6 @@ def round_wall(q, r, y0, y1, holes, seed):
         return P
     N = lambda u: np.column_stack([np.cos(np.radians(u)), np.zeros(len(u)), np.sin(np.radians(u))])[turned(len(u))]  # noqa: E731
     lay(q, without(courses(y0, y1, HALF, 360 / HALF, tone(seed), gap=np.degrees(.022 / r), facet=2), holes), skin(r), N)
-    lay(q, without([(a, a + wide, y0, y1, shade(LIGHT, .81)) for a in ring[:-1]], holes), skin(r - SUNK), N)
 
 
 def turned(n):
@@ -269,8 +272,7 @@ def nine_sided_floor(m, q, far):
             rect(q, "x", f, 0, L, lo, hi, 0, LIGHT)
         else:
             cut = [(L / 2 - .95, L / 2 + .95, 53.95, 57.15)] if cross else [(t - .23, t + .23, y + .05, y + .83) for t, y in slits]
-            for cells, n in ((courses(lo, hi, 8, L / 8, tone(31 + k)), 0), ([(0, L, lo, hi, shade(LIGHT, .81))], -SUNK)):
-                lay(q, without(cells, cut), lambda u, y, f=f, n=n: f(u, y, n), lambda u, f=f: np.broadcast_to(f.n, (len(u), 3)))
+            lay(q, without(courses(lo, hi, 8, L / 8, tone(31 + k)), cut), lambda u, y, f=f: f(u, y, 0), lambda u, f=f: np.broadcast_to(f.n, (len(u), 3)))
             rect(q, "x", f, 0, L, lo, hi, -.5, shade(RED2, .4))
         if cross:
             cross_window(m, q, 0, 0, 53.9, mid == RIVER, h=3.3, f=f.at(L / 2 - 1.0))
