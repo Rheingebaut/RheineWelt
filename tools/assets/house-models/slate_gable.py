@@ -204,7 +204,7 @@ FOOT = 3.05  # slate begins
 
 
 def roof_line():
-    return [tuple(p) for p in outward(EDGE + RIGHT[1:], THICK - .06)]
+    return [tuple(p) for p in outward(EDGE + RIGHT[1:], THICK - .01)]
 
 
 def front(m, rng):
@@ -518,7 +518,9 @@ def weave(m, a, b, y0, y1, w, rng):
 def flat(m, mat, u0, u1, w0, w1, v, col):
     P = at([u0, u1, u1, u0, u1, u0], v, [w0, w0, w1, w0, w1, w1])
     n = np.cross(P[1] - P[0], P[2] - P[0])
-    m.add(mat, P if n[1] > 0 else P[[0, 2, 1, 3, 5, 4]], col)
+    turn = slice(None) if n[1] > 0 else [0, 2, 1, 3, 5, 4]
+    c = np.asarray(col, float)
+    m.add(mat, P[turn], col if c.ndim == 1 else c[turn])
 
 
 def ground_sheet(m, mat, u0, u1, w0, w1, v, col, step=1.0):
@@ -548,7 +550,9 @@ def pavers(m, u0, u1, w0, w1, v, rng, along=False):
                 n = b1
             c = np.array(MIX[rng.integers(len(MIX))]) * rng.uniform(.85, 1.12)
             q = (t + .004, n - .004, s + .004, e - .004) if not along else (s + .004, e - .004, t + .004, n - .004)
-            flat(m, "concrete", *q, v, tuple(c))
+            # the mix runs through a stone: its ends differ
+            d = (c + np.array(MIX[rng.integers(len(MIX))])) / 2 * rng.uniform(.75, 1.1)
+            flat(m, "concrete", *q, v, [c, d, d, c, d, c] if along == (rng.random() < .5) else [d, d, c, d, c, c])
             t = n
 
 
