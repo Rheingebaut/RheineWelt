@@ -293,7 +293,7 @@ export class TileStream {
   private held: ReadonlySet<string> = NOTHING;
   /** Somebody is on such a way, and all its tiles fit: nothing leaves. */
   private quiet = false;
-  /** The tiles that came in while playing, the last 100. */
+  /** The tiles that came in, at the start and while playing, the last 100. */
   readonly times: TileTimes[] = [];
   private askedAt = new Map<string, number>();
   private counts = { forced: 0, slowestMs: 0, startMs: 0, errors: 0 };
@@ -1043,7 +1043,8 @@ export class TileStream {
     t.state = 'coming';
     const times: TileTimes = { id: t.id, asked: this.askedAt.get(t.id) ?? performance.now(), begun: performance.now(), steps: [] };
     const step = (name: string): number => times.steps.push([name, performance.now()]);
-    if (this.running && this.times.push(times) > 100) this.times.shift();
+    if (this.times.push(times) > 100) this.times.shift();
+    this.ahead(t);
     const planned = this.dressing?.ready(t.id);
     this.roadside?.fetch(t.id)?.catch(() => undefined); // reported by `bring`
     const extras = Promise.all([this.weeds, this.graffiti].map((l) => l?.bring(t.id).catch((e: unknown) => console.warn(`world: no weeds or paint in ${t.id}`, e))));
