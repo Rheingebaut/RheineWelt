@@ -20,6 +20,10 @@ import { kindOf, KINDS, type VehicleKind } from '../vehicles/kinds';
 import { Extras } from './extras';
 import { boatSpot, standSpot, vehicleFits, vehicleSpot, type Land, type VehicleSpot } from './spots';
 import { VEHICLE_CODES, roomOf, vehicleKinds } from './vehicles';
+import { isOn } from '../core/switches';
+
+/** The vehicles one may ask for: a kind behind a switch only with it. */
+const offered = (): ReturnType<typeof vehicleKinds> => vehicleKinds().filter((k) => k.id !== 'jet' || isOn('jet'));
 
 export interface CheatContext {
   events: Events;
@@ -108,7 +112,7 @@ export class Cheats {
   }
 
   private all(): Cheat[] {
-    return [...this.list, ...vehicleKinds().map((v) => this.vehicleCheat(v))];
+    return [...this.list, ...offered().map((v) => this.vehicleCheat(v))];
   }
 
   /** For the pause menu: every cheat with its name and line, as the list shows them; used through `run(id)`. */
@@ -194,7 +198,7 @@ export class Cheats {
   }
 
   private openVehicles(): void {
-    this.ctx.game.openList({ id: 'cheat-vehicles', title: 'Fahrzeug hinstellen', verb: 'hinstellen', rows: () => vehicleKinds().map((v) => this.row(this.vehicleCheat(v))) });
+    this.ctx.game.openList({ id: 'cheat-vehicles', title: 'Fahrzeug hinstellen', verb: 'hinstellen', rows: () => offered().map((v) => this.row(this.vehicleCheat(v))) });
   }
 
   /** In the pause menu: the mark of the save, and a way to the list. */

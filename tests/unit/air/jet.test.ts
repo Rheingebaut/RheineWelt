@@ -1,0 +1,97 @@
+// The jet: its airframe file, a long take-off run, fast and wide in the air, gear in and out, landing.
+import { readFileSync } from 'node:fs';
+import { beforeAll, describe, expect, it } from 'vitest';
+import * as THREE from 'three';
+import { initPhysics } from '../../../src/player/physics';
+import type { Jet } from '../../../src/vehicles/air/jet';
+import { jetView, readJet } from '../../../src/vehicles/models/jet';
+import { Ground, kmh } from '../vehicles/ground';
+
+beforeAll(initPhysics);
+
+// the test ground is 13 km square: every run starts where it has room ahead
+const takeOff = (g: Ground, c: Jet, to: number): void => void g.run(c, 90, () => ({ throttle: 1, rise: kmh(c) > 220 ? 0.6 : 0 }), () => c.height > to);
+
+describe('jet', () => {
+  it('reads its airframe: paint, glass, and parts that move', async () => {
+    const file = readFileSync('public/vendor/ruhrside/jet/jet.glb');
+    await readJet(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer);
+    const view = jetView();
+    const box = new THREE.Box3().setFromObject(view.body);
+    const size = box.getSize(new THREE.Vector3());
+    console.log(`airframe ${size.x.toFixed(2)} x ${size.y.toFixed(2)} x ${size.z.toFixed(2)} m`);
+    expect(size.x).toBeGreaterThan(9);
+    expect(size.z).toBeGreaterThan(14);
+    let painted = 0;
+    view.body.traverse((o) => void (painted += o instanceof THREE.Mesh && /paint/.test((o.material as THREE.Material).name) ? 1 : 0));
+    expect(painted).toBeGreaterThan(5);
+  });
+
+  it('needs a long run, flies fast and level hands off, pulls its gear in', () => {
+    const g = new Ground();
+    const c = g.make<Jet>('jet', 0, 5500);
+    expect(c.landed()).toBe(true);
+    g.run(c, 90, () => ({ throttle: 1, rise: kmh(c) > 220 ? 0.6 : 0 }), () => c.height > 2);
+    const run = 5500 - c.position().z;
+    takeOff(g, c, 80);
+    g.run(c, 6, {});
+    const y = c.position().y;
+    g.run(c, 15, {});
+    console.log(`off the ground after ${run.toFixed(0)} m at full gas, level at ${kmh(c).toFixed(0)} km/h, height change ${(c.position().y - y).toFixed(1)} m in 15 s`);
+    expect(run).toBeGreaterThan(230);
+    expect(run).toBeLessThan(700);
+    expect(Math.abs(c.position().y - y)).toBeLessThan(25);
+    expect(kmh(c)).toBeGreaterThan(250);
+    expect(c.folded).toBe(1);
+    expect(c.recoveries).toBe(0);
+  });
+
+  it('turns wide; top speed', () => {
+    const g = new Ground();
+    const c = g.make<Jet>('jet', 0, 5500);
+    takeOff(g, c, 100);
+    let [turned, last] = [0, c.heading()];
+    g.run(c, 10, { steer: 1, throttle: 0.3 }, () => {
+      const d = c.heading() - last;
+      turned += Math.atan2(Math.sin(d), Math.cos(d));
+      last = c.heading();
+    });
+    const radius = (c.forwardSpeed() * 10) / turned;
+    console.log(`turns ${((turned * 180) / Math.PI).toFixed(0)}° in 10 s, about ${radius.toFixed(0)} m radius at ${kmh(c).toFixed(0)} km/h`);
+    expect(radius).toBeGreaterThan(150);
+    expect(radius).toBeLessThan(600);
+    g.run(c, 5, {});
+    expect(c.upY()).toBeGreaterThan(0.95);
+    let top = 0;
+    g.run(c, 25, { throttle: 1 }, () => void (top = Math.max(top, kmh(c))));
+    console.log(`top ${top.toFixed(0)} km/h`);
+    expect(top).toBeGreaterThan(400);
+    expect(top).toBeLessThan(560);
+    expect(c.recoveries).toBe(0);
+  });
+
+  it('comes down, gear out, and stops on its wheels', () => {
+    const g = new Ground();
+    const c = g.make<Jet>('jet', 0, 5500);
+    takeOff(g, c, 50);
+    g.run(c, 4, {});
+    g.run(c, 90, () => ({ throttle: -0.6, rise: c.height > 8 ? -0.2 : 0.15 }), () => c.wheelsOnGround() >= 3);
+    expect(c.folded).toBe(0);
+    g.run(c, 60, { throttle: -1 }, () => c.landed());
+    console.log(`hard landings ${c.hardLandings}, up ${c.upY().toFixed(2)}`);
+    expect(c.landed()).toBe(true);
+    expect(c.hardLandings).toBe(0);
+    expect(c.upY()).toBeGreaterThan(0.9);
+  });
+
+  it('turns back before the edge of the world', () => {
+    const g = new Ground();
+    const c = g.make<Jet>('jet', 0, 5500);
+    c.builtAt = (_x, z) => z > 1000;
+    takeOff(g, c, 80);
+    let north = c.position().z;
+    g.run(c, 60, { throttle: 0.4 }, () => void (north = Math.min(north, c.position().z)));
+    console.log(`jet gets to ${(north - 1000).toFixed(0)} m before the edge`);
+    expect(north).toBeGreaterThan(1000);
+  });
+});

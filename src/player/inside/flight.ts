@@ -1,4 +1,4 @@
-// The pilot's place in the helicopter and in the small plane: a panel with live instruments (speed, horizon, height, rotor
+// The pilot's place in the helicopter, the small plane and the jet: a panel with live instruments (speed, horizon, height, rotor
 // or engine, heading, climb), and a stick or yoke that follows the flight. Glass, frame and seats are the model's own.
 import * as THREE from 'three';
 import type { VehicleGauge } from '../../core/types';
@@ -51,6 +51,19 @@ const PLANE: Build = {
   gone: (p) => p.z < -0.8 && p.z > -1.125 && Math.abs(p.x) < 0.435 && p.y > 1.15 && p.y < 1.53,
 };
 
+const JET: Build = {
+  eye: [0, 2.7, -3.13],
+  down: 0.16,
+  over: { share: 0.3, up: 0.05 },
+  // on the model's own panel, under its coaming
+  panel: { at: [0, 2.32, -3.83], tilt: -0.15, size: 0.82 },
+  screen: [[-0.36, 2.45, -3.85], [0.36, 2.45, -3.85], [0.34, 2.95, -3.3], [-0.34, 2.95, -3.3]],
+  gone: () => false,
+};
+const BUILDS = { helicopter: HELI, plane: PLANE, jet: JET };
+/** Which of the flying machines has this seat. */
+export type Deck = keyof typeof BUILDS;
+
 export class FlightDeck implements Place {
   readonly root = new THREE.Group();
   readonly eye: THREE.Vector3;
@@ -69,8 +82,9 @@ export class FlightDeck implements Place {
   private now = { speed: 0, height: 0, climb: 0, power: 0, roll: 0, pitch: 0 };
   private tilt = new THREE.Euler(0, 0, 0, 'YXZ');
 
-  constructor(private view: VehicleView, private heli: boolean, private scale: number) {
-    const b = heli ? HELI : PLANE;
+  constructor(private view: VehicleView, private kind: Deck, private scale: number) {
+    const b = BUILDS[kind];
+    const heli = kind === 'helicopter';
     this.eye = new THREE.Vector3(...b.eye);
     this.down = b.down;
     this.screen = b.screen.map((p) => new THREE.Vector3(...p));
@@ -79,7 +93,7 @@ export class FlightDeck implements Place {
 
     const dial = (x: number, y: number, d: Partial<Dial>): Dial => ({ x, y, r: R, most: 10, step: 1, fine: 2, unit: '', ...d });
     const dials = {
-      speed: dial(LEFT, UPPER, { most: scale, step: 40, fine: 4, unit: 'km/h' }),
+      speed: dial(LEFT, UPPER, { most: scale, step: scale > 400 ? 100 : 40, fine: 4, unit: 'km/h' }),
       height: dial(RIGHT, UPPER, { most: 500, step: 100, fine: 5, unit: 'm' }),
       power: dial(LEFT, LOWER, { most: 120, step: 20, unit: heli ? '% Rotor' : '% Gas', red: 105 }),
       compass: dial(MID, LOWER, { words: ['N', 'O', 'S', 'W'], fine: 3 }),
@@ -98,13 +112,14 @@ export class FlightDeck implements Place {
     this.horizon.mesh.position.set(MID, UPPER, 0.002);
     this.exact = new Field(0.05, 0.02, LOOK.night);
     this.exact.mesh.position.set(RIGHT, UPPER - 0.034, 0.003);
-    face.add(this.panel.mesh, this.horizon.mesh, this.exact.mesh, ...Object.values(this.needles), deskShape(heli));
+    face.add(this.panel.mesh, this.horizon.mesh, this.exact.mesh, ...Object.values(this.needles), deskShape(kind));
 
     // the stick stands on the floor between his knees, or the yoke comes out of the panel
     const sleeve = clothOf(0x3a4433);
     const s = new Sketch();
-    if (heli) {
-      this.stick.position.set(-0.33, 0.77, -1.14); // on the foot that the model leaves standing
+    if (kind !== 'plane') {
+      // between his knees; in the helicopter on the foot that the model leaves standing
+      this.stick.position.set(...((heli ? [-0.33, 0.77, -1.14] : [0, 1.92, -3.5]) as [number, number, number]));
       s.pipe(MAT.black, [[0, 0, 0], [0, 0.1, 0.01], [0, 0.22, -0.015], [0, 0.29, -0.01]], 0.013).tube(MAT.black, [0, 0.25, -0.015], [0, 0.37, 0], 0.019, 10)
         .ball(clothOf(0x1a1b1d), [0.036, 0.05, 0.042], [0.004, 0.31, 0.004]).tube(sleeve, [0.012, 0.295, 0.045], [0.09, 0.08, 0.34], 0.034, 12, 0.05); // the arm rests on his leg, clear of the dials
     } else {
@@ -145,7 +160,7 @@ export class FlightDeck implements Place {
     const t = this.tilt.setFromQuaternion(this.view.root.quaternion);
     to('roll', t.z);
     to('pitch', t.x);
-    const { share, up } = (this.heli ? HELI : PLANE).over;
+    const { share, up } = BUILDS[this.kind].over;
     this.over.down = Math.max(0, now.pitch) * share;
     this.over.up = Math.min(1, Math.max(0, now.pitch) / STEEP) * up;
     needles.speed.rotation.z = angleAt(to('speed', gauge.kmh) / this.scale);
@@ -155,7 +170,7 @@ export class FlightDeck implements Place {
     needles.compass.rotation.z = Math.PI / 2 + t.y;
     this.horizon.set(now.pitch, now.roll);
     this.exact.show(`${Math.round(c.height)}`);
-    if (this.heli) this.stick.rotation.set(now.pitch * 0.6, 0, now.roll * 0.6);
+    if (this.kind !== 'plane') this.stick.rotation.set(now.pitch * 0.6, 0, now.roll * 0.6);
     else {
       this.stick.rotation.z = now.roll * 0.9;
       this.stick.position.z = -1.0 + Math.max(-0.05, Math.min(0.05, now.pitch * 0.2));
@@ -167,13 +182,14 @@ export class FlightDeck implements Place {
 }
 
 /** The box behind the panel; the panel's face is z = 0. */
-function deskShape(heli: boolean): THREE.Group {
+function deskShape(kind: Deck): THREE.Group {
+  const heli = kind === 'helicopter';
   const s = new Sketch()
     .box(MAT.black, [SIZE.wide + 0.03, SIZE.high + 0.02, 0.09], [0, 0, -0.048], undefined, 0.018, 3)
     .box(MAT.black, [SIZE.wide + 0.05, 0.014, 0.1], [0, SIZE.high / 2 + 0.012, 0], [0.05, 0, 0], 0.006);
   for (let i = 0; i < 7; i++) s.box(MAT.frame, [0.011, 0.02, 0.018], [-0.14 + i * 0.046, -SIZE.high / 2 + 0.004, 0.006], [0.3, 0, 0], 0.003);
   if (heli) s.box(MAT.black, [0.2, 0.44, 0.1], [0.08, -0.35, -0.055], [0.36, 0, 0], 0.02);
   // on to the right-hand door, and a lower edge that the yoke comes out of
-  else s.box(MAT.black, [1.06, 0.16, 0.08], [0.2, -0.2, -0.06], undefined, 0.018, 3).box(MAT.black, [0.6, SIZE.high + 0.02, 0.09], [0.44, 0, -0.05], undefined, 0.018, 3).box(MAT.frame, [0.16, 0.05, 0.01], [0.33, 0.05, 0], undefined, 0.004).box(MAT.frame, [0.16, 0.05, 0.01], [0.33, -0.02, 0], undefined, 0.004);
+  else if (kind === 'plane') s.box(MAT.black, [1.06, 0.16, 0.08], [0.2, -0.2, -0.06], undefined, 0.018, 3).box(MAT.black, [0.6, SIZE.high + 0.02, 0.09], [0.44, 0, -0.05], undefined, 0.018, 3).box(MAT.frame, [0.16, 0.05, 0.01], [0.33, 0.05, 0], undefined, 0.004).box(MAT.frame, [0.16, 0.05, 0.01], [0.33, -0.02, 0], undefined, 0.004);
   return s.build('desk');
 }

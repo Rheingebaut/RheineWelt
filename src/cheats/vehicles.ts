@@ -59,16 +59,19 @@ export const VEHICLE_CODES: Record<string, { word: string; pad: PadCombo }> = {
   motorboat: { word: 'aussenborder', pad: ['down', 'down', 'square'] },
   helicopter: { word: 'luftikus', pad: ['up', 'up', 'cross'] },
   plane: { word: 'doppeldecker', pad: ['up', 'down', 'circle'] },
+  jet: { word: 'kondensstreifen', pad: ['down', 'up', 'circle'] },
 };
 
 export const vehicleKinds = (): VehicleKind[] => [...KINDS.values()];
 
 /** Metres from the skids' middle to the tip of the rotor, or of a plane's wing. */
 const ROTOR = 5.2;
+/** The jet's from its middle to the tip of its nose or the end of its nozzle. */
+const NOSE = 7.5;
 
 /** The free space a vehicle of this kind needs. */
 export function roomOf(k: VehicleKind): Room {
-  if (k.group === 'air') return { x: ROTOR, z: ROTOR, top: k.height };
+  if (k.group === 'air') return { x: ROTOR, z: k.id === 'jet' ? NOSE : ROTOR, top: k.height };
   const { half } = frameOf(k.profile);
   return { x: half.x, z: half.z, top: k.height, ...(k.id === 'bus' && { behind: REAR.hitch - REAR.joint + REAR.centre.z + REAR.half.z - half.z }) };
 }

@@ -56,6 +56,7 @@ import { floorNear } from './player/floor';
 import { FIXED_DT, G_BUILDING } from './player/physics';
 import { Knocks } from './player/knock';
 import { loadAmphibian } from './vehicles/amphibian/shape';
+import { loadJet } from './vehicles/models/jet';
 import { setPaintQuality } from './vehicles/paint';
 import { shadeLight } from './vehicles/shade';
 import { Surroundings } from './vehicles/surroundings';
@@ -229,6 +230,7 @@ async function boot(): Promise<void> {
   const models = new Models();
   await models.load();
   if (isOn('amphibian')) await loadAmphibian();
+  if (isOn('jet')) await loadJet();
   if (isOn('riverLevel')) await loadRiverLevel();
   if (level.now && isOn('riverside')) Object.assign(level.now.river, { dug: lowQuay, built: bedUnder() });
   const world = new World(scene, events, renderer, models);

@@ -2,7 +2,7 @@
 
 Code and models of the browser game ruhrside.com. The author gave the owner of this project permission to take them over,
 also into the public repository. Source: the version of 26 December 2026 (build a10625f39) as the site delivers it, so names
-of variables are ours and comments partly too.
+of variables are ours and comments partly too. Rows that name another day were taken from the version of that day.
 
 Rules:
 
@@ -45,4 +45,6 @@ Rules:
 | `public/vendor/ruhrside/sky/cumulus.bin` | `models/cumulus.bin` | The same bytes, packed with gzip |
 | `rain/beads.ts` | main: drops that stand on a vehicle's skin, water that runs down it; drops and running water on a windscreen | Word for word; what the light does in them is written anew for this game's paint, glass and picture (`src/world/weather/drops.ts`, `lens.ts`) |
 | `land/shaders.ts` | main: shader code that draws fields with hedges, crowns of woods, towns with streets, houses and gardens out of the place alone | Their numbers written in; without the lamps as single points and without motorways; what is where comes from this game's own map (`src/world/overview/land.ts`) |
+| `public/vendor/ruhrside/jet/jet.glb` | 28 December 2026: the builder of the aircraft `jet` in `assets/lamps-*.js` (no model file there) | Run once by `tools/vendor/jet_body.mjs`; three materials with the colour in the points, their surface kinds and panel gaps given up; this game's livery; no printed warnings or lettering, no ladder, no small fittings on moving parts; canopy shut |
+| `jet/airframe.ts` | 28 December 2026, `assets/lamps-*.js`: lamps and measures of the jet, how surfaces, gear and doors swing | Turned to this game's axes. Its flight, sound, cockpit instruments and arms are not taken |
 | `sums.ts`, `once.ts` | `sums.ts`: main, small sums | `once.ts` is this game's: draws a mesh once while loading |

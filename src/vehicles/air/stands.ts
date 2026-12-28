@@ -1,6 +1,7 @@
 // Helicopters and planes that stand ready in the city, for anybody to take. As with the boats (src/water/moorings.ts):
 // one stands there whenever the player comes near; whoever takes it leaves it where he likes, and the empty stand gets
 // another one once he is far away.
+import { isOn } from '../../core/switches';
 import type { Harbour } from '../../water/moorings';
 import list from '@region/content/air/stands.json';
 
@@ -13,7 +14,7 @@ export interface Stand {
   /** Compass degrees of the nose. */
   nose: number;
 }
-export const STANDS = list as readonly Stand[];
+export const STANDS: readonly Stand[] = (list as Stand[]).filter((s) => s.kind !== 'jet' || isOn('jet'));
 
 /** Metres at which a machine comes into the world and leaves it again. */
 const COMES = 330;

@@ -1,7 +1,7 @@
 // The world's recorded sounds (public/audio/world, see its INTEGRATION.md): loads the list,
 // fetches and decodes on demand, and plays shots and loops into the mixer's effects bus.
 import { whenHushed, type Mixer } from '../mixer';
-import { PROPELLER, ROTOR_SLAP, propeller, rotorSlap } from '../../vehicles/air/sound';
+import { JET_ROAR, PROPELLER, ROTOR_SLAP, jetRoar, propeller, rotorSlap } from '../../vehicles/air/sound';
 import { HORN_SOUNDS, horn, isMadeHorn } from '../../vehicles/horns';
 import { RAIL_SOUNDS, isRailSound, railSound } from '../../traffic/rails/sound/made';
 import { Variants } from './rules';
@@ -105,7 +105,7 @@ export class SoundBank {
     sounds: SoundDef[],
   ) {
     this.ext = new Audio().canPlayType('audio/ogg; codecs="opus"') ? 'ogg' : 'm4a';
-    for (const s of [...sounds, PROPELLER, ROTOR_SLAP, ...HORN_SOUNDS, ...RAIL_SOUNDS]) {
+    for (const s of [...sounds, PROPELLER, ROTOR_SLAP, JET_ROAR, ...HORN_SOUNDS, ...RAIL_SOUNDS]) {
       this.defs.set(s.id, s);
       const f = s.variantOf ?? s.id;
       (this.families.get(f) ?? this.families.set(f, []).get(f)!).push(s.id);
@@ -154,8 +154,8 @@ export class SoundBank {
     if (p) return p;
     const def = this.defs.get(id);
     if (!def) return Promise.resolve(null);
-    if (def === PROPELLER || def === ROTOR_SLAP || isMadeHorn(id) || isRailSound(id)) {
-      const { rate, data } = isRailSound(id) ? railSound(id) : isMadeHorn(id) ? horn(id) : def === PROPELLER ? propeller() : rotorSlap();
+    if (def === PROPELLER || def === ROTOR_SLAP || def === JET_ROAR || isMadeHorn(id) || isRailSound(id)) {
+      const { rate, data } = isRailSound(id) ? railSound(id) : isMadeHorn(id) ? horn(id) : def === PROPELLER ? propeller() : def === JET_ROAR ? jetRoar() : rotorSlap();
       const buf = this.mixer.ctx.createBuffer(1, data.length, rate);
       buf.copyToChannel(data, 0);
       this.buffers.set(id, buf);

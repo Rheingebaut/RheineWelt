@@ -4,5 +4,6 @@
   { "id": "uniklinik", "kind": "helicopter", "name": "Hubschrauber an der Uniklinik", "x": -5451, "z": -5133, "nose": 0 },
   { "id": "hafen", "kind": "helicopter", "name": "Hubschrauber im Hafen", "x": -8829, "z": -7283, "nose": 0 },
   { "id": "himmelgeist", "kind": "plane", "name": "Flugzeug auf der Wiese bei Himmelgeist", "x": -4048, "z": -2112, "nose": 0 },
-  { "id": "loerick", "kind": "plane", "name": "Flugzeug auf den Wiesen bei Lörick", "x": -8490, "z": -10891, "nose": 120 }
+  { "id": "loerick", "kind": "plane", "name": "Flugzeug auf den Wiesen bei Lörick", "x": -8490, "z": -10891, "nose": 120 },
+  { "id": "jet-loerick", "kind": "jet", "name": "Düsenjet auf den Wiesen bei Lörick", "x": -8479, "z": -10910, "nose": 120 }
 ]
