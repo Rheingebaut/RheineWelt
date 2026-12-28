@@ -93,7 +93,7 @@ export class FlightDeck implements Place {
 
     const dial = (x: number, y: number, d: Partial<Dial>): Dial => ({ x, y, r: R, most: 10, step: 1, fine: 2, unit: '', ...d });
     const dials = {
-      speed: dial(LEFT, UPPER, { most: scale, step: 40, fine: 4, unit: 'km/h' }),
+      speed: dial(LEFT, UPPER, { most: scale, step: scale > 400 ? 100 : 40, fine: 4, unit: 'km/h' }),
       height: dial(RIGHT, UPPER, { most: 500, step: 100, fine: 5, unit: 'm' }),
       power: dial(LEFT, LOWER, { most: 120, step: 20, unit: heli ? '% Rotor' : '% Gas', red: 105 }),
       compass: dial(MID, LOWER, { words: ['N', 'O', 'S', 'W'], fine: 3 }),
