@@ -19,7 +19,7 @@ export interface PlanRequest {
   /** Outlines of laid ground put straight (src/world/ground-plan.ts). */
   tidy?: boolean;
   /** With `tidy`: corner and streets of the tile, by which laid ground has to give its reason (src/world/ground-reason.ts). */
-  reasons?: { x0: number; z0: number; streets: string | null };
+  reasons?: { x0: number; z0: number; streets: string | null; decks: string | null };
   /** Drives of garages are laid into the ground (switch `garageDrives`). */
   drives?: { base: string; world: DrivesWorld; tile: Pick<Manifest['tiles'][number], 'id' | 'x0' | 'z0'> };
 }
@@ -33,11 +33,12 @@ export interface Plan {
 }
 
 /** What is asked for a tile of the world under `base`; the page and the join tool ask the same. */
-export function planRequest(base: string, m: Pick<Manifest, 'houses' | 'roads' | 'tileSize' | 'tiles'>, { id, x0, z0 }: Pick<Manifest['tiles'][number], 'id' | 'x0' | 'z0'>, on: { tidy: boolean; drives: boolean; even: boolean }): PlanRequest {
-  const { houses, roads, tileSize } = m;
+export function planRequest(base: string, m: Pick<Manifest, 'houses' | 'roads' | 'bridges' | 'tileSize' | 'tiles'>, { id, x0, z0 }: Pick<Manifest['tiles'][number], 'id' | 'x0' | 'z0'>, on: { tidy: boolean; drives: boolean; even: boolean }): PlanRequest {
+  const { houses, roads, bridges, tileSize } = m;
   const streets = roads?.tiles.includes(id) ? `${base}/${roads.path}/${id}/roads.glb` : null;
   const q: PlanRequest = { url: `${base}/tiles/${id}`, tidy: on.tidy };
-  if (on.tidy) q.reasons = { x0, z0, streets };
+  const decks = bridges?.tiles.some((b) => b.id === id && b.model) ? `${base}/${bridges.path}/${id}/bridges.glb` : null;
+  if (on.tidy) q.reasons = { x0, z0, streets, decks };
   if (on.drives && houses && roads) {
     // only what is asked of the lists of tiles: they are long, and every message copies them
     const round = placesRound(m.tiles, { x0, z0 }, tileSize).map((t) => ({ id: t.id, x0: t.x0, z0: t.z0 }));
@@ -59,9 +60,9 @@ async function streetsOf({ x0, z0, streets }: NonNullable<PlanRequest['reasons']
   return mended({ file, hide: new Uint8Array(hide) }, edges.kerbs, d.buildings ?? [], { x0, z0, size: TILE }, { roads: d.roads ?? [], areas: d.areas ?? [], buildings: d.buildings ?? [], pois: d.pois });
 }
 
-async function reasonsOf({ x0, z0 }: NonNullable<PlanRequest['reasons']>, data: Promise<TileData>, streets: Promise<StreetFiles | null>): Promise<Reasons> {
-  const [d, made] = await Promise.all([data, streets]);
-  return { x0, z0, streets: made?.file ?? null, areas: d.areas ?? [], buildings: d.buildings ?? [], roads: d.roads ?? [], pois: d.pois };
+async function reasonsOf({ x0, z0, decks }: NonNullable<PlanRequest['reasons']>, data: Promise<TileData>, streets: Promise<StreetFiles | null>): Promise<Reasons> {
+  const [d, made, drawn] = await Promise.all([data, streets, decks ? read(decks).then((r) => r.arrayBuffer()) : null]);
+  return { x0, z0, decks: drawn, streets: made?.file ?? null, areas: d.areas ?? [], buildings: d.buildings ?? [], roads: d.roads ?? [], pois: d.pois };
 }
 
 /** `classes`: of `surface.png`, N a side. */

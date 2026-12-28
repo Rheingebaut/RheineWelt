@@ -36,6 +36,7 @@ function inputs(g, world, m, t) {
   const files = [`${q.url}/surface.png`, `${q.url}/data.json`];
   const streets = q.reasons?.streets;
   if (streets) files.push(streets, ...['edges.json', 'terrain_hide.bin'].map((n) => streets.replace(/[^/]*$/, n)));
+  if (q.reasons?.decks) files.push(q.reasons.decks);
   const d = q.drives;
   if (d) {
     for (const o of d.world.tiles) {

@@ -70,6 +70,7 @@ export interface GardenInput {
   classAt?: (x: number, z: number) => number;
   /** A home with a garage has the paving of its drive everywhere. */
   onePaving?: boolean;
+  streetFronts?: boolean;
   /** Drives: part of the ground already, nothing is painted over them. */
   slabs?: readonly Slab[];
 }
