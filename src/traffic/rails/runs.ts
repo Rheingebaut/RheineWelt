@@ -5,6 +5,7 @@ import type { RoadGraph } from '../lanes';
 import { boxDistance, type Mouth, type Surroundings, type TrackLight, type TrafficSim } from '../sim';
 import endData from '@region/content/traffic/rails/ends.json';
 import { blockSignals, type BlockSignal, type Mast } from './blocks';
+import { Oncoming } from './against';
 import { trackLights, trackMouths } from './lights';
 import { RailPath, Timetable, type RailLine } from './path';
 import type { StopAhead } from './ride/stops';
@@ -120,7 +121,9 @@ export class RailRuns {
       const track = this.tracks.find((o) => o !== k && o.line.kind === 'tram' && o.line.ref === k.line.ref);
       if (s && track && sameTrack(k.path, track.path, s)) k.back = { track, s };
     }
-    this.shared = new SharedTracks(this.tracks.flatMap((k) => (k.line.kind === 'tram' ? [k.path] : [])));
+    const trams = this.tracks.flatMap((k) => (k.line.kind === 'tram' ? [k.path] : []));
+    this.shared = new SharedTracks(trams);
+    sim.oncoming = new Oncoming(trams);
   }
 
   /** The trams keep the roads across their track free, and stop at the red lights there. */
