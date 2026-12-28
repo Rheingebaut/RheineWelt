@@ -289,6 +289,8 @@ const DEFAULTS = {
   /** Streams stay in their bed: where the ground climbs out of the water, a stony bank is drawn instead of water (src/water/over-level.ts, src/world/surfaces.ts). */
   waterBanks: PLAYER,
   riverLevel: PLAYER, // the Rhine rises and falls by the calendar: floods, dry gravel (src/water/level/), docs/dev/river-level.md
+  /** Ponds mirror what stands at their bank and beyond it, not the water in between (src/world/surfaces.ts); needs `waterLevel`. */
+  pondMirror: PLAYER,
   /** Tidy borders between kinds of ground: edging stones and worn strips where paving meets green, soft broken blends between natural
    *  grounds (src/world/surfaces.ts, src/world/seams.ts). */
   cleanGround: PLAYER,
