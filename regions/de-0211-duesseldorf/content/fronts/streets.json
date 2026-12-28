@@ -1,4 +1,9 @@
 {
   "streets": ["Urdenbacher Allee"],
-  "reach": 34
+  "reach": 34,
+  "known": {
+    "DENW20AL00000iMb": {"wall": "plaster", "paint": "brown", "parapet": "cream"},
+    "DENW20AL00000iMH": {"wall": "roughcast", "paint": "paleGrey", "parapet": "white", "balconies": true},
+    "DENW20AL00000lFw": {"wall": "plaster", "paint": "white", "parapet": "stone"}
+  }
 }

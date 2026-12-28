@@ -370,7 +370,7 @@ export class Houses {
     const data = buildings && { buildings, roads };
     const layered = data && isOn('houseFronts') ? onTheList(data) : null;
     if (buildings && isOn('deepFronts')) await deepenFronts([...map.values()], buildings, { parts: this.kit, material: this.kitMat, dirt: this.dirtMat, depth: this.depthMat }, (b) => handMade(b) || !!layered?.has(b.id), isOn('houseFamilies'));
-    if (data && layered?.size) await dressFronts(data, [...map.values()], this.kitMat);
+    if (data && layered?.size) await dressFronts(data, [...map.values()], this.kitMat, this.kit.get('balcony_solid'));
   }
 
   /** Lets go of a tile's books; whoever set `into` frees its meshes. */

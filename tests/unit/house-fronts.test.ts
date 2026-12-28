@@ -35,3 +35,10 @@ test('plaster stays plaster and brick stays brick', () => {
 test('dark clinker is red-brown, never violet', () => {
   for (const [r, g, b] of [PAINT.darkClinker, PAINT.redClinker, PAINT.brick]) expect(r > g && g > b).toBe(true);
 });
+
+test('what is known about a house goes before the bake and the dice, and dark walls have cream parapets', () => {
+  const [h] = row(1);
+  const f = planFronts([{ ...h!, built: { matter: 'render', paint: [0.85, 0.8, 0.69] }, known: { wall: 'plaster', paint: 'brown' } }]).get(h!.id)!;
+  expect(f.paint[0]).toBeLessThan(0.4);
+  expect(f.parapet).toEqual(PAINT.cream);
+});
