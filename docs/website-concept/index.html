@@ -249,6 +249,7 @@ footer a{color:inherit}
 @media(max-width:800px){.pb{grid-template-columns:1fr 1fr}}@media(max-width:520px){.pb{grid-template-columns:1fr}}
 .ev.bild{background-size:cover;background-position:center;min-height:190px;display:flex;flex-direction:column;justify-content:flex-end;border-radius:18px;padding:16px 18px;border:1px solid rgba(255,255,255,.18)}
 .events .bg{background-image:url(img/event-feuerwerk.jpg)!important;background-size:cover;background-position:center}
+.spielkarte{display:block;width:100%;border-radius:22px;border:1px solid rgba(255,255,255,.18);box-shadow:0 20px 60px rgba(0,0,0,.35)}
 </style>
 </head>
 <body>
@@ -298,7 +299,7 @@ footer a{color:inherit}
       <div class="tile t7 tall clip"><img src="img/schloss-weiher-mittag.jpg" alt=""><div class="cap glass"><b>Schloss Benrath</b><span>Park, Weiher und Museumsshop, begehbar</span></div></div>
       <div class="tile t5 tall clip"><img src="img/now-traffic-light.jpg" alt=""><div class="cap glass"><b>Echter Verkehr</b><span>Straßenbahn, Bus, Ampeln nach Düsseldorfer Vorbild</span></div></div>
       <div class="tile t4 clip"><img src="img/nacht.jpg" alt=""><div class="cap glass"><b>Großartige Grafik</b><span>Laternenlicht, Regen, Nebel</span></div></div>
-      <div class="tile t4"><img src="img/gleise.jpg" alt=""><div class="cap glass"><b>Jede Straße</b><span>Erkunde deine Stadt oder bau sie weiter.</span></div></div>
+      <div class="tile t4"><img src="img/gleise-sommer.jpg" alt=""><div class="cap glass"><b>Jede Straße</b><span>Erkunde deine Stadt oder bau sie weiter.</span></div></div>
       <div class="tile t4"><img src="img/allee-mittag.jpg" alt=""><div class="cap glass"><b>Dein Viertel</b><span>Spiele einzigartige Missionen in deinem Viertel.</span></div></div>
     </div>
   </div>
@@ -374,24 +375,7 @@ footer a{color:inherit}
 
 <section class="karte" id="karte">
   <div class="wrap grid">
-    <svg viewBox="0 0 640 520" role="img" aria-label="Karte von Düsseldorf mit dem Rhein und den Stadtteilen">
-      <rect width="640" height="520" fill="#0d3d4c"/>
-      <g stroke="rgba(255,255,255,.07)" stroke-width="1">
-        <path d="M0 104H640M0 208H640M0 312H640M0 416H640M128 0V520M256 0V520M384 0V520M512 0V520"/>
-      </g>
-      <!-- der Rhein mit seinen Schleifen, schematisch -->
-      <path d="M470 540 C 430 470, 500 430, 440 380 S 300 380, 290 320 S 380 270, 330 220 S 200 230, 215 160 S 300 110, 250 50 S 190 10, 200 -20" fill="none" stroke="#1f6f8b" stroke-width="30" stroke-linecap="round"/>
-      <path d="M470 540 C 430 470, 500 430, 440 380 S 300 380, 290 320 S 380 270, 330 220 S 200 230, 215 160 S 300 110, 250 50 S 190 10, 200 -20" fill="none" stroke="#2f8aa8" stroke-width="13" opacity=".55"/>
-      <g font-family="-apple-system,Helvetica,Arial" font-size="14" fill="#fff">
-        <circle cx="505" cy="455" r="20" fill="rgba(232,169,176,.28)"/><circle cx="505" cy="455" r="8" fill="#e8a9b0"/><text x="522" y="436" font-weight="700">Benrath</text><text x="522" y="453" font-size="12" opacity=".8">spielbar</text>
-        <circle cx="372" cy="235" r="6" fill="#7cc4d6"/><text x="386" y="240">Altstadt</text>
-        <circle cx="455" cy="262" r="6" fill="#7cc4d6"/><text x="469" y="267">Hauptbahnhof</text>
-        <circle cx="345" cy="300" r="6" fill="#7cc4d6"/><text x="359" y="318">Medienhafen</text>
-        <circle cx="262" cy="228" r="5" fill="rgba(255,255,255,.4)"/><text x="150" y="248" opacity=".7">Oberkassel</text>
-        <circle cx="520" cy="215" r="5" fill="rgba(255,255,255,.4)"/><text x="532" y="220" opacity=".7">Flingern</text>
-        <circle cx="285" cy="62" r="5" fill="rgba(255,255,255,.4)"/><text x="298" y="67" opacity=".7">Kaiserswerth</text>
-      </g>
-    </svg>
+    <img class="spielkarte" src="img/karte-benrath.jpg" alt="Die Karte aus dem Spiel: Benrath mit Schloss, Park und Rhein">
     <div>
       <h2>Es fehlen noch viele Regionen. Hilf mit!</h2>
       <p>Ein Klick, und du bist da.</p>
@@ -409,9 +393,9 @@ footer a{color:inherit}
   <h2>Nur in Düsseldorf</h2>
   <p>Baue die Orte und Missionen deiner Stadt ein.</p>
   <div class="orte6">
-    <div class="ort" style="background-image:url(img/schloss-treppe.jpg)"><b>Schloss Benrath</b><span>Ort</span></div>
+    <div class="ort" style="background-image:url(img/schloss-augenhoehe.jpg)"><b>Schloss Benrath</b><span>Ort</span></div>
     <div class="ort leer"><b>Schlossturm</b><span>Altstadt · Bild folgt</span></div>
-    <div class="ort" style="background-image:url(img/gleise.jpg)"><b>Der Silberpfeil</b><span>Straßenbahn von 2005</span></div>
+    <div class="ort" style="background-image:url(img/silberpfeil.jpg)"><b>Der Silberpfeil</b><span>Straßenbahn von 2005</span></div>
     <div class="ort" style="background-image:url(img/kaempe-schiff.jpg)"><b>Urdenbacher Kämpe</b><span>Rheinaue mit Schiff</span></div>
     <div class="ort leer"><b>Dein Ort</b><span>noch frei</span></div>
     <div class="ort leer"><b>Deine Anekdote</b><span>noch frei</span></div>
