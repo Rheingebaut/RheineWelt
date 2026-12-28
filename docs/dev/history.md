@@ -29,6 +29,7 @@ A new source gets a line in `CREDITS.md` first. Take facts only, never sentences
 
 - **No name of a victim** in a file, an issue or a commit until the owner has decided how the game deals with them.
 - Texts: plain German a 15-year-old reads, exact years, no pathos. Say who did it. Say what is unknown or where sources differ.
+- A company that used forced labour or ran a camp is named by its real historical name, as plain text without a logo, where at least two sources back the link: an exception to the invented-names rule (`src/core/names.ts`) for these historical texts only.
 - A board counts as read when its card is closed. There is no least time and no quiz.
 - No card opens while the police chase the player or from a vehicle.
 - A board is found, and on the map, from 35 m on.
