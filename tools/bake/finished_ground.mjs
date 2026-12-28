@@ -80,6 +80,7 @@ const round = (t) => manifest.tiles.filter((u) => Math.abs(u.x0 - t.x0) < 750 &&
 const roads = new Set(manifest.roads.tiles);
 const houses = new Set(manifest.houses.tiles);
 const sources = (t) => [
+  'manifest.json',
   `tiles/${t.id}/surface.png`,
   `tiles/${t.id}/data.json`,
   ...(!roads.has(t.id) ? [] : [
@@ -177,7 +178,7 @@ const list = join(out, 'making.json');
 let bad = 0;
 
 if (o.check) {
-  const [index, was] = [json(join(out, 'index.json')), json(join(out, 'inputs.json'))];
+  const [index, was] = [json(join(out, 'manifest.json')), json(join(out, 'inputs.json'))];
   for (const k of Object.keys(head)) if (index[k] !== head[k]) (bad++, console.error(`${k}: made for ${index[k]}, here ${head[k]}`));
   for (const t of all.filter((t) => index.ground.includes(t.id))) {
     const changed = sources(t).filter((f) => was[f] !== sum(f));
@@ -193,7 +194,7 @@ if (o.check) {
 } else {
   if (!o.part) {
     mkdirSync(out, { recursive: true });
-    if (existsSync(list) ? !same(json(list), head) : existsSync(join(out, 'index.json'))) stop(`${out} holds tiles of another world or other rules: name a new folder`);
+    if (existsSync(list) ? !same(json(list), head) : existsSync(join(out, 'manifest.json'))) stop(`${out} holds tiles of another world or other rules: name a new folder`);
     put(list, JSON.stringify(head));
   }
   const jobs = Number(o.jobs);
@@ -211,7 +212,7 @@ if (o.check) {
     const done = all.filter((t) => existsSync(filesIn(out, t).ground));
     const from = [...new Set(done.flatMap(sources))].sort();
     put(join(out, 'inputs.json'), JSON.stringify(Object.fromEntries(from.map((f) => [f, sum(f)])), null, 1));
-    put(join(out, 'index.json'), JSON.stringify({ ...head, ground: done.map((t) => t.id), streets: done.filter((t) => roads.has(t.id)).map((t) => t.id) }));
+    put(join(out, 'manifest.json'), JSON.stringify({ ...head, ground: done.map((t) => t.id), streets: done.filter((t) => roads.has(t.id)).map((t) => t.id) }));
     console.log(`${done.length} of ${all.length} tiles are finished in ${out}`);
   }
 }

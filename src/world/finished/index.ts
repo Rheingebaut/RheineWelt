@@ -13,7 +13,7 @@ export const FORMAT = 1;
 /** The one place that says where the files lie: a folder beside the world. To have them inside it: `${world}/ready`. */
 export const folderOf = (world: string): string => world.replace(/\/[^/]*$/, '/world-ready');
 
-/** `index.json` of the folder. */
+/** `manifest.json` of the folder. */
 export interface FinishedIndex {
   format: number;
   rules: number;
@@ -37,7 +37,7 @@ export const worldSum = (m: Manifest): string => sumOf(new TextEncoder().encode(
 export async function findFinished(world: string, manifest: Manifest): Promise<Finished | null> {
   const url = folderOf(world);
   try {
-    const r = await fetch(`${url}/index.json`);
+    const r = await fetch(`${url}/manifest.json`);
     // some servers answer a missing file with the start page
     if (!r.ok || (r.headers.get('content-type') ?? '').includes('text/html')) return null;
     const { format, rules, world: sum, ground, streets } = (await r.json()) as FinishedIndex;

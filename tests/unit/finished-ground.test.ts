@@ -83,7 +83,7 @@ describe('looking for finished tiles', () => {
   const quiet = () => vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 
   it('finds those of this world', async () => {
-    serve({ [`${folder}/index.json`]: JSON.stringify(index) });
+    serve({ [`${folder}/manifest.json`]: JSON.stringify(index) });
     const f = await findFinished(world, manifest);
     expect(filesOf(f, '0_0')).toEqual({ ground: `${folder}/0_0/ground.bin`, streets: `${folder}/0_0/streets.bin` });
     expect(filesOf(f, '1_0')!.streets).toBeNull();
@@ -95,11 +95,11 @@ describe('looking for finished tiles', () => {
     const warn = quiet();
     serve({});
     expect(await findFinished(world, manifest)).toBeNull();
-    serve({ [`${folder}/index.json`]: '<!doctype html>' }, 'text/html');
+    serve({ [`${folder}/manifest.json`]: '<!doctype html>' }, 'text/html');
     expect(await findFinished(world, manifest)).toBeNull();
     expect(warn).not.toHaveBeenCalled();
     for (const wrong of [{ rules: RULES - 1 }, { format: FORMAT + 1 }, { world: 'other' }]) {
-      serve({ [`${folder}/index.json`]: JSON.stringify({ ...index, ...wrong }) });
+      serve({ [`${folder}/manifest.json`]: JSON.stringify({ ...index, ...wrong }) });
       expect(await findFinished(world, manifest)).toBeNull();
     }
     warn.mockRestore();
