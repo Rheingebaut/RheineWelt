@@ -51,5 +51,7 @@ describe('the house fronts designed for a street', () => {
     const street = f.frame.at(f.frame.long / 2, 6);
     expect(covered(before.x, before.z)).toBe(true);
     expect(covered(street.x, street.z)).toBe(false);
+    expect(covered(before.x, before.z, 40)).toBe(true);
+    expect(covered(before.x, before.z, 36.5 + f.high + 2)).toBe(false);
   });
 });

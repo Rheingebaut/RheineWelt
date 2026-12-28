@@ -141,7 +141,8 @@ function rounded(f: Form, x: number, r: number, y0: number, y1: number, high: nu
     const [w0, w1] = [a + st.sill, a + high - st.head];
     for (let k = 0; k < N; k++) {
       face(k, a, w0, wall), face(k, w1, a + high, wall);
-      face(k, w0, w1, paint('panes'), rnd(seed, s, k) > 0.92 ? 0.6 : POLISHED);
+      const [l, r] = [p(k), p(k + 1)];
+      f.quad([l[0], w0, l[1]], [r[0], w0, r[1]], [r[0], w1, r[1]], [l[0], w1, l[1]], paint('panes'), rnd(seed, s, k) > 0.92 ? 0.6 : POLISHED, quarter(k % 4));
       const c = p(k, 0.02);
       f.rod([c[0], w0, c[1]], [c[0], w1, c[1]], 0.03, paint('plain', st.frame), 4);
       face(k, w0 - 0.08, w0, at(st.trim), 0, 0.06), face(k, w1, w1 + 0.08, at(st.trim), 0, 0.06);
@@ -157,8 +158,13 @@ function rounded(f: Form, x: number, r: number, y0: number, y1: number, high: nu
 
 /** A pane of the ground floor at z = `z`, with its frame; what is behind it is `inside`. */
 function pane(f: Form, x0: number, x1: number, y0: number, y1: number, frame: Paint, inside: Paint, glow: number, every = 1.6): void {
-  flat(f, x0, x1, y0, y1, 0.04, inside, glow);
   const n = Math.max(1, Math.round((x1 - x0) / every));
+  // glass takes one picture of a pane from bar to bar: laid by the metre it repeats like tiles
+  if (glow === POLISHED) for (let k = 0; k < n; k++) {
+    const [a, b] = [x0 + ((x1 - x0) * k) / n, x0 + ((x1 - x0) * (k + 1)) / n];
+    f.quad([a, y0, 0.04], [b, y0, 0.04], [b, y1, 0.04], [a, y1, 0.04], inside, glow, quarter(k % 4));
+  }
+  else flat(f, x0, x1, y0, y1, 0.04, inside, glow);
   for (let k = 0; k <= n; k++) {
     const x = x0 + ((x1 - x0) * k) / n;
     slab(f, x - 0.035, x + 0.035, 0.04, 0.14, y0, y1, frame);

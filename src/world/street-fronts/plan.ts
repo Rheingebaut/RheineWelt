@@ -108,14 +108,19 @@ export const signOf = (b: { name?: string; real?: string }, type = 'clothes'): s
 /** Thickness of the new wall before the baked one. */
 export const SKIN = 0.32;
 
+/** About the height of the Kasernenstraße above the sea. */
+const STREET = 36.5;
+
 /** Is a fitting of the baked front (window, door, sign, balcony) behind one of these? */
-export function covered(x: number, z: number): boolean {
+export function covered(x: number, z: number, y = -Infinity): boolean {
   const bridge = SKYBRIDGES.some((s) => {
     const [dx, dz] = [x - s.a[0], z - s.a[1]];
     const t = dx * s.frame.u[0] + dz * s.frame.u[1];
     return t > 0.3 && t < s.frame.long - 0.3 && Math.abs(dx * s.frame.n[0] + dz * s.frame.n[1]) < s.half + 0.5;
   });
+  // what stands higher than a front stays: a gable or a top storey of the baked house
   return bridge || FRONTS.some((f) => {
+    if (y > STREET + f.high) return false;
     const [dx, dz] = [x - f.a[0], z - f.a[1]];
     const out = dx * f.frame.n[0] + dz * f.frame.n[1];
     if (out < -0.75 || out > 1.2) return false;

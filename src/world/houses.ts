@@ -278,9 +278,9 @@ function hideBehindStreetFronts(chunks: readonly Chunk[]): void {
     if (!o.isInstancedMesh) continue;
     for (let i = 0; i < o.count; i++) {
       o.getMatrixAt(i, m);
-      const [x, z] = [m.elements[12]!, m.elements[14]!];
+      const [x, y, z] = [m.elements[12]!, m.elements[13]!, m.elements[14]!];
       // a zeroed one has no place left
-      if ((x || z) && behindStreetFront(x, z)) o.setMatrixAt(i, zero.setPosition(x, 0, z));
+      if ((x || z) && behindStreetFront(x, z, y)) o.setMatrixAt(i, zero.setPosition(x, y, z));
     }
     o.instanceMatrix.needsUpdate = true;
   }
@@ -415,7 +415,7 @@ export class Houses {
       const param = v.getUint8(o + 22) / 255;
       e.set(tilted ? (-param * Math.PI) / 2 : 0, v.getInt16(o + 12, true) / 10000, 0);
       // fittings under a front of the boulevard are not drawn
-      mesh.setMatrixAt(i, m.compose(p, q.setFromEuler(e), (skinned && covered(p.x, p.y, p.z)) || (streetSkinned && behindStreetFront(p.x, p.z)) ? NONE : one));
+      mesh.setMatrixAt(i, m.compose(p, q.setFromEuler(e), (skinned && covered(p.x, p.y, p.z)) || (streetSkinned && behindStreetFront(p.x, p.z, p.y)) ? NONE : one));
       size.set([v.getUint16(o + 16, true) / 1000, v.getUint16(o + 18, true) / 1000, v.getUint16(o + 20, true) / 1000, tilted ? 0 : param], i * 4);
       for (const [arr, at, extra] of [[t1, 24, v.getUint8(o + 15) / 255], [t2, 28, v.getUint8(o + 23)]] as const) {
         c.setRGB(v.getUint8(o + at) / 255, v.getUint8(o + at + 1) / 255, v.getUint8(o + at + 2) / 255, THREE.SRGBColorSpace);
