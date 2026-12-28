@@ -17,6 +17,9 @@ export interface Head {
   stars: string[];
   /** Up to this zoom the small part of the data is painted. */
   farTo: number;
+  /** For the search: every street name once, and where on that street the map goes (x, z per name). */
+  streets: string[];
+  streetAt: number[];
 }
 interface Index {
   step: number;

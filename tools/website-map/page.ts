@@ -42,6 +42,12 @@ const STYLE = `
 .sk-schild{position:absolute;left:0;top:0;pointer-events:none;background:${SHEET};color:${INK};border-radius:8px;padding:5px 10px;font:600 15px/1.25 ${FONT};white-space:nowrap;box-shadow:0 3px 12px #0006}
 .sk-hinweis{position:absolute;left:50%;top:14px;transform:translateX(-50%);pointer-events:none;background:${INK}e6;color:${SHEET};border-radius:8px;padding:6px 12px;font:600 15px/1.25 ${FONT};text-align:center;opacity:0;transition:opacity .2s}
 .sk-hinweis.an{opacity:1}
+.sk-suche{position:absolute;left:12px;top:12px;width:min(300px,calc(100% - 80px))}
+.sk-suche input{width:100%;height:44px;box-sizing:border-box;border:0;border-radius:12px;padding:0 14px;background:${SHEET};color:${INK};font:600 16px/1 ${FONT};box-shadow:0 3px 12px #0006}
+.sk-suche ul{list-style:none;margin:6px 0 0;padding:4px;background:${SHEET};border-radius:12px;box-shadow:0 3px 12px #0006}
+.sk-suche li{padding:9px 10px;border-radius:8px;color:${INK};font:600 15px/1.2 ${FONT};cursor:pointer}
+.sk-suche li.an,.sk-suche li:hover{background:${INK};color:${SHEET}}
+.sk-nadel{position:absolute;left:0;top:0;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;background:#ff4343;border:3px solid ${SHEET};box-shadow:0 2px 8px #0008;pointer-events:none}
 .sk-quelle{position:absolute;left:0;bottom:0;background:${INK}cc;color:${SHEET};padding:3px 9px;font:500 11.5px/1.35 ${FONT};border-top-right-radius:8px}
 @media (prefers-reduced-motion:reduce){.sk>canvas,.sk-hinweis{transition:none}}`;
 
@@ -91,6 +97,17 @@ function start(box: HTMLElement, from: Data): void {
   plate.hidden = true;
   const hint = el('div', 'sk-hinweis');
   const buttons = el('div', 'sk-knoepfe');
+  const search = el('form', 'sk-suche');
+  const field = el('input', '');
+  const hits = el('ul', '');
+  const pin = el('div', 'sk-nadel');
+  let found: { x: number; z: number } | null = null;
+  field.type = 'search';
+  field.placeholder = 'Deine Straße suchen';
+  field.autocomplete = 'off';
+  field.setAttribute('aria-label', 'Straße suchen');
+  hits.hidden = pin.hidden = true;
+  search.append(field, hits);
   const credit = el('div', 'sk-quelle', 'Kartendaten © OpenStreetMap-Mitwirkende, Geobasis NRW');
 
   const b = head.bounds;
@@ -185,6 +202,8 @@ function start(box: HTMLElement, from: Data): void {
       drawSymbol(g, s.m.kind, s.x, s.y, SIZE, dpr);
       if (s.m.star) drawStar(g, s.x, s.y, SIZE);
     }
+    pin.hidden = !found;
+    if (found) pin.style.transform = `translate(${Math.round(w / 2 + (found.x - cx) * zoom)}px, ${Math.round(h / 2 + (found.z - cz) * zoom)}px)`;
     label();
   }
 
@@ -208,6 +227,60 @@ function start(box: HTMLElement, from: Data): void {
   }
 
   let hintTimer = 0;
+  // ---------------------------------------------------------------- search
+  const plain = (t: string): string => t.toLowerCase().replace(/ß/g, 'ss').replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/str\.?(?=\s|$)/g, 'strasse').replace(/[^a-z0-9]/g, '');
+  const keys = head.streets.map(plain);
+  let offered: number[] = [];
+  let lit = 0;
+  function offer(): void {
+    // a house number at the end is left out: the map knows streets, not houses
+    const asked = plain(field.value.replace(/\s+\d+\s*[a-z]?\s*$/i, ''));
+    offered = [];
+    if (asked.length >= 2) {
+      for (let i = 0; i < keys.length && offered.length < 6; i++) if (keys[i]!.startsWith(asked)) offered.push(i);
+      for (let i = 0; i < keys.length && offered.length < 6; i++) if (!offered.includes(i) && keys[i]!.includes(asked)) offered.push(i);
+    }
+    lit = 0;
+    list();
+  }
+  function list(): void {
+    hits.replaceChildren(
+      ...offered.map((i, n) => {
+        const li = el('li', n === lit ? 'an' : '', head.streets[i]!);
+        li.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          go(i);
+        });
+        return li;
+      }),
+    );
+    hits.hidden = !offered.length;
+  }
+  function go(i: number): void {
+    found = { x: head.streetAt[2 * i]!, z: head.streetAt[2 * i + 1]! };
+    field.value = head.streets[i]!;
+    offered = [];
+    list();
+    touched = true;
+    [cx, cz] = [found.x, found.z];
+    zoom = Math.min(width(), height()) / 450;
+    clamp();
+    redraw();
+  }
+  field.addEventListener('input', offer);
+  field.addEventListener('blur', () => (hits.hidden = true));
+  field.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault();
+    if (offered.length) lit = (lit + (e.key === 'ArrowDown' ? 1 : offered.length - 1)) % offered.length;
+    list();
+  });
+  search.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (offered.length) go(offered[lit]!);
+    else if (field.value.trim()) say('Diese Straße kennt die Karte noch nicht');
+  });
+
   function say(text: string): void {
     hint.textContent = text;
     hint.classList.add('an');
@@ -303,7 +376,7 @@ function start(box: HTMLElement, from: Data): void {
     buttons.append(button);
   }
   box.classList.add('sk');
-  box.append(canvas, buttons, credit, hint, plate);
+  box.append(canvas, pin, search, buttons, credit, hint, plate);
   window.karte = {
     view: () => ({ cx, cz, zoom }),
     go: (x, z, to) => {
@@ -331,6 +404,6 @@ if (box && from && typeof Worker !== 'undefined' && typeof OffscreenCanvas !== '
   } catch (e) {
     console.warn('Karte:', e);
     box.classList.remove('sk', 'an');
-    box.querySelectorAll('.sk-knoepfe, .sk-quelle, .sk-hinweis, .sk-schild, canvas').forEach((x) => x.remove());
+    box.querySelectorAll('.sk-suche, .sk-nadel, .sk-knoepfe, .sk-quelle, .sk-hinweis, .sk-schild, canvas').forEach((x) => x.remove());
   }
 }
