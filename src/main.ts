@@ -886,6 +886,7 @@ async function boot(): Promise<void> {
           birds?.update(FIXED_DT * 2);
           animals?.update(FIXED_DT * 2);
           jumps?.update(FIXED_DT * 2);
+          ladders?.update();
         }
       }
       player.render(1, FIXED_DT);
