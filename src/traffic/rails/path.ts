@@ -7,6 +7,8 @@ export interface RailLine {
   kind: 'tram' | 'sbahn';
   /** Seconds between two trains, if not as usual (runs.ts). */
   every?: number;
+  /** Runs only with the switch `railNetwork`. */
+  more?: boolean;
   /** Metres from, to: there it runs below the ground, and no street crosses it. */
   under?: number[];
   to: string;

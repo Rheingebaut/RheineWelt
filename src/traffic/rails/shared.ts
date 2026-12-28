@@ -1,4 +1,4 @@
-// Trams of several lines on the same tracks. Where two tracks come together, cross, or are one track for both
+// Trams and trains of several lines on the same tracks. Where two tracks come together, cross, or are one track for both
 // directions, only one of the two may be: whoever comes first goes first. Behind each other on the same
 // track they keep their distance by themselves, as the cars do.
 import type { Vec3 } from '../../core/types';
@@ -174,7 +174,7 @@ export class SharedTracks {
   appears(v: Vehicle, speed: number, others: readonly Vehicle[]): boolean {
     const front = v.s + v.nose;
     const rear = v.s - v.tail;
-    const trams = others.filter((o) => o !== v && o.kind.rail === 'tram' && Math.hypot(o.x - v.x, o.z - v.z) < 200);
+    const trams = others.filter((o) => o !== v && !!o.kind.rail && Math.hypot(o.x - v.x, o.z - v.z) < 200 + v.kind.length + o.kind.length);
     if (this.onWay(v, rear - APART, front + APART + speed * speed, trams)) return false;
     const wants = this.chain(v, rear, front + 5 + speed * speed);
     if (this.held(v, wants, others)) return false;
@@ -210,7 +210,7 @@ export class SharedTracks {
   /** Nobody is in there on the same track, nor where this one will stand when it is through. */
   private roomBehind(v: Vehicle, wants: readonly Side[], others: readonly Vehicle[]): boolean {
     const to = Math.max(...wants.map((q) => q.to)) + v.kind.length + 2;
-    const trams = others.filter((o) => o !== v && o.kind.rail === 'tram' && !this.givenAcross(o, wants));
+    const trams = others.filter((o) => o !== v && !!o.kind.rail && !this.givenAcross(o, wants));
     return !this.onWay(v, wants[0]!.from, Math.min(to, v.path.length), trams);
   }
 

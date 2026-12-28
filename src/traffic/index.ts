@@ -86,7 +86,7 @@ export type Traffic = ReturnType<typeof createTraffic>;
 const UNDER = 3;
 
 /** The 701 and the S6 of 2005, and the trams of the north as they run today (tools/traffic/rails.py). */
-const RAIL_LINES = [...railData.lines, ...tramData.lines, ...(isOn('underground') ? underData.lines : [])] as RailLine[];
+const RAIL_LINES = [...(railData.lines as RailLine[]).filter((l) => !l.more || isOn('railNetwork')), ...tramData.lines, ...(isOn('underground') ? underData.lines : [])] as RailLine[];
 
 export function createTraffic(o: {
   scene: THREE.Scene; camera: THREE.PerspectiveCamera; world: World; player: Player; models: Models; quality(): Quality;

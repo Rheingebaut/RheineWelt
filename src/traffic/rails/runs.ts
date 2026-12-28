@@ -105,7 +105,8 @@ export class RailRuns {
         return { formation, stops, table: new Timetable(path, stops, length, pull) };
       });
       const every = everyOf(line);
-      const next = every * (0.25 + 0.5 * (i % 2)); // the two directions do not start together
+      // no two directions and no two lines on the same track start together
+      const next = every * ((0.25 + i * 0.381966) % 1);
       const track: Track = { line, path, plans, runs: [], next, lights: [], signals: [], mouths: [], back: null };
       if (line.kind === 'sbahn' || (line.under && tunnel.length)) track.signals = blockSignals(path, (from, to) => track.runs.some((r) => ((front) => front > from && front - r.plan.formation.kind.length < to)(r.train?.end ?? r.plan.table.placeAt(r.t))), line.under ? tunnel : undefined);
       for (let t = every - next; t < plans[0]!.table.seconds; t += every) track.runs.unshift({ plan: this.pick(track), t, train: null });
@@ -122,7 +123,8 @@ export class RailRuns {
       if (s && track && sameTrack(k.path, track.path, s)) k.back = { track, s };
     }
     const trams = this.tracks.flatMap((k) => (k.line.kind === 'tram' ? [k.path] : []));
-    this.shared = new SharedTracks(trams);
+    // the S-Bahn lines share their tracks too, and part and join again
+    this.shared = new SharedTracks([...trams, ...this.tracks.flatMap((k) => (k.line.kind === 'sbahn' ? [k.path] : []))]);
     sim.oncoming = new Oncoming(trams);
   }
 
@@ -238,7 +240,7 @@ export class RailRuns {
     train.staying = formation.stay;
     run.t = table.timeAt(own.s);
     // the places it now stands in are its own: whoever else was there is put back on his timetable with the jump
-    if (train.kind.rail === 'tram') this.shared.appears(train, 0, []);
+    this.shared.appears(train, 0, []);
     return true;
   }
 
@@ -335,10 +337,8 @@ export class RailRuns {
       if (shown.some((b) => others.some((o) => boxDistance(b, o.x, o.z) < 6))) return false;
     }
     train.v = Math.max(0, (table.placeAt(r.t + 0.5) - s) / 0.5);
-    if (train.kind.rail === 'tram') {
-      if (!this.shared.appears(train, train.v, this.sim.vehicles)) return false;
-      train.gate = this.shared.gate.bind(this.shared);
-    }
+    if (!this.shared.appears(train, train.v, this.sim.vehicles)) return false;
+    train.gate = this.shared.gate.bind(this.shared);
     r.train = train;
     this.sim.enter(train);
     return true;
