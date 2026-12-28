@@ -225,8 +225,11 @@ async function get(url: string): Promise<Response> {
   return r;
 }
 
-/** Tiles whose pictures and ground plans are worked out side by side. */
-const PICTURE_WORKERS = 3;
+/**
+ * Tiles whose pictures and ground plans are worked out side by side. One was too few for a fast drive (the ground came
+ * after 9 s instead of 2); a third gained nothing over two and holds its memory.
+ */
+const PICTURE_WORKERS = 2;
 /** The worker of a tile: always the same one. */
 const workerOf = (url: string, n: number): number => [...url.slice(url.lastIndexOf('/') + 1)].reduce((s, c) => (s * 31 + c.charCodeAt(0)) >>> 0, 0) % n;
 /** Milliseconds a tile's pictures may take in the worker, with all that waits before them. */

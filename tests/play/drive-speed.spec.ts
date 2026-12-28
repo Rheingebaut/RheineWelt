@@ -1,5 +1,5 @@
 // A measurement, not a test: is the road there at 200 km/h? The eye and the point the world loads round go along a
-// fixed line across the town for 80 s, as a player gets the game. Prints the seconds without any ground under it, the
+// fixed line across the town for 80 s (the last dozen beyond the edge of the map, which do not count), as a player gets the game. Prints the seconds without any ground under it, the
 // median time from a square being wanted to there being ground to drive on, and the pictures drawn. Works on a dev
 // server and on a built copy, old ones too:
 //   MEASURE=1 PORT=5173 pnpm exec playwright test tests/play/drive-speed.spec.ts
@@ -33,7 +33,8 @@ test('drive at 200 km/h', async ({ page }) => {
     const before = new Set(stream.times);
     const seen = new Set<any>();
     const start = performance.now();
-    let last = start, frames = 0, bare = 0;
+    let last = start, frames = 0, bare = 0, outside = 0;
+    const missed: Record<string, number> = {};
     await new Promise<void>((done) => {
       const tick = (): void => {
         const now = performance.now();
@@ -42,7 +43,13 @@ test('drive at 200 km/h', async ({ page }) => {
         me.z = from[1] + uz * gone;
         const y = (g.world.roughStandAt(me.x, me.z) ?? 40) + 3;
         g.freeCamera([me.x, y, me.z], [me.x + ux * 50, y - 1, me.z + uz * 50]);
-        if (!ground()) bare += now - last;
+        // where the map ends there is nothing to load
+        if (stream.tileAt(me.x, me.z) === null) outside += now - last;
+        else if (!ground()) {
+          bare += now - last;
+          const id = stream.tileAt(me.x, me.z);
+          missed[id] = (missed[id] ?? 0) + (now - last) / 1000;
+        }
         last = now;
         frames++;
         for (const t of stream.times) if (!before.has(t)) seen.add(t);
@@ -59,6 +66,8 @@ test('drive at 200 km/h', async ({ page }) => {
       renderer: info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : 'unknown',
       seconds: (performance.now() - start) / 1000,
       bare: bare / 1000,
+      outside: outside / 1000,
+      missed: Object.entries(missed).map(([id, s]) => `${id} ${s.toFixed(1)} s`).join(', '),
       median: took.length ? took[took.length >> 1]! / 1000 : null,
       squares: took.length,
       frames,
@@ -66,7 +75,7 @@ test('drive at 200 km/h', async ({ page }) => {
     };
   });
   console.log(`renderer: ${r.renderer}`);
-  console.log(`without ground: ${r.bare.toFixed(1)} of ${r.seconds.toFixed(0)} s (target < 5)`);
+  console.log(`without ground: ${r.bare.toFixed(1)} of ${(r.seconds - r.outside).toFixed(0)} s on the map (target < 5): ${r.missed || '-'}`);
   console.log(`time to drivable, median: ${r.median?.toFixed(1) ?? '-'} s over ${r.squares} squares (target < 2)`);
   console.log(`pictures: ${r.frames} (${(r.frames / r.seconds).toFixed(0)} a second), shader programs ${r.programs}`);
 });
