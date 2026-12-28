@@ -79,19 +79,21 @@ function print(text: string, width: number, most: number, ink: string, font: str
 /** Line and destination: yellow dots on black, or black print on pale cloth in the old trams. */
 export const sign = (text: string, cloth: boolean): THREE.Texture | null => (cloth ? print(text, 384, 368, '#26282a', '42px sans-serif', '#c9ccc8') : print(text, 384, 368, '#d9e02a', '46px sans-serif', '#0b0c0a'));
 
-/** A board that is lit and says nothing: a dim yellow glow, or pale cloth. The finer trams carry no line and no destination. */
-function blank(cloth: boolean): THREE.Texture | null {
-  if (typeof document === 'undefined') return null;
-  const c = document.createElement('canvas');
-  [c.width, c.height] = [256, 32];
-  const g = c.getContext('2d')!;
-  g.fillStyle = cloth ? '#c9ccc8' : '#0b0c0a';
-  g.fillRect(0, 0, c.width, c.height);
-  g.fillStyle = '#4a400e';
-  if (!cloth) g.fillRect(6, 4, 244, 24);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
+/** Where the fleet number of a finer tram stands: on the face, so high and so far beside the middle, metres. */
+const NUMBER_AT = { x: 0.5, y: 0.9, width: 0.42, height: 0.12, ink: new THREE.Color('#2c2f33') };
+/** A small plate just before the painted face of this body, to be lettered; null where the face is not found. */
+export function facePlate(paint: THREE.BufferGeometry, length: number): THREE.BufferGeometry | null {
+  const body = new THREE.Mesh(paint, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+  const ray = new THREE.Raycaster(new THREE.Vector3(NUMBER_AT.x, NUMBER_AT.y, -length), new THREE.Vector3(0, 0, 1));
+  // the nose is curved: before the foremost of the points under the plate
+  const hits = [-0.5, 0, 0.5].flatMap((k) => {
+    ray.ray.origin.x = NUMBER_AT.x + k * NUMBER_AT.width;
+    return ray.intersectObject(body).slice(0, 1).map((h) => h.point.z);
+  });
+  if (!hits.length) return null;
+  const plate = new THREE.PlaneGeometry(NUMBER_AT.width, NUMBER_AT.height).rotateY(Math.PI).translate(NUMBER_AT.x, NUMBER_AT.y, Math.min(...hits) - 0.012);
+  const { r, g, b } = NUMBER_AT.ink;
+  return plate.setAttribute('color', new THREE.BufferAttribute(new Float32Array(Array.from({ length: 4 }, () => [r, g, b]).flat()), 3));
 }
 
 /** White letters, on nothing or on a ground of their own; the piece they are on gives the colour. */
@@ -135,7 +137,8 @@ export class StockView {
   private room = new THREE.Color();
   /** Windows one looks through, the same as in the cars of the traffic. */
   private clear = MODELS ? new CarGlass({ roughness: 0.03, metalness: 0, color: '#1b2423', opacity: 0.42, depthWrite: false }) : null;
-  private boards = new Map<boolean, THREE.Material>();
+  private boards = new Map<string, THREE.Material>();
+  private plates = new Map<string, THREE.BufferGeometry | null>();
   /** Their windows at night, by shape. */
   private lit = new Map<string, THREE.BufferGeometry>();
   private lamp = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
@@ -281,11 +284,11 @@ export class StockView {
   }
 
   /** A body of the finer trams. `night` 0 … 1 = how far its lights are on; `i` = its place in the tram. */
-  private fine(part: Part, level: TramLevel, i: number, night: number, braking: boolean): void {
+  private fine(part: Part, level: TramLevel, i: number, night: number, braking: boolean, display: string, number: string): void {
     const file = tramFile(part);
     const shape = tramShape(file, level);
     const add = (surface: string, g: THREE.BufferGeometry, material: () => THREE.Material, shadow: 'both' | 'receive' | 'none', colour?: THREE.Color): void => {
-      const mesh = this.mesh(`${file} ${level} ${surface}`, g, material, shadow);
+      const mesh = this.mesh(`${file} ${level} ${surface === 'display' ? `display ${display}` : surface}`, g, material, shadow);
       if (mesh.count >= MOST) return;
       mesh.setMatrixAt(mesh.count, this.m);
       if (colour) mesh.setColorAt(mesh.count, colour);
@@ -300,7 +303,13 @@ export class StockView {
       // inside: by day in the light that falls in, in the evening as bright as its own lamps make it
       else if (surface === 'room' && night > 0) add('room lit', g, () => this.lamp, 'none', this.windows.setRGB(1, 0.86, 0.66).multiplyScalar(0.35 + 1.15 * night));
       else if (surface === 'room') add(surface, g, () => this.paint, 'receive');
-      else if (surface === 'display') add(surface, g, () => this.board(part.id.startsWith('old')), 'none');
+      else if (surface === 'display') add(surface, g, () => this.board(display, part.id.startsWith('old')), 'none');
+    }
+    // the fleet number on the face of the first body
+    if (i === 0 && level !== 'far' && number && shape.paint) {
+      let plate = this.plates.get(file);
+      if (plate === undefined) this.plates.set(file, (plate = facePlate(shape.paint, LENGTH[part.id])));
+      if (plate) add(`number ${number}`, plate, () => lettering(number, NUMBER_AT.width / NUMBER_AT.height), 'none');
     }
     if (level === 'far' && night > 0 && shape.glass) {
       const key = `${file} far`;
@@ -310,9 +319,11 @@ export class StockView {
     }
   }
 
-  private board(cloth: boolean): THREE.Material {
-    let m = this.boards.get(cloth);
-    if (!m) this.boards.set(cloth, (m = new THREE.MeshBasicMaterial({ map: blank(cloth) })));
+  /** Line and destination for the board of a finer tram; one material for each text. */
+  private board(text: string, cloth: boolean): THREE.Material {
+    const key = `${cloth} ${text}`;
+    let m = this.boards.get(key);
+    if (!m) this.boards.set(key, (m = new THREE.MeshBasicMaterial({ map: sign(text, cloth) })));
     return m;
   }
 
@@ -351,7 +362,7 @@ export class StockView {
         if (level) {
           if (night > 0 && i === 0) this.beams.add(part.back ? this.w.makeRotationY(Math.PI).premultiply(this.m) : this.m, -LENGTH[part.id] / 2, night);
           Object.assign(this.dirty, { id: v.id, back: part.back, axles: axlesOf(part.id) });
-          this.fine(part, level, i, night, v.braking);
+          this.fine(part, level, i, night, v.braking, v.display, numberOf(v, i));
           const next = v.parts[i + 1];
           if (next?.shown && tramLevel(next, this.eye)) folds(part, next, level, (m) => {
             const mesh = this.mesh(`folds ${part.id.slice(0, 3)} ${level}`, foldShape(part.id, level).paint!, () => this.busPaint, 'both', MOST_FOLDS);

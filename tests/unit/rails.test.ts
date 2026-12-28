@@ -40,14 +40,13 @@ const train = (line: RailLine, front: number, v = 0, formation: Formation = form
   return t;
 };
 /** The regional express turns off to the north of it. */
-const BENRATH = LINES.filter((l) => l.ref !== 'RE1');
+const BENRATH = LINES.filter((l) => ['701', 'S6', 'S68', 'RE1', 'RE5'].includes(l.ref));
 /** Metres between somebody and the nearest body. */
 const gap = (t: Train, p: { x: number; z: number }): number => Math.min(...t.boxes().map((b) => boxDistance(b, p.x, p.z)));
 
 describe('lines.json', () => {
   it('has both directions of every line, stops in order, smooth heights and gaps', () => {
-    expect(LINES.map((l) => [l.ref, l.kind])).toEqual([['701', 'tram'], ['701', 'tram'], ['S6', 'sbahn'], ['S6', 'sbahn'], ['RE1', 'sbahn'], ['RE1', 'sbahn']]);
-    for (const l of LINES) if (l.ref === 'RE1') expect(l.stops.map((s) => s.name)).toEqual(['Düsseldorf Hauptbahnhof']);
+    expect(LINES.map((l) => [l.ref, l.kind])).toEqual([['701', 'tram'], ['S6', 'sbahn'], ['RE1', 'sbahn'], ['RE5', 'sbahn'], ['S1', 'sbahn'], ['S28', 'sbahn'], ['S68', 'sbahn'], ['S8', 'sbahn']].flatMap((l) => [l, l]));
     expect(data.credit).toContain('OpenStreetMap');
     for (const l of LINES) {
       expect(l.line.length).toBe(l.speed.length * 3);
@@ -59,7 +58,8 @@ describe('lines.json', () => {
       for (let i = 1; i < path.points.length; i++) expect(path.points[i]!.s - path.points[i - 1]!.s).toBeGreaterThan(0.01);
       let steepest = 0;
       for (let s = 0; s < path.length - 10; s += 5) steepest = Math.max(steepest, Math.abs(spot(path, s + 10).y - spot(path, s).y) / 10);
-      expect(steepest, `${l.ref} ${l.to}`).toBeLessThan(l.kind === 'tram' ? 0.06 : 0.03);
+      // east of the main station one branch climbs to a flyover as the built bridges have it
+      expect(steepest, `${l.ref} ${l.to}`).toBeLessThan(l.kind === 'tram' ? 0.06 : 0.075);
       expect(Math.min(...l.speed)).toBeGreaterThan(5);
       expect(Math.max(...l.speed)).toBeLessThanOrEqual(l.kind === 'tram' ? 70 : 140);
     }

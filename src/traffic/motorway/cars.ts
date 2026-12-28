@@ -79,7 +79,8 @@ export function motorists(sim: MotorwaySim, i: number): Motorist[] {
   const { puller, trailer, hitch, length }: MotorKind = sim.kinds[sim.kind[i]!]!;
   const seed = sim.seed[i]!;
   const mid = -(length - puller.length) / 2;
-  const own = puller.heavy ? pick(puller.colours, seed * 7) : puller.colours && streetColour(`motorway ${seed}`).hex;
+  const brought = sim.paint.get(seed);
+  const own = brought !== undefined ? brought : puller.heavy ? pick(puller.colours, seed * 7) : puller.colours && streetColour(`motorway ${seed}`).hex;
   const first = new Motorist(puller, own, i, seed, mid - puller.front, mid + puller.rear, !!trailer);
   if (!trailer) return [first];
   // tractor and trailer of one haulier have one colour; a container or a caravan has its own

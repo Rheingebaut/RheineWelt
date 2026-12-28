@@ -5,6 +5,7 @@ import type { RoadGraph } from '../lanes';
 import { boxDistance, type Mouth, type Surroundings, type TrackLight, type TrafficSim } from '../sim';
 import endData from '@region/content/traffic/rails/ends.json';
 import { blockSignals, type BlockSignal, type Mast } from './blocks';
+import { Oncoming } from './against';
 import { trackLights, trackMouths } from './lights';
 import { RailPath, Timetable, type RailLine } from './path';
 import type { StopAhead } from './ride/stops';
@@ -21,6 +22,8 @@ const LEAVE = 520;
 const STUCK = 90;
 /** Metres before the end of its track where a train stands. */
 const AT_END = 3;
+/** Where the other direction begins no farther from the end of a tram's track than this, it changes ends there and goes back, metres. */
+const TURNS = 30;
 /** A train whose front is nearer to its mark than this stands at that stop, metres. */
 const AT_MARK = 8;
 /** Metres between two trains behind each other. */
@@ -78,6 +81,8 @@ export interface Track {
   mouths: Mouth[];
   /** Where a tram at the end of this track is on the track back. */
   back: { track: Track; s: number } | null;
+  /** Without a loop: the track back begins beside this end, and the tram changes ends there. */
+  other: Track | null;
 }
 
 export class RailRuns {
@@ -104,8 +109,9 @@ export class RailRuns {
         return { formation, stops, table: new Timetable(path, stops, length, pull) };
       });
       const every = everyOf(line);
-      const next = every * (0.25 + 0.5 * (i % 2)); // the two directions do not start together
-      const track: Track = { line, path, plans, runs: [], next, lights: [], signals: [], mouths: [], back: null };
+      // no two directions and no two lines on the same track start together
+      const next = every * ((0.25 + i * 0.381966) % 1);
+      const track: Track = { line, path, plans, runs: [], next, lights: [], signals: [], mouths: [], back: null, other: null };
       if (line.kind === 'sbahn' || (line.under && tunnel.length)) track.signals = blockSignals(path, (from, to) => track.runs.some((r) => ((front) => front > from && front - r.plan.formation.kind.length < to)(r.train?.end ?? r.plan.table.placeAt(r.t))), line.under ? tunnel : undefined);
       for (let t = every - next; t < plans[0]!.table.seconds; t += every) track.runs.unshift({ plan: this.pick(track), t, train: null });
       return track;
@@ -119,8 +125,13 @@ export class RailRuns {
       const s = endOf(k.line)?.onto;
       const track = this.tracks.find((o) => o !== k && o.line.kind === 'tram' && o.line.ref === k.line.ref);
       if (s && track && sameTrack(k.path, track.path, s)) k.back = { track, s };
+      // no loop: the driver walks to the other end
+      else if (k.line.kind === 'tram' && track && apart(k.path.spot(k.path.length), track.path.spot(0)) < TURNS) k.other = track;
     }
-    this.shared = new SharedTracks(this.tracks.flatMap((k) => (k.line.kind === 'tram' ? [k.path] : [])));
+    const trams = this.tracks.flatMap((k) => (k.line.kind === 'tram' ? [k.path] : []));
+    // the S-Bahn lines share their tracks too, and part and join again
+    this.shared = new SharedTracks([...trams, ...this.tracks.flatMap((k) => (k.line.kind === 'sbahn' ? [k.path] : []))]);
+    sim.oncoming = new Oncoming(trams);
   }
 
   /** The trams keep the roads across their track free, and stop at the red lights there. */
@@ -235,7 +246,7 @@ export class RailRuns {
     train.staying = formation.stay;
     run.t = table.timeAt(own.s);
     // the places it now stands in are its own: whoever else was there is put back on his timetable with the jump
-    if (train.kind.rail === 'tram') this.shared.appears(train, 0, []);
+    this.shared.appears(train, 0, []);
     return true;
   }
 
@@ -260,23 +271,27 @@ export class RailRuns {
 
   /** Who has come through the loop goes on as a tram of the other direction: it stands on that track already. */
   private turnRound(k: Track): void {
-    if (k.back) for (const r of k.runs) if (r.train && !r.train.hand) this.over(k, r);
+    if (k.back || k.other) for (const r of [...k.runs]) if (r.train && !r.train.hand && !r.train.carries) this.over(k, r);
   }
 
-  /** The same for the player's tram, when he asks; null = it does not stand at the end of a loop. */
+  /** The same for the player's tram, when he asks; null = it does not stand at an end where it can go back. */
   turn(train: Train): Train | null {
     const k = this.trackOf(train);
-    return k && this.over(k, k.runs.find((r) => r.train === train)!);
+    return k?.back ? this.over(k, k.runs.find((r) => r.train === train)!) : null;
   }
 
   private over(k: Track, r: Run): Train | null {
     const old = r.train;
-    if (!k.back || !old || old.v > 0 || k.path.length - old.end > AT_END) return null;
-    const { track, s } = k.back;
-    const front = s - (k.path.length - old.end);
+    const track = k.back?.track ?? k.other;
+    if (!track || !old || old.v > 0 || k.path.length - old.end > AT_END) return null;
+    const s = k.back?.s ?? null;
     const plan = track.plans.find((p) => p.formation === r.plan.formation)!;
-    const { stay } = plan.formation;
+    const { stay, kind } = plan.formation;
+    // changing ends: it stands at the first stop of the way back, or with its whole length on it
+    const first = plan.stops[0]?.s ?? Infinity;
+    const front = s === null ? (first < kind.length + 60 ? first : kind.length + 2) : s - (k.path.length - old.end);
     const train = this.make(track, plan, front, front + 20, [{ s: front, stay }]); // people get in where it stands now
+    if (s === null && !this.shared.appears(train, 0, this.sim.vehicles.filter((v) => v !== old))) return null;
     train.gate = old.gate;
     train.fleet = old.fleet;
     train.staying = stay;
@@ -332,15 +347,15 @@ export class RailRuns {
       if (shown.some((b) => others.some((o) => boxDistance(b, o.x, o.z) < 6))) return false;
     }
     train.v = Math.max(0, (table.placeAt(r.t + 0.5) - s) / 0.5);
-    if (train.kind.rail === 'tram') {
-      if (!this.shared.appears(train, train.v, this.sim.vehicles)) return false;
-      train.gate = this.shared.gate.bind(this.shared);
-    }
+    if (!this.shared.appears(train, train.v, this.sim.vehicles)) return false;
+    train.gate = this.shared.gate.bind(this.shared);
     r.train = train;
     this.sim.enter(train);
     return true;
   }
 }
+
+const apart = (a: { x: number; z: number }, b: { x: number; z: number }): number => Math.hypot(a.x - b.x, a.z - b.z);
 
 /** The last forty metres of one track are the other one's up to `s`. */
 function sameTrack(a: RailPath, b: RailPath, s: number): boolean {

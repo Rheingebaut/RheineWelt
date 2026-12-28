@@ -157,6 +157,7 @@ A part can go on from one that is baked and delivered already, without a new sol
 - On a bridge or in a tunnel at the border the height comes from the earlier part's line, not from the ground there (`Corridor.delivered`).
 - `read_osm.py --unbuilt id,…` leaves a motorway under construction out that nothing leads off yet, such as the second Rhine bridge at Leverkusen.
   `--built id,…` takes a piece the map calls `proposed` inside a building site; a site more than 700 m from every finished motorway needs `--also`.
+- A slip road takes on the tilt of the street it ends on over its last 20 m (`Corridor.mouths`). Where the finished road goes on narrower, paving and lanes narrow over 60 m before the border (`narrow_ends`).
 - `finish.sh` opens the part's roads for the route finder where the survey took a bridge's edge for a wall (`open_roads.py`): motorways as they are,
   ordinary roads only where the part's solids show nothing in the way.
 - Without `power.pkl` among the inputs no power lines are made. That is right for a further part: `structures/power.json` is one file for the region.
