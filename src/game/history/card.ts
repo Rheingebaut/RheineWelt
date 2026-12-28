@@ -21,6 +21,11 @@ ${M}:has(figure) { width: min(980px, 94%); }
 ${M} .note figure { float: right; width: 42%; margin: 12px 0 10px 26px; }
 ${M} .note img { display: block; width: 100%; max-height: 46vh; object-fit: contain; }
 ${M} .note figcaption { margin-top: 7px; font: 500 14px/1.35 ${FONT}; color: ${QUIET}; }
+@media (max-height: 820px) {
+${M} .head .title { font-size: 28px; }
+${M} .note li { margin-bottom: 7px; font-size: 17px; line-height: 1.34; }
+${M} .note li:last-child { margin-top: 8px; font-size: 13px; }
+}
 ${M} .rows { flex: none; overflow: hidden; margin-top: 10px; padding: 0 22px; }
 ${M} .rows::after { display: none; }
 ${M} .row.on::before { background: ${ACCENT}; }
@@ -29,7 +34,7 @@ ${M} .keys kbd { background: ${INK}; color: ${LAND}; }
 `;
 
 export function cardOf(b: Board, close: () => void, done: () => void): MenuSpec {
-  const from = `Quellen: ${b.sources.join('. ')}.${b.review === 'draft' ? ' Entwurf, noch nicht geprüft.' : ''}`;
+  const from = `Quellen: ${b.sources.join('. ')}.`;
   const { more } = b;
   return {
     id: CARD_ID,
@@ -39,7 +44,7 @@ export function cardOf(b: Board, close: () => void, done: () => void): MenuSpec 
     // „Weiter“ stands first, so that pressing the key twice never leaves the game
     rows: () => [
       { id: 'history-close', label: 'Weiter', detail: '', enabled: true, run: close },
-      ...(more ? [{ id: 'history-more', label: `Mehr erfahren: ${more.label}`, detail: more.url.replace(/^https:\/\/(www\.)?/, ''), enabled: true, run: () => visit(more.url) }] : []),
+      ...(more ? [{ id: 'history-more', label: `Mehr erfahren: ${more.label}`, detail: new URL(more.url).hostname.replace(/^www\./, ''), enabled: true, run: () => visit(more.url) }] : []),
     ],
     onClose: done,
   };

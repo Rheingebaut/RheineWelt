@@ -20,9 +20,9 @@
 | `x`, `z`, `to` | position, and the compass direction the face looks |
 | `text` | paragraphs in German, 60 to 120 words together |
 | `sources` | at least one, shown on the card |
-| `review` | `draft` until a person has checked text and sources; the card says so |
+| `review` | `draft` until a person has checked text and sources; an internal mark, neither card nor slab shows it |
 | `quiet` | place of persecution or remembrance: darker board, counts for no title and no money |
-| `zone` | quiet boards only: radius of the quiet zone in metres, 40 when not given |
+| `zone` | quiet boards only: radius of the quiet zone in metres, 5 when not given |
 | `waits` | why it does not stand yet; it is neither placed nor counted |
 | `picture` | optional: `file` (JPEG in `content/history/pictures/`, long side at most 1200 px, no metadata), `caption` (German, with the year), `credit` (author or holder, and licence) |
 | `more` | optional: `label` and `url` of the institution's own page on this place (https; the city, the Erinnerungsort Alter Schlachthof, the Landtag, KuLaDig or LVR); shown as a row on the card that opens a new tab |
@@ -36,6 +36,7 @@ A new source gets a line in `CREDITS.md` first. Take facts only, never sentences
 - A person is named only if a public memorial, the city or the memorial institution names them publicly, and nothing is said about them beyond what those public sources say. No lists of victims and no private persons from archives; a perpetrator is named soberly, with his record, never as a hero.
 - Texts: plain German a 15-year-old reads, exact years, no pathos. Say who did it. Say what is unknown or where sources differ.
 - A company that used forced labour or ran a camp is named by its real historical name, as plain text without a logo, where at least two sources back the link: an exception to the invented-names rule (`src/core/names.ts`) for these historical texts only.
+- The slab in the street shows whole sentences only, in smaller letters where that makes the text fit, else with the line „Weiterlesen: E“; the card shows all.
 - A board counts as read when its card is closed. There is no least time and no quiz.
 - No card opens while the police chase the player or from a vehicle.
 - A board is found, and on the map, from 35 m on.

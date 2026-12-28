@@ -13,7 +13,7 @@ export interface Board {
   /** Paragraphs, German, 60 to 120 words together. */
   text: string[];
   sources: string[];
-  /** 'draft' until a person has checked text and sources; the card says so. */
+  /** 'draft' until a person has checked text and sources; a mark for us, the player sees nothing of it. */
   review: 'draft' | 'checked';
   /** A place of persecution or remembrance: darker board, no title, no money, no sound. */
   quiet?: boolean;
@@ -44,7 +44,7 @@ export interface HistoryRecord {
 /** Metres at which a board can be read, and at which it has been found and goes on the map. */
 export const REACH = 2.6;
 export const FOUND = 35;
-export const ZONE = 40;
+export const ZONE = 5;
 
 /** Whose pages a board may link to. */
 const HOSTS = ['duesseldorf.de', 'erinnerungsort-duesseldorf.de', 'landtag.nrw.de', 'kuladig.de', 'lvr.de'];
@@ -53,6 +53,28 @@ function institution(url: string): boolean {
   if (!URL.canParse(url)) return false;
   const { protocol, hostname } = new URL(url);
   return protocol === 'https:' && HOSTS.some((h) => hostname === h || hostname.endsWith(`.${h}`));
+}
+
+/** Where a sentence ends: not after the day of a date or a short form. */
+const BETWEEN = /(?<=[.!?][“”"]?)(?<!\b(?:\d{1,2}|Dr|St|bzw)\.)\s+(?=[„(]?[A-ZÄÖÜ0-9])/;
+
+/**
+ * The longest run of whole sentences from the start that `fits` says yes to, as paragraphs; `whole` when nothing is
+ * left over. The slab never ends in the middle of a sentence.
+ */
+export function wholeSentences(paragraphs: readonly string[], fits: (some: string[], whole: boolean) => boolean): { text: string[]; whole: boolean } {
+  const parts = paragraphs.map((p) => p.split(BETWEEN));
+  const all = parts.reduce((n, p) => n + p.length, 0);
+  for (let n = all; n > 0; n--) {
+    let left = n;
+    const text = parts.flatMap((p) => {
+      const some = p.slice(0, Math.max(0, left));
+      left -= p.length;
+      return some.length ? [some.join(' ')] : [];
+    });
+    if (fits(text, n === all)) return { text, whole: n === all };
+  }
+  return { text: [], whole: all === 0 };
 }
 
 /** Faults in the content, one line each. */

@@ -6,11 +6,14 @@
   "z": -7468.5,
   "to": 339,
   "text": [
-    "Hier arbeitet das Parlament von Nordrhein-Westfalen. Die Menschen im Land wählen es. Es beschließt Gesetze, zum Beispiel über Schulen und Polizei, und wählt den Ministerpräsidenten oder die Ministerpräsidentin.",
-    "Das Haus wurde von 1981 bis 1988 gebaut und am 2. Oktober 1988 eröffnet, genau 42 Jahre nach der ersten Sitzung im Opernhaus. Die Architekten setzten es aus Kreisen zusammen. Das soll zeigen: In einem Parlament müssen die Teile ineinandergreifen.",
-    "Das Haus soll offen sein: Die Sitzungen sind öffentlich, und wer will, kann von der Besuchertribüne aus zusehen. Streit gehört dazu. Entschieden wird mit Mehrheit, und die Minderheit darf widersprechen."
+    "Hier arbeitet das Parlament von Nordrhein-Westfalen. Die Abgeordneten beschließen Gesetze und den Haushalt, wählen den Ministerpräsidenten oder die Ministerpräsidentin und kontrollieren die Regierung. Gewählt wird alle fünf Jahre.",
+    "1946 trat der erste Landtag im Opernhaus zusammen. Ihn hatte die britische Militärregierung ernannt, erst 1947 durfte gewählt werden. 1988 zog der Landtag in diesen Bau am Rhein.",
+    "Seine Kreise und der runde Plenarsaal stehen für ein offenes, durchschaubares Parlament, in dem man sich auf Augenhöhe begegnet. Die Sitzungen sind öffentlich. Streit gehört dazu, und die Minderheit darf widersprechen."
   ],
   "sources": [
+    "Verfassung für das Land Nordrhein-Westfalen",
+    "Stadtarchiv Düsseldorf, Zeitleiste: 1946",
+    "Architektenkammer NRW: Landtag NRW, gebaut für die Demokratie",
     "Wikipedia: Landtagsgebäude Nordrhein-Westfalen; Landtag Nordrhein-Westfalen"
   ],
   "review": "draft",
@@ -18,5 +21,9 @@
     "file": "landtag.jpg",
     "caption": "Der Eingang des Landtags, 2009.",
     "credit": "Andreas Lischka, CC BY 2.0"
+  },
+  "more": {
+    "label": "Landtag NRW, Besuch",
+    "url": "https://www.landtag.nrw.de/home/ubersichtsseite/individuelle-besuche-.html"
   }
 }

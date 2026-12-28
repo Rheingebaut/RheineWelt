@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { TileData } from '../../src/core/types';
-import { faults, nearest, noteRead, readRecord, tally, titleOf, type Award, type Board } from '../../src/game/history/rules';
+import { faults, nearest, noteRead, readRecord, tally, titleOf, wholeSentences, type Award, type Board } from '../../src/game/history/rules';
 import { insideRing } from '../../src/world/lines';
 import { PROFILES } from '../../src/world/routing/profiles';
 import { regionDir } from '../../tools/region.mjs';
@@ -49,6 +49,12 @@ describe('content', () => {
         if (marker >= 0xc0 && marker <= 0xc2) expect(Math.max(jpg.readUInt16BE(i + 5), jpg.readUInt16BE(i + 7)), file).toBeLessThanOrEqual(1200);
       }
     }
+  });
+
+  it('cuts the text of a slab between sentences only', () => {
+    const text = ['Am 12. April 1933 kam Dr. Ernst. Er ging 1946.', 'Dann war Ruhe. Und sie blieb.'];
+    expect(wholeSentences(text, (some) => some.join(' ').length <= 62)).toEqual({ text: ['Am 12. April 1933 kam Dr. Ernst. Er ging 1946.', 'Dann war Ruhe.'], whole: false });
+    expect(wholeSentences(text, () => true)).toEqual({ text, whole: true });
   });
 
   it('two boards never share the key', () => {
