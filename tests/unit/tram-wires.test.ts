@@ -91,7 +91,11 @@ describe('its shapes', () => {
     joined.setIndex([...box.index!.array, ...[...lamp.index!.array].map((i) => i + 24)]);
     const kit = new Map([['lamp-led-street.near.opaque', joined], ['lamp-led-street.far.opaque', joined], ['lamp-park.near.opaque', box]]);
     addMasts(kit);
-    const { tris } = withTramMasts({ models: {}, decals: {}, lamps: {} }, true).models['tram-mast']!;
+    const old = { size: [0.3, 8.3, 2], min: [-0.15, 0, -1.9], light: [0, 8.1, -1.6] };
+    const { models } = withTramMasts({ models: { 'lamp-led-street': old }, decals: {}, lamps: {} } as unknown as StreetCatalogue, true);
+    expect(models['tram-mast-lamp']!.light).toEqual(old.light); // else its street is dark at night
+    expect(models['tram-mast']!.light).toBeUndefined();
+    const { tris } = models['tram-mast']!;
     expect(triangles(kit.get('tram-mast.near.opaque')!)).toBe(tris.near);
     expect(triangles(kit.get('tram-mast.far.opaque')!)).toBe(tris.far);
     expect(triangles(kit.get('tram-mast-lamp.near.opaque')!)).toBe(tris.near! + 12);
@@ -150,7 +154,7 @@ describe.skipIf(!full)('the overhead line of real tiles', () => {
       if (tracks.away(o.x, o.z, 3) < 1.5) wrong.push(`mast on a track ${at}`);
       if (s.houses.has(o.x, o.z)) wrong.push(`mast in a house ${at}`);
       if (s.trunk({ x: o.x, z: o.z, hx: 0.1, hz: 0.1, r: 0 }, 0.3)) wrong.push(`mast in a trunk ${at}`);
-      if (masts.some((q) => q !== o && Math.hypot(q.x - o.x, q.z - o.z) < 1.5)) wrong.push(`two masts ${at}`);
+      if (masts.some((q) => q !== o && Math.hypot(q.x - o.x, q.z - o.z) < 2)) wrong.push(`two masts ${at}`);
     }
     const ends = new Map<string, number[]>();
     for (const [id, p] of parts) {
@@ -162,6 +166,13 @@ describe.skipIf(!full)('the overhead line of real tiles', () => {
         // the last metre may end in a wall
         for (let d = 1; d < long - 1; d += 0.5) {
           const [x, z] = [ax + ((bx - ax) * d) / long, az + ((bz - az) * d) / long];
+          const y = ay + ((by - ay) * d) / long;
+          // from the underside of a bridge up to its road
+          const deck = s.decksOver(x, z, 0).find((h) => y > h - 1.2 && y < h + 0.2);
+          if (deck !== undefined) {
+            wrong.push(`wire through a bridge ${x.toFixed(1)},${z.toFixed(1)}: ${y.toFixed(1)}, the road ${deck.toFixed(1)}`);
+            break;
+          }
           const house = s.houses.has(x, z) && all.some((t) => t.buildings.some((b) => (b.h ?? 0) > 5 && Math.abs(b.ring[0]! - x) < 100 && Math.abs(b.ring[1]! - z) < 100 && inside(x, z, b.ring)));
           if (house) {
             wrong.push(`wire through a house ${x.toFixed(1)},${z.toFixed(1)} half ${half}`);

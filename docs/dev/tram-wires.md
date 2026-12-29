@@ -15,9 +15,9 @@ Code: `src/world/tram-wires/`. Tests: `tests/unit/tram-wires.test.ts` (the last 
 - **Contact wire** 5.5 m over the rail, over the middle line of the track. It does not ask where masts stand, so two tiles always meet at their border. Above it the carrying wire: 1.2 m at a support, 0.45 m half way, joined by thin droppers. The border of a tile counts as half way. In a depot there is only the contact wire, inside a building none.
 - **Supports** 28 m apart, down to 11 m in a curve: a wire runs straight between two supports and must stay over its track. Tracks up to 6.5 m apart share one.
 - **Kind of support,** the cheapest that fits: a mast between two tracks (3.4 m of room, no lane, no path), one mast with an arm (up to 4.5 m), masts or house walls on both sides with a span wire, one mast with a long arm (up to 7.5 m), nothing.
-- **A mast** takes the first free spot outwards from the track and may slide 4.5 m along it. Never on a lane, yard or track, in front of a lowered kerb, in a house, within 1 m of a trunk or 1.5 m of another post, on the middle line of a way for walkers, or under a bridge.
+- **A mast** takes the first free spot outwards from the track and may slide 4.5 m along it. Never on a lane, yard or track, in front of a lowered kerb, in a house, within 1 m of a trunk, 1.5 m of another post or 4 m of another mast, on the middle line of a way for walkers, or under a bridge.
 - **Lamps:** a tall electric lamp that stands where a mast would is taken away; the mast stands in its place and carries its head and its light. Gas lamps stay.
-- **Bridges:** on a deck the wires hang at the height of the deck, without masts. Under a deck the contact wire goes down below the beams, but not under 4.4 m.
+- **Bridges:** on a deck the wires hang at the height of the deck, without masts. Under a deck the contact wire goes down below the beams, from 2 m before the bridge on. Where that leaves less than 4.4 m the map and the heights do not fit together; there the wire has a gap.
 
 ## Cost
 
