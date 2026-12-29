@@ -33,6 +33,7 @@ import { NIGHT_EXPOSURE, dark } from './night/dark';
 import { fireShader } from './night/fire-light';
 import { headlightShader } from './night/headlight';
 import { addGroundContact } from './ground-contact';
+import { addDayGrade } from './day-grade';
 import { BANDS, ShadowBands, type BandSpec } from './shadow-bands';
 import { standIns } from './stand-ins';
 import { Glow, Sum } from './still';
@@ -563,6 +564,8 @@ export function createLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene): L
       .replace('// tone mapping', GLOW_MIX);
     Object.assign(outputPass.material.uniforms, { glowMap, glowNow, glowPlace, gradeNow: grade });
   }
+
+  const dayGrade = addDayGrade(outputPass.material);
 
   const pixelRatio = (): number => (ratioOverride > 0 ? ratioOverride : Math.min(window.devicePixelRatio || 1, spec.pixelRatio));
 
@@ -1108,6 +1111,7 @@ export function createLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene): L
       glowMap.value = glow.render(renderer, picture.texture);
       clearNow();
     }
+    dayGrade?.(now.dusk, now.night);
     outputPass.render(renderer, null as unknown as THREE.WebGLRenderTarget, picture, 0, false);
     renderer.setRenderTarget(null);
   }
@@ -1230,6 +1234,7 @@ export function createLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene): L
         const lens = outputPass.material.uniforms.wxLens?.value as THREE.Vector4 | undefined;
         if (lens) lens.x = 0;
         renderer.setViewport(0, 0, w, h);
+        dayGrade?.(now.dusk, now.night);
         outputPass.render(renderer, null as unknown as THREE.WebGLRenderTarget, light, 0, false);
         renderer.setViewport(0, 0, renderer.domElement.width, renderer.domElement.height);
         const out = new Uint8Array(w * h * 4);
