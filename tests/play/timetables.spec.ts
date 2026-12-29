@@ -1,10 +1,10 @@
 // Pictures of the timetable at a stop from three distances, the hint, and the sheet large on the screen, with what a player gets;
-// then the same views without the timetables, for the cost.
+// then the same views without the worn film over the sheets, for comparison and cost.
 import { expect, test, type Page } from '@playwright/test';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /** Stops: name, id of the pole, a place close by. */
-const STOPS: [string, string, number, number][] = [['orangerie', 'stop:243_-546', 243, -546], ['benrath-s', 'n478483195', 418, -996]];
+const STOPS: [string, string, number, number][] = [['orangerie', 'stop:243_-546', 243, -546], ['benrath-s', 'n476512602', 605, -921]];
 
 async function begin(page: Page, more: string): Promise<void> {
   await page.routeWebSocket(/.*/, () => {});
@@ -22,15 +22,15 @@ const go = async (page: Page, x: number, z: number, deg: number, wait: number): 
   await page.waitForFunction(([x, z]) => (window as any).__game.world.isLoaded(x, z), [x, z], { timeout: 120_000, polling: 500 });
   await page.waitForTimeout(wait);
 };
-/** Views of the case: from 1.5 m, from 6 m, from the road. Says what each costs. */
+/** Views of the case: from 1.5 m, 0.5 m and 6 m. Says what each costs. */
 async function views(page: Page, c: any, path: (name: string) => string): Promise<Record<string, any>> {
   const cost: Record<string, any> = {};
-  for (const view of ['1.5m', '6m', 'road', 'behind'] as const) {
+  for (const view of ['1.5m', '0.5m', '6m'] as const) {
     await page.evaluate(({ c, view }) => {
       const g = (window as any).__game;
       const y = g.world.standAt(c.x, c.z) ?? g.world.groundAt(c.x, c.z);
-      const road = g.nearestRoad(c.x + c.nx * 8, c.z + c.nz * 8, { for: 'car', maxDistance: 60 }) ?? { x: c.x + c.nx * 9, z: c.z + c.nz * 9 };
-      const eye = view === 'behind' ? [c.x - c.nx * 1.5, y + 1.6, c.z - c.nz * 1.5] : view === 'road' ? [road.x, y + 1.2, road.z] : [c.x + c.nx * parseFloat(view), y + 1.6, c.z + c.nz * parseFloat(view)];
+      g.teleport(c.x + c.nx * 8, c.z + c.nz * 8, 0); // out of the picture
+      const eye = [c.x + c.nx * parseFloat(view), y + 1.5, c.z + c.nz * parseFloat(view)];
       g.freeCamera(eye, [c.x, y + 1.5, c.z]);
     }, { c, view });
     await page.waitForTimeout(4000);
@@ -48,13 +48,14 @@ test('the timetable at the stop and large on the screen', async ({ page }, info)
   await begin(page, '');
   const seen: any[] = [];
   for (const [name, id, x, z] of STOPS) {
+    await page.evaluate(() => (window as any).__game.holdTime(true));
     await go(page, x, z, 0, 8000);
     const find = (): Promise<any> => page.evaluate(([x, z, id]) => (window as any).__game.world.dressing?.timetables()?.near(x, z, 300).find((q: any) => q.id === id) ?? null, [x, z, id] as const);
     await expect.soft.poll(find, { message: `the case ${id}`, timeout: 60_000 }).toBeTruthy();
     const c = await find();
     if (!c) continue;
     seen.push(c);
-    if (name === 'orangerie') console.log('on', JSON.stringify(await views(page, c, (v) => info.outputPath(`${name}-${v}.png`))));
+    console.log(name, 'film', JSON.stringify(await views(page, c, (v) => info.outputPath(`${name}-${v}.png`))));
     const deg = (Math.atan2(-c.nx, c.nz) * 180) / Math.PI;
     await page.evaluate(() => (window as any).__game.holdTime(false)); // the hint is renewed only while time runs
     await go(page, c.x + c.nx * 1.6, c.z + c.nz * 1.6, deg, 4000);
@@ -74,11 +75,11 @@ test('the timetable at the stop and large on the screen', async ({ page }, info)
       await page.waitForTimeout(500);
     }
   }
-  await begin(page, '&off=stopTimetables');
-  const c = seen[0];
-  if (!c) throw new Error('no case found');
-  await go(page, c.x + c.nx * 1.6, c.z + c.nz * 1.6, (Math.atan2(-c.nx, c.nz) * 180) / Math.PI, 12_000);
-  expect(await page.evaluate(() => (window as any).__game.timetable)).toBeNull();
-  console.log('off', JSON.stringify(await views(page, c, (v) => info.outputPath(`orangerie-${v}-off.png`))));
+  await begin(page, '&off=timetableFilm');
+  for (const [i, c] of seen.entries()) {
+    const name = STOPS.find((s) => s[1] === c.id)![0];
+    await go(page, c.x + c.nx * 8, c.z + c.nz * 8, 0, i ? 8000 : 12_000);
+    console.log(name, 'plain', JSON.stringify(await views(page, c, (v) => info.outputPath(`${name}-${v}-plain.png`))));
+  }
   expect(errors).toEqual([]);
 });

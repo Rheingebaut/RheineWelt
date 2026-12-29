@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import type { InstanceLayer, LayerItem, LayerModel } from '../dressing/layer';
 import type { Placed } from '../dressing/catalogue';
 import { BOARD, boardFor, type BoardSheet, type TimetableFile } from './board';
+import { paintAged, paintFilm, wearOf } from './film';
 import type { Case } from './reach';
 import { deal, SHEET, sheetOf, stopSign, type StopSign } from './plan';
 
@@ -125,6 +126,8 @@ function material(sheets: THREE.DataArrayTexture, boards: THREE.DataArrayTexture
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>\nuniform highp sampler2DArray uSheets;${boards ? ' uniform highp sampler2DArray uBoards;' : ''} uniform float uNight; varying vec3 vSheet; varying float vSort;`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${boards ? 'if (vSort > 2.5) diffuseColor.rgb = texture(uBoards, vec3(vSheet.xy, floor(vSheet.z + .5))).rgb * .82; else ' : ''}if (vSort > .5) diffuseColor.rgb = texture(uSheets, vec3(vSheet.xy, floor(vSheet.z + .5))).rgb * .82;`)
+      // the film over a timetable shines more than the sheet; the picture's fourth channel says where, 1 = as without a film
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${boards ? 'if (vSort > 2.5) roughnessFactor *= texture(uBoards, vec3(vSheet.xy, floor(vSheet.z + .5))).a;' : ''}`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif (vSort > .5) totalEmissiveRadiance += diffuseColor.rgb * uNight * (vSort > 1.5 && vSort < 2.5 ? .5 : .04);');
   };
   m.customProgramCacheKey = () => (boards ? 'stop-sign-boards' : 'stop-sign');
@@ -213,8 +216,13 @@ function stackOf(size: { w: number; h: number }, own: number, anisotropy: number
   return t;
 }
 const penOf = (size: { w: number; h: number }): OffscreenCanvasRenderingContext2D => new OffscreenCanvas(size.w, size.h).getContext('2d', { willReadFrequently: true })!;
-function lay(stack: THREE.DataArrayTexture, pen: OffscreenCanvasRenderingContext2D, layer: number, { w, h }: { w: number; h: number }): void {
-  stack.image.data!.set(pen.getImageData(0, 0, w, h).data, layer * w * h * 4);
+function lay(stack: THREE.DataArrayTexture, pen: OffscreenCanvasRenderingContext2D, layer: number, { w, h }: { w: number; h: number }, alpha: OffscreenCanvasRenderingContext2D | null = null): void {
+  const { data } = pen.getImageData(0, 0, w, h);
+  if (alpha) {
+    const a = alpha.getImageData(0, 0, w, h).data;
+    for (let i = 0; i < a.length; i += 4) data[i + 3] = a[i]!;
+  }
+  stack.image.data!.set(data, layer * w * h * 4);
   stack.addLayerUpdate(layer);
   stack.needsUpdate = true;
 }
@@ -229,16 +237,16 @@ export class StopSigns {
   /** Copies that show only the timetable. */
   private bare = new Set<string>();
   private wait = 0;
-  private boards: { stack: THREE.DataArrayTexture; pen: OffscreenCanvasRenderingContext2D; held: Map<string, number> } | null = null;
+  private boards: { stack: THREE.DataArrayTexture; pen: OffscreenCanvasRenderingContext2D; gloss: OffscreenCanvasRenderingContext2D | null; held: Map<string, number> } | null = null;
 
-  /** `times`: the departures for the cases; null = grey bars in them. */
-  constructor(night: { value: number }, anisotropy: number, readonly times: TimetableFile | null = null) {
+  /** `times`: the departures for the cases; null = grey bars in them. `film`: a worn plastic film over those one can read (film.ts). */
+  constructor(night: { value: number }, anisotropy: number, readonly times: TimetableFile | null = null, film = false) {
     this.pen = penOf(SHEET);
     this.stack = stackOf(SHEET, SHEETS, anisotropy);
     for (let i = 0; i <= SHEETS; i++) this.write(i, null);
     this.stack.clearLayerUpdates();
     if (times) {
-      this.boards = { stack: stackOf(BOARD, BOARDS, anisotropy), pen: penOf(BOARD), held: new Map() };
+      this.boards = { stack: stackOf(BOARD, BOARDS, anisotropy), pen: penOf(BOARD), gloss: film ? penOf(BOARD) : null, held: new Map() };
       for (let i = 0; i <= BOARDS; i++) this.writeBoard(i, null);
       this.boards.stack.clearLayerUpdates();
     }
@@ -257,9 +265,12 @@ export class StopSigns {
     lay(this.stack, this.pen, layer, SHEET);
   }
   private writeBoard(layer: number, id: string | null): void {
-    const { stack, pen } = this.boards!;
-    paintBoard(pen, id === null ? null : boardFor(this.times!, id));
-    lay(stack, pen, layer, BOARD);
+    const { stack, pen, gloss } = this.boards!;
+    const sheet = id === null ? null : boardFor(this.times!, id);
+    paintBoard(pen, sheet);
+    if (gloss && sheet) paintFilm(pen, gloss, sheet, wearOf(id!, sheet));
+    else if (gloss) paintAged(pen, BOARD);
+    lay(stack, pen, layer, BOARD, sheet && gloss);
   }
 
   /** `cased`: stops whose post and board are modelled elsewhere; they get only the timetable. */

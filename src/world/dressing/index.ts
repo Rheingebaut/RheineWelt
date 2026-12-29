@@ -610,7 +610,7 @@ export class Dressing {
         console.warn('world: timetables not loaded, the cases keep their grey bars', e);
         return null;
       }) : null;
-      const signs = new StopSigns(this.night, anisotropy, times);
+      const signs = new StopSigns(this.night, anisotropy, times, isOn('timetableFilm'));
       const layer = new InstanceLayer('stop signs', signs.models, { name: 'iSheet', size: 4 });
       this.stops = { signs, layer };
       // a stop with a modelled post and board of its own (stop-look.ts) gets no second sign
