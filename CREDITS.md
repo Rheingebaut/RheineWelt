@@ -350,3 +350,4 @@ Code and models of the browser game ruhrside.com (https://ruhrside.com), taken o
 - Animals: bodies, coats, steps and behaviour of farm animals, deer, rabbits, horses, dogs and water birds (`src/vendor/ruhrside/animals`, `public/vendor/ruhrside/animals`); the author's own work, used with his permission given to the project owner, 27 December 2026.
 - Mirrors of the cars: optics and glass (`src/vendor/ruhrside/mirrors`).
 - The jet: its airframe, built by the site's own code and written into one file (`public/vendor/ruhrside/jet`), without its printed warnings and lettering, painted in colours of this game; lamps and how its surfaces and gear move (`src/vendor/ruhrside/jet`); used with the author's permission given to the project owner, 28 December 2026. Neither sound nor font nor picture comes with it.
+- Loading ahead of a fast car: order along the course, share of a picture, slowing before missing ground (`src/vendor/ruhrside/loading`).

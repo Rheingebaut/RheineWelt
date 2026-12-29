@@ -561,6 +561,8 @@ interface Tile {
 export const lightBook = (id: string): string => `${id} light`;
 
 export interface StreetTileInput {
+  /** Called now and then: throws when nobody wants the tile any more. */
+  stop?: () => void;
   id: string;
   x0: number;
   z0: number;
@@ -573,8 +575,6 @@ export interface StreetTileInput {
   roads?: readonly RoadLine[];
   /** Only the baked streets, without kerbstones, stops, driveways and seams (src/world/tiles/level.ts). */
   light?: boolean;
-  /** Asked between the long steps: throws where the work is given up. */
-  goOn?: () => void;
   /** `roads.glb` with its pavements mended (src/world/mend/); else the baked file is read. */
   file?: ArrayBuffer;
   /** Left out of the streets: stairs go down there. */
@@ -767,6 +767,7 @@ export class Streets {
       readLines(wear, shapeOf(o.geometry));
     }
     const sort = async (geometry: THREE.BufferGeometry, name: string): Promise<void> => {
+      t.stop?.();
       const { part, kind } = kindOf(name);
       if (kind < 0) {
         console.warn(`streets: no material for "${name}", left out`);
@@ -814,6 +815,7 @@ export class Streets {
     for (const gltf of [roads, marks]) {
       for (const o of gltf.scene.children as THREE.Mesh[]) {
         await breathe();
+        t.stop?.();
         if (t.even && !TRACKS.test(String(o.userData.kind))) {
           await refine(o.geometry, t.even, breathe);
           const P = o.geometry.getAttribute('position');
@@ -842,7 +844,7 @@ export class Streets {
         if (!real && !replaced(String(o.userData.kind))) await place({ geometry: o.geometry, kind: String(o.userData.kind) });
       }
     }
-    t.goOn?.();
+    t.stop?.();
     const pieces = (roads.scene.children as THREE.Mesh[]).flatMap((o) => banks({ geometry: o.geometry, kind: String(o.userData.kind) }, t.laid?.grown));
     if (real && t.stops) {
       const stands = standsOf(kerbs, t.stops.areas, t.stops.points);
@@ -881,7 +883,7 @@ export class Streets {
         await place(s);
       }
     }
-    t.goOn?.();
+    t.stop?.();
     if (todo.length) {
       const border = (v: number, from: number): boolean => Math.abs(v - from) < 0.05 || Math.abs(v - from - t.size) < 0.05;
       const steps = dressing(todo, { rails: t.rails ?? [], groundAt: t.groundAt ?? (() => null), isBorder: (x, z) => border(x, t.x0) || border(z, t.z0), area: t });
@@ -900,7 +902,7 @@ export class Streets {
       const surfaces = [roads, marks].flatMap((g) => (g.scene.children as THREE.Mesh[]).map((o) => ({ geometry: o.geometry, kind: String(o.userData.kind) })));
       for (const p of (await layArrows(rows, surfaces, breathe)).pieces) await sort(p.geometry, p.kind);
     }
-    t.goOn?.();
+    t.stop?.();
     if (heightAt && isOn('cleanGround')) {
       const strips = await seams(pieces, heightAt, t, t.laid, pavedDrives(t.drives ?? []));
       await breathe();
@@ -930,7 +932,7 @@ export class Streets {
     const under = await paced(this.splitGround(t));
     const tile: Tile = { id: book, mats, chunks: [], plug: null, plugIndex: null };
     for (let i = 0; i < PER * PER; i++) {
-      t.goOn?.();
+      t.stop?.();
       const group = new THREE.Group();
       const x = t.x0 + (i % PER) * CHUNK;
       const z = t.z0 + Math.floor(i / PER) * CHUNK;

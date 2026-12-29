@@ -1,11 +1,18 @@
 // Work that would stall the picture is cut into slices: long loaders call `await breathe()`
 // between steps. While the world first loads (behind the progress bar) it lets them run through;
 // once the game runs, each picture gets one slice of a few milliseconds, which all loaders share.
+// What is thrown away has a small slice of its own (`tidy`), so that it never takes time from what comes in.
+import { budgetFor } from '../../vendor/ruhrside/loading/course';
 
 /** Milliseconds of loading work per picture, all loaders together. A single step can take longer: keep the steps small. */
 const SLICE = 5;
 /** The same while somebody is about to get where nothing stands yet: a missing road is worse than a slower picture. */
 const HURRY = 18;
+/** The same when somebody fast gets there within some seconds. */
+export const SOON = 12;
+/** Milliseconds per picture for taking apart what is dropped, at least one step; in pictures that come slowly up to four times that. */
+const TIDY = 0.5;
+const QUICK = 1000 / 60;
 /** Where pictures come slowly, a share of each goes to loading, or the world arrives ever later; but at most this. */
 const SHARE = 0.25;
 const MOST = 20;
@@ -18,6 +25,9 @@ export const hurry = (on: boolean, ms = HURRY): void => {
   least = on ? ms : SLICE;
   slice = Math.max(slice, least);
 };
+
+/** Milliseconds a picture gives to loading when somebody is where the detailed ground is missing in so many seconds. */
+export const sliceBefore = (seconds: number, most = HURRY): number => budgetFor(seconds, { calm: SLICE, soon: SOON, most });
 
 let streaming = false;
 let began = 0;
@@ -35,6 +45,20 @@ export function breathe(): Promise<void> | undefined {
   if (!streaming || performance.now() - began < slice) return undefined;
   return next();
 }
+
+const sweeping: (() => void)[] = [];
+let sweptFrom = 0;
+let many = 1;
+let share = TIDY;
+
+/** Between two steps of taking a tile apart: goes on while its own small slice lasts, else with the next picture. */
+export function tidy(): Promise<void> | undefined {
+  if (!streaming || performance.now() - sweptFrom < share) return undefined;
+  return new Promise<void>((r) => sweeping.push(r));
+}
+
+/** So many tiles wait to go: the more, the more time they get, or memory fills on a fast drive. */
+export const tidyMore = (tiles: number): void => void (many = Math.max(1, Math.min(10, tiles)));
 
 /** Work in small steps with a result: for `paced` where a picture waits, for `atOnce` elsewhere. */
 export type Steps<T> = Generator<void, T, void>;
@@ -87,12 +111,25 @@ function goOn(): void {
   if (turn.length) soon();
 }
 
+/** One slice of throwing away, after the picture. */
+function sweep(): void {
+  const list = sweeping.splice(0);
+  if (!list.length) return;
+  void Promise.resolve().then(() => {
+    sweptFrom = performance.now();
+    for (const go of list) go();
+  });
+}
+
 /** Called once per picture by World. */
 export function picture(): void {
   const now = performance.now();
   // a long gap is a pause or a tab that was away, not a slow picture
-  slice = now - drawn > 500 ? least : Math.max(least, Math.min(MOST, (now - drawn) * SHARE));
+  const took = now - drawn > 500 ? 0 : now - drawn;
+  slice = Math.max(least, Math.min(MOST, took * SHARE));
+  share = TIDY * many * Math.max(1, Math.min(4, took / QUICK));
   drawn = now;
+  sweep();
   turn.push(...waiting.splice(0));
   if (!turn.length) return;
   round++;
