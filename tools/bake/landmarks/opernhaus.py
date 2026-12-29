@@ -234,6 +234,7 @@ def build(far, ground, lod):
         rect(m, "render", f, 0, L, BASE, SIDE_TOP, 0, SALMON)
     cornice(m, MIDDLE, SIDE_TOP, far, .4)
     flat(m, "stone", Polygon(MIDDLE), SIDE_TOP + .2, shade(ROOF, .8))
+    eave, m.eave = m.eave, RIDGE + 8  # its high walls keep their pink: streaks of rain only low down
     p = [np.array(q) for q in STAGE]
     for i in range(4):
         a, b = p[i], p[(i + 1) % 4]
@@ -246,6 +247,7 @@ def build(far, ground, lod):
     V = lambda q, y: (q[0], y, q[1])  # noqa: E731
     for a, b, c, d in ((p[0], p[1], e, w), (p[2], p[3], w, e)):
         m.add("slate", [V(a, STAGE_EAVE), V(b, STAGE_EAVE), V(c, RIDGE), V(a, STAGE_EAVE), V(c, RIDGE), V(d, RIDGE)], shade(DARK, 3))
+    m.eave = eave
     rows(m, REAR, BASE, TOP, far, rng, (37.6, 41.6, 45.1, 48.6, 52.1), (len(REAR) - 1,))
     cornice(m, REAR, TOP, far, .4)
     flat(m, "stone", Polygon(REAR), TOP + .2, ROOF)

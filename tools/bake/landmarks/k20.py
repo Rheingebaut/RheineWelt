@@ -185,7 +185,7 @@ def build(far, ground, lod):
     for s in (door, end):  # the ends of the openings
         o, d = front(np.array([s]))[0], front.out(np.array([s]))[0]
         for f, t in ((Frame((o[0], 0, o[1]), (d[0], 0, d[1])), (-1.7, 0)), (Frame((o[0], 0, o[1]), (-d[0], 0, -d[1])), (0, 1.7))):  # seen from both sides
-            rect(m, "trim", f, *t, 35.5, 48.1 if s == end else BAND1, 0, shade(np.mean(GRANITE, 0), .8))
+            rect(m, "trim", f, *t, 35.5, 48.1 if s == end else BAND1, 0, shade(np.mean(GRANITE, 0), 2.2))
     # slanted glass before the café
     if not far:
         s0, s1 = front.near(-6264.0, -8556.6), front.near(-6251.6, -8547.6)
@@ -224,6 +224,7 @@ def build(far, ground, lod):
     for t in np.arange(0, L2 - .5, 2.4):
         t1 = min(t + 2.3, L2)
         m.add("glass", f2([t, t1, t1, t, t1, t], [36, 36, UNDER, 36, UNDER, UNDER], 0), PANES[int(t) % 4], uv=lit(6, WARM, -rng.uniform(.5, 1)))
+        rect(m, "trim", f2, t1 - .02, min(t1 + .12, L2), 36, UNDER, .03, STEEL)  # the bar between two panes
     hall = Polygon([(-6278.0, -8558.25), (-6277.0, -8597.4), (-6266.4, -8596.9), (-6266.9, -8557.5)])
     with lit_parts(m, WARM, .25) as v:
         flat(v, "x", hall, UNDER, shade(CLOTH, .5), up=False)
