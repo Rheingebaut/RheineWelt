@@ -43,8 +43,8 @@ const DEFAULTS = {
   groundFirst: PLAYER,
   /** Faster than 90 km/h the tiles on the way along the road come first, those left behind are given up (src/world/tiles/rules.ts, `COURSE`). */
   courseFirst: PLAYER,
-  /** A fast car is slowed gently while the ground straight ahead of it is still being laid (src/world/tiles/rules.ts, `speedTowards`). */
-  waitForGround: PLAYER,
+  /** A fast car is slowed gently while the ground straight ahead of it is still being laid (src/world/tiles/rules.ts, `speedTowards`). Not yet tried in the game. */
+  waitForGround: false,
   /** The far view of the whole area (display only). */
   overview: PLAYER,
   /** Tall buildings beyond the far view, faint in the haze (src/world/overview/skyline.ts); needs `overview`. Off until the owner has looked at it. */
