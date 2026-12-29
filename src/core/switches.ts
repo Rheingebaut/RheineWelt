@@ -22,6 +22,8 @@ const DEFAULTS = {
   walkers: PLAYER,
   /** Moving cars, taxis, vans and buses. */
   traffic: PLAYER,
+  /** Fuller colours and contrast by day; dusk and night stay as they are (src/world/day-grade.ts). */
+  dayGrade: PLAYER,
   /** Clean twigs without speckles, lean, bark and colours that differ from plant to plant, uneven hedges (src/world/vegetation/variety.ts). */
   plantVariety: PLAYER,
   modelTrees: PLAYER,
