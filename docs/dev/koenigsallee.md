@@ -9,6 +9,7 @@ Everything is laid over the world while it is read; no file of the world changes
 | `street.json`, `plan.ts` | water's edge and crest of both banks, bridges, paving, corridor of the trees; pure |
 | `tile.ts` | what goes out of a tile as it is read: humps of tree crowns the survey took for trees (species 0), the railing by rule; and the floors of our bridges that come in |
 | `ground.ts` | paves the promenade in the ground plan, in the picture worker, for baked plans too. Costs no draw call |
+| `promenade()` in `plan.ts` | the same promenade on the street's own meshes, which lie over the ground plan: verges and pavements become one, through `layDriveways` in `streets.ts` |
 | `street.ts` | stone kerb at the water, pipe railing at the crest |
 | `bridges.ts` | footbridge of steel arches, road bridge with stone arch and balustrade |
 | `arcades.json`, `walls.ts`, `arcades.ts` | the arcades: two wings of granite, the glass tower, the entrance |
