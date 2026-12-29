@@ -215,7 +215,7 @@ export const fireJobs = (s: Station): JobKind => ({
   offer: (_place, { best }) =>
     s.burns()
       ? {
-          note: `„St. Peter brennt, und uns fehlt ein Fahrer. Kannst du?“${best[1] ? ` · Bisher: ${best[1]} von 100 Punkten` : ''}`,
+          note: `„St. Peter brennt, und uns fehlt wer am Steuer. Kannst du?“${best[1] ? ` · Bisher: ${best[1]} von 100 Punkten` : ''}`,
           rows: [{
             id: 'start', label: 'Löschfahrzeug übernehmen', step: 1, detail: 'zum Kirchplatz, Schlauch anschließen, löschen · mehr Geld, je mehr stehen bleibt',
             make: (out) => (s.board() ? new FireJob('St. Peter brennt', s.site(), out) : null),
