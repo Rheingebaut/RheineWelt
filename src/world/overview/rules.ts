@@ -12,7 +12,7 @@ export interface FarSpec {
   tiles: number;
   /** Photos of tiles nearer than this have 512 px a side, the others 256. */
   sharp: number;
-  /** Tree shapes stand up to here; the photo shows the trees beyond. */
+  /** Tree shapes stand up to here, on the ground; the photo shows the trees beyond. In the air: `aloft`. */
   trees: number;
 }
 
@@ -28,6 +28,15 @@ export const FAR: Record<FarQuality, FarSpec> = {
 export const KEEP = 300;
 /** A photo changes back to the small one only this far beyond `sharp`. */
 export const SHARP_KEEP = 150;
+
+/** Trees come up from nothing over the last metres before their end, at most over this share of the way there. */
+export const TREES_RISE = { metres: 240, share: 0.3 };
+/** From here to the camera trees that end at `end` have their full size. */
+export const treesFull = (end: number): number => end - Math.min(TREES_RISE.metres, TREES_RISE.share * end);
+/** After a take-off or a landing the end of the trees moves at this speed, m/s, so that they do not all come or go at once. */
+const TREES_MOVE = 500;
+/** Where the trees end `dt` seconds later, on the way to `goal`. */
+export const treesReach = (now: number, goal: number, dt: number): number => (now < goal ? Math.min(goal, now + TREES_MOVE * dt) : Math.max(goal, now - TREES_MOVE * dt));
 
 /** Bytes on the graphics card of a square photo with its smaller levels. */
 export const photoBytes = (px: number): number => Math.round((px * px * 4 * 4) / 3);
@@ -103,11 +112,12 @@ export function wantedTiles<T extends TileSpot>(tiles: readonly T[], eye: Eye, i
 
 /**
  * In the air nothing hides the edge of the far view, and no detailed square stands in for a far one: the whole circle
- * is held, with what comes into it during the next seconds.
+ * is held, with what comes into it during the next seconds. Trees stand to that edge too: from above nothing hides them
+ * while they come up.
  */
 export function aloft(s: FarSpec, size = 500): FarSpec {
   const r = s.far;
-  return { ...s, tiles: Math.ceil((Math.PI * r * r + 4 * r * size) / size ** 2 + 1 + (2 * r) / size + 4) };
+  return { ...s, trees: r, tiles: Math.ceil((Math.PI * r * r + 4 * r * size) / size ** 2 + 1 + (2 * r) / size + 4) };
 }
 
 /** Whether a held tile goes: shown in detail now, beyond the far distance, or pushed out by nearer ones. */

@@ -19,7 +19,7 @@ import { riverTint } from '../../water/level/tint';
 import { farBlocks, farEnd, farGround, farLand, farTrees, farWater, TO_HORIZON, treeEnd } from './materials';
 import { loadLand } from './land';
 import { drawingMirror } from '../mirror-view';
-import { FAR, aloft, dropTile, farParts, isEye, photoBudget, photoBytes, photoSize, tileDistance, wantedTiles, type FarQuality, type FarSpec, type NearTiles } from './rules';
+import { FAR, aloft, dropTile, farParts, isEye, photoBudget, photoBytes, photoSize, tileDistance, treesReach, wantedTiles, type FarQuality, type FarSpec, type NearTiles } from './rules';
 import { facingUp } from './skyline';
 import type { FarAnswer, FarRequest } from './worker';
 
@@ -103,6 +103,7 @@ export class Overview extends THREE.Object3D {
   private landCells: { id: string; corners: [number, number, number, number] }[] = [];
   private lastTile = 0;
   private lastPick = 0;
+  private lastUpdate = 0;
   private picked: OverviewTileInfo[] = [];
   private frustum = new THREE.Frustum();
   private viewMatrix = new THREE.Matrix4();
@@ -142,7 +143,7 @@ export class Overview extends THREE.Object3D {
     this.quality = q;
     this.spec = this.air ? aloft(FAR[q]) : FAR[q];
     farEnd.value = this.spec.far;
-    treeEnd.value = this.spec.trees;
+    if (!this.lastUpdate) treeEnd.value = this.spec.trees; // from the first picture on it moves there: `update`
     this.lastPick = 0;
   }
 
@@ -231,6 +232,8 @@ export class Overview extends THREE.Object3D {
   update(camera: THREE.Camera): void {
     if (!isEye(camera, drawingMirror)) return;
     const now = performance.now();
+    treeEnd.value = this.hurry ? this.spec.trees : treesReach(treeEnd.value, this.spec.trees, (now - this.lastUpdate) / 1000);
+    this.lastUpdate = now;
     if (this.arrived.length && (this.hurry || now - this.lastTile > 1000 / (this.air ? AIR.perSecond : PER_SECOND))) {
       this.lastTile = now;
       do this.take(this.arrived.shift()!);
@@ -274,7 +277,7 @@ export class Overview extends THREE.Object3D {
       }
       const d = tileDistance(t.info, eye.x, eye.z);
       t.within = d < this.spec.far;
-      t.wooded = d < this.spec.trees;
+      t.wooded = d < treeEnd.value;
       this.showParts(t);
       if (t.trees) t.trees.geometry = d < SIMPLE_TREES ? this.crown : this.farCrown;
     }

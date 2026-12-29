@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { crownGeometry } from '../../src/world/overview/crown';
 import { EDGE, INNER, readTile, snapBorder, type OverviewManifest } from '../../src/world/overview/format';
 import { TREES_FROM } from '../../src/world/overview/materials';
-import { FAR, KEEP, SHARP_KEEP, aloft, dropTile, farParts, isEye, nearTiles, photoBudget, photoBytes, photoSize, tileDistance, wantedTiles } from '../../src/world/overview/rules';
+import { FAR, KEEP, SHARP_KEEP, TREES_RISE, aloft, dropTile, farParts, isEye, nearTiles, photoBudget, photoBytes, photoSize, tileDistance, treesFull, treesReach, wantedTiles } from '../../src/world/overview/rules';
 import { loadWorld } from './helpers';
 
 const grid = Array.from({ length: 400 }, (_, k) => ({ id: `${(k % 20) - 10}_${Math.floor(k / 20) - 10}`, x0: ((k % 20) - 10) * 500, z0: (Math.floor(k / 20) - 10) * 500 }));
@@ -42,6 +42,29 @@ describe('far view: which tiles', () => {
       const ids = new Set(wantedTiles(big, eye, () => true, s, NONE, { x: 530, z: 130 }).map((t) => t.id));
       expect(big.filter((t) => tileDistance(t, eye.x, eye.z) < s.far && !ids.has(t.id))).toEqual([]);
     }
+  });
+
+  it('in the air trees stand at full size long before he is near, at every quality', () => {
+    for (const s of Object.values(FAR)) {
+      const up = aloft(s);
+      expect(up.trees).toBe(up.far); // they come up at the edge, with the tile
+      expect(up.far - treesFull(up.trees)).toBeLessThanOrEqual(TREES_RISE.metres);
+      expect(treesFull(up.trees)).toBeGreaterThan(25 * (190 / 3.6)); // 25 s of flight in the helicopter
+      expect(treesFull(s.trees)).toBeGreaterThanOrEqual(0.7 * s.trees - 1e-6);
+    }
+  });
+  it('the end of the trees moves out after a take-off and back after a landing, and stops there', () => {
+    const { far, trees } = spec;
+    let [end, steps] = [trees, 0];
+    while (end < far && steps++ < 1000) {
+      const next = treesReach(end, far, 1 / 60);
+      expect(next - end).toBeLessThan(10);
+      end = next;
+    }
+    expect(end).toBe(far);
+    expect(steps / 60).toBeLessThan(5);
+    expect(treesReach(far, trees, 100)).toBe(trees);
+    expect(treesReach(trees, trees, 1)).toBe(trees);
   });
 
   it('turning round does not change the set, also when the budget is full', () => {

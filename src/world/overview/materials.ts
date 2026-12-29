@@ -10,6 +10,7 @@ import { LAMP_NOW, dark } from '../night/dark';
 import { LAND_END, drawLand } from './land';
 import { HORIZON } from '../weather/horizon';
 import { leaf, winter } from '../season';
+import { TREES_RISE } from './rules';
 import { SURFACE_LOOK, detailTexture, makePhotoMaterial, surfaceClock } from '../surfaces';
 
 type Shader = THREE.WebGLProgramParametersWithUniforms;
@@ -155,7 +156,7 @@ export function farTrees(): THREE.MeshStandardMaterial {
     s.uniforms.uYear = leaf;
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nuniform float uTreeEnd;\nconst float FAR_KINDS[12] = float[12](0.0, 0.0, 0.0, 1.0, 1.0, 2.0, 2.0, 3.0, 4.0, 4.0, 5.0, 6.0);\nvarying float vOwn; varying float vCrown; varying vec3 vCrownAt;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCrown = position.y; vOwn = FAR_KINDS[ int( 12.0 * fract( dot( instanceMatrix[ 3 ].xz, vec2( 0.0731, 0.1117 ) ) ) ) ] + 0.98 * fract( dot( instanceMatrix[ 3 ].xz, vec2( 0.137, 0.291 ) ) ); vCrownAt = position + instanceMatrix[ 3 ].xyz * 7.31;\ntransformed *= 1.0 - smoothstep( 0.7, 1.0, distance( instanceMatrix[ 3 ].xz, cameraPosition.xz ) / uTreeEnd );\ntransformed *= smoothstep( NEAR_NONE, NEAR_FULL, distance( instanceMatrix[ 3 ].xyz, cameraPosition ) );'.replace('NEAR_NONE', TREES_FROM.none.toFixed(1)).replace('NEAR_FULL', TREES_FROM.full.toFixed(1)));
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCrown = position.y; vOwn = FAR_KINDS[ int( 12.0 * fract( dot( instanceMatrix[ 3 ].xz, vec2( 0.0731, 0.1117 ) ) ) ) ] + 0.98 * fract( dot( instanceMatrix[ 3 ].xz, vec2( 0.137, 0.291 ) ) ); vCrownAt = position + instanceMatrix[ 3 ].xyz * 7.31;\ntransformed *= 1.0 - smoothstep( uTreeEnd - min( RISE, SHARE * uTreeEnd ), uTreeEnd, distance( instanceMatrix[ 3 ].xz, cameraPosition.xz ) );\ntransformed *= smoothstep( NEAR_NONE, NEAR_FULL, distance( instanceMatrix[ 3 ].xyz, cameraPosition ) );'.replace('RISE', TREES_RISE.metres.toFixed(1)).replace('SHARE', TREES_RISE.share.toFixed(2)).replace('NEAR_NONE', TREES_FROM.none.toFixed(1)).replace('NEAR_FULL', TREES_FROM.full.toFixed(1)));
     // the lower crown lies in its own shade
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform float uWinter; uniform vec3 uYear; varying float vOwn; varying float vCrown; varying vec3 vCrownAt; ${LEAF_YEAR}`).replace('#include <color_fragment>', `#include <color_fragment>\ndiffuseColor.rgb *= mix( 0.35, 1.1, smoothstep( 0.05, 0.85, vCrown ) );
         if ( uWinter < 0.5 ) diffuseColor.rgb = leafYear( diffuseColor.rgb, vOwn, 0.2 + vCrown, uYear );

@@ -149,7 +149,8 @@ Three switches (`src/core/switches.ts`); a player has `overview` and `fullWorld`
   drawn from one source only, but for a tile whose detailed ground is laid ahead (switch `groundFirst`): the far
   houses stand on it until the whole tile shows, the far trees until its detailed trees do (they are planted and drawn
   ahead of the houses). `farParts` in `rules.ts` says which parts show, and
-  `TileStream.tellFar` alone tells the far view. `rules.ts` holds distances and the limits per quality level. Display only, no collision.
+  `TileStream.tellFar` alone tells the far view. In the air far trees stand up to the end of the far view, on the
+  ground up to `trees` of the quality level. `rules.ts` holds distances and the limits per quality level. Display only, no collision.
 - `tileLoading`: `TileStream` loads and drops detailed tiles by distance; brings the far view along.
 - `fullWorld`: reads `public/world-full` instead of `public/world`, always with loading by distance. Without
   it the game falls back to the four tiles. `pnpm world:get` makes these links (`tools/world/README.md`).
