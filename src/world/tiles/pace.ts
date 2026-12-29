@@ -4,6 +4,20 @@
 
 /** Milliseconds of loading work per picture, all loaders together. A single step can take longer: keep the steps small. */
 const SLICE = 5;
+/** The same while somebody is about to get where nothing stands yet: a missing road is worse than a slower picture. */
+const HURRY = 18;
+/** Where pictures come slowly, a share of each goes to loading, or the world arrives ever later; but at most this. */
+const SHARE = 0.25;
+const MOST = 20;
+let least = SLICE;
+let slice = SLICE;
+let drawn = 0;
+
+/** Called by the tile loader: is what comes in next needed within moments? */
+export const hurry = (on: boolean, ms = HURRY): void => {
+  least = on ? ms : SLICE;
+  slice = Math.max(slice, least);
+};
 
 let streaming = false;
 let began = 0;
@@ -15,7 +29,7 @@ const next = (): Promise<void> => new Promise<void>((r) => waiting.push(r));
 
 /** Between two steps of a loader: goes on at once while there is time left in this picture. */
 export function breathe(): Promise<void> | undefined {
-  if (!streaming || performance.now() - began < SLICE) return undefined;
+  if (!streaming || performance.now() - began < slice) return undefined;
   return next();
 }
 
@@ -38,7 +52,7 @@ function soon(): void {
   if (!door) {
     door = new MessageChannel();
     door.port1.onmessage = (e: MessageEvent<number>) => {
-      if (e.data === round && (!streaming || performance.now() - began < SLICE)) goOn();
+      if (e.data === round && (!streaming || performance.now() - began < slice)) goOn();
     };
   }
   door.port2.postMessage(round);
@@ -52,6 +66,10 @@ function goOn(): void {
 
 /** Called once per picture by World. */
 export function picture(): void {
+  const now = performance.now();
+  // a long gap is a pause or a tab that was away, not a slow picture
+  slice = now - drawn > 500 ? least : Math.max(least, Math.min(MOST, (now - drawn) * SHARE));
+  drawn = now;
   turn.push(...waiting.splice(0));
   if (!turn.length) return;
   round++;

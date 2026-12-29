@@ -216,6 +216,9 @@ export function unlight(g: THREE.BufferGeometry): void {
   colour.needsUpdate = true;
 }
 
+/** Milliseconds a tile waits for its plan; after that it comes with bare streets and nothing waits for ever. */
+const PLAN_WAIT = 90_000;
+
 export class Dressing {
   readonly group = new THREE.Group();
   readonly layers: InstanceLayer[] = [];
@@ -336,7 +339,8 @@ export class Dressing {
   /** Waits for the plan of a tile; null (with a warning) when it could not be made: the tile then has bare streets. */
   async ready(id: string): Promise<TilePart | null> {
     try {
-      const p = this.parts!.get(id) ?? withoutCleared(await this.planner!.get(id));
+      const late = new Promise<never>((_, no) => setTimeout(() => no(new Error('not planned in time')), PLAN_WAIT));
+      const p = this.parts!.get(id) ?? withoutCleared(await Promise.race([this.planner!.get(id), late]));
       this.parts!.set(id, p);
       this.noteSigns(p.objects);
       return p;
