@@ -1,6 +1,6 @@
 // What comes in goes to the graphics card in portions, and is told to be there only when all of it is.
 import * as THREE from 'three';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { allowance, buffersOf, fitting, PER_PICTURE, picturesOf } from '../../src/vendor/ruhrside/uploads/queue';
 import { Uploads, weight } from '../../src/world/uploads';
 
@@ -155,5 +155,55 @@ describe('the queue', () => {
     uploads.update(false);
     await settle();
     expect([a.yes, b.yes]).toEqual([true, false]);
+  });
+});
+
+describe('a large picture', () => {
+  class Bitmap {
+    constructor(readonly width: number, readonly height: number) {}
+    close(): void {}
+  }
+  afterEach(() => void vi.unstubAllGlobals());
+
+  const strips = () => {
+    const q = queue();
+    const written: { y: number; rows: number; last: boolean }[] = [];
+    Object.assign(q.renderer, {
+      capabilities: { maxTextureSize: 4096 },
+      copyTextureToTexture: (from: THREE.Texture, to: THREE.Texture, _: null, at: THREE.Vector2) => void written.push({ y: at.y, rows: (from.image as Bitmap).height, last: to.mipmapsAutoUpdate }),
+    });
+    vi.stubGlobal('ImageBitmap', Bitmap);
+    vi.stubGlobal('createImageBitmap', async (_: Bitmap, _x: number, _y: number, w: number, h: number) => new Bitmap(w, h));
+    const map = new THREE.Texture(new Bitmap(1024, 1024) as unknown as ImageBitmap);
+    map.needsUpdate = true;
+    q.uploads.update(false);
+    const t = told(q.uploads.send([mesh(1200, new THREE.MeshBasicMaterial({ map }))]));
+    return { ...q, written, map, t };
+  };
+
+  it('goes in strips that cover it, its smaller sizes with the last', async () => {
+    const { uploads, written, pictures, map, t } = strips();
+    await settle();
+    uploads.update(false);
+    await settle();
+    expect(t.yes).toBe(false);
+    while (uploads.stats.waiting) uploads.update(false);
+    await settle();
+    expect(t.yes).toBe(true);
+    expect(pictures).toEqual([map]);
+    expect(written.map((w) => w.y)).toEqual([0, 366, 732]);
+    expect(written.reduce((n, w) => n + w.rows, 0)).toBe(1024);
+    expect(written.map((w) => w.last)).toEqual([false, false, true]);
+    expect([map.mipmapsAutoUpdate, map.source.dataReady]).toEqual([true, true]);
+  });
+
+  it('is left alone once it was thrown away, and nobody waits for it', async () => {
+    const { uploads, written, map, t } = strips();
+    await settle();
+    map.dispose();
+    for (let i = 0; i < 6; i++) uploads.update(false);
+    await settle();
+    expect(written).toEqual([]);
+    expect(t.yes).toBe(true);
   });
 });
