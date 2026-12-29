@@ -548,12 +548,17 @@ interface Chunk {
 }
 
 interface Tile {
+  /** Of the tile, or its `lightBook`. */
   id: string;
+  mats: Record<StreetPart, THREE.Material>;
   chunks: Chunk[];
   /** The left-out terrain below streets that are not drawn; shares its vertices with the ground. */
   plug: THREE.Mesh | null;
   plugIndex: THREE.BufferAttribute | null;
 }
+
+/** Under this name the books of a tile's light streets are kept: for a while they stand beside the full ones. */
+export const lightBook = (id: string): string => `${id} light`;
 
 export interface StreetTileInput {
   id: string;
@@ -566,6 +571,10 @@ export interface StreetTileInput {
   hide: Uint8Array;
   /** The tile's roads: where wheels run and how old the asphalt is (street-wear/). */
   roads?: readonly RoadLine[];
+  /** Only the baked streets, without kerbstones, stops, driveways and seams (src/world/tiles/level.ts). */
+  light?: boolean;
+  /** Asked between the long steps: throws where the work is given up. */
+  goOn?: () => void;
   /** `roads.glb` with its pavements mended (src/world/mend/); else the baked file is read. */
   file?: ArrayBuffer;
   /** Left out of the streets: stairs go down there. */
@@ -731,6 +740,11 @@ export class Streets {
 
   /** `heightAt`: the open ground, for the seams beside the paving. `edit`: what bridges change in this tile's streets (dropped triangles, corners lowered with the ground). */
   async loadTile(t: StreetTileInput, extra: { geometry: THREE.BufferGeometry; kind: string }[] = [], edit: BridgeEdit | null = null, heightAt: ((x: number, z: number) => number | null) | null = null): Promise<void> {
+    if (t.light) {
+      t = { ...t, even: undefined, stops: undefined };
+      heightAt = null;
+    }
+    const book = t.light ? lightBook(t.id) : t.id;
     const leaveOut = edit?.hideRoads ?? [];
     const dir = `${this.base}/${t.id}`;
     const real = heightAt !== null && isOn('realPavements');
@@ -828,6 +842,7 @@ export class Streets {
         if (!real && !replaced(String(o.userData.kind))) await place({ geometry: o.geometry, kind: String(o.userData.kind) });
       }
     }
+    t.goOn?.();
     const pieces = (roads.scene.children as THREE.Mesh[]).flatMap((o) => banks({ geometry: o.geometry, kind: String(o.userData.kind) }, t.laid?.grown));
     if (real && t.stops) {
       const stands = standsOf(kerbs, t.stops.areas, t.stops.points);
@@ -866,13 +881,14 @@ export class Streets {
         await place(s);
       }
     }
+    t.goOn?.();
     if (todo.length) {
       const border = (v: number, from: number): boolean => Math.abs(v - from) < 0.05 || Math.abs(v - from - t.size) < 0.05;
       const steps = dressing(todo, { rails: t.rails ?? [], groundAt: t.groundAt ?? (() => null), isBorder: (x, z) => border(x, t.x0) || border(z, t.z0), area: t });
       let step = steps.next();
       for (; !step.done; step = steps.next()) await breathe();
       await breathe();
-      growOn(t.id, step.value.grass);
+      growOn(book, step.value.grass);
       near = step.value.near;
       await paced(sinkGround(t.ground.geometry.getAttribute('position'), step.value.floors));
       for (const s of step.value.surfaces) {
@@ -884,6 +900,7 @@ export class Streets {
       const surfaces = [roads, marks].flatMap((g) => (g.scene.children as THREE.Mesh[]).map((o) => ({ geometry: o.geometry, kind: String(o.userData.kind) })));
       for (const p of (await layArrows(rows, surfaces, breathe)).pieces) await sort(p.geometry, p.kind);
     }
+    t.goOn?.();
     if (heightAt && isOn('cleanGround')) {
       const strips = await seams(pieces, heightAt, t, t.laid, pavedDrives(t.drives ?? []));
       await breathe();
@@ -907,11 +924,13 @@ export class Streets {
 
     const rect = new THREE.Vector3(t.x0, t.z0, 1 / t.size);
     const make = (part: StreetPart): THREE.Material => makeMaterial(part, t.photo, rect, this.kit, this.marks, this.range);
-    const mats: Record<StreetPart, THREE.Material> = { solid: make('solid'), edge: make('edge'), mark: make('mark') };
+    // full streets that take the place of light ones wear the same materials
+    const mats: Tile['mats'] = this.tiles.find((o) => o.id === lightBook(t.id))?.mats ?? { solid: make('solid'), edge: make('edge'), mark: make('mark') };
     await breathe();
     const under = await paced(this.splitGround(t));
-    const tile: Tile = { id: t.id, chunks: [], plug: null, plugIndex: null };
+    const tile: Tile = { id: book, mats, chunks: [], plug: null, plugIndex: null };
     for (let i = 0; i < PER * PER; i++) {
+      t.goOn?.();
       const group = new THREE.Group();
       const x = t.x0 + (i % PER) * CHUNK;
       const z = t.z0 + Math.floor(i / PER) * CHUNK;
@@ -921,7 +940,7 @@ export class Streets {
         if (!pieces.length) continue;
         await breathe();
         if (part === 'solid') for (const p of pieces) {
-          this.cover.paint(t.id, p.geometry, p.tris, coverOf(KINDS[p.kind]!));
+          this.cover.paint(book, p.geometry, p.tris, coverOf(KINDS[p.kind]!));
           await breathe();
         }
         const mesh = partMesh(part, order, await paced(merging(pieces)), mats[part], `street ${part} ${t.id}/${i}`);
@@ -934,7 +953,7 @@ export class Streets {
       tile.chunks.push({ box, group, under: under[i]!, shown: false });
     }
     if (near.length) {
-      this.fittings.add(t.id, near, this.into ?? this.group, (surfaces, name) => {
+      this.fittings.add(book, near, this.into ?? this.group, (surfaces, name) => {
         const pieces = surfaces.flatMap(({ geometry, kind: k }): Piece[] => {
           const [P, I, kind, tris] = [geometry.getAttribute('position'), geometry.index!, kindOf(k).kind, [] as number[]];
           for (let n = 0; n < I.count; n += 3) if (!leaveOut.length || !touches([0, 1, 2].flatMap((q) => [P.getX(I.getX(n + q)), P.getZ(I.getX(n + q))]), leaveOut)) tris.push(n);
@@ -967,7 +986,7 @@ export class Streets {
       // a little deeper below them, hidden from everywhere else
       add('ground below streets', new THREE.BufferAttribute(Uint32Array.from(under.flatMap((u) => Array.from(u))), 1), BED_DEPTH);
     }
-    this.covered.push({ id: t.id, x0: t.x0, z0: t.z0, size: t.size, hide: t.hide });
+    this.covered.push({ id: book, x0: t.x0, z0: t.z0, size: t.size, hide: t.hide });
     this.tiles.push(tile);
   }
 

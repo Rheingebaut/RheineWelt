@@ -158,6 +158,11 @@ With loading by distance:
 - Heights, solid triangles, street map and ground classes of ALL tiles are in memory from the start. `groundAt`,
   `standAt`, `surfaceAt` and `route` answer for the whole world, loaded or not. `World.isLoaded(x, z)` says whether
   the tile there is drawn and solid.
+- A tile in the picture is **light** or **full** (switch `lightTiles`, `src/world/tiles/level.ts`). Light: baked streets, simple
+  houses, plants, fences and all their solids; no kerbstones, street kit, parked cars or fronts of houses. `isLoaded` and
+  `solidIn` are true for both, and the far view steps back for both. `World.isFull(x, z)` says whether the details are there:
+  ask it before reading `houses.chunks` for windows and doors. When a light tile is raised, `onSolid` is called again,
+  because parked cars and posts came. `stats().light` lists the light ones, `coming` also names a tile being raised.
 - The terrain is solid everywhere. Walls, decks, kerbs, posts and trees come with the tile.
   `World.secure(x, z)` makes them at once where they are missing; Player calls it in every physics step and before
   he puts anybody anywhere. Whoever moves a body of his own far from the player calls it too.
