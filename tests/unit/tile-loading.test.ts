@@ -175,6 +175,7 @@ describe('tiles by distance', () => {
       const ahead = world.find((t) => t.id === '0_-4')!;
       expect(floorStays(ahead, [at(250, -750, kmh(150), -kmh(150))], REACH)).toBe(true);
       expect(floorStays(ahead, [at(250, -3000, 0, -kmh(150))], REACH)).toBe(false);
+      expect(floorStays(ahead, [at(250, -1500 + REACH.load + 50)], REACH)).toBe(true); // just out of reach: not to and fro
     });
 
     it('slows him before ground that is not ready, gently and never to a stop', () => {

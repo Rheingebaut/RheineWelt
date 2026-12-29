@@ -156,11 +156,11 @@ export function speedTowards(a: Anchor, ready: (x: number, z: number) => boolean
   return Infinity;
 }
 
-/** Ground laid ahead stays while it is near or still before him, also when the course swings away from it in a bend. */
+/** Ground laid ahead stays while it is near (farther than it is laid, or it would come and go at the limit) or still before him, also when the course swings away from it in a bend. */
 export const floorStays = (t: TileSpot, anchors: readonly Anchor[], reach: Reach, size = 500): boolean =>
   anchors.some((a) => {
     const d = gap(t, a.x, a.z, size);
-    return d < reach.load || (speedOf(a) > COURSE.from && d < lookAhead(speedOf(a), reach) && (t.x0 + size / 2 - a.x) * a.vx + (t.z0 + size / 2 - a.z) * a.vz > 0);
+    return d < (reach.load + reach.drop) / 2 || (speedOf(a) > COURSE.from && d < lookAhead(speedOf(a), reach) && (t.x0 + size / 2 - a.x) * a.vx + (t.z0 + size / 2 - a.z) * a.vz > 0);
   });
 
 /** Metres round somebody within which a tile has to stand before the game is shown (switch `quickStart`). */
