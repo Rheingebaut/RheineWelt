@@ -549,12 +549,12 @@ class Tree:
         k = float(np.clip(math.sqrt(want / sum(q[3] ** 2 for q in out)), 0.7, 1.6)); return [(p, e, w, z * k, *rest) for p, e, w, z, *rest in out]
 
     def leafy(self, level):
-        """In leaf the same cards are larger, each about its foot: a crown in summer is closed. level -1: the sprays of high quality."""
+        """In leaf the same cards are larger, each about its foot: a crown in summer is closed. Farther away a fifth less leaf does: these crowns are narrow, and leaf behind leaf costs time. level -1: the sprays of high quality."""
         if not self.ruled: return 1.0
         slim = self.shape == 'slim'; size0 = self.s['spray'] * (0.72, 0.88, 1.0)[self.size]; full = CARDS0[self.size] * size0**2 * ((0.38 if self.name == 'birch' else 0.62) * 1.38 if slim else 1.65); c = cover(self.name, 'leaf')
         full *= CLOSED.get(self.name, c[0]) / c[0]  # a sheet with more leaves on it needs less of it
         if level < 0: return math.sqrt(full / sum(q[3] ** 2 for q in self.near))
-        return math.sqrt(full * c[0] / c[1] * (1 - self.kept, 0.88, 0.81)[level] / sum(q[3] ** 2 for q in self.whole[level]))
+        return math.sqrt(full * c[0] / c[1] * (1 - self.kept, 0.71, 0.66)[level] / sum(q[3] ** 2 for q in self.whole[level]))
 
     def on(self, level, b, t):
         """Place and direction at the share t of a branch as this level draws it."""
