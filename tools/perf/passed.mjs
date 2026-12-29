@@ -54,7 +54,7 @@ const listen = () => {
       const from = performance.now();
       note(begin, t.id);
       const p = own(t, ...a);
-      Promise.resolve(p).then(() => note(end(t), t.id, { ms: performance.now() - from }), () => note(`${begin} failed`, t.id, { ms: performance.now() - from }));
+      Promise.resolve(p).then(() => note(end(t), t.id, { ms: performance.now() - from, full: t.state === 'in' && !t.light }), () => note(`${begin} failed`, t.id, { ms: performance.now() - from }));
       return p;
     };
   };
@@ -239,15 +239,19 @@ for (const leg of legs) {
   const plan = plans[leg];
   if (plan.height && !aloft) {
     await stand(page, HOME);
-    await page.evaluate((height) => {
+    const where = await page.evaluate(({ height, home }) => {
       const g = window.__game;
-      const at = g.player.getPosition();
-      g.player.swapCar('helicopter', { x: at.x, z: at.z, heading: Math.PI });
+      const before = g.player.getPosition();
+      g.teleport(home.x, home.z);
+      g.player.swapCar('helicopter', { x: home.x, z: home.z, heading: Math.PI });
+      g.teleport(home.x + 3, home.z);
       g.player.enterVehicle(true);
       const c = g.player.car;
       const b = c.position();
-      c.body.setTranslation({ x: b.x, y: b.y + height, z: b.z }, true);
-    }, height);
+      c.body.setTranslation({ x: home.x, y: b.y + height, z: home.z }, true);
+      return { before, car: b, mode: g.player.mode };
+    }, { height, home: HOME });
+    console.log('start of the flight', JSON.stringify(where));
     aloft = true;
   } else if (!plan.height) {
     aloft = false;
@@ -267,7 +271,7 @@ for (const leg of legs) {
   const r = await go(page, plan);
   const { profile } = await cdp.send('Profiler.stop');
   out.legs[leg] = await sum(r, beside(profile, r), t0);
-  console.log(leg, JSON.stringify(out.legs[leg], null, 1));
+  console.log(leg, JSON.stringify(out.legs[leg]));
 }
 
 /** The leg in numbers. "Never shown": not in the picture, whole or its ground, at any time from its start until now. */
@@ -284,13 +288,15 @@ async function sum(r, script, t0) {
     const bare = list.filter((e) => !whole.has(id(e))).reduce((s, e) => s + n(e), 0);
     return { all: Math.round(all * 10) / 10, neverWhole: Math.round(bare * 10) / 10, neverAnything: Math.round(lost * 10) / 10 };
   };
+  // plans of the street kit are for tiles with all their details only
+  const full = new Set([...log.filter((e) => (e.what === 'in' && e.full) || e.what === 'raised').map((e) => e.id), ...(await page.evaluate(() => { const s = window.__game.world.stream.stats(); return s.loaded.filter((id) => !s.light.includes(id)); }))]);
   const again = (what) => Math.max(0, ...Object.values(Object.groupBy(of(what), (e) => e.id)).map((l) => l.length));
   const mine = jobs.filter((j) => j.kind !== 'far');
   const sent = files.filter((f) => f.at >= t0 && f.id && !f.path.includes('/overview/'));
   const share = (f) => Math.round((100 * r.seen.filter(f).reduce((s, x) => s + x.dt, 0)) / Math.max(1, r.seen.reduce((s, x) => s + x.dt, 0)));
   const byKind = Object.fromEntries(['classes', 'pictures', 'streets', 'kit'].map((k) => {
     const l = mine.filter((j) => j.kind === k);
-    return [k, { jobs: l.length, ended: l.filter((j) => j.error).length, seconds: split(l, (j) => j.id, (j) => j.ms / 1000) }];
+    return [k, { jobs: l.length, ...(k === 'kit' && { neverFull: Math.round(l.filter((j) => !full.has(j.id)).reduce((s, j) => s + j.ms, 0) / 100) / 10 }), ended: l.filter((j) => j.error).length, seconds: split(l, (j) => j.id, (j) => j.ms / 1000) }];
   }));
   // was it still in front of him when it came?
   const late = of('in').filter((e) => {
@@ -301,7 +307,7 @@ async function sum(r, script, t0) {
     return at && b && (i * 500 + 250 - at.x) * (at.x - b.x) + (j * 500 + 250 - at.z) * (at.z - b.z) < 0 && !(Math.floor(at.x / 500) === i && Math.floor(at.z / 500) === j);
   }).length;
   return {
-    seconds: Math.round((r.to - r.from) / 1000), pictures: r.seen.length,
+    seconds: Math.round((r.to - r.from) / 1000), pictures: r.seen.length, from: r.seen[0] && [r.seen[0].x, r.seen[0].z], to: r.seen.length ? [r.seen.at(-1).x, r.seen.at(-1).z] : null,
     tiles: {
       read: of('read').length, readTwice: again('read'), readFailed: of('read failed').length,
       groundBegun: of('lay').length, groundLaid: of('laid').length, groundEnded: of('lay ended').length,
@@ -327,7 +333,7 @@ out.end = await memory();
 if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/passed-${name}.png` });
 out.notes = Object.fromEntries(notes);
 writeFileSync(outFile(`passed-${name}.json`), JSON.stringify(out, null, 1));
-console.log(JSON.stringify({ end: out.end, notes: out.notes }, null, 1));
+console.log(JSON.stringify({ end: out.end, notes: out.notes }));
 await browser.close();
 stop();
 process.exit(0);
