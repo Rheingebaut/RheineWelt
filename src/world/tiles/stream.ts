@@ -43,6 +43,7 @@ import { Houses, loadHouseMaterials } from '../houses';
 import { Landmark } from '../landmarks';
 import { Power } from '../power';
 import { Overview } from '../overview';
+import { nearTiles } from '../overview/rules';
 import { makeSkyline } from '../overview/skyline';
 import { insideRing } from '../lines';
 import { drawBarriers, type BarrierLayer } from '../barriers';
@@ -508,7 +509,7 @@ export class TileStream {
         Overview.create(dataUrl('/overview'), host.renderer, host.field.exactAt),
       );
       far.farm = this.fields?.inTile ?? null;
-      far.setDetailed(this.shown);
+      far.setNear(nearTiles(this.tiles, this.standby));
       host.events.on('quality.changed', (q) => far.setQuality(q.level));
       const a = anchors[0] ?? { x: 0, z: 0 };
       await far.prepare(a.x, a.z, 1400);
@@ -1191,6 +1192,7 @@ export class TileStream {
       await breathe();
       this.host.group.add(mesh);
       t.floor = { pictures: p, mesh, ...made };
+      this.tellFar();
       await this.makeSolid(t);
       this.sink.refreshQueries();
       this.laid.add(t.id);
@@ -1206,6 +1208,7 @@ export class TileStream {
     t.floor.mesh.geometry.dispose();
     this.laid.delete(t.id);
     t.floor = null;
+    this.tellFar(); // in the same picture: the whole tile shows, or the far ground again
   }
 
   /** Is there ground to drive on, whole tile or not? */
@@ -1403,7 +1406,12 @@ export class TileStream {
       const t = this.at(mark.entry.anchor[0], mark.entry.anchor[2]);
       mark.group.visible = !mark.replaced && (mark.skyline || (!!t && this.shown.has(t.id)));
     }
-    this.overview?.setDetailed(this.laid.size ? new Set([...this.shown, ...this.laid]) : this.shown, this.standby);
+    this.tellFar();
+  }
+
+  /** The far view hears of the detailed tiles from here only, so that it is never told two different things. */
+  private tellFar(): void {
+    this.overview?.setNear(nearTiles(this.tiles, this.standby));
   }
 
   private *solidJobs(t: Tile): Generator<() => void> {
@@ -1544,12 +1552,12 @@ export class TileStream {
     this.going = t;
     // the far tile must be there first, so that no hole shows
     this.standby.add(t.id);
-    this.overview?.setDetailed(this.shown, this.standby);
+    this.tellFar();
     const until = performance.now() + 8000;
     while (this.overview && !this.overview.ready(t.id, this.eye.x, this.eye.z) && performance.now() < until) await nextPicture();
     this.standby.delete(t.id);
     if (this.wanted(t)) {
-      this.overview?.setDetailed(this.shown, this.standby);
+      this.tellFar();
       this.going = null;
       return; // somebody came back
     }
