@@ -10,8 +10,9 @@ const SLICE = 5;
 const HURRY = 18;
 /** The same when somebody fast gets there within some seconds. */
 const SOON = 12;
-/** Milliseconds per picture for taking apart what is dropped; at least one step a picture. */
+/** Milliseconds per picture for taking apart what is dropped, at least one step; in pictures that come slowly up to four times that. */
 const TIDY = 0.5;
+const QUICK = 1000 / 60;
 /** Where pictures come slowly, a share of each goes to loading, or the world arrives ever later; but at most this. */
 const SHARE = 0.25;
 const MOST = 20;
@@ -47,6 +48,7 @@ export function breathe(): Promise<void> | undefined {
 
 const sweeping: (() => void)[] = [];
 let sweptFrom = 0;
+let many = 1;
 let share = TIDY;
 
 /** Between two steps of taking a tile apart: goes on while its own small slice lasts, else with the next picture. */
@@ -56,7 +58,7 @@ export function tidy(): Promise<void> | undefined {
 }
 
 /** So many tiles wait to go: the more, the more time they get, or memory fills on a fast drive. */
-export const tidyMore = (tiles: number): void => void (share = TIDY * Math.max(1, Math.min(10, tiles)));
+export const tidyMore = (tiles: number): void => void (many = Math.max(1, Math.min(10, tiles)));
 
 /** Work in small steps with a result: for `paced` where a picture waits, for `atOnce` elsewhere. */
 export type Steps<T> = Generator<void, T, void>;
@@ -123,7 +125,9 @@ function sweep(): void {
 export function picture(): void {
   const now = performance.now();
   // a long gap is a pause or a tab that was away, not a slow picture
-  slice = now - drawn > 500 ? least : Math.max(least, Math.min(MOST, (now - drawn) * SHARE));
+  const took = now - drawn > 500 ? 0 : now - drawn;
+  slice = Math.max(least, Math.min(MOST, took * SHARE));
+  share = TIDY * many * Math.max(1, Math.min(4, took / QUICK));
   drawn = now;
   sweep();
   turn.push(...waiting.splice(0));
