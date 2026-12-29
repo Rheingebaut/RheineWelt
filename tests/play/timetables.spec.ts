@@ -56,6 +56,7 @@ test('the timetable at the stop and large on the screen', async ({ page }, info)
     seen.push(c);
     if (name === 'orangerie') console.log('on', JSON.stringify(await views(page, c, (v) => info.outputPath(`${name}-${v}.png`))));
     const deg = (Math.atan2(-c.nx, c.nz) * 180) / Math.PI;
+    await page.evaluate(() => (window as any).__game.holdTime(false)); // the hint is renewed only while time runs
     await go(page, c.x + c.nx * 1.6, c.z + c.nz * 1.6, deg, 4000);
     await page.screenshot({ path: info.outputPath(`${name}-hint.png`) });
     const hint = await page.evaluate(() => document.querySelector('#hint')?.textContent ?? '');
