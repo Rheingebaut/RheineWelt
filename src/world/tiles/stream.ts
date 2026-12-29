@@ -68,7 +68,8 @@ import { Graffiti } from '../motorway/graffiti';
 import { Weeds } from '../motorway/weeds';
 import { atOnce, breathe, hurry, nextPicture, picture, setStreaming, SOON, sliceBefore, tidy, tidyMore, type Steps } from './pace';
 import { inStrips, writeStrips } from './strips';
-import { REACH, REACHES, atStart, flightOf, footing, gap, needed, overtaken, underFoot, retryAfter, toDrop, toLay, toLoad, floorStays, speedTowards, untilGap, type Anchor, type Flight, type Reach, nextToLay } from './rules';
+import { Waiting } from './queue';
+import { REACH, REACHES, atStart, flightOf, footing, gap, needed, overtaken, underFoot, retryAfter, toDrop, toLay, toLoad, floorStays, speedTowards, untilGap, urgency, type Anchor, type Flight, type Reach, nextToLay } from './rules';
 import { Fields } from '../fields';
 import { fieldsShown } from '../fields/tiles';
 import { solidPieces } from './solids';
@@ -302,6 +303,8 @@ export class TileStream {
   private size = 500;
   /** The picture workers; a tile's requests go to the same one, which keeps what it worked out for it. */
   private workers: Worker[] = [];
+  /** What waits for each of them. */
+  private asking: Waiting<PictureRequest>[] = [];
   private tickets = new Map<number, (a: PictureAnswer) => void>();
   private ticket = 0;
   private shown = new Set<string>();
@@ -1074,7 +1077,12 @@ export class TileStream {
 
   private startWorker(n: number): void {
     const worker = (this.workers[n] = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }));
-    worker.onmessage = (e: MessageEvent<PictureAnswer>) => this.answered(e.data);
+    const asking = (this.asking[n] ??= new Waiting<PictureRequest>((q) => this.workers[n]!.postMessage(q), (q) => this.rankOf(q)));
+    asking.clear();
+    worker.onmessage = (e: MessageEvent<PictureAnswer>) => {
+      this.answered(e.data);
+      asking.answered();
+    };
     // one that broke down answers nothing any more: a new one, and the tiles that waited are asked for again
     worker.onerror = (e) => {
       console.warn('world: the picture worker broke down, a new one is started', e.message);
@@ -1082,6 +1090,15 @@ export class TileStream {
       this.startWorker(n);
       for (const ticket of [...this.tickets.keys()]) this.answered({ ticket, error: 'the picture worker broke down' });
     };
+  }
+
+  /** What the worker does first: what the tile being built waits for, then pictures in the order they are needed, then the classes read ahead. */
+  private rankOf(q: PictureRequest): number {
+    const t = this.byId.get(q.url.slice(q.url.lastIndexOf('/') + 1));
+    if (!this.running || !t) return 0;
+    const { coming } = this;
+    if (t === coming || (coming && q.classesOnly && Math.abs(t.ix - coming.ix) <= 1 && Math.abs(t.iz - coming.iz) <= 1)) return 0;
+    return 1 + Math.min(1e5, urgency(t, [...this.sink.anchors(), this.eye], this.reach, this.size)) + (q.classesOnly ? 1e6 : 0);
   }
 
   private answered(a: PictureAnswer): void {
@@ -1095,7 +1112,7 @@ export class TileStream {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => this.answered({ ticket, error: 'the picture worker does not answer' }), WORKER_WAIT);
       this.tickets.set(ticket, (a) => (clearTimeout(timer), a.error ? reject(new Error(a.error)) : resolve(a)));
-      this.workers[workerOf(q.url, this.workers.length)]!.postMessage({ ...q, url: new URL(q.url, location.href).href, ticket, bundles: this.manifest.bundles && { base: new URL(this.base, location.href).href, spec: this.manifest.bundles } } satisfies PictureRequest);
+      this.asking[workerOf(q.url, this.workers.length)]!.add({ ...q, url: new URL(q.url, location.href).href, ticket, bundles: this.manifest.bundles && { base: new URL(this.base, location.href).href, spec: this.manifest.bundles } } satisfies PictureRequest);
     });
   }
 
@@ -1325,8 +1342,9 @@ export class TileStream {
     step('ground picture and mesh');
     if (streets && files.road) {
       const shore = shoreGeometry(painted(ground, files.heights, t.data?.water ?? []), level.now ? (x, z) => level.now!.groundAt(x, z) ?? host.field.groundAt(x, z) : host.field.groundAt, { x0: t.x0, z0: t.z0, size: m.tileSize });
-      streets.into = root;
       const mended = await mending;
+      step('streets mended');
+      streets.into = root;
       await streets.loadTile({ id: t.id, x0: t.x0, z0: t.z0, size: m.tileSize, photo, ground, hide: mended?.hide ?? files.road.hide, file: mended?.file, openings, rails: t.data?.rails ?? [], groundAt: this.roughAt, roads: t.data?.roads, levels: files.levels, even: files.even, drives: p.drives, laid: p.laid && laidIn(p.laid, t.x0, t.z0, m.tileSize), stops: { roads: t.data?.roads ?? [], areas: t.data?.areas ?? [], points: t.data?.points ?? [], trees: files.trees, buildings: t.data?.buildings ?? [], pois: t.data?.pois } }, shore ? [{ geometry: shore, kind: 'path_gravel_edge' }] : [], leaveOut(bridges?.edit(t.id) ?? null, streetEdit(t.id)), host.field.groundAt);
       streets.into = null;
       this.vegetation?.layAgain({ x0: t.x0, z0: t.z0, x1: t.x0 + m.tileSize, z1: t.z0 + m.tileSize });
