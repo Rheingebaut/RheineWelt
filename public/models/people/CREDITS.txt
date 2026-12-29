@@ -20,3 +20,8 @@ Teenagers (teen_*) and extra movements (clips_extra.glb)
   get_up, sit_ground, and the kneeling legs and folded arms of aim_rifle_kneel and lean_wall
   from Mesh2Motion (CC0 1.0), commit 342da14; aim_rifle, aim_rifle_kneel, hang_on, shove and
   lean_wall posed by this project on a Rocketbox idle.
+
+The player's figure player_alex and the pictures in portraits/
+  Microsoft Rocketbox Avatar Library, Copyright (c) 2020 Microsoft, MIT License, commit 0943055,
+  same notice. Changed: head and body of two library figures put together, clothes and hands dyed,
+  long hair left out; the pictures are drawn from the figures.

@@ -18,6 +18,7 @@ One page per part, for whoever works on it. Where a page and the code differ, th
 | [tram-wires.md](tram-wires.md) | change the overhead line of the trams, or put masts and wires along something else |
 | [map.md](map.md) | work on the big map or the small round one |
 | [menu.md](menu.md) | change the start screen or the pause menu |
+| [avatar.md](avatar.md) | write a text that speaks of the player, or change who can be played |
 | [warm-up.md](warm-up.md) | add anything that is drawn, above all what appears only later: its shader has to be there before one plays |
 | [statues.md](statues.md) | build a statue or monument by script from free photographs, or replace a part of a published landmark |
 | [perf.md](perf.md) | want to know what a part costs per frame, or make it cheaper |
