@@ -22,8 +22,8 @@ LINK = [(-6302.9, -8598.6), (-6305.1, -8609.0), (-6333.4, -8600.6), (-6333.2, -8
 RAMP = [(-6274.8, -8603.9), (-6280.1, -8629.4), (-6283.6, -8628.7), (-6278.4, -8603.2)]
 WING = [(-6236.7, -8589.6), (-6236.0, -8617.0), (-6249.8, -8617.6), (-6250.6, -8596.1), (-6250.5, -8590.3)]  # offices on the avenue
 PASSAGE = [(-6278.0, -8556.0), (-6277.0, -8599.0), (-6266.3, -8599.0), (-6267.2, -8556.0)]
-GRANITE = [lin(c) for c in ("#332F2E", "#37322F", "#302D2C", "#3A3431", "#2E2B2B", "#3D3632")]
-JOINT, STEEL, CLOTH, PANEL = lin("#57504C"), lin("#E6E6DE"), lin("#EDEDE8"), lin("#D6D8D6")
+GRANITE = [lin(c) for c in ("#242323", "#272524", "#222121", "#2A2726", "#201F20", "#2D2927")]
+JOINT, STEEL, CLOTH, PANEL = lin("#3E3B39"), lin("#E6E6DE"), lin("#EDEDE8"), lin("#D6D8D6")
 PANES = [lin(c) for c in ("#5F7078", "#4C5B63", "#728288", "#3E4A51")]
 ORANGE, GRAVEL, PLASTER, SOCLE = lin("#B4552F"), lin("#8C8880"), lin("#D9B79A"), lin("#C9C6BA")
 
@@ -216,7 +216,11 @@ def build(far, ground, lod):
     f, L = Frame.edge((-6278.0, -8558.3), (-6277.0, -8597.3), 0)
     f2, L2 = Frame.edge((-6266.4, -8596.9), (-6266.9, -8557.6), 0)
     rect(m, "render", f, 0, L, BASE, UNDER, 0, shade(SOCLE, .7))
-    rect(m, "render", f, 1.0, 14, BASE, UNDER - .05, .06, ORANGE)
+    block = [(-6278.0, -8566.0), (-6275.5, -8565.9), (-6275.6, -8574.0), (-6278.0, -8574.1)]  # red wall between square and court
+    for a, b in zip(block, block[1:] + block[:1]):
+        g, K = Frame.edge(a, b, 0)
+        rect(m, "render", g, 0, K, BASE, UNDER, 0, ORANGE)
+    cx.solid(Polygon(block), BASE, UNDER, top=False)
     for t in np.arange(0, L2 - .5, 2.4):
         t1 = min(t + 2.3, L2)
         m.add("glass", f2([t, t1, t1, t, t1, t], [36, 36, UNDER, 36, UNDER, UNDER], 0), PANES[int(t) % 4], uv=lit(6, WARM, -rng.uniform(.5, 1)))

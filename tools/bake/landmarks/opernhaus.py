@@ -20,7 +20,7 @@ REAR = [(-6142.9, -8439.4), (-6125.2, -8438.5), (-6125.1, -8439.8), (-6117.3, -8
 UPPER = [(-6142.2, -8448.6), (-6116.9, -8447.4), (-6115.5, -8471.6), (-6141.1, -8473.2)]
 TURNS = [((-6116.9, -8447.4), 4.4, 270, 365), ((-6115.5, -8471.6), 4.4, -5, 90)]  # stairs in glass at the two rear corners
 BASE, SLAB, DECK, TOP, SIDE_TOP, STAGE_EAVE, RIDGE, UPPER_TOP = 35.5, 40.7, 41.15, 55.4, 59.8, 63.8, 69.4, 65.1
-STONE, SAND, SALMON, WHITE_ = lin("#D8D2C4"), lin("#C2B08E"), lin("#D59F8B"), lin("#EDEAE2")
+STONE, SAND, SALMON, WHITE_ = lin("#D8D2C4"), lin("#C2B08E"), lin("#DBB1A0"), lin("#EDEAE2")
 RED, IRON, COPPER, ROOF, DARK = lin("#8E2230"), lin("#B9BBB6"), lin("#6FA79B"), lin("#8E9190"), lin("#26282A")
 PANES = [lin(c) for c in ("#3B4B55", "#2E3B44", "#4C5F69", "#26313A")]
 
