@@ -223,7 +223,7 @@ def build(far, ground, lod):
     hall = Polygon([(-6278.0, -8558.25), (-6277.0, -8597.4), (-6266.4, -8596.9), (-6266.9, -8557.5)])
     with lit_parts(m, WARM, .25) as v:
         flat(v, "x", hall, UNDER, shade(CLOTH, .5), up=False)
-    for x, z in ((-6274.9, -8560.3), (-6269.0, -8559.6), (-6275.2, -8577), (-6268.6, -8577), (-6275.0, -8594.6), (-6268.6, -8594.4)):
+    for x, z in ((-6271.3, -8559.9), (-6268.2, -8559.3), (-6269.4, -8577), (-6275.5, -8594.6), (-6268.6, -8594.4)):
         post(m, x, z, BASE, UNDER, .62, STEEL, 6 if far else 14)
         cx.solid(Point(x, z).buffer(.32, 2), BASE, UNDER, top=False)
     # ---- roof
