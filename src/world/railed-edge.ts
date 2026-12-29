@@ -17,7 +17,6 @@ export interface RailedEdge {
   id: string;
   line: number[];
   /** Colour of the railing (barriers/shapes.ts). */
-  paint?: string;
   wall?: boolean;
   without?: string[];
   /** x, z and height of places on the border of two tiles. */
@@ -303,7 +302,7 @@ export function inTile(line: readonly number[], { x0, z0, size }: Tile): { line:
   return out;
 }
 
-/** The tile's file with these railings in their paint, a wall under them, and without the walls that do not stand there. */
+/** The tile's file with a wall under these railings, and without the walls that do not stand there. */
 export function edgedRuns(id: string, file: BarrierFile, edges: readonly RailedEdge[] = EDGES, on = isOn('railedEdges'), size = 500): BarrierFile {
   if (!on) return file;
   const [i, j] = id.split('_').map(Number) as [number, number];
@@ -315,7 +314,7 @@ export function edgedRuns(id: string, file: BarrierFile, edges: readonly RailedE
     runs = runs.filter((r) => r.id !== e.id && !(r.id && e.without?.includes(r.id)));
     const own: Omit<BarrierRun, 'line' | 't' | 'h'> = { from: 'map', why: 'map', id: e.id };
     for (const p of parts) {
-      runs.push({ ...own, t: was?.t ?? 'pond', h: was?.h ?? 1, ...(e.paint ? { c: e.paint } : {}), whole: p.whole, line: p.line });
+      runs.push({ ...own, t: was?.t ?? 'pond', h: was?.h ?? 1, whole: p.whole, line: p.line });
       if (e.wall) runs.push({ ...own, t: 'rubble', h: 1, retain: 1, line: p.line });
     }
   }

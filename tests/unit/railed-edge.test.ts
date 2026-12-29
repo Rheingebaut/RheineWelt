@@ -6,7 +6,7 @@ import { FirmEdge, edgedRuns, inTile, wallsAtWater } from '../../src/world/raile
 
 /** 40 m of level pavement at 42 m, a railing at x = 21, a ditch at 40 m from x = 22 on; the grid knows only every second metre. */
 const grid = (): { x0: number; z0: number; size: number; samples: number; heights: Float32Array } => ({ x0: 0, z0: 0, size: 40, samples: 21, heights: Float32Array.from({ length: 441 }, (_, k) => ((k % 21) * 2 <= 18 ? 42 : (k % 21) * 2 === 20 ? 41.5 : 40)) });
-const edge = { id: 'rail', line: [21, 2, 21, 38], paint: 'pale', wall: true, without: ['wall'] };
+const edge = { id: 'rail', line: [21, 2, 21, 38], wall: true, without: ['wall'] };
 const firm = (): FirmEdge => {
   const was = grid();
   return new FirmEdge(was, (x, z) => sampleTile(was, x, z), [edge]);
@@ -47,9 +47,9 @@ it('paving goes on up to the posts, facing up, and lawn in between goes', () => 
 it('a line is cut at the border of a tile and knows that it goes on', () => {
   expect(inTile([-10, 5, 10, 5, 10, 60], { x0: 0, z0: 0, size: 50 })).toEqual([{ line: [0, 5, 10, 5, 10, 50], whole: [1, 1] }]);
 });
-it('the railing gets its paint and a wall, the other wall goes', () => {
+it('the railing gets a wall, the other wall goes', () => {
   const file = { version: 1, pieces: [], hedges: [], runs: [{ t: 'pond', h: 1, from: 'map', why: 'map', id: 'rail', line: [21, 2, 21, 10] }, { t: 'stone', h: 1, from: 'map', why: 'map', id: 'wall', line: [27, 2, 27, 38] }, { t: 'rail', h: 1, from: 'map', why: 'map', id: 'other', line: [0, 0, 1, 1] }] } as BarrierFile;
-  expect(edgedRuns('0_0', file, [edge], true).runs.map((r) => [r.id, r.t, r.c])).toEqual([['other', 'rail', undefined], ['rail', 'pond', 'pale'], ['rail', 'rubble', undefined]]);
+  expect(edgedRuns('0_0', file, [edge], true).runs.map((r) => [r.id, r.t, r.c])).toEqual([['other', 'rail', undefined], ['rail', 'pond', undefined], ['rail', 'rubble', undefined]]);
   expect(edgedRuns('0_0', file, [edge], false)).toBe(file);
   expect(edgedRuns('3_3', { ...file, runs: [file.runs[2]!] }, [edge], true).runs).toHaveLength(1);
 });
