@@ -1,6 +1,7 @@
 // How high the paving lies at a spot, asked of the drawn triangles themselves: stones laid along its edge must lie on it, or the
 // slabs, which rise towards the kerb, come up through them here and there and the row seems to jump sideways. Pure.
 import type * as THREE from 'three';
+import { atOnce, type Steps } from './tiles/pace';
 
 const CELL = 1;
 
@@ -10,8 +11,14 @@ export class LyingOn {
   private cells = new Map<number, number[]>();
 
   add(g: THREE.BufferGeometry): this {
+    atOnce(this.adding(g));
+    return this;
+  }
+
+  *adding(g: THREE.BufferGeometry): Steps<void> {
     const [P, I] = [g.getAttribute('position'), g.index!];
     for (let k = 0; k < I.count; k += 3) {
+      if (k % 3000 === 2997) yield;
       const [a, b, c] = [I.getX(k), I.getX(k + 1), I.getX(k + 2)];
       const [ax, az, bx, bz, cx, cz] = [P.getX(a), P.getZ(a), P.getX(b), P.getZ(b), P.getX(c), P.getZ(c)];
       const n = this.corners.length;
@@ -26,7 +33,6 @@ export class LyingOn {
         }
       }
     }
-    return this;
   }
 
   /** The highest triangle over a spot; -Infinity = none. */
