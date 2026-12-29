@@ -728,7 +728,7 @@ export class World implements WorldApi {
 
   private async addOverview(detailed: ReadonlySet<string>): Promise<void> {
     const far = await Overview.create(dataUrl('/overview'), this.renderer, this.groundAt);
-    far.setNear({ whole: detailed, laid: new Set(), standby: new Set() });
+    far.setNear({ whole: detailed, laid: new Set(), grown: new Set(), standby: new Set() });
     this.events.on('quality.changed', (q) => far.setQuality(q.level));
     const b = this.field.bounds;
     await far.prepare((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, 1400);

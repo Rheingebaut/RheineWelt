@@ -46,24 +46,28 @@ export interface NearTiles {
   whole: ReadonlySet<string>;
   /** Tiles of which only the ground is there yet (switch `groundFirst`). */
   laid: ReadonlySet<string>;
+  /** Those of the laid tiles whose detailed trees stand already: they are drawn, and the ones from here are not. */
+  grown: ReadonlySet<string>;
   /** Whole tiles that will soon be shown from here: held ready, not drawn. */
   standby: ReadonlySet<string>;
 }
 
 /** What the far view is told, from the state of every detailed tile: the one place that decides it. */
-export function nearTiles(tiles: readonly { id: string; state: 'out' | 'coming' | 'in' | 'going'; floor: unknown }[], standby: ReadonlySet<string>): NearTiles {
+export function nearTiles(tiles: readonly { id: string; state: 'out' | 'coming' | 'in' | 'going'; floor: unknown; grown: boolean }[], standby: ReadonlySet<string>): NearTiles {
   const whole = new Set(tiles.filter((t) => t.state === 'in').map((t) => t.id));
   const laid = new Set(tiles.filter((t) => t.floor && !whole.has(t.id)).map((t) => t.id));
-  return { whole, laid, standby: new Set([...standby].filter((id) => whole.has(id))) };
+  const grown = new Set(tiles.filter((t) => t.grown && laid.has(t.id)).map((t) => t.id));
+  return { whole, laid, grown, standby: new Set([...standby].filter((id) => whole.has(id))) };
 }
 
 /**
- * Which parts of a far tile there are: `held` on the graphics card, its `ground` drawn, what stands on it (houses, trees)
- * drawn. The ground goes as soon as the detailed ground is laid, the rest only when the whole detailed tile is shown.
+ * Which parts of a far tile there are: `held` on the graphics card, its `ground`, `houses` and `trees` drawn. The ground
+ * goes as soon as the detailed ground is laid, the trees when the detailed ones stand on it, the houses only when the
+ * whole detailed tile is shown.
  */
-export function farParts(id: string, near: NearTiles): { held: boolean; ground: boolean; standing: boolean } {
-  if (near.whole.has(id)) return { held: near.standby.has(id), ground: false, standing: false };
-  return { held: true, ground: !near.laid.has(id), standing: true };
+export function farParts(id: string, near: NearTiles): { held: boolean; ground: boolean; houses: boolean; trees: boolean } {
+  if (near.whole.has(id)) return { held: near.standby.has(id), ground: false, houses: false, trees: false };
+  return { held: true, ground: !near.laid.has(id), houses: true, trees: !near.grown.has(id) };
 }
 
 /**
