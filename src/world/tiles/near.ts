@@ -7,7 +7,7 @@
 // them at once while everything waits, so that no solid is ever missing. Only the ground classes
 // cannot be had that way, they come with `load`.
 import { parseBuildingCollision, type HeightTile } from '../heightgrid';
-import { breathe } from './pace';
+import { breathe, paced, type Steps } from './pace';
 import type { Triangles } from './solids';
 import type { InventedFurniture, KerbLine, Manifest, ParkingRow, PointObject, StreetEdges } from '../../core/types';
 import type { Levels } from '../levels';
@@ -38,6 +38,8 @@ export interface NearFiles {
   /** Ground classes; null = the tile has none, or it was read in a hurry (`whole` tells). */
   classes: Uint8Array | null;
   whole: boolean;
+  /** Kerbs and ground are worked out (`NearWhat.ready`). */
+  ready?: true;
 }
 
 export interface NearWhat {
@@ -47,6 +49,8 @@ export interface NearWhat {
   classes(t: Entry): Promise<Uint8Array | null>;
   /** `ways` lie in the folder `far/`, or here when the world was surveyed just now. */
   ways: ReadonlyMap<string, Uint8Array> | null;
+  /** What takes long before `come`, in steps; left out where everything waits: `come` does it then. */
+  ready(id: string, files: NearFiles): Steps<void>;
   /** Told when a tile's files are there and when they are forgotten. */
   come(id: string, files: NearFiles): void;
   gone(id: string): void;
@@ -111,12 +115,10 @@ export class NearStore {
   }
 
   private parse(t: Entry, files: (ArrayBuffer | null)[], classes: Uint8Array | null, whole: boolean): NearFiles {
-    const there = this.known.get(t.id);
-    if (there) return Object.assign(there, whole ? { classes, whole } : {}); // read in a hurry meanwhile
     const [trees, shrubs, furniture, fences, edges, height, walls, solid, hide, ways] = files;
     const fenced = json<BarrierFile>(fences!);
     const { kerbs = [], parking = [] } = json<StreetEdges>(edges!) ?? {};
-    const made: NearFiles = {
+    return {
       heights: this.heights(t, height ?? null),
       walls: walls ? triangles(walls) : null,
       road: solid && hide ? { solid: triangles(solid), hide: new Uint8Array(hide) } : null,
@@ -129,6 +131,11 @@ export class NearStore {
       parking,
       classes, whole,
     };
+  }
+
+  private keepFiles(t: Entry, made: NearFiles): NearFiles {
+    const there = this.known.get(t.id);
+    if (there) return Object.assign(there, made.whole ? { classes: made.classes, whole: true } : {}); // read in a hurry meanwhile
     this.known.set(t.id, made);
     this.what.come(t.id, made);
     return made;
@@ -157,7 +164,12 @@ export class NearStore {
     try {
       const [classes, ...files] = await Promise.all([this.what.classes(t), ...this.urls(t).map((u) => (u === null ? null : read(u)))]);
       await breathe(); // several may arrive in the same picture
-      return this.parse(t, files, classes, true);
+      const there = this.known.get(t.id);
+      if (there) return Object.assign(there, { classes, whole: true }); // read in a hurry meanwhile
+      const made = this.parse(t, files, classes, true);
+      await breathe();
+      await paced(this.what.ready(t.id, made));
+      return this.keepFiles(t, made);
     } finally {
       const next = this.queue.shift();
       if (next) next();
@@ -169,7 +181,7 @@ export class NearStore {
     const there = this.known.get(id);
     if (there) return there;
     const t = this.byId.get(id)!;
-    return this.parse(t, this.urls(t).map((u) => (u === null ? null : readNow(u))), null, false);
+    return this.keepFiles(t, this.parse(t, this.urls(t).map((u) => (u === null ? null : readNow(u))), null, false));
   }
 
   /** Only the heights of a tile, at once, and nothing is kept. */

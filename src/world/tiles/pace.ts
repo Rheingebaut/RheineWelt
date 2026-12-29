@@ -27,10 +27,33 @@ const turn: (() => void)[] = [];
 
 const next = (): Promise<void> => new Promise<void>((r) => waiting.push(r));
 
+/** What a loader's steps call in between: `breathe`, or nothing where nobody waits for a picture. */
+export type Rest = () => Promise<void> | undefined;
+
 /** Between two steps of a loader: goes on at once while there is time left in this picture. */
 export function breathe(): Promise<void> | undefined {
   if (!streaming || performance.now() - began < slice) return undefined;
   return next();
+}
+
+/** Work in small steps with a result: for `paced` where a picture waits, for `atOnce` elsewhere. */
+export type Steps<T> = Generator<void, T, void>;
+
+/** Goes through the steps and lets pictures through in between. */
+export async function paced<T>(steps: Steps<T>): Promise<T> {
+  for (;;) {
+    const s = steps.next();
+    if (s.done) return s.value;
+    const wait = breathe();
+    if (wait) await wait;
+  }
+}
+
+export function atOnce<T>(steps: Steps<T>): T {
+  for (;;) {
+    const s = steps.next();
+    if (s.done) return s.value;
+  }
 }
 
 /** Goes on with the next picture (at once behind the progress bar). */

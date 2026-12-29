@@ -66,7 +66,7 @@ import { guardMesh, type SlideTile } from '../motorway/guard';
 import { Roadside } from '../motorway/roadside';
 import { Graffiti } from '../motorway/graffiti';
 import { Weeds } from '../motorway/weeds';
-import { breathe, hurry, nextPicture, picture, setStreaming } from './pace';
+import { atOnce, breathe, hurry, nextPicture, picture, setStreaming, type Steps } from './pace';
 import { inStrips, writeStrips } from './strips';
 import { REACH, REACHES, atStart, flightOf, footing, gap, needed, underFoot, retryAfter, toDrop, toLoad, type Anchor, type Flight, type Reach, nextToLay } from './rules';
 import { Fields } from '../fields';
@@ -427,6 +427,7 @@ export class TileStream {
         keepDriven(t.id, a.drives ?? []);
         return a.classes ?? null;
       },
+      ready: (id, files) => this.levelled(this.byId.get(id)!, files),
       come: (id, files) => this.come(this.byId.get(id)!, files),
       gone: (id) => this.gone(this.byId.get(id)!),
     });
@@ -581,19 +582,30 @@ export class TileStream {
     return far;
   }
 
+  /** The kerbs without their jags and the ground laid even: long work, in steps while the files come in. */
+  private *levelled(t: Tile, f: NearFiles): Steps<void> {
+    const { host, manifest: m } = this;
+    if (isOn('realPavements') && f.road && f.kerbs.length) {
+      f.even = yield* EvenKerbs.making(f.kerbs, f.parking ?? [], t.data?.buildings ?? [], { x0: t.x0, z0: t.z0, size: m.tileSize, fixed: fixedBy(t.data) });
+      f.kerbs = f.even.kerbs;
+      yield;
+      f.road.solid = { ...f.road.solid, vertices: f.even.move(f.road.solid.vertices) };
+      yield;
+    }
+    if (isOn('levelStreets') && f.road && t.data && !streetEdit(t.id)) {
+      f.levels = yield* Levels.making({ x0: t.x0, z0: t.z0, size: m.tileSize, heights: f.heights.heights, roads: t.data.roads, kerbs: f.kerbs, still: host.openings?.all ?? [] });
+      f.heights = { ...f.heights, heights: f.levels.heights };
+      yield;
+      f.road.solid = { ...f.road.solid, vertices: f.levels.lift(f.road.solid.vertices) };
+      yield;
+    }
+    f.ready = true;
+  }
+
   /** The files of a tile are there: its ground is exact and solid from now on. */
   private come(t: Tile, f: NearFiles): void {
     const { host, sink, manifest: m } = this;
-    if (isOn('realPavements') && f.road && f.kerbs.length) {
-      f.even = new EvenKerbs(f.kerbs, f.parking ?? [], t.data?.buildings ?? [], { x0: t.x0, z0: t.z0, size: m.tileSize, fixed: fixedBy(t.data) });
-      f.kerbs = f.even.kerbs;
-      f.road.solid = { ...f.road.solid, vertices: f.even.move(f.road.solid.vertices) };
-    }
-    if (isOn('levelStreets') && f.road && t.data && !streetEdit(t.id)) {
-      f.levels = new Levels({ x0: t.x0, z0: t.z0, size: m.tileSize, heights: f.heights.heights, roads: t.data.roads, kerbs: f.kerbs, still: host.openings?.all ?? [] });
-      f.heights = { ...f.heights, heights: f.levels.heights };
-      f.road.solid = { ...f.road.solid, vertices: f.levels.lift(f.road.solid.vertices) };
-    }
+    if (!f.ready) atOnce(this.levelled(t, f));
     // bus shelters have a model of their own: their building goes, also as a solid
     const rings = this.goneIn(t);
     if (f.walls && rings.length) f.walls.indices = cutOutlines(f.walls.vertices, f.walls.indices, rings);
@@ -1421,6 +1433,9 @@ export class TileStream {
   /** The solids in slices; `secure` may finish the rest in between. */
   private async makeSolid(t: Tile): Promise<void> {
     if (t.solid) return;
+    // with the neighbours read, or the plants at the edge ask for their ground and everything waits for the files
+    if (!t.jobs && !t.things) await this.stock(t);
+    if (t.solid) return; // `secure` was faster
     for (const job of this.solidJobs(t)) {
       job();
       await breathe();

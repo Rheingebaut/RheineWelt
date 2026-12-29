@@ -4,13 +4,17 @@
 // are drawn in the square's bridges.glb; their solid is made here (guard.ts). Noise walls and gantries are in bridges.glb and buildings_col.bin.
 import * as THREE from 'three';
 import type { ObjectCollision } from '../../core/types';
-import { InstanceLayer, type LayerItem, type LayerModel } from '../dressing/layer';
+import { warmLater } from '../../core/warm';
+import { InstanceLayer, examplesOf, type LayerItem, type LayerModel } from '../dressing/layer';
 import { fittings, loadSignKit, signKit, type Outline } from '../dressing/sign-kit';
 import { boardModels, plateModel, postModels } from '../dressing/sign-layer';
 import { MotorwayDisplays, type DisplayGantry, type LitArrow } from './displays';
 import { guardMesh, type GuardLine, type Raised } from './guard';
 import { delineator, railPost } from './posts';
 import { OWN_PICTURE, signWords } from './words';
+
+/** Where in the picture a board's face lies, for each copy. */
+const RECT = { name: 'iRect', size: 4 };
 
 export interface RoadsideEntry {
   path: string;
@@ -112,8 +116,17 @@ export class Roadside {
   constructor(private base: string, readonly entry: RoadsideEntry, private night: { value: number }, private anisotropy: number) {
     this.group.name = 'motorway roadside';
     this.tiles = new Set(entry.tiles);
-    this.posts = new InstanceLayer('motorway posts', new Map<string, LayerModel>([['rail', railPost()], ['left', delineator(false, night)], ['right', delineator(true, night)]]));
+    const posts = new Map<string, LayerModel>([['rail', railPost()], ['left', delineator(false, night)], ['right', delineator(true, night)]]);
+    this.posts = new InstanceLayer('motorway posts', posts);
     this.group.add(this.posts.group, this.masts.group, this.displays.group);
+    // the first square of a motorway may come at full speed: its shaders are there by then
+    warmLater('motorway roadside', async () => {
+      await loadSignKit();
+      const plain = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1);
+      plain.colorSpace = THREE.SRGBColorSpace;
+      plain.needsUpdate = true;
+      return [...examplesOf(posts.values()), ...examplesOf(postModels().values()), ...examplesOf(boardModels(plain, night).models.values(), RECT), ...this.displays.examples()];
+    });
   }
 
   has(id: string): boolean {
@@ -222,7 +235,7 @@ export class Roadside {
         map.colorSpace = THREE.SRGBColorSpace;
         map.anisotropy = this.anisotropy;
         const look = boardModels(map, this.night);
-        const layer = new InstanceLayer(`motorway boards ${file}`, look.models, { name: 'iRect', size: 4 });
+        const layer = new InstanceLayer(`motorway boards ${file}`, look.models, RECT);
         this.group.add(layer.group);
         const made: Picture = { layer, map, users: new Set(), free: () => (layer.dispose(), look.free(), map.dispose()) };
         this.ready.set(file, made);
