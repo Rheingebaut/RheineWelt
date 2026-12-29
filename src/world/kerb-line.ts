@@ -7,6 +7,7 @@
 // Works on one tile: near its border the line stays, because the neighbour must meet it there. Pure.
 import type { KerbLine, ParkingRow } from '../core/types';
 import { RingIndex, pushTo } from './lines';
+import { atOnce, type Steps } from './tiles/pace';
 
 const STEP = 0.25;
 const DEG = 180 / Math.PI;
@@ -105,7 +106,7 @@ const toLine = (x: number, z: number, line: readonly number[]): number => {
 };
 
 export class EvenKerbs {
-  readonly kerbs: KerbLine[];
+  kerbs: KerbLine[] = [];
   readonly judged: Judged[] = [];
   /** Kerbs with bends that were drawn round. */
   rounded = 0;
@@ -114,7 +115,10 @@ export class EvenKerbs {
   private houses: RingIndex;
   private held = new Map<number, { line: readonly number[]; by: number }[]>();
 
-  constructor(kerbs: readonly KerbLine[], parking: readonly ParkingRow[], buildings: readonly { ring: number[] }[], private tile: KerbTile) {
+  constructor(kerbs: readonly KerbLine[], parking: readonly ParkingRow[], buildings: readonly { ring: number[] }[], tile: KerbTile);
+  /** Only for `making`. */
+  constructor(kerbs: null, parking: readonly ParkingRow[], buildings: readonly { ring: number[] }[], tile: KerbTile);
+  constructor(kerbs: readonly KerbLine[] | null, parking: readonly ParkingRow[], buildings: readonly { ring: number[] }[], private tile: KerbTile) {
     this.houses = new RingIndex(buildings.map((b) => b.ring));
     const bays = parking.filter((p) => p.kind === 'bay');
     // pieces of the lines that hold a kerb, by the cells they reach into
@@ -127,8 +131,24 @@ export class EvenKerbs {
         }
       }
     }
+    if (kerbs) atOnce(this.evening(kerbs, bays));
+  }
+
+  /** The same as the constructor, in steps. */
+  static *making(kerbs: readonly KerbLine[], parking: readonly ParkingRow[], buildings: readonly { ring: number[] }[], tile: KerbTile): Steps<EvenKerbs> {
+    const e = new EvenKerbs(null, parking, buildings, tile);
+    yield;
+    yield* e.evening(kerbs, parking.filter((p) => p.kind === 'bay'));
+    return e;
+  }
+
+  private *evening(kerbs: readonly KerbLine[], bays: readonly ParkingRow[]): Steps<void> {
     const made = new Map<KerbLine, KerbLine>();
-    for (const c of this.chains(kerbs)) this.whole(c, bays).forEach((k, i) => made.set(c[i]!, k));
+    const chains = this.chains(kerbs);
+    for (const c of chains) {
+      yield;
+      (yield* this.whole(c, bays)).forEach((k, i) => made.set(c[i]!, k));
+    }
     this.kerbs = kerbs.map((k) => made.get(k)!);
   }
 
@@ -212,7 +232,7 @@ export class EvenKerbs {
   }
 
   /** A chain evened as one line, and cut again where its pieces met. */
-  private whole(chain: readonly KerbLine[], bays: readonly ParkingRow[]): KerbLine[] {
+  private *whole(chain: readonly KerbLine[], bays: readonly ParkingRow[]): Steps<KerbLine[]> {
     if (chain.length === 1) return [this.even(chain[0]!, bays)];
     const all: KerbLine = { ...chain[0]!, line: [], top: [], depth: [], drops: [] };
     const [joints, banks]: [number[], [number, number][]] = [[0], []];
@@ -231,6 +251,7 @@ export class EvenKerbs {
     const why = all.drops.length;
     // the places of the joints go along as lowered stretches without a length
     const made = this.even({ ...all, behind: 'pavement', drops: [...all.drops, ...marks.map((s): KerbLine['drops'][number] => [s, s, 'corner'])] }, bays, banks);
+    yield;
     const at = lengths(made.line);
     const cuts = [0, ...made.drops.slice(why).map((d) => d[0]), at[at.length - 1]!];
     const drops = made.drops.slice(0, why);

@@ -36,6 +36,26 @@ export function breathe(): Promise<void> | undefined {
   return next();
 }
 
+/** Work in small steps with a result: for `paced` where a picture waits, for `atOnce` elsewhere. */
+export type Steps<T> = Generator<void, T, void>;
+
+/** Goes through the steps and lets pictures through in between. */
+export async function paced<T>(steps: Steps<T>): Promise<T> {
+  for (;;) {
+    const s = steps.next();
+    if (s.done) return s.value;
+    const wait = breathe();
+    if (wait) await wait;
+  }
+}
+
+export function atOnce<T>(steps: Steps<T>): T {
+  for (;;) {
+    const s = steps.next();
+    if (s.done) return s.value;
+  }
+}
+
 /** Goes on with the next picture (at once behind the progress bar). */
 export function nextPicture(): Promise<void> | undefined {
   return streaming ? next() : undefined;
