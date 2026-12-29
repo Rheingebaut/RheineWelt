@@ -70,7 +70,7 @@ def courses(y0, y1, halves, step, tone, high=.44, gap=.022, facet=0):
     facet: a cell breaks at every so many halves (round walls)."""
     n = max(1, int(round((y1 - y0) / high)))
     h = (y1 - y0) / n
-    out, joint = [], shade(LIGHT, .81)
+    out, joint, lap = [], shade(LIGHT, .81), .1  # joints reach 2 mm under the stones, or single pixels of the dark inside show through
     for i in range(n):
         for a in range(-(i % 2), halves, 2):
             u, v, c = max(a, 0), min(a + 2, halves), tone(i, a // 2 % HALF, n)
@@ -78,9 +78,9 @@ def courses(y0, y1, halves, step, tone, high=.44, gap=.022, facet=0):
             for p, q in zip(cuts, cuts[1:]):
                 out.append((p * step + gap * (p == a), q * step, y0 + i * h + .024, y0 + (i + 1) * h, c))
                 if p == a:
-                    out.append((p * step, p * step + gap, y0 + i * h + .024, y0 + (i + 1) * h, joint))
+                    out.append((max(0, p * step - gap * lap), p * step + gap * (1 + lap), y0 + i * h + .024, y0 + (i + 1) * h, joint))
         for p in range(0, halves, facet or halves):
-            out.append((p * step, (p + (facet or halves)) * step, y0 + i * h, y0 + i * h + .024, joint))
+            out.append((p * step, (p + (facet or halves)) * step, y0 + i * h - .002, y0 + i * h + .026, joint))
     return out
 
 
