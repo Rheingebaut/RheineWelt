@@ -181,7 +181,7 @@ let during = 'start';
 const firstIn = {}; // the leg in which a message came first
 const note = (t) => (firstIn[t] ??= during, notes.set(t, (notes.get(t) ?? 0) + 1));
 const shot = (what) => process.env.SHOTS && page.screenshot({ path: `${process.env.SHOTS}/passed-${name}-${what}.png` });
-page.on('pageerror', (e) => note(`page error: ${e.message}`));
+page.on('pageerror', (e) => note(`page error: ${e.message} ${(e.stack ?? '').split('\n').slice(1, 4).map((l) => l.trim().replace(/^at |https?:\/\/[^/]*/g, '')).join(' < ')}`));
 page.on('console', (m) => ['error', 'warning'].includes(m.type()) && note(`${m.type()}: ${m.text().slice(0, 200)}`));
 const files = [];
 const tileIn = (url) => /(?:^|\/)(-?\d+_-?\d+)(?=[./]|$)/.exec(new URL(url).pathname)?.[1] ?? null;

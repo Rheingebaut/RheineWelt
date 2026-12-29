@@ -121,6 +121,7 @@ async function read(base: string, m: Manifest, t: Manifest['tiles'][number], fen
     const streets = tidy && file && edged ? Promise.all([file, edged, mapped]).then((all) => stillNeeded(t.id).then(() => all)).then(([f, e, map]) => mended({ file: f, hide: new Uint8Array((m.tileSize / 2) ** 2 / 4) }, e.kerbs, map.buildings, { x0: t.x0, z0: t.z0, size: m.tileSize }, { roads: map.roads, areas: map.areas ?? [], buildings: map.buildings, pois: map.pois }).file) : file;
     // the same reasons for laid ground as in the picture (tiles/worker.ts)
     const why = tidy && gardens ? Promise.all([mapped, streets]).then(([map, made]): Reasons => ({ x0: t.x0, z0: t.z0, streets: made, areas: map.areas ?? [], buildings: map.buildings, roads: map.roads, pois: map.pois })) : null;
+    for (const p of [streets, why]) p?.catch(() => undefined); // told where they are awaited, which may be later
     // a tile whose houses or classes are missing has gardens without them
     const yards = gardens
       ? Promise.all([

@@ -363,11 +363,17 @@ export class Dressing {
     this.planner?.leave(this.planner.open().filter(passed));
   }
 
+  private inTime(plan: Promise<TilePart>): Promise<TilePart> {
+    return new Promise((yes, no) => {
+      const timer = setTimeout(() => no(new Error('not planned in time')), PLAN_WAIT);
+      void plan.then(yes, no).finally(() => clearTimeout(timer));
+    });
+  }
+
   /** Waits for the plan of a tile; null (with a warning) when it could not be made: the tile then has bare streets. Null too when it is given up (`signal`). */
   async ready(id: string, signal?: AbortSignal): Promise<TilePart | null> {
     try {
-      const late = new Promise<never>((_, no) => setTimeout(() => no(new Error('not planned in time')), PLAN_WAIT));
-      const p = this.parts!.get(id) ?? withoutCleared(await until(Promise.race([this.planner!.get(id), late]), signal));
+      const p = this.parts!.get(id) ?? withoutCleared(await until(this.inTime(this.planner!.get(id)), signal));
       this.parts!.set(id, p);
       this.noteSigns(p.objects);
       return p;
