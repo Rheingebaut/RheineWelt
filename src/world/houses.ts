@@ -17,10 +17,11 @@ import { kitDepth, shadeBelow, wallDepth } from './house-depth/look';
 import { depthKit } from './house-depth/parts';
 import { dressFronts, onTheList, type FrontData } from './fronts';
 import { kitPictures, loadFronts, wallLayers } from './fronts/look';
-import { calmHouses, type Around } from './house-families';
+import { calmFar, calmHouses, type Around } from './house-families';
 import { LAYER_DETAIL } from './look';
 import { farCaster, meshesOf, wallMaterial, type WallLook } from './meshes';
 import type { Passages } from './passages';
+import { lightBook } from './streets';
 import { surfaceClock } from './surfaces';
 import { breathe } from './tiles/pace';
 
@@ -334,45 +335,48 @@ export class Houses {
     this.boxShadows = finer.size > 0;
   }
 
-  /** `buildings`: the outlines of the tile's houses; without them the fronts stay as they were baked. `roads`: for the fronts that go by the street.
+  /** `light`: the simple houses only (src/world/tiles/level.ts); their chunks go by `lightBook`.
+   *  `buildings`: the outlines of the tile's houses; without them the fronts stay as they were baked. `roads`: for the fronts that go by the street.
    *  `round`: buildings of the tiles beside and the streets here and there, for the colours of the rows; without it the houses keep the baked ones. */
   private files = new Map<string, ReturnType<Houses['read']>>();
 
   /** Asks for the files of a tile ahead of `loadTile`, which then finds them on their way. */
-  ahead(id: string): void {
-    if (this.files.has(id)) return;
-    const p = this.read(id);
-    p.catch(() => this.files.delete(id)); // told to `loadTile`, which asks again
-    this.files.set(id, p);
+  ahead(id: string, light = false): void {
+    const book = light ? lightBook(id) : id;
+    if (this.files.has(book)) return;
+    const p = this.read(id, light);
+    p.catch(() => this.files.delete(book)); // told to `loadTile`, which asks again
+    this.files.set(book, p);
   }
 
   /** Lets go of what was asked for ahead and is not wanted any more. */
   keepAhead(wanted: ReadonlySet<string>): void {
-    for (const id of this.files.keys()) if (!wanted.has(id)) this.files.delete(id);
+    for (const book of this.files.keys()) if (!wanted.has(book.split(' ')[0]!)) this.files.delete(book);
   }
 
-  private read(id: string) {
+  private read(id: string, light: boolean) {
     const dir = `${this.base}/${id}`;
     return Promise.all([
       fetch(`${dir}/index.json`).then((r) => r.json() as Promise<Index>),
-      this.loader.loadAsync(`${dir}/near.glb`), this.loader.loadAsync(`${dir}/far.glb`),
-      fetch(`${dir}/instances.bin`).then((r) => r.arrayBuffer()),
+      light ? null : this.loader.loadAsync(`${dir}/near.glb`), this.loader.loadAsync(`${dir}/far.glb`),
+      light ? null : fetch(`${dir}/instances.bin`).then((r) => r.arrayBuffer()),
     ]);
   }
 
-  async loadTile(id: string, buildings?: readonly { id: string; fn: string; h: number; ring: number[] }[], roads: FrontData['roads'] = [], round?: Omit<Around, 'own'>): Promise<void> {
-    this.ahead(id);
-    const files = this.files.get(id)!;
-    this.files.delete(id); // the geometry goes into the scene: it is read once
+  async loadTile(id: string, buildings?: readonly { id: string; fn: string; h: number; ring: number[] }[], roads: FrontData['roads'] = [], round?: Omit<Around, 'own'>, light = false): Promise<void> {
+    this.ahead(id, light);
+    const book = light ? lightBook(id) : id;
+    const files = this.files.get(book)!;
+    this.files.delete(book); // the geometry goes into the scene: it is read once
     const [index, near, far, bin] = await files;
     const map = new Map<string, Chunk>();
     for (const [c, info] of Object.entries(index.chunks)) {
       if (!info.box) continue;
       const [lo, hi] = info.box.map((v) => new THREE.Vector3(v[0], v[1], v[2]));
       const box = new THREE.Box3(lo, hi);
-      this.triangles += info.nearTris + info.instTris;
-      const ch: Chunk = { id: `${id}/${c}`, box, near: new THREE.Group(), far: new THREE.Group() };
-      for (const [part, start, count] of info.parts) {
+      if (bin) this.triangles += info.nearTris + info.instTris;
+      const ch: Chunk = { id: `${book}/${c}`, box, near: new THREE.Group(), far: new THREE.Group() };
+      if (bin) for (const [part, start, count] of info.parts) {
         await breathe();
         ch.near.add(this.instances(part, new DataView(bin), start, count, index.recordBytes, box));
       }
@@ -381,7 +385,7 @@ export class Houses {
       (this.into ?? this.group).add(ch.near, ch.far);
     }
     for (const [gltf, level] of [[near, 'near'], [far, 'far']] as const) {
-      for (const o of [...gltf.scene.children] as THREE.Mesh[]) {
+      for (const o of [...(gltf?.scene.children ?? [])] as THREE.Mesh[]) {
         const [c, mat] = o.name.split('_') as [string, string];
         const material = this.mats[mat];
         const chunk = map.get(c);
@@ -404,6 +408,10 @@ export class Houses {
           (this.into ?? this.casters).add(caster);
         }
       }
+    }
+    if (light) {
+      if (isOn('houseFamilies')) await calmFar([...map.values()].flatMap((c) => c.far.children as THREE.Mesh[]));
+      return;
     }
     // first: what follows reads the colours of the walls
     if (buildings && round && isOn('houseFamilies')) await calmHouses([...map.values()], { own: buildings, ...round });
@@ -497,7 +505,7 @@ export class Houses {
   /** The far level everywhere for a moment (the picture in a mirror), and back. */
   simple(on: boolean): void {
     for (const c of this.chunks) {
-      if (on === c.near.visible) c.swapped = on;
+      if (c.near.children.length && on === c.near.visible) c.swapped = on;
       if (!c.swapped) continue;
       c.near.visible = !on;
       c.far.visible = on;
@@ -589,7 +597,7 @@ export class Houses {
   update(eye: THREE.Vector3, near = 220): void {
     setEvening(this.night.value);
     for (const c of this.chunks) {
-      c.near.visible = c.box.distanceToPoint(eye) < near;
+      c.near.visible = c.near.children.length > 0 && c.box.distanceToPoint(eye) < near; // a light tile has the simple ones only
       c.far.visible = !c.near.visible;
     }
   }

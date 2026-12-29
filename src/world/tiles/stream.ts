@@ -15,6 +15,9 @@
 // far view steps back. Dropping goes the other way round. If somebody gets to a tile before its
 // solids do, `secure` makes them at once: a long picture, but never a missing wall.
 //
+// At speed and far away a tile comes in light (level.ts): baked streets and simple houses. It is `in` like any other;
+// `raise` builds the full streets, houses and the street kit beside the light ones and changes them over in one picture.
+//
 // In the air (rules.ts, `flightOf`): high and fast, the far view is enough and nothing comes in. Lower than
 // 90 m, or there within 12 s of sinking, the squares below and 8 s ahead get their solids first, in slices.
 import { otherCanopies } from '../carports/choose';
@@ -54,7 +57,7 @@ import { cutGeometry, cutTriangles, type Openings } from '../openings';
 import type { RaisedGround } from '../raised';
 import { RoadNetwork } from '../roads';
 import { Obstacles } from '../routing/obstacles';
-import { Streets, shoreGeometry } from '../streets';
+import { Streets, lightBook, shoreGeometry } from '../streets';
 import { SURFACE_CLASSES, loadGroundKit, makePhotoMaterial, makeWallMaterial, type GroundKit } from '../surfaces';
 import { loadVegetation, Vegetation } from '../vegetation';
 import type { VegetationManifest } from '../vegetation/pick-tree';
@@ -63,6 +66,7 @@ import type { CollisionSink, WorldStats } from '../world';
 import { TileColours } from './colours';
 import { NearStore, readSolids, type NearFiles } from './near';
 import { Course, FAR_HOLD, type Kept } from './course';
+import { NEAR as FULL_WITHIN, givesUp, isFast, levelOf, loadsFirst, nextToRaise, type Seen } from './level';
 import { guardMesh, type SlideTile } from '../motorway/guard';
 import { Roadside } from '../motorway/roadside';
 import { Graffiti } from '../motorway/graffiti';
@@ -134,6 +138,13 @@ interface Floor {
   farm: { places: Parameters<typeof makePhotoMaterial>[1]['fields'] } | null;
 }
 
+/** What of a tile in the picture stands only until it is raised, and what raising it needs. */
+interface Light {
+  part: THREE.Group;
+  pictures: PictureAnswer;
+  material: THREE.Material;
+}
+
 interface Tile {
   t: Entry;
   id: string;
@@ -166,6 +177,8 @@ interface Tile {
   /** After a failure it is not asked for before this (`performance.now()`). */
   retryAt: number;
   root: THREE.Group | null;
+  /** It came in light and was not raised yet (switch `lightTiles`). */
+  light: Light | null;
   /** Its ground alone, shown until the whole tile is (switch `groundFirst`), and what it was made from. */
   floor: Floor | null;
   /** The ground being laid right now. */
@@ -181,8 +194,11 @@ interface Tile {
 export interface StreamStats {
   loaded: string[];
   solid: string[];
+  /** The tile that is built or raised right now. */
   coming: string | null;
   going: string | null;
+  /** Those of `loaded` that are light. */
+  light: string[];
   /** Tiles wanted here that are not in yet. */
   missing: number;
   /** Tiles that are too far away and not gone yet. */
@@ -205,6 +221,9 @@ export interface TileTimes {
   asked: number;
   begun: number;
   steps: [string, number][];
+  /** It came in light, or this is how a light tile was raised. */
+  light?: boolean;
+  raised?: boolean;
 }
 
 /** How far round a body the solids must be there. */
@@ -246,6 +265,10 @@ const SETTLING = 60_000;
 const SETTLE = 30;
 /** So many tiles ask for their small files at the same time at the start. */
 const AT_ONCE = 12;
+/** Ends the raising of a tile that is given up; not an error. */
+const GIVEN_UP = Symbol('given up');
+/** Metres round somebody that a post or a parked car keeps clear when a tile gets its street kit around him, besides its own size. */
+const CLEAR = 1.2;
 /** Heights of so many far tiles are kept for the next question. */
 const GLIMPSES = 8;
 /** Ground nearer than this (metres on his way) comes before the houses and kerbs of the tile being built. */
@@ -324,6 +347,10 @@ export class TileStream {
   private standby = new Set<string>();
   private shownNumbers = new Set<number>();
   private coming: Tile | null = null;
+  /** The light tile that gets its details, and what decides whether that goes on. */
+  private raising: Tile | null = null;
+  private seen: Seen = { who: [], fast: false, near: FULL_WITHIN.medium };
+  private toCome: readonly Tile[] = [];
   private going: Tile | null = null;
   private running = false;
   private lastLook = 0;
@@ -566,6 +593,7 @@ export class TileStream {
     host.stats.tiles = m.tiles.length;
     host.events.on('quality.changed', (q) => {
       this.reach = { ...REACHES[q.level] };
+      this.seen.near = FULL_WITHIN[q.level];
       this.half = q.level === 'low';
     });
     setStreaming(true);
@@ -604,7 +632,7 @@ export class TileStream {
     const tile: Tile = {
       t, id: t.id, x0: t.x0, z0: t.z0, ix, iz, n, data: await data, asked: null,
       things: null, props: [],
-      jobs: null, solid: false, dressed: false, whole: false, planted: false, grown: false, state: 'out', failed: 0, retryAt: 0, floor: null, laying: null, root: null, furniture: null, photo: null, surface: null, colours: null, painted: null,
+      jobs: null, solid: false, dressed: false, whole: false, planted: false, grown: false, state: 'out', failed: 0, retryAt: 0, floor: null, light: null, laying: null, root: null, furniture: null, photo: null, surface: null, colours: null, painted: null,
     };
     progress(this.smallBytes(t), 'Karte');
     return tile;
@@ -795,6 +823,11 @@ export class TileStream {
     return !!t && t.solid && t.state === 'in';
   }
 
+  /** The same with all its details: a light tile has the simple houses only. */
+  isFull(x: number, z: number): boolean {
+    return this.isLoaded(x, z) && !this.at(x, z)!.light;
+  }
+
   /** Told when the files of a tile are read, a ring ahead of its solids, and when they are forgotten. */
   readonly onKnown: ((id: string) => void)[] = [];
   readonly onGone: ((id: string) => void)[] = [];
@@ -874,7 +907,7 @@ export class TileStream {
   }
 
   stats(): StreamStats {
-    return { loaded: [...this.shown], solid: this.tiles.filter((t) => t.solid).map((t) => t.id), coming: this.coming?.id ?? null, going: this.going?.id ?? null, missing: this.missing, leaving: this.leaving, known: this.near.ids().length, ...this.counts };
+    return { loaded: [...this.shown], solid: this.tiles.filter((t) => t.solid).map((t) => t.id), coming: (this.coming ?? this.raising)?.id ?? null, going: this.going?.id ?? null, light: this.tiles.filter((t) => t.light).map((t) => t.id), missing: this.missing, leaving: this.leaving, known: this.near.ids().length, ...this.counts };
   }
 
   // ── once per picture ───────────────────────────────────────────────────────────────
@@ -920,7 +953,13 @@ export class TileStream {
     const wanted = new Set(load.map((t) => t.id));
     for (const id of this.askedAt.keys()) if (!wanted.has(id)) this.askedAt.delete(id);
     for (const id of wanted) if (!this.askedAt.has(id)) this.askedAt.set(id, now);
-    if (!this.coming && load[0] && !afoot && !this.footed) void this.load(load[0]); // in the air the solids below go first
+    this.see(anchors, load);
+    const raise = this.toRaise(now);
+    if (!this.coming && !this.raising && !afoot && !this.footed) {
+      // in the air the solids below go first
+      if (raise && !loadsFirst(load, this.seen, this.held, this.size)) void this.raise(raise);
+      else if (load[0]) void this.load(load[0]);
+    }
     const pressing = !!load[0] && needed(load[0], anchors, this.size);
     // just after a quick start, while nobody is under way yet, the surroundings come in with most of each picture
     const settling = isOn('quickStart') && !!load[0] && now - this.begun < SETTLING && anchors.every((a) => Math.hypot(a.vx, a.vz) < 3);
@@ -932,11 +971,11 @@ export class TileStream {
     // the ground in the order he gets there, also of a square he leaves before all of it could stand
     if (isOn('groundFirst') && this.running && !afoot && !this.footed) this.layAhead(first.length || !this.course ? load : toLay(load, looking, this.reach, this.size), looking);
     const next = load.filter((t) => t !== this.coming).slice(0, 1); // the one after it is on its way meanwhile
-    const read = new Set([this.coming, ...next].flatMap((t) => (t ? [t.id] : [])));
+    const read = new Set([this.coming, this.raising, ...next].flatMap((t) => (t ? [t.id] : [])));
     this.houses?.keepAhead(read);
     this.bridges?.keepAhead(read);
     for (const t of next) this.ahead(t);
-    const away = quiet && !rolls ? [] : toDrop(this.tiles, anchors, new Set(this.tiles.filter((t) => t.state === 'in' && !this.held.has(t.id)).map((t) => t.id)), this.reach, this.size);
+    const away = quiet && !rolls ? [] : toDrop(this.tiles, anchors, new Set(this.tiles.filter((t) => t.state === 'in' && t !== this.raising && !this.held.has(t.id)).map((t) => t.id)), this.reach, this.size);
     this.leaving = away.length + (this.going ? 1 : 0);
     tidyMore(this.going && this.wanted(this.going) ? HE_IS_BACK : Math.min(4, this.leaving));
     if (!this.going && (!quiet || rolls)) {
@@ -950,7 +989,7 @@ export class TileStream {
     const beside = new Set([...this.held].flatMap((id) => neighbourhood(this.tiles, this.byId.get(id)!, this.size).map((t) => t.id)));
     const ring = [...new Set([...this.held, ...toLoad(this.tiles, looking, NOTHING, { load: this.way ? near : near + this.size, drop }, this.size).map((t) => t.id), ...beside])];
     // a square on its way asks its neighbours for their heights to the end, also when he has jumped away meanwhile
-    const busy = new Set([this.coming, this.footed].flatMap((t) => (t ? neighbourhood(this.tiles, t, this.size).map((o) => o.id) : [])));
+    const busy = new Set([this.coming, this.raising, this.footed].flatMap((t) => (t ? neighbourhood(this.tiles, t, this.size).map((o) => o.id) : [])));
     const within = (more: number) => (id: string): boolean => {
       const t = this.byId.get(id)!;
       return t.state !== 'out' || t.solid || reading.has(id) || busy.has(id) || this.awaited(id) || anchors.some((a) => gap(t, a.x, a.z, this.size) < drop + more);
@@ -965,6 +1004,31 @@ export class TileStream {
       this.dressing?.keep(within(2 * this.size));
     }
     if (!settled && !this.markBusy && now - this.begun > 800) void this.landmarkLevels(anchors);
+  }
+
+  /** Who looks, and how fast he is: what light and full tiles go by. */
+  private see(anchors: readonly Anchor[], load: readonly Tile[]): void {
+    const him = anchors[0]!;
+    const { air, seen } = this;
+    const speed = Math.max(Math.hypot(him.vx, him.vz), Math.hypot(air.vx, air.vz));
+    this.seen = { near: seen.near, fast: isFast(speed, seen.fast), who: [him, { x: this.eye.x, z: this.eye.z, vx: air.vx, vz: air.vz }] };
+    this.toCome = load;
+  }
+
+  /** Light tiles that may be raised. */
+  private lights(): Tile[] {
+    return this.tiles.filter((t) => t.light && t.state === 'in' && t !== this.going);
+  }
+
+  private toRaise(now: number): Tile | null {
+    return nextToRaise(this.lights().filter((t) => t.retryAt <= now), this.seen, this.held, this.size);
+  }
+
+  /** Does a tile that is built now come in light? What a race holds is whole, unless it is held as he goes. */
+  private comesLight(t: Tile): boolean {
+    if (!isOn('lightTiles') || !this.running) return false;
+    if (this.held.has(t.id) && !(this.seen.fast && this.courses.some((c) => c.rolls))) return false;
+    return levelOf(t, this.seen, this.lights(), this.size) === 'light';
   }
 
   /** Where the eye is in the air, and how fast it goes. A jump is not a speed, and he may land from it at once. */
@@ -1052,7 +1116,7 @@ export class TileStream {
   }
 
   /** In the picture, all its solids too; or it cannot be loaded. */
-  private readonly there = (id: string): boolean => this.byId.get(id)!.state === 'in' || this.byId.get(id)!.failed > 2;
+  private readonly there = (id: string): boolean => (this.byId.get(id)!.state === 'in' && !this.byId.get(id)!.light) || this.byId.get(id)!.failed > 2;
 
   /** The tiles held for where everybody is now; `quiet`: somebody is on such a way, `settled`: and all of it is there. */
   private follow(anchors: readonly Anchor[]): { quiet: boolean; rolls: boolean; settled: boolean } {
@@ -1182,7 +1246,7 @@ export class TileStream {
 
   /** Asks for the large files of a tile at once, so that building it does not wait for one after another. */
   private ahead(t: Tile): void {
-    if (this.manifest.houses?.tiles.includes(t.id)) this.houses?.ahead(t.id);
+    if (this.manifest.houses?.tiles.includes(t.id)) this.houses?.ahead(t.id, this.comesLight(t));
     this.bridges?.ahead(t.id);
   }
 
@@ -1316,7 +1380,8 @@ export class TileStream {
 
   private async bring(t: Tile, pictures: Promise<PictureAnswer>): Promise<void> {
     t.state = 'coming';
-    const times: TileTimes = { id: t.id, asked: this.askedAt.get(t.id) ?? performance.now(), begun: performance.now(), steps: [] };
+    const light = this.comesLight(t);
+    const times: TileTimes = { id: t.id, asked: this.askedAt.get(t.id) ?? performance.now(), begun: performance.now(), steps: [], ...(light && { light }) };
     const stop = (): void => {
       if (this.givenUp === t) throw LEFT_BEHIND;
     };
@@ -1331,8 +1396,8 @@ export class TileStream {
       step('floor');
       times.drivable = this.laidAt.get(t.id)! - times.asked;
     }
-    const mending = this.streetsFor(t, t.floor ? Promise.resolve(t.floor.pictures) : pictures);
-    const planned = this.dressing?.ready(t.id);
+    const mending = light ? Promise.resolve(undefined) : this.streetsFor(t, t.floor ? Promise.resolve(t.floor.pictures) : pictures);
+    const planned = light ? null : this.dressing?.ready(t.id);
     this.roadside?.fetch(t.id)?.catch(() => undefined); // reported by `bring`
     const extras = Promise.all([this.weeds, this.graffiti].map((l) => l?.bring(t.id).catch((e: unknown) => console.warn(`world: no weeds or paint in ${t.id}`, e))));
     const slides = this.slides(t.id);
@@ -1359,8 +1424,8 @@ export class TileStream {
     const p = t.floor?.pictures ?? (await pictures);
     step('pictures');
     const { manifest: m, streets, bridges, houses, host } = this;
-    const files = this.near.now(t.id); // there since `stock`
     const { material } = t.floor ?? (await this.surfaceOf(t, p));
+    const files = this.near.now(t.id); // there since `stock`
     const photo = t.photo!;
 
     const root = new THREE.Group();
@@ -1369,20 +1434,18 @@ export class TileStream {
     root.matrixAutoUpdate = false;
     t.root = root;
     host.group.add(root); // look.ts makes new materials part of the light while they come in
+    // what gives way when the tile is raised lies in a group of its own
+    const part = light ? this.partOf(root, 'light') : root;
     const round = neighbourhood(this.tiles, t, m.tileSize);
     const ground = this.groundMesh(t, material);
     this.riverGround?.begin(t.id, ground);
     host.stats.groundTriangles += (m.samples - 1) ** 2 * 2;
     await breathe();
-    const openings = host.openings?.of(t.x0, t.z0, m.tileSize) ?? [];
     step('ground picture and mesh');
     if (streets && files.road) {
-      const shore = shoreGeometry(painted(ground, files.heights, t.data?.water ?? []), level.now ? (x, z) => level.now!.groundAt(x, z) ?? host.field.groundAt(x, z) : host.field.groundAt, { x0: t.x0, z0: t.z0, size: m.tileSize });
       const mended = await mending;
       step('streets mended');
-      streets.into = root;
-      await streets.loadTile({ stop, id: t.id, x0: t.x0, z0: t.z0, size: m.tileSize, photo, ground, hide: mended?.hide ?? files.road.hide, file: mended?.file, openings, rails: t.data?.rails ?? [], groundAt: this.roughAt, roads: t.data?.roads, levels: files.levels, even: files.even, drives: p.drives, laid: p.laid && laidIn(p.laid, t.x0, t.z0, m.tileSize), stops: { roads: t.data?.roads ?? [], areas: t.data?.areas ?? [], points: t.data?.points ?? [], trees: files.trees, buildings: t.data?.buildings ?? [], pois: t.data?.pois } }, shore ? [{ geometry: shore, kind: 'path_gravel_edge' }] : [], leaveOut(bridges?.edit(t.id) ?? null, streetEdit(t.id)), host.field.groundAt);
-      streets.into = null;
+      await this.layStreets(t, part, ground, p, mended, light, stop);
       this.vegetation?.layAgain({ x0: t.x0, z0: t.z0, x1: t.x0 + m.tileSize, z1: t.z0 + m.tileSize });
       await breathe();
     }
@@ -1398,7 +1461,7 @@ export class TileStream {
     if (water) root.add(water);
     const pieces = chunkGround(ground, t.x0, t.z0, m.tileSize);
     this.riverGround?.finish(t.id, ground, pieces, m.samples);
-    root.add(pieces);
+    part.add(pieces);
     await breathe();
     step('water and ground');
     if (bridges) {
@@ -1409,14 +1472,7 @@ export class TileStream {
     }
     step('bridges');
     if (houses && m.houses?.tiles.includes(t.id)) {
-      houses.into = root;
-      const round = neighbourhood(this.tiles, t, this.size);
-      await houses.loadTile(t.id, t.data?.buildings, t.data?.roads, { near: round.flatMap((o) => (o === t ? [] : (o.data?.buildings ?? []))), roads: round.flatMap((o) => o.data?.roads ?? []) });
-      houses.into = null;
-      const rings = [...this.goneIn(t), ...host.drawnElsewhere.filter((r) => r.some((v, i) => i % 2 === 0 && v >= t.x0 && v < t.x0 + this.size && r[i + 1]! >= t.z0 && r[i + 1]! < t.z0 + this.size))];
-      if (rings.length) {
-        await houses.cut(rings, (v, i) => cutOutlines(v, i, rings), (x, z) => rings.some((r) => insideRing(x, z, r)), t.id);
-      }
+      await this.buildHouses(t, houses, part, light);
     } else if ('buildings.glb' in t.t.files) {
       const b = await loadBuildings(await (await get(`${this.base}/tiles/${t.id}/buildings.glb`)).arrayBuffer(), photo, this.wallMaterial, bridges?.passages);
       for (const o of b.group.children as THREE.Mesh[]) if ((o.material as THREE.Material).name !== this.wallMaterial.name) (o.material as THREE.Material).userData.perTile = true;
@@ -1424,9 +1480,9 @@ export class TileStream {
       host.stats.buildingTriangles += b.triangles;
     }
     await breathe();
-    if ((await planned) && houses) await houses.cutCanopies(this.dressing!.carportRings(t.id), otherCanopies(t.data?.buildings ?? [], this.dressing!.carportRings(t.id)), insideRing, t.id);
+    if ((await planned) && houses) await this.cutCarports(t, houses);
     step('houses');
-    const yards = planBarriers({ runs: this.dressing?.gardensIn(t.id)?.runs ?? [], pieces: [] }, this.over(t, host.standAt), this.open);
+    const yards = this.yardsOf(light ? null : t);
     if (things.fences || yards.panels.length) {
       const layer = await drawBarriers([...(things.fences ? [things.fences] : []), yards], dataUrl('/textures/buildings'), this.anisotropy);
       root.add(layer.group);
@@ -1456,7 +1512,7 @@ export class TileStream {
     t.whole = true;
     for (const f of this.onSolid) f({ x0: t.x0, x1: t.x0 + this.size, z0: t.z0, z1: t.z0 + this.size });
     // a carriageway is drawn a little above the ground
-    await this.dressing?.bring(t.id, (x, z) => (streets?.covers(x, z) && host.raised.topAt(x, z) === null ? 0.025 : 0));
+    if (!light) await this.dressing?.bring(t.id, this.lift);
     step('kit drawn');
     await this.warm(root);
     await nextPicture();
@@ -1465,8 +1521,9 @@ export class TileStream {
     t.state = 'in';
     t.things = null;
     root.visible = true;
+    t.light = light ? { part, pictures: p, material } : null;
     this.unlay(t);
-    this.dressing?.reveal(t.id);
+    if (!light) this.dressing?.reveal(t.id);
     this.roadside?.reveal(t.id);
     this.weeds?.reveal(t.id);
     this.graffiti?.reveal(t.id);
@@ -1474,6 +1531,136 @@ export class TileStream {
     if (t.colours && this.colours.free(t.ix, t.iz)) this.colours.put(t.ix, t.iz, t.colours);
     this.shown.add(t.id);
     this.changed();
+  }
+
+  private partOf(root: THREE.Group, name: string): THREE.Group {
+    const part = new THREE.Group();
+    part.name = `${root.name} ${name}`;
+    part.matrixAutoUpdate = false;
+    root.add(part);
+    return part;
+  }
+
+  /** A carriageway is drawn a little above the ground. */
+  private readonly lift = (x: number, z: number): number => (this.streets?.covers(x, z) && this.host.raised.topAt(x, z) === null ? 0.025 : 0);
+
+  /** The streets of a tile into `into`; they take what they cover out of `ground`. */
+  private async layStreets(t: Tile, into: THREE.Group, ground: THREE.Mesh, p: PictureAnswer, mended: PictureAnswer['streets'], light: boolean, stop?: () => void): Promise<void> {
+    const { manifest: m, host, bridges } = this;
+    const streets = this.streets!;
+    const files = this.near.now(t.id);
+    const shore = shoreGeometry(painted(ground, files.heights, t.data?.water ?? []), level.now ? (x, z) => level.now!.groundAt(x, z) ?? host.field.groundAt(x, z) : host.field.groundAt, { x0: t.x0, z0: t.z0, size: m.tileSize });
+    const openings = host.openings?.of(t.x0, t.z0, m.tileSize) ?? [];
+    streets.into = into;
+    await streets.loadTile({ id: t.id, light, stop, x0: t.x0, z0: t.z0, size: m.tileSize, photo: t.photo!, ground, hide: mended?.hide ?? files.road!.hide, file: mended?.file, openings, rails: t.data?.rails ?? [], groundAt: this.roughAt, roads: t.data?.roads, levels: files.levels, even: files.even, drives: p.drives, laid: p.laid && laidIn(p.laid, t.x0, t.z0, m.tileSize), stops: { roads: t.data?.roads ?? [], areas: t.data?.areas ?? [], points: t.data?.points ?? [], trees: files.trees, buildings: t.data?.buildings ?? [], pois: t.data?.pois } }, shore ? [{ geometry: shore, kind: 'path_gravel_edge' }] : [], leaveOut(bridges?.edit(t.id) ?? null, streetEdit(t.id)), host.field.groundAt);
+    streets.into = null;
+  }
+
+  private async buildHouses(t: Tile, houses: Houses, into: THREE.Group, light: boolean): Promise<void> {
+    houses.into = into;
+    const round = neighbourhood(this.tiles, t, this.size);
+    await houses.loadTile(t.id, t.data?.buildings, t.data?.roads, { near: round.flatMap((o) => (o === t ? [] : (o.data?.buildings ?? []))), roads: round.flatMap((o) => o.data?.roads ?? []) }, light);
+    houses.into = null;
+    const rings = [...this.goneIn(t), ...this.host.drawnElsewhere.filter((r) => r.some((v, i) => i % 2 === 0 && v >= t.x0 && v < t.x0 + this.size && r[i + 1]! >= t.z0 && r[i + 1]! < t.z0 + this.size))];
+    if (rings.length) await houses.cut(rings, (v, i) => cutOutlines(v, i, rings), (x, z) => rings.some((r) => insideRing(x, z, r)), light ? lightBook(t.id) : t.id);
+  }
+
+  /** Where the street kit has a carport, the plain roof on posts goes. */
+  private cutCarports(t: Tile, houses: Houses): Promise<void> {
+    const rings = this.dressing!.carportRings(t.id);
+    return houses.cutCanopies(rings, otherCanopies(t.data?.buildings ?? [], rings), insideRing, t.id);
+  }
+
+  /** The fences of the gardens that the street kit invents; null = none. */
+  private yardsOf(t: Tile | null): ReturnType<typeof planBarriers> {
+    return planBarriers({ runs: (t && this.dressing?.gardensIn(t.id)?.runs) ?? [], pieces: [] }, t ? this.over(t, this.host.standAt) : this.host.standAt, this.open);
+  }
+
+  /** A light tile gets its details: built beside the light parts, unseen, and changed over in one picture. */
+  private async raise(t: Tile): Promise<void> {
+    this.raising = t;
+    const { part, pictures: p, material } = t.light!;
+    const { manifest: m, streets, houses } = this;
+    const times: TileTimes = { id: t.id, asked: performance.now(), begun: performance.now(), steps: [], raised: true };
+    if (this.times.push(times) > 100) this.times.shift();
+    const stop = (): void => {
+      if (givesUp(t, this.toCome, this.seen, this.held, this.size)) throw GIVEN_UP;
+    };
+    const step = (name: string): void => {
+      times.steps.push([name, performance.now()]);
+      if (name !== 'kit drawn' && name !== 'sent') stop(); // from there on the rest is quickly done
+    };
+    const full = this.partOf(t.root!, 'full');
+    full.visible = false;
+    const back = this.riverGround?.hold(t.id);
+    try {
+      const planned = this.dressing?.ready(t.id);
+      const mending = this.streetsFor(t, Promise.resolve(p));
+      await Promise.all(neighbourhood(this.tiles, t, this.size).map((o) => this.near.load(o.id).catch(() => null)));
+      step('files');
+      const ground = this.groundMesh(t, material);
+      this.riverGround?.begin(t.id, ground);
+      await breathe();
+      if (streets && this.near.now(t.id).road) await this.layStreets(t, full, ground, p, await mending, false, stop);
+      const pieces = chunkGround(ground, t.x0, t.z0, m.tileSize);
+      this.riverGround?.finish(t.id, ground, pieces, m.samples);
+      full.add(pieces);
+      await breathe();
+      step('streets');
+      if (houses && m.houses?.tiles.includes(t.id)) await this.buildHouses(t, houses, full, false);
+      if ((await planned) && houses) await this.cutCarports(t, houses);
+      step('houses');
+      const yards = this.yardsOf(t);
+      if (yards.panels.length) {
+        const layer = await drawBarriers([yards], dataUrl('/textures/buildings'), this.anisotropy);
+        full.add(layer.group);
+        this.barrierLayers.set(`${t.id} yards`, layer);
+        await breathe();
+      }
+      step('fences');
+      if (await planned) await this.dressing!.bring(t.id, this.lift);
+      step('kit drawn');
+      await this.warm(full);
+      step('sent');
+      // nobody runs into what he does not see yet: the posts are made solid last
+      if (await planned) await this.dress(t).catch((e: unknown) => console.warn(`world: no street kit in ${t.id}`, e));
+      await nextPicture();
+    } catch (e) {
+      if (e !== GIVEN_UP) {
+        this.counts.errors++;
+        this.missed(t, 'stays light', e);
+      }
+      back?.();
+      this.forgetFull(t.id);
+      full.removeFromParent();
+      this.raising = null;
+      await this.scrap(full);
+      return;
+    }
+    full.visible = true;
+    part.removeFromParent();
+    this.forgetLight(t.id);
+    t.light = null;
+    t.failed = 0;
+    this.dressing?.reveal(t.id);
+    this.vegetation?.layAgain({ x0: t.x0, z0: t.z0, x1: t.x0 + m.tileSize, z1: t.z0 + m.tileSize });
+    this.changed();
+    for (const f of this.onSolid) f({ x0: t.x0, x1: t.x0 + this.size, z0: t.z0, z1: t.z0 + this.size });
+    times.steps.push(['shown', performance.now()]);
+    this.raising = null;
+    await this.scrap(part); // its materials are the full parts' too
+  }
+
+  private forgetLight(id: string): void {
+    this.streets?.forget(lightBook(id));
+    this.houses?.forget(lightBook(id));
+  }
+
+  private forgetFull(id: string): void {
+    this.streets?.forget(id);
+    this.houses?.forget(id);
+    this.dressing?.drop(id);
+    this.barrierLayers.delete(`${id} yards`);
   }
 
   /** The season of the fields has changed: the photo of a tile is written anew into the texture that all of its parts use. */
@@ -1584,12 +1771,21 @@ export class TileStream {
 
   private readonly open = (x: number, z: number): boolean => (this.host.openings?.has(x, z) ?? false) || isDriven(x, z);
 
+  /** Would it come to stand on somebody? Then it stays away for good, drawn and solid. */
+  private inTheWay(o: ObjectCollision): boolean {
+    if (!this.running) return false;
+    const r = CLEAR + (o.shape.kind === 'box' ? Math.max(o.shape.half[0], o.shape.half[2]) : o.shape.radius);
+    if (!this.sink.anchors().some((a) => Math.hypot(a.x - o.x, a.z - o.z) < r)) return false;
+    this.dressing!.takeCar(o.id);
+    return true;
+  }
+
   /** The solids of the street kit and the garden hedges it invents, in slices. */
   private async dress(t: Tile): Promise<void> {
     if (t.dressed) return;
     t.dressed = true;
     const { sink, flora } = this;
-    const things = this.dressing!.collisionIn(t.id);
+    const things = this.dressing!.collisionIn(t.id).filter((o) => !this.inTheWay(o));
     for (let k = 0; k < things.length; k += OBJECTS) {
       sink.addThings(t.id, things.slice(k, k + OBJECTS));
       await breathe();
@@ -1696,10 +1892,9 @@ export class TileStream {
   /** Frees everything a tile holds on the graphics card. */
   private async free(t: Tile): Promise<void> {
     const { root, furniture } = t;
-    this.streets?.forget(t.id);
-    this.houses?.forget(t.id);
+    this.forgetFull(t.id);
+    this.forgetLight(t.id);
     this.host.props?.forget(t.id);
-    this.dressing?.drop(t.id);
     this.roadside?.drop(t.id);
     this.weeds?.drop(t.id);
     this.graffiti?.drop(t.id);
@@ -1712,10 +1907,23 @@ export class TileStream {
     root?.removeFromParent();
     furniture?.removeFromParent();
     const { photo, surface } = t;
-    t.root = t.furniture = t.photo = t.surface = t.colours = t.painted = null;
+    t.root = t.furniture = t.photo = t.surface = t.colours = t.painted = t.light = null;
+    const materials = root ? await this.scrap(root) : [];
+    for (const o of furniture?.children ?? []) {
+      (o as THREE.InstancedMesh).dispose();
+      await tidy();
+    }
+    for (const m of materials) m.dispose();
+    await tidy();
+    photo?.dispose();
+    surface?.dispose();
+  }
+
+  /** Frees the shapes below `root` and answers with the materials made for this tile alone. */
+  private async scrap(root: THREE.Object3D): Promise<Set<THREE.Material>> {
     const materials = new Set<THREE.Material>();
     const meshes: THREE.Mesh[] = [];
-    root?.traverse((o) => void ((o as THREE.Mesh).isMesh && meshes.push(o as THREE.Mesh)));
+    root.traverse((o) => void ((o as THREE.Mesh).isMesh && meshes.push(o as THREE.Mesh)));
     // three.js looks through the states of every geometry in the world when an instanced mesh is disposed of. A
     // geometry's own states it finds at once: so the instances' buffers go with the geometry, that nobody else has.
     const instances = new Map<THREE.BufferGeometry, THREE.InstancedMesh[]>();
@@ -1737,13 +1945,6 @@ export class TileStream {
       for (const x of Array.isArray(m.material) ? m.material : [m.material]) if (x.userData.perTile) materials.add(x);
       await tidy();
     }
-    for (const o of furniture?.children ?? []) {
-      (o as THREE.InstancedMesh).dispose();
-      await tidy();
-    }
-    for (const m of materials) m.dispose();
-    await tidy();
-    photo?.dispose();
-    surface?.dispose();
+    return materials;
   }
 }

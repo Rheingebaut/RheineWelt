@@ -66,6 +66,16 @@ export class RiverGround {
     this.draw(id);
   }
 
+  /** While a tile's ground is made anew: calling the answer goes back to the ground there was. */
+  hold(id: string): () => void {
+    const was = this.drawn.get(id);
+    return () => {
+      if (!was) return;
+      this.drawn.set(id, was);
+      this.draw(id);
+    };
+  }
+
   gone(id: string): void {
     this.drawn.delete(id);
   }
