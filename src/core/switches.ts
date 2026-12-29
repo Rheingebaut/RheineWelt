@@ -41,6 +41,8 @@ const DEFAULTS = {
   quickStart: PLAYER,
   /** A tile that comes while playing shows its ground with the photo of the streets and is solid before streets and houses are built. */
   groundFirst: PLAYER,
+  /** A fast car is slowed gently while the ground straight ahead of it is still being laid (src/world/tiles/rules.ts, `speedTowards`). */
+  waitForGround: PLAYER,
   /** The far view of the whole area (display only). */
   overview: PLAYER,
   /** Tall buildings beyond the far view, faint in the haze (src/world/overview/skyline.ts); needs `overview`. Off until the owner has looked at it. */

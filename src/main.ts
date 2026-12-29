@@ -240,7 +240,7 @@ async function boot(): Promise<void> {
   if (level.now && isOn('riverside')) Object.assign(level.now.river, { dug: lowQuay, built: bedUnder() });
   const world = new World(scene, events, renderer, models);
   models.figures.groundAt = world.standAt;
-  const player = await Player.create({ scene, camera, dom: canvas, events, save, content, groundAt: world.surfaceTop, floorAt: world.builtAt, gripAt: world.gripAt, weatherAt: (x, z, y) => weather.gripAt(x, z, y), clearOfWater: world.clearOfWater, roadLiftAt: world.roadLiftAt, secure: world.secure, isSolid: world.isSolid, builtAt: (x, z) => !world.stream || world.stream.tileAt(x, z) !== null, firmAt: (x, z) => !['water', 'unknown'].includes(SURFACE_CLASSES[world.surfaceAt(x, z)] ?? 'unknown'), waterShapes: () => world.mapTiles.flatMap((t) => t.water), models });
+  const player = await Player.create({ scene, camera, dom: canvas, events, save, content, groundAt: world.surfaceTop, floorAt: world.builtAt, gripAt: world.gripAt, weatherAt: (x, z, y) => weather.gripAt(x, z, y), clearOfWater: world.clearOfWater, roadLiftAt: world.roadLiftAt, secure: world.secure, speedFor: isOn('waitForGround') ? world.speedFor : undefined, isSolid: world.isSolid, builtAt: (x, z) => !world.stream || world.stream.tileAt(x, z) !== null, firmAt: (x, z) => !['water', 'unknown'].includes(SURFACE_CLASSES[world.surfaceAt(x, z)] ?? 'unknown'), waterShapes: () => world.mapTiles.flatMap((t) => t.water), models });
   world.solidTop = (x, z, below) => {
     const from = below ?? (world.groundAt(x, z) ?? 0) + 100;
     const down = player.physics.castRay(x, from, z, 0, -1, 0, 120, G_BUILDING);

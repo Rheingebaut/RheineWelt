@@ -276,6 +276,8 @@ export class World implements WorldApi {
   readonly secure = (x: number, z: number): void => this.stream?.secure(x, z);
   /** The same for a place somebody will jump to, over several pictures; call what it answers with once he is there. */
   readonly prepare = (points: readonly { x: number; z: number }[]): Promise<() => void> => this.stream?.prepare(points) ?? Promise.resolve(() => undefined);
+  /** The speed (m/s) somebody driving may have towards ground that is not there yet; Infinity = as he likes. */
+  readonly speedFor = (at: { x: number; z: number; vx: number; vz: number }): number => this.stream?.speedFor(at) ?? Infinity;
   /** Are they there now? */
   readonly isSolid = (x: number, z: number): boolean => this.stream?.isSolid(x, z) ?? true;
 
