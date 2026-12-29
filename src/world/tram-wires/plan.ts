@@ -9,8 +9,8 @@ import { Squares, insideRing } from '../lines';
 import { LAMP_MAST, MAST, MAST_HIGH, MAST_RADIUS } from './mast-model';
 import { missing, placeAt, runsOf, Tracks, type Place, type Run } from './tracks';
 
-/** Metres from the rail up to the contact wire: the collectors of the trams end just below it (src/traffic/stock/trams.ts). */
-export const CONTACT = 5.5;
+/** Metres from the rail up to the contact wire: the collectors of the trams end just below it (src/traffic/stock/: 5.42 m). */
+export const CONTACT = 5.43;
 /** The carrying wire over it: at a support, and half way between two. */
 const CARRY = 1.2;
 const SAG = 0.45;
@@ -26,6 +26,13 @@ const CLEAR = 1.6;
 const BESIDE = 13;
 const ARM = 4.5;
 const LONG_ARM = 7.5;
+/** Where nothing stands nearer, across a wide street: so far out, and the longest wire between two masts. */
+const FAR = 22;
+const LONGEST = 40;
+/** The foot of a mast may lie so far under the rail and, in a cutting, so far over it. */
+const DOWN = 1.2;
+const UP = 1.2;
+const BANK = 4;
 /** Two masts nearer than this look like one put up twice. */
 const APART = 4;
 /** How far along the track a support may slide to find its spot. */
@@ -51,7 +58,8 @@ export interface TramWires {
   wires: Wires;
   /** Lamps whose place a mast took, by id: it carries their light. */
   lamps: string[];
-  stats: Record<'middle' | 'arm' | 'span' | 'wall' | 'none' | 'deck', number>;
+  /** Supports by kind; `bridge`: hung from the bridge above; `hall`: inside a house, where there is no wire; `none` and `deck`: no place found. */
+  stats: Record<'middle' | 'arm' | 'span' | 'wall' | 'bridge' | 'hall' | 'none' | 'deck', number>;
 }
 
 interface Side {
@@ -64,7 +72,7 @@ interface Side {
 }
 
 export function planTramWires(site: Site, tiles: readonly SiteTile[], objects: readonly Placed[], own: Area | null): TramWires {
-  const out: TramWires = { masts: [], wires: [], lamps: [], stats: { middle: 0, arm: 0, span: 0, wall: 0, none: 0, deck: 0 } };
+  const out: TramWires = { masts: [], wires: [], lamps: [], stats: { middle: 0, arm: 0, span: 0, wall: 0, bridge: 0, hall: 0, none: 0, deck: 0 } };
   const runs = tiles.flatMap((t) => runsOf(t.id, t.rails ?? []));
   if (!runs.length) return out;
   const tracks = new Tracks(runs);
@@ -111,14 +119,14 @@ export function planTramWires(site: Site, tiles: readonly SiteTile[], objects: r
     return at[1] === null ? null : at.reduce<number>((n, y) => n + (y ?? at[1]!), 0) / 3;
   };
   /** Contact wire at a point of a track, and whether a bridge presses it down. */
-  const contactAt = (r: Run, s: number): { y: number; under: boolean } | null => {
+  const contactAt = (r: Run, s: number): { y: number; under: boolean; beam: number } | null => {
     const rail = railAt(r, s);
     if (rail === null) return null;
     const p = placeAt(r, s);
     const over = beamOver(site, p.x, p.z, rail, wayAt(r, s));
     const free = over - UNDER;
     if (free < rail + LOW) return null; // no room: better a gap in the shade of the bridge than a wire through its road
-    return free < rail + CONTACT + CARRY ? { y: Math.min(rail + CONTACT, free), under: true } : { y: rail + CONTACT, under: false };
+    return free < rail + CONTACT + CARRY ? { y: Math.min(rail + CONTACT, free), under: true, beam: over } : { y: rail + CONTACT, under: false, beam: over };
   };
 
   /** A piece of wire that would meet a bridge. */
@@ -133,11 +141,13 @@ export function planTramWires(site: Site, tiles: readonly SiteTile[], objects: r
   };
 
   // ---- supports
+  /** Bridges that carry a track. */
+  const carried = new Set(runs.flatMap((r) => r.bridge.filter((w) => w !== null)));
   const taken = new Set<string>();
   const lamps = objects.filter((o) => o.model === 'lamp-led-street');
   const square = (x: number, z: number): Rect => ({ x, z, hx: MAST_RADIUS, hz: MAST_RADIUS, r: 0 });
   /** What holds for every mast. `beds`: it may stand on the bed between two tracks. */
-  const stands = (x: number, z: number, rail: number, beds: boolean): number | null => {
+  const stands = (x: number, z: number, rail: number, beds: boolean, up = UP): number | null => {
     const q = square(x, z);
     if (site.onRoad(x, z, 0) && !beds) return null; // the cheapest question first: most places are street
     if (tracks.away(x, z, CLEAR + MAST_RADIUS) < CLEAR) return null;
@@ -145,27 +155,39 @@ export function planTramWires(site: Site, tiles: readonly SiteTile[], objects: r
     const way = site.ways.nearest(x, z, 2);
     if (way && way.distance < (beds ? 2 : 0.8) && !/^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living|service)/.test(way.road.class)) return null;
     const y = site.standAt(x, z);
-    if (y === null || Math.abs(y - rail) > 1.2) return null;
+    if (y === null || y < rail - DOWN || y > rail + up) return null;
     if (!beds) return site.free(q, 0.3, MAST_HIGH) ? y : null;
     const ground = rectSamples({ ...q, hx: 0.4, hz: 0.4 }, 0.2);
     if (ground.some(([a, b]) => site.surface.at(a, b) === Surface.lane || site.surface.at(a, b) === Surface.drive || site.houses.has(a, b))) return null;
     return site.taken.touches(q, 0.3) || site.kept(x, z, MAST_RADIUS) || site.atDeck(x, z, MAST_RADIUS, MAST_HIGH) ? null : y;
   };
+  /**
+   * On the bridge that the track itself runs on: a mast at the edge of its deck, or on the pavement of the road bridge beside it.
+   * Its foot has the height of the deck, for the ground there lies far below.
+   */
+  const onDeck = (x: number, z: number, way: string, edge: boolean): number | null => {
+    if (tracks.away(x, z, CLEAR + MAST_RADIUS) < CLEAR || nearMast(x, z) || site.houses.has(x, z)) return null;
+    const on = site.surface.at(x, z);
+    if (on === Surface.lane || on === Surface.drive) return null;
+    const y = deckAt(way, x, z);
+    if (y === null || edge) return y;
+    return site.decksOver(x, z, -0.3).some((h) => Math.abs(h - y) < 0.6) ? y : null;
+  };
   /** Outwards from the outer track: the first spot for a mast, a lamp whose place it takes, or the wall of a house. */
-  const lookOut = (p: Place, from: number, dir: 1 | -1, rail: number): Side | null => {
+  const lookOut = (p: Place, from: number, dir: 1 | -1, rail: number, wide: boolean): Side | null => {
     const [nx, nz] = [-p.uz, p.ux];
     const least = CLEAR + MAST_RADIUS;
     /** Metres outwards to a lamp that stands across from here. */
     const beside = (o: Placed): number => ((o.x - p.x) * nx + (o.z - p.z) * nz - from) * dir;
     const lamp = lamps.find((o) => !taken.has(o.id) && Math.abs((o.x - p.x) * p.ux + (o.z - p.z) * p.uz) < 0.8 && beside(o) >= least && beside(o) <= BESIDE && Math.abs(o.y - rail) < 1.2 && !nearMast(o.x, o.z) && !site.houses.has(o.x, o.z) && tracks.away(o.x, o.z, least) >= CLEAR);
-    const end = lamp ? beside(lamp) : BESIDE;
+    const end = lamp ? beside(lamp) : wide ? FAR : BESIDE;
     for (let d = least; d <= end; d += 0.25) {
       const t = from + dir * d;
       const [x, z] = [p.x + nx * t, p.z + nz * t];
       const high = heights(x, z);
       if (high !== null && site.houses.has(x, z)) return high >= 8.5 ? { t, x, z, foot: null } : null;
       if (site.atDeck(x, z, 0.2, MAST_HIGH)) return null;
-      const foot = lamp ? null : stands(x, z, rail, false);
+      const foot = lamp ? null : stands(x, z, rail, false, wide ? BANK : UP);
       if (foot !== null) return { t, x, z, foot };
     }
     if (lamp) return { t: from + dir * end, x: lamp.x, z: lamp.z, foot: lamp.y, lamp };
@@ -191,7 +213,7 @@ export function planTramWires(site: Site, tiles: readonly SiteTile[], objects: r
       if (mine) out.wires.push(a[0]!, a[1]!, a[2]!, b[0]!, b[1]!, b[2]!, half);
     };
     interface Choice {
-      kind: 'middle' | 'arm' | 'span';
+      kind: 'middle' | 'arm' | 'span' | 'bridge';
       cost: number;
       p: Place;
       hung: { t: number; run: Run; s: number }[];
@@ -199,27 +221,55 @@ export function planTramWires(site: Site, tiles: readonly SiteTile[], objects: r
     }
     const offers: Choice[] = [];
     const offer = (c: Choice): void => void offers.push(c);
-    let deck = false;
-    for (const slide of SLIDES) {
+    let [deck, hall] = [false, true];
+    // in a wide street once more, farther out
+    for (const wide of [false, true]) for (const slide of offers.length ? [] : SLIDES) {
       const s = s0 + slide;
       if (s < 0.5 || s > run.long - 0.5) continue;
       const p = placeAt(run, s);
       const c = contactAt(run, s);
-      if (!c || site.houses.has(p.x, p.z)) continue;
-      if (c.under || wayAt(run, s)) {
+      if (site.houses.has(p.x, p.z)) continue;
+      hall = false;
+      if (!c) continue;
+      const late = Math.abs(slide) * 0.25;
+      if (c.under) {
         deck = true;
+        if (c.beam - c.y < CARRY + 0.3) offer({ kind: 'bridge', cost: late, p, hung: [{ t: 0, run, s }], sides: [] });
         continue;
       }
       const rail = c.y - CONTACT;
-      const hung = together(tracks.across(p, 20));
+      const bridge = wayAt(run, s);
+      // on a bridge the tracks below it lie across the same line
+      const level = (h: { run: Run; s: number }): boolean => Math.abs((contactAt(h.run, h.s)?.y ?? Infinity) - c.y) < 1.5;
+      const hung = together(tracks.across(p, 20).filter((h) => (bridge ? level(h) : !carried.size || !wayAt(h.run, h.s) || level(h))));
       if (!hung.length) continue;
       const [lo, hi] = [hung[0]!.t, hung.at(-1)!.t];
-      const late = Math.abs(slide) * 0.25;
       const point = (t: number): [number, number] => [p.x - p.uz * t, p.z + p.ux * t];
       /** No bridge between two points across the track, from the contact wire up to the highest tie. */
       const clear = (a: number, b: number): boolean => [CONTACT, CONTACT + CARRY, CONTACT + TIE].every((h) => !pierces([point(a)[0], rail + h, point(a)[1]], [point(b)[0], rail + h, point(b)[1]]));
       if (!clear(lo - 0.3, hi + 0.3)) {
         deck = true;
+        continue;
+      }
+      if (bridge) {
+        for (const [i, h] of hung.slice(1).entries()) {
+          const t = (h.t + hung[i]!.t) / 2;
+          const foot = h.t - hung[i]!.t < 2 * (CLEAR + MAST_RADIUS) ? null : onDeck(...point(t), bridge, true);
+          if (foot !== null && hi - lo < 2 * LONG_ARM) offer({ kind: 'middle', cost: late, p, hung, sides: [{ t, x: point(t)[0], z: point(t)[1], foot }] });
+        }
+        const [left, right] = ([[lo, -1], [hi, 1]] as const).map(([from, dir]): Side | null => {
+          for (let d = 0.1; d < BESIDE; d += 0.4) {
+            const t = from + dir * (CLEAR + MAST_RADIUS + d);
+            const [x, z] = point(t);
+            const foot = onDeck(x, z, bridge, d < 0.6);
+            if (foot !== null) return { t, x, z, foot };
+          }
+          return null;
+        }) as [Side | null, Side | null];
+        for (const [q, far] of [[left, hi], [right, lo]] as const) if (q && Math.abs(far - q.t) <= LONG_ARM && clear(q.t, far)) offer({ kind: 'arm', cost: 2 + late + Math.abs(far - q.t) * 0.1, p, hung, sides: [q] });
+        if (left && right && clear(left.t, right.t)) offer({ kind: 'span', cost: 4 + late + (right.t - left.t) * 0.15, p, hung, sides: [left, right] });
+        deck ||= !offers.length;
+        if (offers.length) break;
         continue;
       }
       for (let i = 0; i + 1 < hung.length; i++) {
@@ -229,20 +279,20 @@ export function planTramWires(site: Site, tiles: readonly SiteTile[], objects: r
         const foot = stands(x, z, rail, true);
         if (foot !== null) offer({ kind: 'middle', cost: late, p, hung, sides: [{ t: (a + b) / 2, x, z, foot }] });
       }
-      const [left, right] = [lookOut(p, lo, -1, rail), lookOut(p, hi, 1, rail)];
+      const [left, right] = [lookOut(p, lo, -1, rail, wide), lookOut(p, hi, 1, rail, wide)];
       const bonus = (q: Side | null): number => (q?.lamp ? -1 : 0);
       for (const [q, far] of [[left, hi], [right, lo]] as const) {
         if (!q || q.foot === null) continue;
         const arm = Math.abs(far - q.t);
         if (arm <= LONG_ARM && clear(q.t, far)) offer({ kind: 'arm', cost: (arm <= ARM ? 2 : 14) + late + arm * 0.1 + bonus(q), p, hung, sides: [q] });
       }
-      if (left && right && clear(left.t, right.t)) offer({ kind: 'span', cost: 4 + late + (right.t - left.t) * 0.15 + (left.foot === null ? 2 : 0) + (right.foot === null ? 2 : 0) + bonus(left) + bonus(right), p, hung, sides: [left, right] });
+      if (left && right && right.t - left.t < LONGEST && clear(left.t, right.t)) offer({ kind: 'span', cost: 4 + late + (right.t - left.t) * 0.15 + (left.foot === null ? 2 : 0) + (right.foot === null ? 2 : 0) + bonus(left) + bonus(right), p, hung, sides: [left, right] });
       // good enough where it is, and no lamp near by whose place would be better
       if (offers.some((o) => o.cost < 1 || (o.sides.every((q) => q.foot !== null) && (o.kind === 'span' || o.cost < 4))) && !lamps.some((o) => Math.abs(o.x - p.x) < 15 && Math.abs(o.z - p.z) < 15 && !taken.has(o.id))) break;
     }
     const best = offers.reduce<Choice | null>((m, o) => (m && m.cost <= o.cost ? m : o), null);
     if (!best) {
-      if (mine) out.stats[deck ? 'deck' : 'none']++;
+      if (mine) out.stats[hall ? 'hall' : deck ? 'deck' : 'none']++;
       return;
     }
     const { kind, p, hung, sides } = best;
@@ -250,6 +300,10 @@ export function planTramWires(site: Site, tiles: readonly SiteTile[], objects: r
     for (const h of hung) held.set(h.run, [...(held.get(h.run) ?? []), h.s]);
     const spot = (t: number, y: number): [number, number, number] => [p.x - p.uz * t, y, p.z + p.ux * t];
     const wires = hung.map((h) => ({ t: h.t, y: contactAt(h.run, h.s)?.y ?? null })).filter((h): h is { t: number; y: number } => h.y !== null);
+    if (kind === 'bridge') {
+      for (const h of wires) bar(spot(h.t, h.y), spot(h.t, contactAt(run, hung[0]!.s)!.beam + 0.05), INSULATOR);
+      return;
+    }
     const top = Math.max(...wires.map((h) => h.y));
     for (const q of sides) if (q.foot !== null) put({ ...q, foot: q.foot }, face(-p.uz * Math.sign(-q.t || 1), p.ux * Math.sign(-q.t || 1)), run.tile);
     /** Never above the head of the mast. */
@@ -312,7 +366,7 @@ export function planTramWires(site: Site, tiles: readonly SiteTile[], objects: r
     const s = stops(run, edges);
     const known = s.map((d) => ({ d, p: placeAt(run, d), c: contactAt(run, d) }));
     const on = [...new Set(held.get(run) ?? [])].sort((a, b) => a - b);
-    const carried = run.long >= 15 && !run.yard;
+    const hangs = run.long >= 15 && !run.yard;
     /** The carrying wire over the contact wire: high at a support, low half way to the next; the border of the tile is half way. */
     const over = (d: number): number => {
       if (!on.length) return SAG;
@@ -329,7 +383,7 @@ export function planTramWires(site: Site, tiles: readonly SiteTile[], objects: r
       // what still meets a bridge, where heights or edges of the data do not fit together, is left out
       if (edges.length && pierces([a.p.x, a.c.y, a.p.z], [b.p.x, b.c.y, b.p.z])) continue;
       out.wires.push(a.p.x, a.c.y, a.p.z, b.p.x, b.c.y, b.p.z, WIRE);
-      if (!carried || a.c.under || b.c.under) continue;
+      if (!hangs || a.c.under || b.c.under) continue;
       const parts = Math.max(1, Math.ceil((b.d - a.d) / 5));
       const at = (k: number): [number, number, number] => {
         const f = k / parts;

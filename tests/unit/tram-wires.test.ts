@@ -68,6 +68,26 @@ describe('an overhead line on open ground', () => {
     expect(w.masts).toHaveLength(0);
     expect(w.stats.wall).toBe(36);
   });
+  it('stands on the deck of its own bridge, at the height of the rails and not of the ground below', () => {
+    const line: [number, number, number][] = [[100, 48, 100], [400, 48, 100]];
+    const { tiles } = site({ rails: [rail('a', [0, 100, 100, 100]), rail('b', [100, 100, 400, 100], { bridge: true }), rail('c', [400, 100, 500, 100])] });
+    const s = new Site(tiles, [], new SurfaceMap({ x0: 0, x1: 500, z0: 0, z1: 500 }), (x) => (x > 100 && x < 400 ? 40 : 48), [], new Set(), [{ ways: ['b'], line, half: 2.3 }]);
+    const w = planTramWires(s, tiles, [], own);
+    expect(w.stats).toMatchObject({ none: 0, deck: 0 });
+    expect(w.masts.every((m) => m.y === 48)).toBe(true);
+    // beside the tracks, on the edge of the deck
+    expect(w.masts.filter((m) => m.x > 105 && m.x < 395).every((m) => Math.abs(m.z - 100) < 2.4)).toBe(true);
+  });
+  it('hangs from a low bridge over it', () => {
+    const { tiles } = site({ rails: [rail('a', [0, 100, 500, 100])] });
+    const s = new Site(tiles, [], new SurfaceMap({ x0: 0, x1: 500, z0: 0, z1: 500 }), () => 40, [], new Set(), [{ ways: ['r'], line: [[250, 46.5, 0], [250, 46.5, 200]], half: 14 }]);
+    expect(planTramWires(s, tiles, [], own).stats).toMatchObject({ bridge: 2, none: 0, deck: 0 });
+  });
+  it('reaches farther across a wide street than elsewhere', () => {
+    const lanes = (z: number): SiteTile['roads'][number] => ({ id: `r${z}`, class: 'primary', width: 16, line: [0, z, 500, z] }) as SiteTile['roads'][number];
+    const { site: s, tiles } = site({ rails: [rail('a', [0, 100, 500, 100]), rail('b', [0, 103, 500, 103])], roads: [lanes(91), lanes(112)] });
+    expect(planTramWires(s, tiles, [], own).stats).toMatchObject({ span: 18, none: 0 });
+  });
   it('takes the place of an electric lamp near by', () => {
     const { site: s, tiles } = site({ rails: [rail('a', [0, 100, 500, 100])] });
     const lamp = { id: 'lamp', model: 'lamp-led-street', x: 14 * 1.0, y: 40, z: 102, rotation: 1 };
