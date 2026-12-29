@@ -915,12 +915,12 @@ export class TileStream {
     const busy = new Set([this.coming, this.footed].flatMap((t) => (t ? neighbourhood(this.tiles, t, this.size).map((o) => o.id) : [])));
     const within = (more: number) => (id: string): boolean => {
       const t = this.byId.get(id)!;
-      return t.state !== 'out' || t.solid || read1st.has(id) || busy.has(id) || this.awaited(id) || anchors.some((a) => gap(t, a.x, a.z, this.size) < drop + more);
+      return t.state !== 'out' || t.solid || reading.has(id) || busy.has(id) || this.awaited(id) || anchors.some((a) => gap(t, a.x, a.z, this.size) < drop + more);
     };
     // what is built next needs its neighbours too: at speed the ring is a strip, and they may lie beside it
     const soon = load.slice(0, 3);
-    const read1st = new Set([...soon.flatMap((t) => [t, ...neighbourhood(this.tiles, t, this.size)]).map((t) => t.id), ...ring]);
-    for (const id of read1st) void this.near.load(id);
+    const reading = new Set([...soon.flatMap((t) => [t, ...neighbourhood(this.tiles, t, this.size)]).map((t) => t.id), ...ring]);
+    for (const id of reading) void this.near.load(id);
     this.dressing?.want([...new Set([...soon.map((t) => t.id), ...ring])]);
     if (!quiet || rolls) {
       this.near.keep(within(this.size));
