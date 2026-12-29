@@ -1027,7 +1027,8 @@ export class TileStream {
       this.near.giveUp((id) => left(id) && !!this.leftAt.set(`read ${id}`, now));
     }
     for (const id of reading) void this.near.load(id);
-    this.dressing?.want([...new Set([...soon.map((t) => t.id), ...ring])]);
+    // at speed tiles come in light, and most of them are never raised: their street kit is planned once he is slow again
+    this.dressing?.want(this.seen.fast && isOn('lightTiles') ? [...this.held] : [...new Set([...soon.map((t) => t.id), ...ring])]);
     if (!quiet || rolls) {
       this.near.keep(within(this.size));
       this.dressing?.keep(within(2 * this.size));
@@ -1131,6 +1132,7 @@ export class TileStream {
 
   /** Takes away what there is of a tile that is not in the picture; the next try starts from nothing. */
   private async clear(t: Tile): Promise<void> {
+    if (t.state === 'going') return; // somebody else who worked on it does that already
     t.state = 'going';
     await this.free(t).catch((f: unknown) => console.warn(`world: tile ${t.id} not cleared`, f));
     await this.dissolve(t).catch((f: unknown) => console.warn(`world: tile ${t.id} not cleared`, f));
