@@ -3,7 +3,7 @@
 // Data and format: public/overview (a link to the output of tools/bake/full_area/overview.py), FORMAT.md there.
 //
 // A tile comes either from here or from the detailed world, never from both: `setNear` names the detailed
-// ones. Only while a detailed tile has no more than its ground do houses and trees from here stand on it.
+// ones. Only while a detailed tile is not whole do houses from here stand on its ground, and trees until it has its own.
 // Which tiles are held is decided in rules.ts; fetching and unpacking happens
 // in worker.ts. three.js calls `update(camera)` once per picture because of `isLOD`.
 import * as THREE from 'three';
@@ -28,6 +28,8 @@ interface Tile {
   group: THREE.Group;
   ground: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
   trees: THREE.InstancedMesh | null;
+  /** Is it near enough for tree shapes? */
+  wooded: boolean;
   px: number;
   /** Are the farm fields in its photo? */
   painted: boolean;
@@ -82,7 +84,7 @@ export class Overview extends THREE.Object3D {
   /** Somebody is in the air: how fast he goes, m/s. */
   private air: { vx: number; vz: number } | null = null;
   private tiles = new Map<string, Tile>();
-  private near: NearTiles = { whole: new Set(), laid: new Set(), standby: new Set() };
+  private near: NearTiles = { whole: new Set(), laid: new Set(), grown: new Set(), standby: new Set() };
   /** Tiles that stay for now, whatever the distance, and the photo each needs. */
   private kept = new Map<string, 256 | 512>();
   private worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
@@ -156,7 +158,9 @@ export class Overview extends THREE.Object3D {
     const { whole, laid } = this.near;
     const same = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean => a.size === b.size && [...a].every((id) => b.has(id));
     const changed = !same(near.whole, whole) || !same(near.laid, laid);
+    const grown = !same(near.grown, this.near.grown);
     this.near = near;
+    if (grown && !changed) for (const t of this.tiles.values()) this.showParts(t);
     if (changed) {
       for (const [id, t] of this.tiles) {
         if (farParts(id, near).held) this.showParts(t);
@@ -178,9 +182,10 @@ export class Overview extends THREE.Object3D {
   }
 
   private showParts(t: Tile): void {
-    const { ground, standing } = farParts(t.info.id, this.near);
-    t.group.visible = t.within && standing;
+    const { ground, houses, trees } = farParts(t.info.id, this.near);
+    t.group.visible = t.within && houses;
     t.ground.visible = ground;
+    if (t.trees) t.trees.visible = t.wooded && trees;
   }
 
   /** Whether a tile can be shown from here at once (or is too far away to be seen, or not in the data). */
@@ -269,11 +274,9 @@ export class Overview extends THREE.Object3D {
       }
       const d = tileDistance(t.info, eye.x, eye.z);
       t.within = d < this.spec.far;
+      t.wooded = d < this.spec.trees;
       this.showParts(t);
-      if (t.trees) {
-        t.trees.visible = d < this.spec.trees;
-        t.trees.geometry = d < SIMPLE_TREES ? this.crown : this.farCrown;
-      }
+      if (t.trees) t.trees.geometry = d < SIMPLE_TREES ? this.crown : this.farCrown;
     }
     const busy = new Set([...this.pending.values()].map((p) => p.info.id));
     // missing tiles first, then photos in the wrong size
@@ -341,11 +344,10 @@ export class Overview extends THREE.Object3D {
       box.max.y += 45;
       trees.boundingBox = box.expandByScalar(8);
       trees.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
-      trees.visible = false;
       group.add(trees);
     }
     group.matrixAutoUpdate = false;
-    const tile: Tile = { info: p.info, group, ground, trees, px: p.px, painted: p.painted, within: true };
+    const tile: Tile = { info: p.info, group, ground, trees, wooded: false, px: p.px, painted: p.painted, within: true };
     this.showParts(tile);
     this.join(tile);
     this.tiles.set(p.info.id, tile);
