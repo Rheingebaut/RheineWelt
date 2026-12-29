@@ -55,7 +55,8 @@ it('when it presses, a picture gives more time to loading, and no more than that
 });
 
 it('gives more time the sooner a gap comes', () => {
-  expect([Infinity, 8, 3].map(sliceBefore)).toEqual([5, 12, 18]);
+  expect([Infinity, 8, 3].map((s) => sliceBefore(s))).toEqual([5, 12, 18]);
+  expect(sliceBefore(3, 12)).toBe(12);
 });
 
 it('taking a tile apart has a small slice of its own and always gets on', async () => {

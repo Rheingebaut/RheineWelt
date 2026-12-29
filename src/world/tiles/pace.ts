@@ -9,7 +9,7 @@ const SLICE = 5;
 /** The same while somebody is about to get where nothing stands yet: a missing road is worse than a slower picture. */
 const HURRY = 18;
 /** The same when somebody fast gets there within some seconds. */
-const SOON = 12;
+export const SOON = 12;
 /** Milliseconds per picture for taking apart what is dropped, at least one step; in pictures that come slowly up to four times that. */
 const TIDY = 0.5;
 const QUICK = 1000 / 60;
@@ -27,7 +27,7 @@ export const hurry = (on: boolean, ms = HURRY): void => {
 };
 
 /** Milliseconds a picture gives to loading when somebody is where the detailed ground is missing in so many seconds. */
-export const sliceBefore = (seconds: number): number => budgetFor(seconds, { calm: SLICE, soon: SOON, most: HURRY });
+export const sliceBefore = (seconds: number, most = HURRY): number => budgetFor(seconds, { calm: SLICE, soon: SOON, most });
 
 let streaming = false;
 let began = 0;

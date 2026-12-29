@@ -29,7 +29,7 @@ const BEHIND = 1000;
 export const COURSE = { from: 25, narrow: 36, wide: 150, on: 30, s: 8, most: 75 };
 /** Squares beside the course come after those on it, behind him last. */
 const ASIDE = 2000;
-/** On the course, but he leaves it before it could stand: after those he still sees. */
+/** On the course, but he is past its middle before it could stand: after those he still sees, the farthest of them first. */
 const TOO_LATE = 1000;
 
 const speedOf = (a: Anchor): number => Math.hypot(a.vx, a.vz);
@@ -40,7 +40,8 @@ export const lookAhead = (v: number, reach: Reach): number => reach.load + Math.
 function onCourse(t: TileSpot, a: Anchor, reach: Reach, size: number, takes: number): number {
   const v = speedOf(a);
   const way = through(t, size, a, COURSE.on);
-  if (way && way.from < lookAhead(v, reach)) return way.from + (way.to < v * takes ? TOO_LATE : 0);
+  const far = lookAhead(v, reach);
+  if (way && way.from < far) return takes > 0 && way.to - size / 2 < v * takes ? TOO_LATE + (1 - way.from / far) * 500 : way.from;
   const strip = through(t, size, a, COURSE.wide);
   if (strip && strip.from < lookAhead(v, reach)) return ASIDE + strip.from;
   const d = gap(t, a.x, a.z, size);
@@ -189,6 +190,13 @@ export function toLay<T extends TileSpot>(tiles: readonly T[], anchors: readonly
     const u = urgency(t, anchors, reach, size);
     return narrow && u >= ASIDE ? Infinity : u;
   });
+}
+
+/** Is the tile being built left behind by somebody fast, while one on his course waits? Then it is given up. */
+export function overtaken(t: TileSpot, waiting: readonly TileSpot[], anchors: readonly Anchor[], reach: Reach, size = 500): boolean {
+  if (!anchors.length) return false;
+  const behind = anchors.every((a) => speedOf(a) > COURSE.from && gap(t, a.x, a.z, size) > 0 && (t.x0 + size / 2 - a.x) * a.vx + (t.z0 + size / 2 - a.z) * a.vz < 0);
+  return behind && urgency(t, anchors, reach, size) >= ASIDE && waiting.some((o) => urgency(o, anchors, reach, size) < ASIDE);
 }
 
 /** Loaded tiles to drop, the farthest first. Nothing goes that would be wanted again at once. */

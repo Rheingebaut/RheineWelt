@@ -163,9 +163,10 @@ With loading by distance:
   he puts anybody anywhere. Whoever moves a body of his own far from the player calls it too.
 - The order (`tiles/rules.ts`): up to 90 km/h by distance and the next 8 s. Faster, the course counts: the tiles he
   drives through in the order he gets there, those beside it after them; from 130 km/h only a strip of 150 m to
-  each side is built. A tile he leaves before it could stand waits for the next one; its ground comes all the same.
-- A picture gives 5 ms to loading, 12 ms when somebody fast reaches missing detailed ground within 9 s, 18 ms within
-  4 s. Taking dropped tiles apart has 0.5 ms of its own (`await tidy()`), more when several wait.
+  each side is built. A tile he has half crossed before it could stand waits for the next one; its ground comes all the
+  same. One that is left behind while it is built is given up at the next step of `TileStream.bring` (no failure).
+- A picture gives 5 ms to loading, 12 ms when somebody fast reaches a tile within 9 s that is not whole, 18 ms when he
+  reaches one without ground within 4 s. Taking dropped tiles apart has 0.5 ms of its own (`await tidy()`), more when several wait.
 - Loaders called while the game runs pause with `await breathe()` (`tiles/pace.ts`) between steps. Without
   streaming it does nothing.
   Long pure work is a generator that yields every few milliseconds (`Steps`): `await paced(steps)` runs it with

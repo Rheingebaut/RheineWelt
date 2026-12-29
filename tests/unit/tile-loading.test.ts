@@ -1,7 +1,7 @@
 // Rules of loading the world by distance: what comes, what goes, in which order.
 import { describe, expect, it } from 'vitest';
 import { SLOTS, slotOf } from '../../src/world/tiles/colours';
-import { COURSE, REACH, REACHES, atStart, flightOf, floorStays, footing, gap, lookAhead, needed, retryAfter, nextToLay, speedTowards, toDrop, toLay, toLoad, underFoot, untilGap, type Anchor, type TileSpot } from '../../src/world/tiles/rules';
+import { COURSE, REACH, REACHES, atStart, flightOf, floorStays, footing, gap, lookAhead, needed, overtaken, retryAfter, nextToLay, speedTowards, toDrop, toLay, toLoad, underFoot, untilGap, type Anchor, type TileSpot } from '../../src/world/tiles/rules';
 import { SLOWING, slowed } from '../../src/vendor/ruhrside/loading/course';
 import { solidPieces } from '../../src/world/tiles/solids';
 
@@ -166,6 +166,21 @@ describe('tiles by distance', () => {
       expect(ids(toLoad(world, car, none, REACH, 500, 0))[0]).toBe('0_-2');
       expect(ids(toLoad(world, car, none, REACH, 500, 5))[0]).toBe('0_-3');
       expect(ids(toLoad(world, car, none, REACH, 500, 5))).toContain('0_-2');
+    });
+
+    it('of tiles that all come too late takes the one he reaches last', () => {
+      const list = ids(toLoad(world, [at(250, -750, 0, -kmh(250))], none, REACH, 500, 60));
+      expect(list.indexOf('0_-3')).toBeLessThan(list.indexOf('0_-2'));
+    });
+
+    it('gives up the tile he has left behind, only when one ahead waits', () => {
+      const [behind, here, ahead, beside] = ['0_-2', '0_-3', '0_-4', '1_-3'].map((id) => world.find((t) => t.id === id)!);
+      const fast = [at(250, -1200, 0, -kmh(150))];
+      expect(overtaken(behind!, [ahead!], fast, REACH)).toBe(true);
+      expect(overtaken(behind!, [beside!], fast, REACH)).toBe(false);
+      for (const t of [here!, ahead!]) expect(overtaken(t, [ahead!], fast, REACH)).toBe(false);
+      expect(overtaken(behind!, [ahead!], [at(250, -1200, 0, -kmh(60))], REACH)).toBe(false);
+      expect(overtaken(behind!, [ahead!], [...fast, at(250, -900)], REACH)).toBe(false); // somebody stands there
     });
 
     it('says when he is where detailed ground is missing', () => {
