@@ -7,6 +7,7 @@ import type { Placed } from '../dressing/catalogue';
 import { BOARD, boardFor, type BoardSheet, type TimetableFile } from './board';
 import { paintAged, paintFilm, wearOf } from './film';
 import type { Case } from './reach';
+import { CASE_LEVELS } from './case-look';
 import { deal, SHEET, sheetOf, stopSign, type StopSign } from './plan';
 
 /** Stops with a sheet of their own, and the metres within which they get it. */
@@ -80,8 +81,13 @@ class Shape {
   }
 }
 
-/** The timetable in its case at the height of the eyes, on the front of the post; `real` = a picture, else grey bars. */
-function timetable(s: Shape, out: number, back: RGB, near: boolean, real: boolean): Shape {
+/** How far the sheet lies before the post in the modelled case: SHEET in tools/assets/props/stop_case.py. */
+const CASE_SHEET = 0.062;
+
+/** The timetable in its case at the height of the eyes, on the front of the post; `real` = a picture, else grey bars. `cased`: the case is
+ *  modelled (case-look.ts) and drawn up to where the far shape begins; near by there is only the sheet. */
+function timetable(s: Shape, out: number, back: RGB, near: boolean, real: boolean, cased: boolean): Shape {
+  if (cased && near) return s.panel(0, -1, out + CASE_SHEET, 0.29, 1.28, 1.72, PAPER, 3);
   s.box(0, 1.5, -out - 0.02, 0.34, 0.5, 0.04, back);
   if (real) return s.panel(0, -1, out + 0.042, 0.29, 1.28, 1.72, PAPER, 3);
   s.panel(0, -1, out + 0.042, 0.29, 1.28, 1.72, PAPER);
@@ -89,21 +95,21 @@ function timetable(s: Shape, out: number, back: RGB, near: boolean, real: boolea
   return s;
 }
 
-export function flagShape(near: boolean, real = false): THREE.BufferGeometry {
+export function flagShape(near: boolean, real = false, cased = false): THREE.BufferGeometry {
   const [y0, y1, w, d] = [2.3, 3.37, 0.535, 0.036];
   const s = new Shape().tube(0.03, -0.1, y0, near ? 10 : 5, ZINC).tube(0.038, y0 - 0.2, y0, near ? 10 : 5, YELLOW);
   for (const x of [-1, 1]) s.box(x * (w / 2 + 0.0225), (y0 + y1) / 2, 0, 0.045, y1 - y0, 0.055, YELLOW);
   s.box(0, y0 - 0.0225, 0, w + 0.09, 0.045, 0.055, YELLOW).box(0, y1 + 0.004, 0, w, 0.008, d, ALU);
   for (const nz of [-1, 1]) s.panel(0, nz, d / 2, w, y0, y1, PAPER, 1);
-  return timetable(s, 0.032, ORANGE, near, real).build();
+  return timetable(s, 0.032, ORANGE, near, real, cased).build();
 }
 
-export function boxShape(near: boolean, real = false): THREE.BufferGeometry {
+export function boxShape(near: boolean, real = false, cased = false): THREE.BufferGeometry {
   const [y0, y1, w] = [2.35, 3.55, 0.66];
   const s = new Shape().tube(0.055, -0.1, y0, near ? 12 : 6, DARK).box(0, y0 - 0.02, 0, w, 0.04, w, DARK).box(0, y1 + 0.02, 0, w, 0.04, w, ALU);
   for (const x of [-1, 1]) for (const z of [-1, 1]) s.box(x * (w / 2 - 0.02), (y0 + y1) / 2, z * (w / 2 - 0.02), 0.04, y1 - y0, 0.04, ALU);
   for (const [nx, nz] of [[0, -1], [0, 1], [1, 0], [-1, 0]] as const) s.panel(nx, nz, w / 2 - 0.008, w - 0.08, y0, y1, PAPER, 2);
-  return timetable(s, 0.057, DARK, near, real).build();
+  return timetable(s, 0.057, DARK, near, real, cased).build();
 }
 
 /** Only the timetable, both sides, for the case of a modelled post (CASE in ../dressing/stop-look.ts). */
@@ -239,8 +245,9 @@ export class StopSigns {
   private wait = 0;
   private boards: { stack: THREE.DataArrayTexture; pen: OffscreenCanvasRenderingContext2D; gloss: OffscreenCanvasRenderingContext2D | null; held: Map<string, number> } | null = null;
 
-  /** `times`: the departures for the cases; null = grey bars in them. `film`: a worn plastic film over those one can read (film.ts). */
-  constructor(night: { value: number }, anisotropy: number, readonly times: TimetableFile | null = null, film = false) {
+  /** `times`: the departures for the cases; null = grey bars in them. `film`: a worn plastic film over those one can read (film.ts).
+   *  `cased`: the cases are modelled (case-look.ts). */
+  constructor(night: { value: number }, anisotropy: number, readonly times: TimetableFile | null = null, film = false, cased = false) {
     this.pen = penOf(SHEET);
     this.stack = stackOf(SHEET, SHEETS, anisotropy);
     for (let i = 0; i <= SHEETS; i++) this.write(i, null);
@@ -252,9 +259,9 @@ export class StopSigns {
     }
     const real = times !== null;
     const m = material(this.stack, this.boards?.stack ?? null, night);
-    const model = (shape: (near: boolean, real: boolean) => THREE.BufferGeometry): LayerModel => {
-      const far = shape(false, real);
-      return { levels: [{ parts: [{ geometry: shape(true, real), material: m }], to: 22, shadow: 'both' }, { parts: [{ geometry: far, material: m }], to: 190, shadow: 'receive' }], caster: far, radius: 3.7 };
+    const model = (shape: (near: boolean, real: boolean, cased: boolean) => THREE.BufferGeometry): LayerModel => {
+      const far = shape(false, real, false);
+      return { levels: [{ parts: [{ geometry: shape(true, real, cased && real), material: m }], to: CASE_LEVELS.mid, shadow: 'both' }, { parts: [{ geometry: far, material: m }], to: 190, shadow: 'receive' }], caster: far, radius: 3.7 };
     };
     this.models = new Map([['flag', model(flagShape)], ['box', model(boxShape)]]);
     if (real) this.models.set('case', { levels: [{ parts: [{ geometry: caseShape(), material: m }], to: 60, shadow: 'receive' }], radius: 2 });

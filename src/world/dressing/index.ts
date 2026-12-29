@@ -42,6 +42,7 @@ import { SurfaceMap } from './surface-map';
 import { dressingParts } from './switches';
 import { WeedLayer } from './weed-layer';
 import type { TimetableFile } from '../stops/board';
+import { caseItems, caseModels } from '../stops/case-look';
 import { StopSigns } from '../stops/look';
 import type { Case } from '../stops/reach';
 import type { GardenPart } from './gardens/design';
@@ -610,12 +611,15 @@ export class Dressing {
         console.warn('world: timetables not loaded, the cases keep their grey bars', e);
         return null;
       }) : null;
-      const signs = new StopSigns(this.night, anisotropy, times, isOn('timetableFilm'));
+      const cases = times && carLook && isOn('mouldedCases') ? await caseModels(carLook.opaque, carLook.glass) : null;
+      const signs = new StopSigns(this.night, anisotropy, times, isOn('timetableFilm'), cases !== null);
       const layer = new InstanceLayer('stop signs', signs.models, { name: 'iSheet', size: 4 });
       this.stops = { signs, layer };
       // a stop with a modelled post and board of its own (stop-look.ts) gets no second sign
       const flags = stops ? this.flags : null;
-      this.layer(layer, (p) => signs.items(p.objects, matrixOf, (o) => stopName(o, flags) !== null));
+      const other = (o: Placed): boolean => stopName(o, flags) !== null;
+      this.layer(layer, (p) => signs.items(p.objects, matrixOf, other));
+      if (cases) this.layer(new InstanceLayer('timetable cases', cases, { name: 'iPaint', size: 4 }), (p) => caseItems(p.objects, matrixOf, other));
     }
     if (on.graves) this.layer(new InstanceLayer('graves', graveModels(this.night), { name: 'iTint', size: 4 }), (p) => graveItems(p.graves, matrixOf));
     if (this.beds) this.layer(new InstanceLayer('gardens', gardenModels(), { name: 'iTint', size: 4 }), (p) => gardenItems(p.gardens?.things ?? [], matrixOf));
@@ -1057,7 +1061,7 @@ export class Dressing {
   /** Copies in other lists that belong to an object: name boards, traffic signs and their posts, graffiti, posters. */
   private hangingOn(id: string): string[] {
     const o = this.signed.get(id);
-    return [`${id}#tag`, `${id}#stop`, `${id}#poster0`, `${id}#poster1`, ...(o ? signIds(o) : nameIds(id))];
+    return [`${id}#tag`, `${id}#stop`, `${id}#case`, `${id}#poster0`, `${id}#poster1`, ...(o ? signIds(o) : nameIds(id))];
   }
 }
 
