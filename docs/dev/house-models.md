@@ -2,8 +2,8 @@
 
 Switch `houseModels`, code in `src/world/house-models/`, places in the region's `content/house-models/houses.json`.
 
-A single house can have a model in place of the baked one. The first is a detached house with a slate gable in the
-Solfstraße in Benrath: swept slate edge, two dormers, flat garage, front garden with path, grit strip and drive.
+A single house can have a model in place of the baked one. The first is a detached house with a slate gable at
+(901, 634) in Benrath: swept slate edge, two dormers, flat garage, front garden with path, grit strip and drive.
 
 - **Baked house:** not drawn on the outline `instead` (`world.drawnElsewhere`), but still solid. Keep the outline half a metre
   inside a wall shared with a neighbour: the cut takes in up to 0.56 m more, away from the middle.

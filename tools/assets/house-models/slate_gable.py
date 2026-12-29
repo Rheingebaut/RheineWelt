@@ -31,10 +31,10 @@ FR = Frame(ORIGIN, ALONG)
 WIDE, DEEP, STEP_BACK, WING = 9.47, 12.03, 5.04, 2.17
 GARAGE = 3.93
 
-WHITE, PLINTH, SLATE = lin("#DEDEDA"), lin("#565D68"), lin("#757B84")
-TILE, VERGE = lin("#4A413C"), lin("#574A43")
-GREY, DARK, STEEL, ZINC = lin("#82807D"), lin("#23262A"), lin("#A9ABAA"), lin("#83898D")
-SILL, YELLOW, GREEN = lin("#7A3A2A"), lin("#B99A66"), lin("#1C5241")
+WHITE, PLINTH, SLATE = lin("#DEDEDA"), lin("#565D68"), lin("#74777C")
+TILE, VERGE = lin("#403B39"), lin("#433E3C")
+GREY, DARK, STEEL, ZINC = lin("#6A6866"), lin("#23262A"), lin("#A9ABAA"), lin("#83898D")
+SILL, YELLOW, GREEN = lin("#683A30"), lin("#B99A66"), lin("#1C5241")
 DOOR = lin("#C9CCC4")
 WARM = 7
 
@@ -546,11 +546,13 @@ def ground_sheet(m, mat, u0, u1, w0, w1, v, col, step=.5):
 MIX = [lin(c) for c in ("#A98A6B", "#9C7C62", "#8A7466", "#B39A7E", "#75685F", "#94796A", "#6B625D", "#A58D76")]
 
 
+JOINT = .006  # the joints lie this much lower: a deeper step turns black in the ambient occlusion
+
+
 def pavers(m, u0, u1, w0, w1, v, rng, along=False):
     """Mixed beige-brown pavers in courses."""
     if m.far:
         return ground_sheet(m, "paving", u0, u1, w0, w1, v, tuple(np.mean(MIX, 0) * .95), 2)
-    ground_sheet(m, "paving", u0, u1, w0, w1, v - .016, lin("#4B443E"))
     a0, a1, b0, b1 = (w0, w1, u0, u1) if not along else (u0, u1, w0, w1)
     k = max(1, round((a1 - a0) / .24))
     for i in range(k):
@@ -562,6 +564,7 @@ def pavers(m, u0, u1, w0, w1, v, rng, along=False):
                 n = b1
             c = np.array(MIX[rng.integers(len(MIX))]) * rng.uniform(.85, 1.12)
             q = (t + .004, n - .004, s + .004, e - .004) if not along else (s + .004, e - .004, t + .004, n - .004)
+            flat(m, "paving", *((t, n, s, e) if not along else (s, e, t, n)), v - JOINT, lin("#4B443E"))
             # the mix runs through a stone: its ends differ
             d = (c + np.array(MIX[rng.integers(len(MIX))])) / 2 * rng.uniform(.75, 1.1)
             flat(m, "paving", *q, v, [c, d, d, c, d, c] if along == (rng.random() < .5) else [d, d, c, d, c, c])
@@ -572,7 +575,6 @@ def old_pavers(m, u0, u1, w0, w1, v, rng, red=None):
     """Concrete pavers of 20 by 10 cm in pairs that turn from field to field; moss in the joints. `red`: is this field red?"""
     if m.far:
         return ground_sheet(m, "paving", u0, u1, w0, w1, v, lin("#5D5A54"), 2)
-    ground_sheet(m, "paving", u0, u1, w0, w1, v - .016, lin("#3B4426"))
     nu, nw = round((u1 - u0) / .2), round((w1 - w0) / .2)
     du, dw = (u1 - u0) / nu, (w1 - w0) / nw
     for i in range(nu):
@@ -582,7 +584,9 @@ def old_pavers(m, u0, u1, w0, w1, v, rng, red=None):
             for h in (0, 1):
                 g = .005
                 q = (u + g, u + du - g, w + h * dw / 2 + g, w + (h + 1) * dw / 2 - g) if (i + j) % 2 else (u + h * du / 2 + g, u + (h + 1) * du / 2 - g, w + g, w + dw - g)
-                c = shade(lin("#6E3C37") if is_red else lin("#625F59"), rng.uniform(.75, 1.2))
+                full = (u, u + du, w + h * dw / 2, w + (h + 1) * dw / 2) if (i + j) % 2 else (u + h * du / 2, u + (h + 1) * du / 2, w, w + dw)
+                flat(m, "paving", *full, v - JOINT, lin("#3B4426"))
+                c = shade(lin("#663F3B") if is_red else lin("#595651"), rng.uniform(.75, 1.2))
                 flat(m, "paving", *q, v, c)
 
 
@@ -692,8 +696,8 @@ def scales():
         look = np.random.default_rng(100 + r % ROWS)
         for c in range(COLS):
             j1, j2, t, p = look.uniform(-.006, .006), look.uniform(-.004, .004), look.normal(0, 1), look.uniform()
-            for k in (-1, 0, 1, 2):
-                x0, bottom = (c + k) * col_w + off + j1 - col_w, (r + 1) * row_h + j2
+            for k in (-1, 0, 1):
+                x0, bottom = (c + k * COLS) * col_w + off + j1, (r + 1) * row_h + j2
                 u, v = (x + wob - x0) / col_w, (bottom + wob - y) / row_h  # 0..1 over its width, metres up from its foot in courses
                 rad = .45
                 corner = np.where((u > 1 - rad) & (v < rad * 1.15), np.hypot((u - 1 + rad) / rad, (rad * 1.15 - v) / (rad * 1.15)), 0)
@@ -703,7 +707,7 @@ def scales():
                 h = 1000 - r * 10 - (u * .8) - v * .5
                 put = own & (h > best)
                 best[put], edge[put] = h[put], near[put]
-                tone[put] = np.clip(t * .16 + (.45 if p > .9 else 0) - (.22 if p < .16 else 0), -.4, .6)
+                tone[put] = np.clip(t * .09 + (.25 if p > .92 else 0) - (.12 if p < .12 else 0), -.3, .4)
     fine = cloud(64, 3) * .5 + cloud(128, 4) * .5
     vein = np.clip(cloud(23, 5) * cloud(47, 6) * 3, 0, 1)
     lum = .40 * (1 + tone) * (1 + .10 * fine) + .10 * vein
@@ -711,7 +715,7 @@ def scales():
     lum *= 1 - .8 * rim
     lum += .10 * np.exp(-((edge - .009) / .004) ** 2)  # split edge catches light
     lum = np.clip(lum, .03, 1)
-    rgb = np.stack([lum * .965, lum * 1.0, lum * 1.05], -1).clip(0, 1)
+    rgb = np.stack([lum * .985, lum * 1.0, lum * 1.02], -1).clip(0, 1)
     # relief: each slate rises towards its lower edge and drops there
     high = 1 - np.exp(-edge / .004) + .05 * fine + .10 * vein
     gx = (np.roll(high, -1, 1) - np.roll(high, 1, 1)) * 1.1
