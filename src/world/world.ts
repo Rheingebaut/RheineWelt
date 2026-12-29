@@ -269,6 +269,11 @@ export class World implements WorldApi {
     return this.stream ? this.stream.isLoaded(x, z) : this.field.groundAt(x, z) !== null;
   }
 
+  /** The same with all details of houses and streets: at speed and far away a tile is there without them (src/world/tiles/level.ts). */
+  isFull(x: number, z: number): boolean {
+    return this.stream ? this.stream.isFull(x, z) : this.isLoaded(x, z);
+  }
+
   /** Loads the world along a way and keeps it (see WorldApi). */
   readonly keep = (points: readonly { x: number; z: number }[], margin = 250): Kept => this.stream?.keep(points, margin) ?? { ready: () => true, release: () => undefined };
 
