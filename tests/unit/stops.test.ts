@@ -44,3 +44,12 @@ it('a post without a platform gets the length of a bus, a tram platform nothing;
   keepStands('t', []);
   expect(isStand(20, 2)).toBe(false);
 });
+
+it('a platform with paving of its own, a shelter and houses behind it is laid in dark and pale fields', () => {
+  const own = { ...platform, surface: 'paving_stones' } as AreaShape;
+  const shelter = { id: 's', kind: 'shelter', type: 'public_transport', x: 30, z: 2 } as PointObject;
+  const house = { ring: [20, 15, 40, 15, 40, 25, 20, 25] };
+  const kinds = (...args: Parameters<typeof standsOf>): string[] => paveStands([{ geometry: plane(0, 5), kind: 'pave_slabs' }], standsOf(...args), []).map((s) => s.kind);
+  expect(new Set(kinds([kerb], [own], [shelter], [house]))).toEqual(new Set(['pave_check']));
+  for (const [area, posts, homes] of [[platform, [shelter], [house]], [own, [], [house]], [own, [shelter], []]] as const) expect(new Set(kinds([kerb], [area], [...posts], [...homes]))).toEqual(new Set(['pave_stand']));
+});

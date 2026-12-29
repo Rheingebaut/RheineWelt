@@ -13,6 +13,7 @@ export const WORKED: Record<string, Partial<Look>> = {
   pave_slabs: { tex: 'asphalt_new', metres: 2.1, colour: [0.25, 0.24, 0.22], bump: 0.4 },
   pave_stand: { tex: 'asphalt_new', metres: 2.1, colour: [0.25, 0.24, 0.22], bump: 0.4 },
   pave_drive: { ...SETTS },
+  pave_check: { bump: 0.4 },
   road_sett: { ...SETTS },
   tram_bed: { ...SETTS },
   drive_sett: { ...SETTS },
@@ -30,6 +31,8 @@ export const STONES: Record<string, readonly [number, number, number, number]> =
   pave_stand: [0.5, 0.5, 0.005, 0.5],
   // bigger setts in rows across the way of the cars (driveways.ts gives them their direction)
   pave_drive: [0.16, 0.16, 0.011, 0.5],
+  // five by five of them make a field
+  pave_check: [0.1, 0.1, 0.006, 0],
   road_sett: [0.1, 0.1, 0.009, 2],
   tram_bed: [0.1, 0.1, 0.009, 2],
   drive_sett: [0.1, 0.1, 0.009, 2],
@@ -73,10 +76,10 @@ ${LINES}`;
 
 /**
  * Joints are averaged over what a pixel covers, so they thin out into the plain tone with distance instead of flickering; tone,
- * tilt, cracks and moss come from the place of a stone and fade the same way. `kerb`, `slabs`: numbers of these kinds; `rows`: those laid along the kerb (laying.ts),
+ * tilt, cracks and moss come from the place of a stone and fade the same way. `kerb`, `slabs`: numbers of these kinds; `check`: fields of grey and pale stones; `rows`: those laid along the kerb (laying.ts),
  * which carry what works on a street leave behind: trenches, slabs put in later, mended corners; `lanes`: asphalt of town streets.
  */
-export const PAVING = (kerb: number, guide: number, slabs: readonly number[], rows: readonly number[], lanes: readonly number[]): string => /* glsl */ `
+export const PAVING = (kerb: number, guide: number, check: number, slabs: readonly number[], rows: readonly number[], lanes: readonly number[]): string => /* glsl */ `
       vec4 stone = S_STONE[ vKind ];
       if ( stone.x > 0.0 ) {
         vec2 size = stone.xy, q = vUvM.yx / size, w = max( fwidth( q ), vec2( 0.0005 ) );
@@ -110,6 +113,13 @@ export const PAVING = (kerb: number, guide: number, slabs: readonly number[], ro
         }
         float wide = smoothstep( 0.15, 0.4, size.x ), close = 1.0 - smoothstep( 0.012, 0.06, max( w.x, w.y ) * size.y );
         vec3 wear = wearAt( vXZ, vMask.z );
+        if ( vKind == ${check} ) { // grey and pale fields of half a metre, out of the same stones: concrete with more or less basalt in it, evened out by years of feet
+          vec2 field = q / 5.0, fw = fwidth( field );
+          float odd = mod( floor( field.x ) + floor( field.y ), 2.0 );
+          float faded = 0.75 + 0.5 * wn( vXZ * 0.9 + 21.0 ) + 0.35 * ( a - 0.5 ) * one;
+          c *= mix( 1.0 + mix( -0.27, 0.25, odd ) * faded, 1.0, smoothstep( 0.4, 1.0, max( fw.x, fw.y ) ) );
+          c *= mix( vec3( 0.985, 1.0, 1.02 ), vec3( 1.03, 1.0, 0.95 ), odd );
+        }
         // stones of several deliveries
         c *= 1.0 + ( ( a - 0.5 ) * mix( 0.26, 0.2, wide ) + ( b > 0.93 ? 0.1 : 0.0 ) - ( d > 0.94 ? 0.12 : 0.0 ) ) * one;
         c *= mix( vec3( 1.0 ), vec3( 1.04, 1.0, 0.94 ), ( d - 0.5 ) * 1.6 * one );
