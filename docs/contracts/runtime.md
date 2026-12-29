@@ -161,6 +161,8 @@ With loading by distance:
   he puts anybody anywhere. Whoever moves a body of his own far from the player calls it too.
 - Loaders called while the game runs pause with `await breathe()` (`tiles/pace.ts`) between steps. Without
   streaming it does nothing.
+  Long pure work is a generator that yields every few milliseconds (`Steps`): `await paced(steps)` runs it with
+  pauses, `atOnce(steps)` in one go, with the same result.
 - Materials made for one tile carry `userData.perTile = true`: they are freed with it.
 - **Street kit, traffic signs and parked cars** (`streetKit`, `signs`, `parkedCars`): `DressingPlanner` has a worker
   (`dressing/worker.ts`) plan one tile at a time, the tiles near the player first and always ahead of the loader;
