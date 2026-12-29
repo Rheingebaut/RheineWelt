@@ -639,6 +639,7 @@ async function boot(): Promise<void> {
       perf.watch('people', models.figures, 'beforeDraw');
       perf.watch('shader warm-up', look, 'warmUp');
       perf.watch('world', world, 'update');
+      perf.watch('uploads', world.stream?.uploads, 'update');
       perf.watch('tile loading', world.stream, 'update');
       perf.watch('far view', world.overview, 'update');
       perf.watch('plants', world.vegetation, 'update');

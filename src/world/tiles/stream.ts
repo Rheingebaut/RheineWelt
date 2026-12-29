@@ -66,6 +66,7 @@ import { guardMesh, type SlideTile } from '../motorway/guard';
 import { Roadside } from '../motorway/roadside';
 import { Graffiti } from '../motorway/graffiti';
 import { Weeds } from '../motorway/weeds';
+import { Uploads } from '../uploads';
 import { atOnce, breathe, hurry, nextPicture, picture, setStreaming, type Steps } from './pace';
 import { inStrips, writeStrips } from './strips';
 import { REACH, REACHES, atStart, flightOf, footing, gap, needed, underFoot, retryAfter, toDrop, toLoad, type Anchor, type Flight, type Reach, nextToLay } from './rules';
@@ -327,6 +328,8 @@ export class TileStream {
   private askedAt = new Map<string, number>();
   private counts = { forced: 0, slowestMs: 0, startMs: 0, errors: 0 };
   private warmTarget = new THREE.WebGLRenderTarget(1, 1);
+  /** What comes in goes to the graphics card a few megabytes per picture, and is shown when all of it is there. */
+  readonly uploads: Uploads | null = null;
   private warmScene = new THREE.Scene();
   private warmCamera = new THREE.PerspectiveCamera();
   private shared: ReadonlySet<unknown> = new Set();
@@ -337,6 +340,7 @@ export class TileStream {
     this.riverGround = level.now && new RiverGround(level.now, sink, (t) => host.openings?.of(t.x0, t.z0, t.size));
     this.anisotropy = Math.min(8, host.renderer?.capabilities.getMaxAnisotropy() ?? 1);
     for (let n = 0; n < PICTURE_WORKERS; n++) this.startWorker(n);
+    if (host.renderer && isOn('uploadQueue')) this.uploads = new Uploads(host.renderer, this.warmTarget);
     this.warmScene.overrideMaterial = new THREE.MeshBasicMaterial();
     this.warmScene.matrixWorldAutoUpdate = false;
     this.warmCamera.layers.enableAll();
@@ -530,6 +534,7 @@ export class TileStream {
       this.half = q.level === 'low';
     });
     setStreaming(true);
+    if (this.uploads) this.uploads.live = true;
     this.begun = performance.now();
     this.running = true;
     this.counts.startMs = this.begun - t0;
@@ -842,6 +847,7 @@ export class TileStream {
   update(eye: THREE.Vector3): void {
     if (!this.running) return;
     picture();
+    this.uploads?.update(this.sink.anchors().every((a) => Math.hypot(a.vx, a.vz) < 3));
     this.eye.x = eye.x;
     this.eye.z = eye.z;
     const now = performance.now();
@@ -1148,7 +1154,7 @@ export class TileStream {
     await nextPicture();
     if (p.fieldMap) t.painted = p.painted!;
     const { host } = this;
-    const photo = (t.photo = await inStrips(host.renderer, p.photo!, { srgb: true, anisotropy: this.anisotropy }));
+    const photo = (t.photo = await inStrips(host.renderer, p.photo!, { srgb: true, anisotropy: this.anisotropy }, this.uploads?.room));
     if (p.surface) {
       // the grey value IS the class: nearest pixel, no smaller levels, no colour conversion
       const s = this.texture(p.surface);
@@ -1156,11 +1162,13 @@ export class TileStream {
       s.generateMipmaps = false;
       if (!this.tidy) s.format = THREE.RedFormat; // one number per pixel: a quarter of the room
       t.surface = s;
+      await this.uploads?.room(p.surface.width * p.surface.height * 4);
       host.renderer?.initTexture(s);
     }
     const farm = (p.fieldMap && this.fields?.lay(t.x0, t.z0, p.fieldMap)) || null;
     if (farm) {
       t.surface = farm.picture;
+      await this.uploads?.room(p.fieldMap!.byteLength);
       host.renderer?.initTexture(farm.picture);
       if (gap(t, this.eye.x, this.eye.z, this.size) < COLOUR_REACH) this.vegetation?.groundChanged();
     }
@@ -1189,7 +1197,7 @@ export class TileStream {
       const p = await asked;
       const made = await this.surfaceOf(t, p);
       const mesh = this.groundMesh(t, made.material);
-      await breathe();
+      await (this.uploads?.send([mesh], true) ?? breathe());
       this.host.group.add(mesh);
       t.floor = { pictures: p, mesh, ...made };
       this.tellFar();
@@ -1209,6 +1217,14 @@ export class TileStream {
     this.laid.delete(t.id);
     t.floor = null;
     this.tellFar(); // in the same picture: the whole tile shows, or the far ground again
+  }
+
+  /**
+   * Is the detailed tile really in the picture: streets, houses and furniture, all of it on the graphics card?
+   * From the picture on that shows it until the one that takes it away. For the far view and whoever stands in for a tile.
+   */
+  inPicture(id: string): boolean {
+    return this.shown.has(id);
   }
 
   /** Is there ground to drive on, whole tile or not? */
@@ -1351,7 +1367,7 @@ export class TileStream {
     // a carriageway is drawn a little above the ground
     await this.dressing?.bring(t.id, (x, z) => (streets?.covers(x, z) && host.raised.topAt(x, z) === null ? 0.025 : 0));
     step('kit drawn');
-    await this.warm(root);
+    await this.warm(root, t.furniture);
     await nextPicture();
     step('shown');
 
@@ -1375,7 +1391,7 @@ export class TileStream {
     try {
       const p = await this.pictures(t);
       const { photo } = t;
-      await writeStrips(this.host.renderer, p.photo!, photo, () => t.photo === photo);
+      await writeStrips(this.host.renderer, p.photo!, photo, () => t.photo === photo, this.uploads?.room);
       if (t.photo !== photo) return; // dropped meanwhile
       this.fields?.show(t.x0, t.z0);
       if (gap(t, this.eye.x, this.eye.z, this.size) < COLOUR_REACH) this.vegetation?.groundChanged();
@@ -1516,7 +1532,8 @@ export class TileStream {
   }
 
   // ── to the graphics card before it is seen ─────────────────────────────────────────
-  private async warm(root: THREE.Object3D): Promise<void> {
+  private async warm(root: THREE.Object3D, more: THREE.Object3D | null = null): Promise<void> {
+    if (this.uploads) return this.uploads.send([root, more]);
     const r = this.host.renderer;
     if (!r) return;
     const meshes: THREE.Mesh[] = [];

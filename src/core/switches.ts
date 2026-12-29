@@ -41,6 +41,8 @@ const DEFAULTS = {
   quickStart: PLAYER,
   /** A tile that comes while playing shows its ground with the photo of the streets and is solid before streets and houses are built. */
   groundFirst: PLAYER,
+  /** What comes into the world while playing goes to the graphics card a few megabytes per picture and shows when all of it is there (src/world/uploads/). */
+  uploadQueue: PLAYER,
   /** The far view of the whole area (display only). */
   overview: PLAYER,
   /** Tall buildings beyond the far view, faint in the haze (src/world/overview/skyline.ts); needs `overview`. Off until the owner has looked at it. */
