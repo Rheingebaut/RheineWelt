@@ -94,6 +94,13 @@ describe('an overhead line on open ground', () => {
     expect(contact).toHaveLength(1); // and no carrying wire over it
     expect(contact[0]).toBeCloseTo(44.65, 5);
     expect(w.masts.some((m) => m.x > 240 && m.x < 260)).toBe(false);
+    // the carrying wire does not end in the air: on both sides it comes down to the contact wire
+    const carrying: number[][] = [];
+    for (let i = 0; i < w.wires.length; i += 7) if (w.wires[i + 6] === 0.006 && Math.max(w.wires[i + 1]!, w.wires[i + 4]!) > 45.5) carrying.push([...w.wires.slice(i, i + 6)]);
+    for (const side of [carrying.filter((c) => c[0]! < 250), carrying.filter((c) => c[0]! > 250)]) {
+      const last = side.flatMap((c) => [c.slice(0, 3), c.slice(3, 6)]).sort((a, b) => Math.abs(a[0]! - 250) - Math.abs(b[0]! - 250))[0]!;
+      expect(last[1]).toBeCloseTo(45.43, 2);
+    }
   });
   it('reaches farther across a wide street than elsewhere', () => {
     const lanes = (z: number): SiteTile['roads'][number] => ({ id: `r${z}`, class: 'primary', width: 16, line: [0, z, 500, z] }) as SiteTile['roads'][number];

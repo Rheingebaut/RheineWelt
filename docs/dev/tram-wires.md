@@ -19,7 +19,7 @@ Code: `src/world/tram-wires/`. Tests: `tests/unit/tram-wires.test.ts` (the last 
 - **A mast** takes the first free spot outwards from the track and may slide 4.5 m along it. Never on a lane, yard or track, in front of a lowered kerb, in a house, within 1 m of a trunk, 1.5 m of another post or 4 m of another mast, on the middle line of a way for walkers, or under a bridge.
 - **Lamps:** a tall electric lamp that stands where a mast would is taken away; the mast stands in its place and carries its head and its light. Gas lamps stay.
 - **On a bridge** a mast stands between the tracks, at the edge of their deck, or on the pavement of the road bridge beside it, never in its lanes. Its foot has the height of the deck: `standAt` would give the ground far below.
-- **Under a bridge** the contact wire goes down below the beams, from 2 m before the bridge on, and hangs from them. Where the beams are is read from `bridges.glb` (`beams.ts`): the map knows only the road of a bridge, not how deep it is, and not the bridges built by hand. Where that leaves less than 4.4 m the map and the heights do not fit together; there the wire has a gap.
+- **Under a bridge** the contact wire goes down below the beams, from 2 m before the bridge on, and hangs from them. Where the beams are is read from `bridges.glb` (`beams.ts`): the map knows only the road of a bridge, not how deep it is, and not the bridges built by hand. The carrying wire comes down to the contact wire over the last metres before the bridge. Where that leaves less than 4.4 m the map and the heights do not fit together; there the wire has a gap.
 
 ## What is still without a support
 

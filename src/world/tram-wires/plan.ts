@@ -44,6 +44,9 @@ const UNDER = 0.15;
 const BEFORE = 2;
 const LOW = 4.4;
 const HEAD = 3;
+/** Before a bridge the carrying wire comes down to the contact wire over this length, and no nearer than that to a support. */
+const ENDS = 6;
+const ENDS_LEAST = 2;
 
 /** Half widths in metres. */
 const WIRE = 0.006;
@@ -378,8 +381,12 @@ export function planTramWires(site: Site, tiles: readonly SiteTile[], objects: r
     const known = s.map((d) => ({ d, p: placeAt(run, d), c: contactAt(run, d) }));
     const on = [...new Set(held.get(run) ?? [])].sort((a, b) => a - b);
     const hangs = run.long >= 15 && !run.yard;
+    /** Corners in the open whose neighbour lies under a bridge or has no wire: the carrying wire ends there. */
+    const open = (k: { c: ReturnType<typeof contactAt> } | undefined): boolean => !k || (!!k.c && !k.c.under);
+    const ends = known.flatMap((k, i) => (open(k) && !(open(known[i - 1]) && open(known[i + 1])) ? [k.d] : [])).map((d) => ({ d, by: Math.max(ENDS_LEAST, Math.min(ENDS, ...on.map((o) => Math.abs(o - d)))) }));
     /** The carrying wire over the contact wire: high at a support, low half way to the next; the border of the tile is half way. */
-    const over = (d: number): number => {
+    const over = (d: number): number => ends.reduce((h, e) => Math.min(h, (CARRY * Math.abs(d - e.d)) / e.by), hung(d));
+    const hung = (d: number): number => {
       if (!on.length) return SAG;
       let i = 0;
       while (i < on.length && on[i]! <= d) i++;
@@ -409,7 +416,7 @@ export function planTramWires(site: Site, tiles: readonly SiteTile[], objects: r
       for (; next < b.d; next += 8.5) {
         if (next < a.d) continue;
         const [x, y, z] = at(((next - a.d) / (b.d - a.d)) * parts);
-        out.wires.push(x, y, z, x, y + over(next), z, DROPPER);
+        if (over(next) > 0.1) out.wires.push(x, y, z, x, y + over(next), z, DROPPER);
       }
     }
   }
