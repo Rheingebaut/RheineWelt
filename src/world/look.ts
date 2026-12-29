@@ -71,13 +71,15 @@ interface QualitySpec extends BandSpec {
   samples: number;
   ao: 'off' | 'half' | 'full';
   bloom: boolean;
+  /** The scene picture holds its colours in 32 bits a pixel instead of 64; no alpha, nothing below zero (docs/dev/small-colours.md). */
+  smallColours?: boolean;
 }
 
 const SPECS: Record<Quality, QualitySpec> = {
   low: { pixelRatio: 1, samples: 2, ...BANDS.low, ao: 'off', bloom: false },
   // 1.3 and 2 samples: measured 22 Dec 2026 with trees and streets in, a tree-lined street cost
   // 13 ms at 1.5 / 4 samples on a Retina screen and 9 ms like this (Apple M2 Pro)
-  medium: { pixelRatio: 1.3, samples: 2, ...BANDS.medium, ao: 'half', bloom: true },
+  medium: { pixelRatio: 1.3, samples: 2, ...BANDS.medium, ao: 'half', bloom: true, smallColours: isOn('smallColours') },
   high: { pixelRatio: 1.75, samples: 4, ...BANDS.high, ao: 'half', bloom: true },
 };
 
@@ -595,7 +597,8 @@ export function createLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene): L
 
     sceneTarget?.depthTexture?.dispose();
     sceneTarget?.dispose();
-    sceneTarget = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: spec.samples, depthBuffer: true, stencilBuffer: true });
+    const colours = spec.smallColours ? { type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat } : { type: THREE.HalfFloatType };
+    sceneTarget = new THREE.WebGLRenderTarget(w, h, { ...colours, samples: spec.samples, depthBuffer: true, stencilBuffer: true });
     sceneTarget.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedInt248Type);
     sceneTarget.depthTexture.format = THREE.DepthStencilFormat; // the stencil: night/beams.ts
 

@@ -10,6 +10,6 @@ export function unlit(out: THREE.Color, base: THREE.Color, richer = 1): void {
   if (k <= 0) return;
   richer = 1 + (richer - 1) * k;
   const grey = 0.2126 * out.r + 0.7152 * out.g + 0.0722 * out.b;
-  // a channel may end below zero: the picture is kept in half floats, and that is what makes a pure colour
+  // a channel may end below zero: where the picture is kept in half floats, that makes a pure colour (medium stops at zero, docs/dev/small-colours.md)
   out.setRGB(grey + (out.r - grey) * richer, grey + (out.g - grey) * richer, grey + (out.b - grey) * richer, THREE.LinearSRGBColorSpace).multiplyScalar(1 / (1 + (NIGHT_EXPOSURE - 1) * k));
 }
