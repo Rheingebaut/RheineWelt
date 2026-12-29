@@ -252,9 +252,10 @@ export class Bridges {
 
   /**
    * Draws a tile's structures. Kinds the streets know (asphalt, kerbs, paving, lines) are drawn with
-   * the streets' own materials; without streets they are left out. `keep` picks the triangles of these surfaces that stay.
+   * the streets' own materials; without streets they are left out. `keep` picks the triangles of these surfaces that stay;
+   * `without` = outlines on which one kind of surface is left out.
    */
-  async loadTile(t: { id: string; x0: number; z0: number; size: number; photo: THREE.Texture }, streets: Streets | null, clear: readonly Outline[] = [], keep: ((v: ArrayLike<number>, index: ArrayLike<number>) => Uint32Array) | null = null, signal?: AbortSignal): Promise<void> {
+  async loadTile(t: { id: string; x0: number; z0: number; size: number; photo: THREE.Texture }, streets: Streets | null, clear: readonly Outline[] = [], keep: ((v: ArrayLike<number>, index: ArrayLike<number>) => Uint32Array) | null = null, signal?: AbortSignal, without: (kind: string) => readonly Outline[] = () => []): Promise<void> {
     const breathe = resting(pause, signal);
     if (!this.entry.tiles.find((e) => e.id === t.id)?.model) return;
     this.ahead(t.id);
@@ -269,7 +270,7 @@ export class Bridges {
     for (const o of [...gltf.scene.children] as THREE.Mesh[]) {
       await breathe();
       const kind = String(o.userData.kind);
-      cutGeometry(o.geometry, clear);
+      cutGeometry(o.geometry, [...clear, ...without(kind)]);
       const m = this.looks.get(kind);
       if (!m) {
         if (keep) {

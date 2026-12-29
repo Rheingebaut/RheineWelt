@@ -32,6 +32,8 @@ import type { SolidMesh } from '../../player/physics';
 import { loadBuildings } from '../buildings';
 import { Bridges, leaveOut } from '../bridges';
 import { clearWalls, roofsGone } from '../boulevard/tile';
+import { editTile as editAvenue, fabricGone } from '../koenigsallee/tile';
+import { TILES as AVENUE } from '../koenigsallee/plan';
 import { bridgesGone, clearSlope, editTile, housesGone, plantsAt, streetEdit } from '../riverside/tile';
 import { Dressing, DressingPlanner, cutOutlines } from '../dressing';
 import { neighbourhood } from '../dressing/tile-plan';
@@ -696,6 +698,7 @@ export class TileStream {
     if (f.walls && rings.length) f.walls.indices = cutOutlines(f.walls.vertices, f.walls.indices, rings);
     editTile(t.id, f, t.t);
     clearWalls(t.id, f);
+    editAvenue(t.id, f, t.t);
     if (f.walls && host.openings) f.walls = host.openings.clearWalls(f.walls, t.x0, t.z0, m.tileSize);
     const land = level.now?.take(f.heights) ?? f.heights;
     host.field.add(land);
@@ -1304,7 +1307,7 @@ export class TileStream {
   private planOf(t: Entry): Omit<PlanRequest, 'url'> {
     const on = { tidy: this.tidy, drives: isOn('garageDrives'), even: isOn('realPavements') };
     const { url: _, ...q } = planRequest(new URL(this.base, location.href).href, this.manifest, t, on);
-    return q;
+    return isOn('koenigsallee') && AVENUE.includes(t.id) ? { ...q, pave: { x0: t.x0, z0: t.z0 } } : q;
   }
 
   /** The join tool's ground plan of a tile, if it was made with what this game asks for. */
@@ -1578,7 +1581,7 @@ export class TileStream {
     step('water and ground');
     if (bridges) {
       bridges.into = root;
-      await bridges.loadTile({ id: t.id, x0: t.x0, z0: t.z0, size: m.tileSize, photo }, streets, [...(host.openings?.clearOf(t.x0, t.z0, m.tileSize) ?? []), ...bridgesGone(t.id)], clearSlope(t.id), signal);
+      await bridges.loadTile({ id: t.id, x0: t.x0, z0: t.z0, size: m.tileSize, photo }, streets, [...(host.openings?.clearOf(t.x0, t.z0, m.tileSize) ?? []), ...bridgesGone(t.id)], clearSlope(t.id), signal, (kind) => fabricGone(t.id, kind));
       bridges.into = null;
       await breathe();
     }

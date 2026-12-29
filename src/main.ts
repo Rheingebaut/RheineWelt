@@ -94,6 +94,9 @@ import { Riverside } from './world/riverside';
 import { Campers, clearPitches } from './world/campers';
 import { keepFree as pitchGround } from './world/campers/rules';
 import { Boulevard, keepFree as boulevardGround } from './world/boulevard';
+import { Koenigsallee } from './world/koenigsallee';
+import { clear as avenueClear, STREET as AVENUE } from './world/koenigsallee/plan';
+import { ARCADES } from './world/koenigsallee/walls';
 import { StreetFronts } from './world/street-fronts';
 import { keepFree as streetFrontGround, skybridgeCarves } from './world/street-fronts/plan';
 import { Openings } from './world/openings';
@@ -260,6 +263,7 @@ async function boot(): Promise<void> {
     const date = game.street?.date();
     return { month: date?.month ?? 12, hour: date ? date.hour + date.minute / 60 : lampOn(0.5) ? 18 : 14, rain: ['rain', 'storm'].includes(weather.getWeather().state) };
   }) : null;
+  const koenigsallee = isOn('koenigsallee') ? new Koenigsallee(scene, world, player.physics) : null;
   const streetFronts = isOn('streetFronts') ? new StreetFronts(scene, world, player.physics) : null;
   const stations = isOn('stations') ? new Stations(scene, world, player.physics) : null;
   const underground = isOn('underground') ? new Underground(scene, world, player.physics, 4, models.figures) : null;
@@ -493,6 +497,7 @@ async function boot(): Promise<void> {
     campers?.update(dt, camera, look.quality === 'low' ? 0.6 : 1);
     boulevard?.update(dt, camera);
     streetFronts?.update(camera.position);
+    koenigsallee?.update(camera.position);
     stations?.update(camera.position);
     underground?.update(camera.position, () => traffic?.tunnelRed() ?? null, dt);
     if (underground && !underground.trains && traffic) underground.trains = traffic.departures;
@@ -651,6 +656,7 @@ async function boot(): Promise<void> {
       perf.watch('campers', campers, 'update');
       perf.watch('boulevard', boulevard, 'update');
       perf.watch('street fronts', streetFronts, 'update');
+      perf.watch('koenigsallee', koenigsallee, 'update');
       perf.watch('pubs', pubs, 'update', 'draw');
       perf.watch('history boards', history, 'update');
       perf.watch('stations', stations, 'update');
@@ -807,6 +813,8 @@ async function boot(): Promise<void> {
     boulevard,
     /** House fronts designed one by one (switch `streetFronts`): `state()`; or null. */
     streetFronts,
+    /** The avenue's moat, bridges and houses (switch `koenigsallee`): `state()`; or null. */
+    koenigsallee,
     /** Breweries and pub lanes (switch `pubs`), or null. */
     pubs,
     /** History boards (switch `historyBoards`), or null. */
@@ -1034,6 +1042,8 @@ async function boot(): Promise<void> {
   }
   // the bridges over the Kasernenstraße: cut out of the baked walls, drawn and solid
   if (streetFronts) (world.openings ??= new Openings([])).add([], [], skybridgeCarves());
+  // walls across the moat and what the world has of its two bridges
+  if (koenigsallee) (world.openings ??= new Openings([])).add([], [...AVENUE.gone, ...ARCADES.gone], [], avenueClear());
   if (isOn('camping')) world.keepFree.push(...campGround());
   if (isOn('churchFire')) world.drawnElsewhere.push(firePlace.instead);
   if (isOn('skiRace')) world.keepFree.push(...skiGround());
