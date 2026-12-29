@@ -15,6 +15,7 @@ One page per part, for whoever works on it. Where a page and the code differ, th
 | [street-fronts.md](street-fronts.md) | design the house fronts of one street, house by house |
 | [history.md](history.md) | add or change a history board, its card, or the titles for reading |
 | [hud.md](hud.md) | draw something on the screen while the game runs |
+| [tram-wires.md](tram-wires.md) | change the overhead line of the trams, or put masts and wires along something else |
 | [map.md](map.md) | work on the big map or the small round one |
 | [menu.md](menu.md) | change the start screen or the pause menu |
 | [warm-up.md](warm-up.md) | add anything that is drawn, above all what appears only later: its shader has to be there before one plays |

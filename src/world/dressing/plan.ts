@@ -22,6 +22,7 @@ import type { SignBook } from './sign-facts';
 import { STREET, Site, readDecks, type Area, type Deck, type KeepFree, type SiteTile } from './site';
 import type { SurfaceMap } from './surface-map';
 import { dressingParts, type DressingParts } from './switches';
+import { planTramWires, type TramWires } from '../tram-wires/plan';
 
 export interface DressingStats {
   kit: KitStats;
@@ -53,6 +54,8 @@ export interface DressingPlan {
   pits: PitPlan | null;
   /** Carports (../carports/); empty = switched off. */
   carports: Carport[];
+  /** Overhead line of the trams (../tram-wires/); null = switched off. Its masts are among the objects. */
+  tramWires: TramWires | null;
   /** Outlines of buildings that are drawn as bus shelters instead. */
   shelters: number[][];
   stats: DressingStats;
@@ -91,6 +94,9 @@ export function planDressing(input: PlanInput, on: DressingParts = dressingParts
     site.tramBed = sweptBy(rails, 2.8);
   }
   const plan = placeKit(site, input.kit, shelters, { ...on, signs: input.signs ?? null });
+  const tramWires = on.tramWires ? planTramWires(site, input.tiles, plan.placed, input.own ?? null) : null;
+  // a mast that takes the place of a lamp carries its light
+  if (tramWires) plan.placed = [...plan.placed.filter((o) => !tramWires.lamps.includes(o.id)), ...tramWires.masts];
   if (on.wear && on.fineWeeds) plan.decals.push(...placeWear(site, input.edges.parking));
   const cars = on.parked ? placeCars(site, input.edges.parking, input.cars) : null;
   const bicycles = on.parked ? placeBicycles(site, plan, input.kit) : [];
@@ -116,6 +122,7 @@ export function planDressing(input: PlanInput, on: DressingParts = dressingParts
     gardens,
     pits,
     carports,
+    tramWires,
     shelters: [...shelters.values()],
     stats: { kit: plan.stats, cars: cars?.stats ?? null, bicycles: bicycles.length, decals: plan.decals.length, placeMs: performance.now() - t0 },
   };

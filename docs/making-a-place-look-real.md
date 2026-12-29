@@ -174,6 +174,12 @@ Each builder ends with a short list of rules that hold beyond its own place. The
 - Take sign text and place from the map and log every place that was refused.
 - Mend concrete per lane, not across the road. Lattice bars thinner than 10 cm vanish at a distance.
 
+**Things that run through many tiles (wires, tracks, fences)**
+- What must meet at a tile border may depend only on what both tiles know: the line itself, never the posts beside it. Test it with neighbouring tiles.
+- A post belongs to the tile of the line it serves, not to the tile its foot stands in, or posts just over the border vanish.
+- Run a placement rule over every tile of the city in a unit test before the first picture. Ours found masts in houses and wires through a depot in minutes; no camera would have passed there.
+- Look at the class in the map before you filter by name: much of what everybody calls the tram is `light_rail`.
+
 **Taking pictures you can trust**
 - Compare pairs only in the same light, and judge every place in summer, winter and dusk.
 - Stop the clock while loading, set the weather, wait for the squares and the leaves, put the player off the road.
