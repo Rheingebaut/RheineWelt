@@ -259,7 +259,7 @@ const BESIDE_HIM = 100;
 /** So many times faster is a tile taken apart that is wanted again. */
 const HE_IS_BACK = 10;
 /** Seconds a tile takes from its beginning to the picture: guessed at first, then what the last ones took, within limits. */
-const TAKES = { first: 6, least: 2, most: 10 };
+const TAKES = { first: 6, least: 2, most: 8 };
 
 /** Ends the building of a tile that was given up; not an error. */
 const LEFT_BEHIND = Symbol('left behind');
@@ -1207,6 +1207,7 @@ export class TileStream {
         this.missed(t, 'not loaded', e);
       }
       this.riverGround?.gone(t.id);
+      for (const part of [this.streets, this.bridges, this.houses]) if (part) part.into = null;
       // what had come of it goes, so that the next try starts from nothing
       await this.free(t).catch((f: unknown) => console.warn(`world: tile ${t.id} not cleared`, f));
       await this.dissolve(t).catch((f: unknown) => console.warn(`world: tile ${t.id} not cleared`, f));
@@ -1316,9 +1317,12 @@ export class TileStream {
   private async bring(t: Tile, pictures: Promise<PictureAnswer>): Promise<void> {
     t.state = 'coming';
     const times: TileTimes = { id: t.id, asked: this.askedAt.get(t.id) ?? performance.now(), begun: performance.now(), steps: [] };
+    const stop = (): void => {
+      if (this.givenUp === t) throw LEFT_BEHIND;
+    };
     const step = (name: string): void => {
       times.steps.push([name, performance.now()]);
-      if (this.givenUp === t && !NEARLY_THERE.has(name)) throw LEFT_BEHIND;
+      if (!NEARLY_THERE.has(name)) stop();
     };
     if (this.times.push(times) > 100) this.times.shift();
     this.ahead(t);
@@ -1377,7 +1381,7 @@ export class TileStream {
       const mended = await mending;
       step('streets mended');
       streets.into = root;
-      await streets.loadTile({ id: t.id, x0: t.x0, z0: t.z0, size: m.tileSize, photo, ground, hide: mended?.hide ?? files.road.hide, file: mended?.file, openings, rails: t.data?.rails ?? [], groundAt: this.roughAt, roads: t.data?.roads, levels: files.levels, even: files.even, drives: p.drives, laid: p.laid && laidIn(p.laid, t.x0, t.z0, m.tileSize), stops: { roads: t.data?.roads ?? [], areas: t.data?.areas ?? [], points: t.data?.points ?? [], trees: files.trees, buildings: t.data?.buildings ?? [], pois: t.data?.pois } }, shore ? [{ geometry: shore, kind: 'path_gravel_edge' }] : [], leaveOut(bridges?.edit(t.id) ?? null, streetEdit(t.id)), host.field.groundAt);
+      await streets.loadTile({ stop, id: t.id, x0: t.x0, z0: t.z0, size: m.tileSize, photo, ground, hide: mended?.hide ?? files.road.hide, file: mended?.file, openings, rails: t.data?.rails ?? [], groundAt: this.roughAt, roads: t.data?.roads, levels: files.levels, even: files.even, drives: p.drives, laid: p.laid && laidIn(p.laid, t.x0, t.z0, m.tileSize), stops: { roads: t.data?.roads ?? [], areas: t.data?.areas ?? [], points: t.data?.points ?? [], trees: files.trees, buildings: t.data?.buildings ?? [], pois: t.data?.pois } }, shore ? [{ geometry: shore, kind: 'path_gravel_edge' }] : [], leaveOut(bridges?.edit(t.id) ?? null, streetEdit(t.id)), host.field.groundAt);
       streets.into = null;
       this.vegetation?.layAgain({ x0: t.x0, z0: t.z0, x1: t.x0 + m.tileSize, z1: t.z0 + m.tileSize });
       await breathe();
