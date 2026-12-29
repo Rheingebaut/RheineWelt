@@ -171,8 +171,9 @@ export function startScreen(hasSave: boolean, start: (fresh: boolean, who?: Avat
   const whose = (id: string, fresh: boolean, note: string): ReturnType<typeof avatarChoice> => avatarChoice(id, note, (who) => start(fresh, who));
   const words = h('p', {}, intro());
   // where the game begins is only known once the world's list of tiles is there
+  // on the page of a new game, or behind the question whether the old one may go: one of the two is shown
   const fresh = choosing ? whose('play', true, `${ALIKE} ${LATER}`) : null;
-  const begin: Page = { el: h('div', fresh ? {} : { class: 'pm-text' }, words, ...(fresh ? [fresh.el] : [])), open: () => void (words.textContent = intro()), first: () => fresh?.first() ?? null, verb: 'losfahren' };
+  const begin: Page = { el: h('div', fresh ? {} : { class: 'pm-text' }, words, ...(fresh && !hasSave ? [fresh.el] : [])), open: () => void (words.textContent = intro()), first: () => fresh?.first() ?? null, verb: 'losfahren' };
   const fill = h('i');
   const percent = h('b', {}, '0');
   const status = h('div', { class: 'status' }, REGION.texts.loading);
@@ -181,7 +182,7 @@ export function startScreen(hasSave: boolean, start: (fresh: boolean, who?: Avat
   const yes = h('button', { id: 'play-yes', class: 'pm-choice' }, h('span', {}, 'Ja, von vorn anfangen'));
   no.addEventListener('click', () => shell.back());
   const sure = h('div', { class: 'pm-text' }, h('p', {}, 'Dein Spielstand wird dabei überschrieben: Geld, Fahrzeuge, Bestwerte. Zurückholen geht nicht.'), h('div', { class: 'pm-choices' }, no, yes));
-  const then = h('div', {}, h('h3', {}, WHO), ...(fresh ? [fresh.el] : []));
+  const then = h('div', {}, h('h3', {}, WHO), ...(fresh && hasSave ? [fresh.el] : []));
   yes.addEventListener('click', () => {
     if (!fresh) return start(true);
     fetchFigures();

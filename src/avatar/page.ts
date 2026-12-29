@@ -36,7 +36,7 @@ export const AVATAR_CSS = `
 ${M} .pm-avatar-note { font-size: 20px; margin: 0 0 14px; }
 ${M} .pm-avatars { display: grid; grid-template-columns: repeat(3, minmax(0, 250px)); gap: 14px; }
 ${M} .pm-avatar { box-sizing: border-box; display: flex; flex-direction: column; align-items: center; padding: 12px 6px 12px; border: 3px solid transparent; border-radius: 6px; background: ${land(0.55)}; }
-${M} .pm-avatar img { display: block; width: 100%; height: min(42vh, 480px); object-fit: contain; pointer-events: none; }
+${M} .pm-avatar img { display: block; width: 100%; height: min(36vh, 480px); object-fit: contain; pointer-events: none; }
 ${M} .pm-avatar span { ${LABEL} font-size: 24px; margin-top: 8px; padding: 2px 16px 3px; border-radius: 99px; white-space: nowrap; }
 ${M} .pm-avatar:hover { background: ${land(1)}; }
 ${M} .pm-avatar.on span { background: ${RIVER}; color: ${SHEET}; }
