@@ -104,8 +104,8 @@ const LOOKS: Record<string, Look> = {
   pave_blocks: hard('paved', 1.35, [0.225, 0.215, 0.2]),
   pave_slabs: hard('paved', 1.8, [0.265, 0.255, 0.235]),
   // cycle paths in pavements and the line of lanes on the carriageway (cycle-paths/): laid in at load time, only with the switch `cyclePaths`
-  cycle_asphalt: hard('asphalt_new', 2.1, [0.175, 0.08, 0.063], { hue: 0.03, lo: 0.92, hi: 1.08 }),
-  cycle_paving: hard('asphalt_new', 2.1, [0.15, 0.084, 0.066], { hue: 0.03, lo: 0.92, hi: 1.08, bump: 0.4 }),
+  cycle_asphalt: hard('asphalt_new', 2.1, [0.135, 0.067, 0.055], { hue: 0.03, lo: 0.92, hi: 1.08 }),
+  cycle_paving: hard('asphalt_new', 2.1, [0.126, 0.079, 0.064], { hue: 0.03, lo: 0.92, hi: 1.08, bump: 0.4 }),
   cycle_grey: hard('asphalt_new', 2.1, [0.13, 0.127, 0.122], { hue: 0.03, lo: 0.92, hi: 1.08 }),
   cycle_tar: hard('asphalt_new', 2.1, [0.022, 0.022, 0.022], { hue: 0, lo: 1, hi: 1 }),
   cycle_line: hard('asphalt_new', 2.1, [0.5, 0.49, 0.46], { hue: 0, lo: 0.95, hi: 1.05 }),
