@@ -1,7 +1,7 @@
 // Rules of loading the world by distance: what comes, what goes, in which order.
 import { describe, expect, it } from 'vitest';
 import { SLOTS, slotOf } from '../../src/world/tiles/colours';
-import { COURSE, REACH, REACHES, atStart, flightOf, floorStays, footing, gap, lookAhead, needed, retryAfter, nextToLay, speedTowards, toDrop, toLoad, underFoot, untilGap, type Anchor, type TileSpot } from '../../src/world/tiles/rules';
+import { COURSE, REACH, REACHES, atStart, flightOf, floorStays, footing, gap, lookAhead, needed, retryAfter, nextToLay, speedTowards, toDrop, toLay, toLoad, underFoot, untilGap, type Anchor, type TileSpot } from '../../src/world/tiles/rules';
 import { SLOWING, slowed } from '../../src/vendor/ruhrside/loading/course';
 import { solidPieces } from '../../src/world/tiles/solids';
 
@@ -147,6 +147,12 @@ describe('tiles by distance', () => {
       expect(near).toContain('1_-3');
       expect(near.indexOf('0_-3')).toBeLessThan(near.indexOf('1_-2'));
       expect(ids(toLoad(world, [at(250, -750, 0, -kmh(100))], none, REACH))).toContain('1_-2'); // slower: beside him too
+    });
+
+    it('from 130 km/h lays only the ground he drives over', () => {
+      expect(ids(toLay(world, [at(450, -750, 0, -kmh(150))], REACH)).every((id) => id.startsWith('0_'))).toBe(true);
+      expect(ids(toLay(world, [at(450, -750, 0, -kmh(100))], REACH))).toContain('1_-2');
+      expect(ids(toLay(world, [at(450, -750)], REACH))).toContain('1_-2');
     });
 
     it('looks farther ahead the faster he is', () => {

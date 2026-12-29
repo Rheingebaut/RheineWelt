@@ -68,7 +68,7 @@ import { Graffiti } from '../motorway/graffiti';
 import { Weeds } from '../motorway/weeds';
 import { atOnce, breathe, hurry, nextPicture, picture, setStreaming, sliceBefore, tidy, tidyMore, type Steps } from './pace';
 import { inStrips, writeStrips } from './strips';
-import { REACH, REACHES, atStart, flightOf, footing, gap, needed, underFoot, retryAfter, toDrop, toLoad, floorStays, speedTowards, untilGap, type Anchor, type Flight, type Reach, nextToLay } from './rules';
+import { REACH, REACHES, atStart, flightOf, footing, gap, needed, underFoot, retryAfter, toDrop, toLay, toLoad, floorStays, speedTowards, untilGap, type Anchor, type Flight, type Reach, nextToLay } from './rules';
 import { Fields } from '../fields';
 import { fieldsShown } from '../fields/tiles';
 import { solidPieces } from './solids';
@@ -892,7 +892,7 @@ export class TileStream {
     const until = untilGap(this.tiles, looking, (t) => t.state === 'in' || t.retryAt > now, this.size);
     hurry(true, settling ? SETTLE : Math.max(sliceBefore(until), sliceBefore(pressing ? 0 : Infinity)));
     // the ground in the order he gets there, also of a square he leaves before all of it could stand
-    if (isOn('groundFirst') && this.running && !afoot && !this.footed) this.layAhead(first.length ? load : toLoad(load, looking, NOTHING, this.reach, this.size), looking);
+    if (isOn('groundFirst') && this.running && !afoot && !this.footed) this.layAhead(first.length ? load : toLay(load, looking, this.reach, this.size), looking);
     const next = load.filter((t) => t !== this.coming).slice(0, 1); // the one after it is on its way meanwhile
     const read = new Set([this.coming, ...next].flatMap((t) => (t ? [t.id] : [])));
     this.houses?.keepAhead(read);

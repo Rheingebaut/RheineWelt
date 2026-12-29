@@ -182,6 +182,15 @@ export function toLoad<T extends TileSpot>(tiles: readonly T[], anchors: readonl
   return ranked(tiles, (t) => (loaded.has(t.id) ? Infinity : urgency(t, anchors, reach, size, takes)));
 }
 
+/** Tiles whose ground may be laid ahead, in the order he gets there. From 130 km/h on only those he drives through: each takes time from the one being built. */
+export function toLay<T extends TileSpot>(tiles: readonly T[], anchors: readonly Anchor[], reach: Reach, size = 500): T[] {
+  const narrow = anchors.length > 0 && anchors.every((a) => speedOf(a) > COURSE.narrow);
+  return ranked(tiles, (t) => {
+    const u = urgency(t, anchors, reach, size);
+    return narrow && u >= ASIDE ? Infinity : u;
+  });
+}
+
 /** Loaded tiles to drop, the farthest first. Nothing goes that would be wanted again at once. */
 export function toDrop<T extends TileSpot>(tiles: readonly T[], anchors: readonly Anchor[], loaded: ReadonlySet<string>, reach: Reach, size = 500): T[] {
   if (!anchors.length) return [];
