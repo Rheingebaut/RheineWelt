@@ -22,6 +22,8 @@ const FAR = 700;
 const PANE = 0.3;
 /** Metres from the edge of a pavement within which the ground rises to it. */
 const SLOPE = 0.3;
+/** Lies on the ground and throws no shadow: the coarse fields of the far level would draw their edges on the near one. */
+const FLAT = new Set(['paving', 'gravel']);
 
 interface Placed {
   house: HouseModel;
@@ -59,7 +61,7 @@ export class HouseModels {
     const [own, shared] = [await this.scales, this.world.stream!.houses!.mats];
     let glass: THREE.Material | null = null;
     for (const mark of this.world.landmarks) if ((glass ??= mark.wearing('glass'))) break;
-    return { ...shared, ...own, glass: glass ?? shared.trim!, pane: paneMaterial() };
+    return { ...shared, ...own, glass: glass ?? shared.trim!, paving: shared.trim!, pane: paneMaterial() };
   }
 
   private async load(p: Placed, level: 'far' | 'near'): Promise<void> {
@@ -83,10 +85,10 @@ export class HouseModels {
       if (material === 'glass') g.setAttribute('pane', g.getAttribute('uv'));
       g.computeBoundingBox();
       g.computeBoundingSphere();
-      const mesh = still(new THREE.Mesh(g, wears[material] ?? wears.trim), `${p.house.id} ${material}`, material === 'pane' ? 'none' : level === 'near' ? 'both' : 'receive');
+      const mesh = still(new THREE.Mesh(g, wears[material] ?? wears.trim), `${p.house.id} ${material}`, material === 'pane' ? 'none' : level === 'near' && !FLAT.has(material) ? 'both' : 'receive');
       mesh.matrix.copy(place);
       if (level === 'near') mesh.layers.set(LAYER_DETAIL);
-      else p.root.add(farCaster(g, this.casterMat, place));
+      else if (!FLAT.has(material)) p.root.add(farCaster(g, this.casterMat, place));
       made.add(mesh);
     }
     made.visible = false;

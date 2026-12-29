@@ -312,7 +312,7 @@ def garage(m):
     d = -.2
     for a, b, c in (((t0, y0), (t0, y1), (1, 0)), ((t1, y0), (t1, y1), (-1, 0)), ((t0, y1), (t1, y1), (0, -1))):
         face(m, "render", [(*a, .015), (*b, .015), (*b, d), (*a, d)], shade(WHITE, .7), (*c, 0))
-    face(m, "concrete", [(t0, y0, .015), (t1, y0, .015), (t1, y0, d), (t0, y0, d)], lin("#5A5852"), (0, 1, 0))
+    face(m, "paving", [(t0, y0, .015), (t1, y0, .015), (t1, y0, d), (t0, y0, d)], lin("#5A5852"), (0, 1, 0))
     f = .085
     for a, b, c, h in ((t0, t0 + f, y0, y1 - f), (t1 - f, t1, y0, y1 - f), (t0, t1, y1 - f, y1)):
         box(m, "trim", FR, a, b, c, h, d, d + .07, lin("#555B60"), "flrtd")
@@ -377,7 +377,7 @@ def dormers(m, rng):
             fill(m, "scales", Frame(at(0, 0, w), -FR.t), [np.array([(-p, q) for p, q in ring])[::-1]], 0, SLATE)
     wall = side(0, b, -1)
     wins = [(5.0 - .1, 5.7, 3.42, 4.3), (1.85, 3.5, 3.35, 4.22)]
-    fill(m, "scales", wall, [np.array([(0, 2.55), (f - b, 2.55), (f - b, eave), (0, eave)])] + ([] if m.far else [hole(*h) for h in wins]), 0, SLATE)
+    fill(m, "scales", wall, [np.array([(0, 2.62), (f - b, 2.62), (f - b, eave), (0, eave)])] + ([] if m.far else [hole(*h) for h in wins]), 0, SLATE)
     for (t0, t1, y0, y1), kind in zip(wins, ("frost", "room")):
         window(m, wall, t0, t1, y0, y1, .12, DARK, kind, .1, SLATE, bar=kind == "room")
         if not m.far:
@@ -448,7 +448,7 @@ def solar(m, r):
 def left_side(m, rng):
     """Yellow brick behind the front, the lean-to wing, and what stands on it."""
     wall = side(0, -STEP_BACK, -1)
-    fill(m, "clinker", wall, [np.array([(0, -.6), (STEP_BACK - .02, -.6), (STEP_BACK - .02, 2.53), (0, 2.53)])], 0, YELLOW)
+    fill(m, "clinker", wall, [np.array([(0, -.6), (STEP_BACK, -.6), (STEP_BACK, 2.62), (0, 2.62)])], 0, YELLOW)
     if not m.far:  # bricks tooth into the render at the corner; a round lamp
         for i in range(17):
             box(m, "clinker", side(0, 0, -1), -.02 - .09 * (i % 2), 0, .02 + i * .15, .095 + i * .15, 0, .012, shade(YELLOW, rng.uniform(.8, 1.15)), "flrtd")
@@ -468,9 +468,13 @@ def left_side(m, rng):
     top = lambda u: 3.5 + .42 * (u - a)  # noqa: E731
     fill(m, "scales", FR.at(0, 0, b), [np.array([(a, 1.9), (.4, 1.9), (.4, top(.4)), (a, top(a))])], 0, SLATE)
     rect(m, "scales", side(a, -DEEP, -1), 0, b + DEEP, 2.3, top(a), 0, SLATE)
-    fill(m, "scales", Frame(at(0, 0, -DEEP), -FR.t), [np.array([(0, 2.3), (-a, 2.3), (-a, top(a)), (0, top(0))])], 0, SLATE)
+    line, end = roof_line(), 0
+    while top(end) > height(end, line):
+        end += .02
+    foot = [(u, height(u, line) - .05) for u in np.linspace(end, 0, 3 if m.far else 9)]
+    ring = [(a, 2.3), (a, top(a)), *foot[:1], *foot[1:], (0, 2.3)]
+    fill(m, "scales", Frame(at(0, 0, -DEEP), -FR.t), [np.array([(-p, q) for p, q in ring])], -.02, SLATE)
     rect(m, "render", Frame(at(0, 0, -DEEP), -FR.t), 0, -a, -.6, 2.3, 0, WHITE)
-    end = 1.6
     sheet(m, [tuple(p) for p in outward([(a - .25, top(a - .25)), (end, top(end))], .14)], b + .1, -DEEP - .1, TILE)
     verge(m, [(a - .25, top(a - .25)), (end, top(end))], b, rng, thick=.18)
     gutter(m, a - .33, top(a - .25) + .06, b + .12, -DEEP)
@@ -545,8 +549,8 @@ MIX = [lin(c) for c in ("#A98A6B", "#9C7C62", "#8A7466", "#B39A7E", "#75685F", "
 def pavers(m, u0, u1, w0, w1, v, rng, along=False):
     """Mixed beige-brown pavers in courses."""
     if m.far:
-        return ground_sheet(m, "concrete", u0, u1, w0, w1, v, tuple(np.mean(MIX, 0) * .95), 2)
-    ground_sheet(m, "concrete", u0, u1, w0, w1, v - .016, lin("#4B443E"))
+        return ground_sheet(m, "paving", u0, u1, w0, w1, v, tuple(np.mean(MIX, 0) * .95), 2)
+    ground_sheet(m, "paving", u0, u1, w0, w1, v - .016, lin("#4B443E"))
     a0, a1, b0, b1 = (w0, w1, u0, u1) if not along else (u0, u1, w0, w1)
     k = max(1, round((a1 - a0) / .24))
     for i in range(k):
@@ -560,15 +564,15 @@ def pavers(m, u0, u1, w0, w1, v, rng, along=False):
             q = (t + .004, n - .004, s + .004, e - .004) if not along else (s + .004, e - .004, t + .004, n - .004)
             # the mix runs through a stone: its ends differ
             d = (c + np.array(MIX[rng.integers(len(MIX))])) / 2 * rng.uniform(.75, 1.1)
-            flat(m, "concrete", *q, v, [c, d, d, c, d, c] if along == (rng.random() < .5) else [d, d, c, d, c, c])
+            flat(m, "paving", *q, v, [c, d, d, c, d, c] if along == (rng.random() < .5) else [d, d, c, d, c, c])
             t = n
 
 
 def old_pavers(m, u0, u1, w0, w1, v, rng, red=None):
     """Concrete pavers of 20 by 10 cm in pairs that turn from field to field; moss in the joints. `red`: is this field red?"""
     if m.far:
-        return ground_sheet(m, "concrete", u0, u1, w0, w1, v, lin("#5D5A54"), 2)
-    ground_sheet(m, "concrete", u0, u1, w0, w1, v - .016, lin("#3B4426"))
+        return ground_sheet(m, "paving", u0, u1, w0, w1, v, lin("#5D5A54"), 2)
+    ground_sheet(m, "paving", u0, u1, w0, w1, v - .016, lin("#3B4426"))
     nu, nw = round((u1 - u0) / .2), round((w1 - w0) / .2)
     du, dw = (u1 - u0) / nu, (w1 - w0) / nw
     for i in range(nu):
@@ -579,7 +583,7 @@ def old_pavers(m, u0, u1, w0, w1, v, rng, red=None):
                 g = .005
                 q = (u + g, u + du - g, w + h * dw / 2 + g, w + (h + 1) * dw / 2 - g) if (i + j) % 2 else (u + h * du / 2 + g, u + (h + 1) * du / 2 - g, w + g, w + dw - g)
                 c = shade(lin("#6E3C37") if is_red else lin("#625F59"), rng.uniform(.75, 1.2))
-                flat(m, "concrete", *q, v, c)
+                flat(m, "paving", *q, v, c)
 
 
 def in_red(u, w):
@@ -603,7 +607,7 @@ def garden(m, rng):
     s0, s1, sw = 3.85, 5.9, 1.12
     box(m, "trim", FR, s0, s1, -.2, .23, 0, sw, kerb, "flr")
     if m.far:
-        flat(m, "concrete", s0, s1, 0, sw, .235, MIX[0])
+        flat(m, "paving", s0, s1, 0, sw, .235, MIX[0])
     else:
         for a, b, c, d in ((s0, s1, sw - .08, sw), (s0, s0 + .08, 0, sw - .08), (s1 - .08, s1, 0, sw - .08)):
             flat(m, "trim", a, b, c, d, .235, kerb)
@@ -623,8 +627,8 @@ def garden(m, rng):
         for i in range(n):
             q = (a, b, c + (d - c) * i / n + .003, c + (d - c) * (i + 1) / n - .003) if long else (a, b, c, d)
             box(m, "trim", FR, q[0], q[1], -.1, .1, q[2], q[3], shade(kerb, rng.uniform(.85, 1.2)), "flrt" if m.far else "fblrt")
-    box(m, "concrete", FR, 9.45, 9.55, -.1, .085, 0, 4.9, lin("#77756C"), "flrt")
-    box(m, "concrete", FR, 13.35, 13.42, -.1, .085, 0.02, 4.9, lin("#77756C"), "flrt")
+    box(m, "paving", FR, 9.45, 9.55, -.1, .085, 0, 4.9, lin("#77756C"), "flrt")
+    box(m, "paving", FR, 13.35, 13.42, -.1, .085, 0.02, 4.9, lin("#77756C"), "flrt")
     for u, w in ((4.17, 1.35), (4.17, 2.75), (4.17, 4.1)):
         box(m, "trim", FR, u - .035, u + .035, 0, .37, w - .035, w + .035, shade(STEEL, .62), "flrbt")
         if m.far:
@@ -643,7 +647,7 @@ def garden(m, rng):
     for p, q in zip(a, a[1:]):
         for r0, r1, y, c in ((.27, .35, .05, lin("#3B3734")), (0, .27, .045, lin("#6F685F"))):
             pts = [(-2.65 + r * np.cos(x), y, 2.35 + r * np.sin(x)) for r, x in ((r0, p), (r1, p), (r1, q), (r0, q))]
-            face(m, "concrete", pts if r0 else pts[1:], c, (0, 1, 0))
+            face(m, "paving", pts if r0 else pts[1:], c, (0, 1, 0))
     m.group = "house"
 
 
@@ -723,7 +727,7 @@ def scales():
     (out.parent / "materials.json").write_text(json.dumps({"scales": {"size": [FIELD, FIELD], "normalSize": [FIELD, FIELD], "roughness": .75, "meanLinear": mean}}, indent=1) + "\n")
 
 
-MATERIALS = {k: {"rough": .9} for k in ("render", "scales", "tiles", "clinker", "concrete", "gravel", "trim", "glass", "pane")}
+MATERIALS = {k: {"rough": .9} for k in ("render", "scales", "tiles", "clinker", "paving", "gravel", "trim", "glass", "pane")}
 
 
 def main():

@@ -21,7 +21,7 @@ describe('houses with a model of their own', () => {
   it('wear only materials that are there', () => {
     const houses = JSON.parse(readFileSync('public/textures/buildings/materials.json', 'utf8')) as object;
     const own = JSON.parse(readFileSync('public/textures/house-models/materials.json', 'utf8')) as object;
-    const known = new Set([...Object.keys(houses), ...Object.keys(own), 'trim', 'glass', 'pane']);
+    const known = new Set([...Object.keys(houses), ...Object.keys(own), 'trim', 'paving', 'glass', 'pane']);
     for (const h of HOUSES) for (const f of [h.near, h.far]) for (const m of read(f).materials) expect(known.has(m.name), `${f}: ${m.name}`).toBe(true);
     for (const name of Object.keys(own)) for (const f of ['albedo', 'normal']) expect(existsSync(`public/textures/house-models/${name}/${f}.webp`)).toBe(true);
   });

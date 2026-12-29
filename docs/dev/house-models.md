@@ -11,7 +11,7 @@ Solfstraße in Benrath: swept slate edge, two dormers, flat garage, front garden
   in `runs` are left out, no path is laid to the baked door. The drive of the garage and the back garden stay with the rules.
   `paved` keeps grass off; `shrubs` are bushes drawn by the vegetation.
 - **Two levels:** the detailed one within 95 m, the simple one beyond. Files are asked for on the way there (700 m and 160 m).
-- **Materials:** those of the baked houses, the glass of the landmarks and the pane of the station lifts. Only the slate in
+- **Materials:** those of the baked houses, the glass of the landmarks and the pane of the station lifts. Paving wears the plain `trim`: the houses' `concrete` draws the joints of wall slabs. Only the slate in
   scale pattern has a picture of its own, worn by the same kind of material, so there is no new shader program.
 - **Parts named `lay…`** have heights above the ground and are laid on it when loaded.
 
