@@ -499,11 +499,12 @@ export class Riverside {
     const eye = camera.position;
     const dark = this.world.night.value > 0;
     const loaded = (x: number, z: number): boolean => this.world.isLoaded(x, z);
+    const full = (x: number, z: number): boolean => this.world.isFull(x, z); // a front is made round the windows of the detailed houses
     for (const s of this.stretches) s.update(eye, s.bank.before !== null && loaded(s.origin.x, s.origin.z), dark, this.quay);
     for (const d of this.docks) d.update(d.place.before !== null && loaded(d.origin.x, d.origin.z), dark);
     this.floats.update(loaded(this.floats.origin.x, this.floats.origin.z), dark);
     let may = true;
-    for (const f of this.fronts) if (f.update(eye, f.row.walls.every(({ data: { a, b } }) => loaded(a[0]!, a[1]!) && loaded(b[0]!, b[1]!)), this.world.houses, this.world.detailRange, dark, may)) may = false;
+    for (const f of this.fronts) if (f.update(eye, f.row.walls.every(({ data: { a, b } }) => full(a[0]!, a[1]!) && full(b[0]!, b[1]!)), this.world.houses, this.world.detailRange, dark, may)) may = false;
     const now = this.now();
     const summer = now.month >= 4 && now.month <= 10 && now.hour >= 9 && !now.rain;
     const hours = now.month * 720 + now.hour;

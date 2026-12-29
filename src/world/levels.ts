@@ -7,6 +7,7 @@
 // tile the old ground stays, because there two tiles must agree.
 import type { KerbLine, RoadLine } from '../core/types';
 import { boxOf, type Outline } from './openings';
+import { atOnce, type Steps } from './tiles/pace';
 
 const STEP = 2;
 /** Diagonal of a cell and a little: so far from a street its triangles still reach. */
@@ -89,13 +90,29 @@ export class Levels {
   private road: Uint8Array;
   private street: Uint8Array;
   private sides = new Map<number, Side[]>();
-  private still: ReturnType<typeof boxOf>[];
+  private still: ReturnType<typeof boxOf>[] = [];
 
-  constructor(private q: LevelsInput) {
-    const { x0, z0, size, heights } = q;
-    const n = (this.n = size / STEP + 1);
+  constructor(q: LevelsInput);
+  /** Only for `making`. */
+  constructor(q: LevelsInput, later: true);
+  constructor(private q: LevelsInput, later = false) {
+    const n = (this.n = q.size / STEP + 1);
     this.plane = new Float32Array(n * n);
-    this.heights = heights.slice();
+    this.heights = q.heights.slice();
+    [this.road, this.street, this.free] = [new Uint8Array(n * n), new Uint8Array(n * n), new Float32Array(n * n).fill(1)];
+    if (!later) atOnce(this.levelling());
+  }
+
+  /** The same as the constructor, in steps. */
+  static *making(q: LevelsInput): Steps<Levels> {
+    const l = new Levels(q, true);
+    yield* l.levelling();
+    return l;
+  }
+
+  private *levelling(): Steps<void> {
+    const { n, q } = this;
+    const { x0, z0, size, heights } = q;
     const far = STAIR[1];
     this.still = (q.still ?? []).map(boxOf).filter((b) => b.x1 > x0 - far && b.x0 < x0 + size + far && b.z1 > z0 - far && b.z0 < z0 + size + far);
     for (const k of q.kerbs) {
@@ -115,12 +132,12 @@ export class Levels {
         }
       }
     }
-    const [road, street, free] = this.streets();
-    this.free = free;
-    [this.road, this.street] = [road, street];
-    this.fit(road, street);
+    yield;
+    yield* this.streets();
+    yield* this.fit(this.road, this.street);
     let sum = 0;
     for (let j = 0; j < n; j++) {
+      yield;
       for (let i = 0; i < n; i++) {
         const o = j * n + i;
         const by = this.plane[o]! + this.rise(x0 + i * STEP, z0 + j * STEP);
@@ -135,9 +152,8 @@ export class Levels {
   }
 
   /** Corners of the grid on carriageways; those on streets as a whole and a cell round them; and how far each may move (0 … 1). */
-  private streets(): [road: Uint8Array, street: Uint8Array, free: Float32Array] {
-    const { q, n } = this;
-    const [road, street, free] = [new Uint8Array(n * n), new Uint8Array(n * n), new Float32Array(n * n).fill(1)];
+  private *streets(): Steps<void> {
+    const { q, n, road, street, free } = this;
     const near = (ax: number, az: number, bx: number, bz: number, r: number, then: (o: number, d: number) => void): void => {
       const [dx, dz] = [bx - ax, bz - az];
       const [i0, i1] = [Math.max(0, Math.ceil((Math.min(ax, bx) - r - q.x0) / STEP)), Math.min(n - 1, Math.floor((Math.max(ax, bx) + r - q.x0) / STEP))];
@@ -163,6 +179,7 @@ export class Levels {
       });
     }
     for (const k of q.kerbs) {
+      yield;
       for (let i = 0; i * 2 + 3 < k.line.length; i++) {
         const [ax, az, bx, bz] = [k.line[i * 2]!, k.line[i * 2 + 1]!, k.line[i * 2 + 2]!, k.line[i * 2 + 3]!];
         near(ax, az, bx, bz, Math.min(DEEPEST, Math.max(k.depth[i]!, k.depth[i + 1]!)) + CELL, (o, d) => {
@@ -173,12 +190,12 @@ export class Levels {
     }
     // the kerb knows better than the width on the map what is carriageway
     for (let o = 0; o < n * n; o++) {
+      if (o % n === 0) yield;
       const d = street[o] ? this.behind(q.x0 + (o % n) * STEP, q.z0 + Math.floor(o / n) * STEP)?.d : undefined;
       if (d !== undefined && d > -3) road[o] = d < -0.2 ? 1 : 0;
     }
     // bridges and tunnels were set by hand: nothing moves at their ends
     for (const r of q.roads) if (r.bridge || r.tunnel) each(r.line, (r.width ?? 5) / 2 + BY_HAND[1], (o, d) => (free[o] = Math.min(free[o]!, smooth(...BY_HAND, d - (r.width ?? 5) / 2))));
-    return [road, street, free];
   }
 
   /** Height of the carriageway next to a corner: the middle one of the nearest few. None on the slope between two streets on different levels: it stays. */
@@ -197,7 +214,7 @@ export class Levels {
   }
 
   /** The planes with every corner of the carriageway counting in full: by how much each lies above the ground, and how far the carriageway round it is off (metres, middle). */
-  private quick(road: Uint8Array, street: Uint8Array, bell: readonly number[], R: number): { by: Float64Array; odd: Float64Array } {
+  private *quick(road: Uint8Array, street: Uint8Array, bell: readonly number[], R: number): Steps<{ by: Float64Array; odd: Float64Array }> {
     const { n, q: { heights } } = this;
     const [ramp, bowl] = [bell.map((w, d) => w * (d - R)), bell.map((w, d) => w * (d - R) ** 2)];
     const middle = heights[(n * n - 1) / 2]!;
@@ -219,8 +236,20 @@ export class Levels {
     const down = (from: Float64Array, bells: readonly number[]): Float64Array => along(from, bells, n, street);
     const on = Float64Array.from(road);
     const high = Float64Array.from(heights, (h, k) => (road[k] ? h - middle : 0));
-    const [m0, m1, m2, h0, h1] = [along(on, bell, 1, null), along(on, ramp, 1, null), along(on, bowl, 1, null), along(high, bell, 1, null), along(high, ramp, 1, null)];
-    const S = { s: down(m0, bell), x: down(m1, bell), z: down(m0, ramp), xx: down(m2, bell), zz: down(m0, bowl), xz: down(m1, ramp), h: down(h0, bell), hx: down(h1, bell), hz: down(h0, ramp) };
+    const rows: Float64Array[] = [];
+    for (const [from, bells] of [[on, bell], [on, ramp], [on, bowl], [high, bell], [high, ramp]] as const) {
+      yield;
+      rows.push(along(from, bells, 1, null));
+    }
+    const [m0, m1, m2, h0, h1] = rows as [Float64Array, Float64Array, Float64Array, Float64Array, Float64Array];
+    const sums: Float64Array[] = [];
+    for (const [from, bells] of [[m0, bell], [m1, bell], [m0, ramp], [m2, bell], [m0, bowl], [m1, ramp], [h0, bell], [h1, bell], [h0, ramp]] as const) {
+      yield;
+      sums.push(down(from, bells));
+    }
+    const [s, x, z, xx, zz, xz, h, hx, hz] = sums as [Float64Array, Float64Array, Float64Array, Float64Array, Float64Array, Float64Array, Float64Array, Float64Array, Float64Array];
+    const S = { s, x, z, xx, zz, xz, h, hx, hz };
+    yield;
     const by = new Float64Array(n * n);
     for (let o = 0; o < n * n; o++) {
       const s = S.s[o]!;
@@ -231,6 +260,7 @@ export class Levels {
       const det = vxx * vzz - vxz * vxz;
       by[o] = middle + mh - ((chx * vzz - chz * vxz) / det) * mx - ((chz * vxx - chx * vxz) / det) * mz - heights[o]!;
     }
+    yield;
     const odd = down(along(by.map((v, o) => (road[o] ? Math.abs(v) : 0)), bell, 1, null), bell);
     for (let o = 0; o < n * n; o++) odd[o] = S.s[o]! < 0.05 ? 1 : odd[o]! / S.s[o]!;
     return { by, odd };
@@ -241,13 +271,14 @@ export class Levels {
    * not agree with it (a bank that reaches into the road, a street beside it on another level), once more corner by corner:
    * what lies far off hardly counts then.
    */
-  private fit(road: Uint8Array, street: Uint8Array): void {
+  private *fit(road: Uint8Array, street: Uint8Array): Steps<void> {
     const { q: { heights, x0, z0 }, n, plane, free } = this;
     const R = REACH / STEP;
     const bell = Array.from({ length: 2 * R + 1 }, (_, d) => Math.exp(-(((d - R) * STEP) ** 2) / (2 * BELL * BELL)));
-    const { by: first, odd } = this.quick(road, street, bell, R);
+    const { by: first, odd } = yield* this.quick(road, street, bell, R);
     const found: number[] = [];
     for (let j = 0; j < n; j++) {
+      yield;
       for (let i = 0; i < n; i++) {
         const o = j * n + i;
         const rim = smooth(RIM[0], RIM[1], Math.min(i, j, n - 1 - i, n - 1 - j) * STEP) * this.openings(x0 + i * STEP, z0 + j * STEP);
@@ -293,6 +324,7 @@ export class Levels {
     // beyond the street it runs out within three corners: a slope, no step
     let edge = street.slice();
     for (const part of [0.66, 0.5]) {
+      yield;
       const [own, was] = [plane.slice(), edge];
       edge = was.slice();
       for (let j = 1; j < n - 1; j++) {
@@ -311,18 +343,24 @@ export class Levels {
 
   /** Metres behind the nearest kerb (below 0: in front) and how deep the pavement is there. */
   private behind(x: number, z: number): { d: number; deep: number } | null {
+    const near = this.sides.get(Math.floor(x / 8) * 100003 + Math.floor(z / 8));
+    if (!near) return null;
     let best = 144;
-    let out: { d: number; deep: number } | null = null;
-    for (const s of this.sides.get(Math.floor(x / 8) * 100003 + Math.floor(z / 8)) ?? []) {
-      const [dx, dz] = [x - s.ax, z - s.az];
+    let [side, at, on] = [null as Side | null, 0, false];
+    for (const s of near) {
+      const dx = x - s.ax;
+      const dz = z - s.az;
       const t = Math.min(s.l, Math.max(0, dx * s.ux + dz * s.uz));
-      const [px, pz] = [dx - s.ux * t, dz - s.uz * t];
+      const px = dx - s.ux * t;
+      const pz = dz - s.uz * t;
       const d2 = px * px + pz * pz;
       if (d2 >= best) continue;
       best = d2;
-      out = { d: Math.sqrt(d2) * (px * -s.uz + pz * s.ux >= 0 ? 1 : -1), deep: s.d0 + (s.d1 - s.d0) * (t / s.l) };
+      side = s;
+      at = t;
+      on = px * -s.uz + pz * s.ux >= 0;
     }
-    return out;
+    return side && { d: Math.sqrt(best) * (on ? 1 : -1), deep: side.d0 + (side.d1 - side.d0) * (at / side.l) };
   }
 
   /** Rise of the ground behind a kerb. The baked pavement lies 12 cm above it at the kerb and less behind: together they fall by 2 %. */
@@ -373,6 +411,10 @@ export class Levels {
    * lawn. `hide` as in terrain_hide.bin. Only for the eye: one drives on `heights`.
    */
   sunk(hide: Uint8Array): Float32Array {
+    return atOnce(this.sinking(hide));
+  }
+
+  *sinking(hide: Uint8Array): Steps<Float32Array> {
     const { n, road, q: { x0, z0 } } = this;
     const out = new Float32Array(n * n);
     /** What a corner that lies on the street goes down, on the carriageway itself or beside it; below 0: not asked yet. */
@@ -383,6 +425,7 @@ export class Levels {
       return (known[o] = k && k.d >= 0 && k.deep > 0.5 && k.d < Math.min(k.deep, DEEPEST) ? UNDER : 0);
     };
     for (let j = 0; j < n - 1; j++) {
+      yield;
       for (let i = 0; i < n - 1; i++) {
         const [o, k] = [j * n + i, (j * (n - 1) + i) * 2];
         for (const far of [0, 1]) {

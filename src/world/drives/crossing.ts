@@ -1,8 +1,9 @@
 // Between many a street and its pavement, or behind it, lies a strip of grass: a drive goes on across it to the kerb, in its
 // own stones between edging stones, as high as the grass was. The strip is cut out of the baked verge itself. Pure.
-import { partInside } from '../clip';
+import { Sheet, partInside } from '../clip';
 import { cutGeometry, type Outline } from '../openings';
 import type { Surface } from '../seams';
+import type { Rest } from '../tiles/pace';
 import { DRIVE_KINDS, driveRows } from './mesh';
 import { STRIP, type Drive } from './plan';
 
@@ -38,18 +39,20 @@ const oblong = ({ d, x, z, long }: Way, u0: number, u1: number, t0 = 0, t1 = lon
   return [at(u0, t0), at(u1, t0), at(u1, t1), at(u0, t1)];
 };
 
-/** Cuts the ways of the drives out of the verges and gives what is laid there instead. */
-export function crossVerges(surfaces: readonly Surface[], drives: readonly Drive[]): Surface[] {
+/** Cuts the ways of the drives out of the verges and gives what is laid there instead. `rest` lets a picture through in between. */
+export async function crossVerges(surfaces: readonly Surface[], drives: readonly Drive[], rest: Rest = () => undefined): Promise<Surface[]> {
   const ways = drives.flatMap((d) => wayAcross(d) ?? []);
   const verges = surfaces.filter((s) => VERGE.test(s.kind));
   if (!ways.length || !verges.length) return [];
   const out: Surface[] = [];
   const crossed = new Set<Way>();
   for (const { geometry } of verges.filter((s) => s.kind === 'verge_grass')) {
+    const sheet = new Sheet(geometry);
     for (const w of ways) {
+      await rest();
       const { nx, nz } = w.d;
       const lay = (u0: number, u1: number, kind: string, uv: (x: number, z: number) => [number, number]): void => {
-        const g = partInside(geometry, oblong(w, u0, u1));
+        const g = partInside(sheet, oblong(w, u0, u1));
         if (!g) return;
         crossed.add(w);
         const [P, UV, M] = [g.getAttribute('position'), g.getAttribute('uv'), g.getAttribute('uv1')];
@@ -65,6 +68,9 @@ export function crossVerges(surfaces: readonly Surface[], drives: readonly Drive
     }
   }
   const holes = [...crossed].map((w) => oblong(w, -w.half - EDGING, w.half + EDGING));
-  for (const { geometry } of verges) cutGeometry(geometry, holes);
+  for (const { geometry } of verges) {
+    await rest();
+    cutGeometry(geometry, holes);
+  }
   return out;
 }
