@@ -14,12 +14,12 @@ import { LASTS, collectorsOf, rateOf, strengthAt, toJoint, type Shared } from '.
 const MOST = 6;
 const REACH = 260;
 /** Metres across: the spark, the shine round it. */
-const CORE = 0.9;
-const HALO = 7;
+const CORE = 1.3;
+const HALO = 9;
 /** Light on the road: a round pool under it so wide, metres, and the streak. */
 const POOL = 15;
 const STREAK = 1.6;
-const BLUE = new THREE.Color(0.55, 0.74, 1);
+const BLUE = new THREE.Color(0.42, 0.64, 1);
 /** Heard so far, metres. */
 const HEARD = 70;
 
@@ -33,7 +33,7 @@ interface Spark {
   still?: boolean;
 }
 
-/** One patch, `vS.x` = how bright it makes what is there, `vS.y` = how much of its own light it adds (a mirror needs no pale road). */
+/** One patch; of its colour, red = how much brighter it makes what is there, green = how much light of its own it adds (a mirror needs no pale road). */
 function patches(): THREE.InstancedMesh {
   const m = new THREE.MeshBasicMaterial({ color: BLUE });
   brightens(m);
@@ -43,10 +43,7 @@ function patches(): THREE.InstancedMesh {
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vQ;').replace('#include <opaque_fragment>', `
       vec2 q = clamp( vQ, 0.0, 1.0 ) * 2.0 - 1.0;
       float lit = pow( max( 0.0, 1.0 - dot( q, q ) ), 2.0 );
-      float gain = 0.0, own = 0.0;
-      #ifdef USE_INSTANCING_COLOR
-      gain = vColor.r; own = vColor.g;
-      #endif
+      float gain = vColor.r, own = vColor.g; // (the pixel's stage does not know USE_INSTANCING_COLOR, but has vColor)
       gl_FragColor = vec4( diffuse * own * lit, 1.0 + gain * lit );`);
   };
   m.customProgramCacheKey = () => 'road-spark';
@@ -161,8 +158,8 @@ export class TramSparks {
       const power = strengthAt(s.t, s.lasts, s.seed);
       if (power <= 0) continue;
       const at = this.place(s.train, s.body);
-      core.add(at, 7 * power, 8.5 * power, 11 * power);
-      const shine = power * (0.12 + 0.55 * night);
+      core.add(at, 9 * power, 12 * power, 18 * power);
+      const shine = power * (0.08 + 0.22 * night);
       halo.add(at, BLUE.r * shine, BLUE.g * shine, BLUE.b * shine);
       const low = this.o.groundAt(at.x, at.z) ?? s.train.parts[s.body]!.y;
       this.foot.set(at.x, low, at.z);
