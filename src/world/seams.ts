@@ -10,7 +10,7 @@ import type { Drive } from './drives/plan';
 import type { LaidAt } from './ground-picture';
 import { LyingOn } from './lying-on';
 import { geometryOf } from './meshes';
-import { breathe } from './tiles/pace';
+import { breathe, type Rest } from './tiles/pace';
 
 /** What lies at a spot, as far as seams care. */
 const enum Lies {
@@ -287,16 +287,21 @@ export async function seams(surfaces: readonly Surface[], heightAt: HeightAt, ti
 const MEETS = 0.16;
 const RISE = 0.2;
 
-/** Paths and drives are baked on the open ground, a few centimetres below the pavement they lead to; the lawn's slope came through the joint as a green zigzag. Their corners at a pavement go up to it, in place. */
-export function meetPavements(surfaces: readonly Surface[]): number {
+/** Paths and drives are baked on the open ground, a few centimetres below the pavement they lead to; the lawn's slope came through the joint as a green zigzag. Their corners at a pavement go up to it, in place. `rest` lets a picture through in between. */
+export async function meetPavements(surfaces: readonly Surface[], rest: Rest = () => undefined): Promise<number> {
   const pavement = new LyingOn();
-  for (const { geometry, kind } of surfaces) if (/^(pave_|guide_)/.test(kind) && !kind.endsWith('_edge')) pavement.add(geometry);
+  for (const { geometry, kind } of surfaces) {
+    if (!/^(pave_|guide_)/.test(kind) || kind.endsWith('_edge')) continue;
+    pavement.add(geometry);
+    await rest();
+  }
   const round = Array.from({ length: 8 }, (_, i) => [Math.cos((i * Math.PI) / 4) * MEETS, Math.sin((i * Math.PI) / 4) * MEETS] as const);
   let raised = 0;
   for (const { geometry, kind } of surfaces) {
     if (!/^(path_|drive_)/.test(kind)) continue;
     const P = geometry.getAttribute('position');
     for (let k = 0; k < P.count; k++) {
+      if (k % 1000 === 999) await rest();
       const [x, y, z] = [P.getX(k), P.getY(k), P.getZ(k)];
       let top = pavement.at(x, z);
       for (const [dx, dz] of round) top = Math.max(top, pavement.at(x + dx, z + dz));

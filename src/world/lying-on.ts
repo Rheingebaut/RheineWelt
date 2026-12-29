@@ -5,19 +5,24 @@ import type * as THREE from 'three';
 const CELL = 1;
 
 export class LyingOn {
+  /** Nine numbers for each triangle, and the triangles by the squares they reach into. */
+  private corners: number[] = [];
   private cells = new Map<number, number[]>();
 
   add(g: THREE.BufferGeometry): this {
     const [P, I] = [g.getAttribute('position'), g.index!];
     for (let k = 0; k < I.count; k += 3) {
       const [a, b, c] = [I.getX(k), I.getX(k + 1), I.getX(k + 2)];
-      const t = [P.getX(a), P.getY(a), P.getZ(a), P.getX(b), P.getY(b), P.getZ(b), P.getX(c), P.getY(c), P.getZ(c)] as const;
-      for (let i = Math.floor(Math.min(t[0], t[3], t[6]) / CELL); i <= Math.floor(Math.max(t[0], t[3], t[6]) / CELL); i++) {
-        for (let j = Math.floor(Math.min(t[2], t[5], t[8]) / CELL); j <= Math.floor(Math.max(t[2], t[5], t[8]) / CELL); j++) {
+      const [ax, az, bx, bz, cx, cz] = [P.getX(a), P.getZ(a), P.getX(b), P.getZ(b), P.getX(c), P.getZ(c)];
+      const n = this.corners.length;
+      this.corners.push(ax, P.getY(a), az, bx, P.getY(b), bz, cx, P.getY(c), cz);
+      const [i1, j0, j1] = [Math.floor(Math.max(ax, bx, cx) / CELL), Math.floor(Math.min(az, bz, cz) / CELL), Math.floor(Math.max(az, bz, cz) / CELL)];
+      for (let i = Math.floor(Math.min(ax, bx, cx) / CELL); i <= i1; i++) {
+        for (let j = j0; j <= j1; j++) {
           const key = i * 100003 + j;
           const list = this.cells.get(key);
-          if (list) list.push(...t);
-          else this.cells.set(key, [...t]);
+          if (list) list.push(n);
+          else this.cells.set(key, [n]);
         }
       }
     }
@@ -27,8 +32,10 @@ export class LyingOn {
   /** The highest triangle over a spot; -Infinity = none. */
   readonly at = (x: number, z: number): number => {
     let top = -Infinity;
-    const l = this.cells.get(Math.floor(x / CELL) * 100003 + Math.floor(z / CELL)) ?? [];
-    for (let k = 0; k < l.length; k += 9) {
+    const l = this.corners;
+    const here = this.cells.get(Math.floor(x / CELL) * 100003 + Math.floor(z / CELL));
+    if (!here) return top;
+    for (const k of here) {
       const [ax, az, bx, bz, cx, cz] = [l[k]!, l[k + 2]!, l[k + 3]!, l[k + 5]!, l[k + 6]!, l[k + 8]!];
       const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
       if (Math.abs(d) < 1e-9) continue;

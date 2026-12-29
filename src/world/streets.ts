@@ -812,15 +812,20 @@ export class Streets {
       const stands = standsOf(kerbs, t.stops.areas, t.stops.points);
       const bands = driveways(kerbs, t.stops.roads);
       keepStands(t.id, stands, bands);
-      const paved = paveStands(pieces, stands, t.stops.trees);
-      for (const s of paved) if (ALONG_KERBS.test(s.kind)) courses?.lay(s.geometry);
+      await breathe();
+      const paved = await paveStands(pieces, stands, t.stops.trees, breathe);
+      for (const s of paved) {
+        if (ALONG_KERBS.test(s.kind)) courses?.lay(s.geometry);
+        await breathe();
+      }
       pieces.push(...paved);
       if (heightAt) pieces.push(...bankStands(pieces, stands, heightAt));
-      pieces.push(...layDriveways(pieces, bands));
-      pieces.push(...guideStones(pieces, stands));
+      await breathe();
+      pieces.push(...(await layDriveways(pieces, bands, breathe)));
+      pieces.push(...(await guideStones(pieces, stands, breathe)));
     }
-    if (real && t.drives?.length) pieces.push(...crossVerges(pieces, t.drives));
-    if (real) meetPavements(pieces);
+    if (real && t.drives?.length) pieces.push(...(await crossVerges(pieces, t.drives, breathe)));
+    if (real) await meetPavements(pieces, breathe);
     if (real) {
       const baked = [...pieces, ...(marks.scene.children as THREE.Mesh[]).map((o) => ({ geometry: o.geometry, kind: String(o.userData.kind) }))].filter((s) => !replaced(s.kind));
       await breathe();

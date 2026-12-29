@@ -27,6 +27,9 @@ const turn: (() => void)[] = [];
 
 const next = (): Promise<void> => new Promise<void>((r) => waiting.push(r));
 
+/** What a loader's steps call in between: `breathe`, or nothing where nobody waits for a picture. */
+export type Rest = () => Promise<void> | undefined;
+
 /** Between two steps of a loader: goes on at once while there is time left in this picture. */
 export function breathe(): Promise<void> | undefined {
   if (!streaming || performance.now() - began < slice) return undefined;
