@@ -159,6 +159,8 @@ interface Tile {
   whole: boolean;
   /** Its plants are in the lists of the forest. */
   planted: boolean;
+  /** All of those that come with its files are, so that they can be shown. */
+  grown: boolean;
   state: 'out' | 'coming' | 'in' | 'going';
   failed: number;
   /** After a failure it is not asked for before this (`performance.now()`). */
@@ -602,7 +604,7 @@ export class TileStream {
     const tile: Tile = {
       t, id: t.id, x0: t.x0, z0: t.z0, ix, iz, n, data: await data, asked: null,
       things: null, props: [],
-      jobs: null, solid: false, dressed: false, whole: false, planted: false, state: 'out', failed: 0, retryAt: 0, floor: null, laying: null, root: null, furniture: null, photo: null, surface: null, colours: null, painted: null,
+      jobs: null, solid: false, dressed: false, whole: false, planted: false, grown: false, state: 'out', failed: 0, retryAt: 0, floor: null, laying: null, root: null, furniture: null, photo: null, surface: null, colours: null, painted: null,
     };
     progress(this.smallBytes(t), 'Karte');
     return tile;
@@ -1209,6 +1211,7 @@ export class TileStream {
       await this.free(t).catch((f: unknown) => console.warn(`world: tile ${t.id} not cleared`, f));
       await this.dissolve(t).catch((f: unknown) => console.warn(`world: tile ${t.id} not cleared`, f));
       t.state = 'out';
+      this.changed();
     }
     if (this.coming === t) this.coming = null;
   }
@@ -1344,6 +1347,9 @@ export class TileStream {
         this.vegetation.plant(t.id, things.plants.slice(k, k + PLANTS));
         await breathe();
       }
+      // on its laid ground they are seen from now on, and the far view's trees go
+      t.grown = true;
+      if (t.floor) this.changed();
     }
     step('plants');
     const p = t.floor?.pictures ?? (await pictures);
@@ -1495,10 +1501,10 @@ export class TileStream {
 
   /** After a tile came or went: plants, landmarks and far view follow in the same picture. */
   private changed(): void {
+    const { whole, grown } = nearTiles(this.tiles, this.standby);
     this.shownNumbers.clear();
-    for (const t of this.tiles) if (this.shown.has(t.id)) this.shownNumbers.add(t.n);
-    if (this.vegetation) this.vegetation.forest.changes++;
-    this.vegetation?.forest.refresh();
+    for (const t of this.tiles) if (whole.has(t.id) || grown.has(t.id)) this.shownNumbers.add(t.n);
+    this.vegetation?.tilesChanged();
     for (const mark of this.landmarks) {
       const t = this.at(mark.entry.anchor[0], mark.entry.anchor[2]);
       mark.group.visible = !mark.replaced && (mark.skyline || (!!t && this.shown.has(t.id)));
@@ -1676,7 +1682,7 @@ export class TileStream {
   private async dissolve(t: Tile): Promise<void> {
     t.solid = false;
     t.dressed = t.whole = false;
-    t.planted = false;
+    t.planted = t.grown = false;
     t.jobs = t.things = null;
     this.vegetation?.forest.removeGroup(t.id);
     const more = this.sink.detachTile(t.id);
