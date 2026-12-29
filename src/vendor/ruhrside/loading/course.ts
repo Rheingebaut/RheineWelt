@@ -1,30 +1,5 @@
-// How that game loads ahead of somebody fast: which squares his course goes through and when, how much of a picture the
-// loading may have before he gets there, and how fast he may go towards ground that is not ready.
-
-export interface Moving {
-  x: number;
-  z: number;
-  /** m/s */
-  vx: number;
-  vz: number;
-}
-
-/** Metres along the course to where a square begins and ends, widened by `beside` on every side; null = the course misses it. */
-export function through(s: { x0: number; z0: number }, size: number, m: Moving, beside: number): { from: number; to: number } | null {
-  const v = Math.hypot(m.vx, m.vz);
-  let [from, to] = [0, Infinity];
-  for (const [at, u, low] of [[m.x, m.vx / v, s.x0], [m.z, m.vz / v, s.z0]] as const) {
-    const [a, b] = [low - beside, low + size + beside];
-    if (Math.abs(u) < 1e-6) {
-      if (at < a || at > b) return null;
-      continue;
-    }
-    const [p, q] = [(a - at) / u, (b - at) / u];
-    from = Math.max(from, Math.min(p, q));
-    to = Math.min(to, Math.max(p, q));
-  }
-  return from <= to ? { from, to } : null;
-}
+// How that game loads ahead of somebody fast: how much of a picture the loading may have before he gets where something is
+// missing, and how fast he may go towards ground that is not ready.
 
 const BUDGET = { hurry: 4, soon: 9 };
 

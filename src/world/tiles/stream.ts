@@ -24,6 +24,7 @@ import { dataUrl } from '../../core/base';
 import type { Bounds, BoxCollision, GroundAt, KeepOut, Manifest, ObjectCollision, PostCollision, TileData } from '../../core/types';
 import type { Events } from '../../core/events';
 import { isOn } from '../../core/switches';
+import { headingToDir } from '../../core/coords';
 import type { SolidMesh } from '../../player/physics';
 import { loadBuildings } from '../buildings';
 import { Bridges, leaveOut } from '../bridges';
@@ -69,7 +70,8 @@ import { Weeds } from '../motorway/weeds';
 import { atOnce, breathe, hurry, nextPicture, picture, setStreaming, SOON, sliceBefore, tidy, tidyMore, type Steps } from './pace';
 import { inStrips, writeStrips } from './strips';
 import { Waiting } from './queue';
-import { REACH, REACHES, atStart, flightOf, footing, gap, needed, overtaken, underFoot, retryAfter, toDrop, toLay, toLoad, floorStays, speedTowards, untilGap, urgency, type Anchor, type Flight, type Reach, nextToLay } from './rules';
+import { wayAhead, type Way } from './way';
+import { lookAhead, REACH, REACHES, atStart, flightOf, footing, gap, needed, overtaken, underFoot, retryAfter, toDrop, toLay, toLoad, floorStays, speedTowards, untilGap, urgency, type Anchor, type Flight, type Reach, nextToLay } from './rules';
 import { Fields } from '../fields';
 import { fieldsShown } from '../fields/tiles';
 import { solidPieces } from './solids';
@@ -244,6 +246,12 @@ const SETTLE = 30;
 const AT_ONCE = 12;
 /** Heights of so many far tiles are kept for the next question. */
 const GLIMPSES = 8;
+/** Ground nearer than this (metres on his way) comes before the houses and kerbs of the tile being built. */
+const WAITED = 300;
+/** From this speed on (m/s) his way along the road is looked up. */
+const WAY_FROM = 14;
+/** Metres from the middle of a road on which he is taken to follow it. */
+const ON_ROAD = 30;
 /** The camera this near to somebody goes with him. */
 const BESIDE_HIM = 100;
 /** So many times faster is a tile taken apart that is wanted again. */
@@ -331,6 +339,16 @@ export class TileStream {
   private footed: Tile | null = null;
   private missing = 0;
   private takes = TAKES.first;
+  /** Does the way count for somebody fast (switch `courseFirst`)? */
+  private readonly course = isOn('courseFirst');
+  /** The way ahead of whoever drives now, as of the last look; null = he is slow, or in the air. */
+  private way: Way | null = null;
+  private readonly roadNear = (x: number, z: number): { x: number; z: number; dx: number; dz: number } | null => {
+    const r = this.roads.nearestRoad(x, z, { for: 'car', maxDistance: ON_ROAD });
+    if (!r) return null;
+    const d = headingToDir(r.heading);
+    return { x: r.x, z: r.z, dx: d.x, dz: d.z };
+  };
   /** The tile being built that somebody fast has left behind: its building ends at the next step. */
   private givenUp: Tile | null = null;
   private leaving = 0;
@@ -339,6 +357,8 @@ export class TileStream {
   private held: ReadonlySet<string> = NOTHING;
   /** Somebody is on such a way, and all its tiles fit: nothing leaves. */
   private quiet = false;
+  /** Everybody as of the last look, the camera too. */
+  private anchorsNow: readonly Anchor[] = [];
   /** The tiles that came in, at the start and while playing, the last 100. */
   readonly times: TileTimes[] = [];
   private askedAt = new Map<string, number>();
@@ -874,8 +894,11 @@ export class TileStream {
     const who = this.sink.anchors();
     // the camera is as fast as he is, or it would ask for all that lies round him first
     const his = who.find((a) => Math.hypot(a.x - eye.x, a.z - eye.z) < BESIDE_HIM && Math.hypot(a.vx, a.vz) > 1) ?? air;
-    [this.eye.vx, this.eye.vz] = [his.vx, his.vz];
-    const anchors = [...who, this.eye];
+    [this.eye.vx, this.eye.vz] = this.course ? [his.vx, his.vz] : [0, 0];
+    const v = Math.hypot(his.vx, his.vz);
+    this.way = this.course && flight === 'ground' && v > WAY_FROM ? wayAhead(his, lookAhead(v, this.reach) + this.size, this.roadNear) : null;
+    const anchors: Anchor[] = [...who, this.eye].map((a) => (this.way && Math.hypot(a.x - his.x, a.z - his.z) < BESIDE_HIM && Math.hypot(a.vx, a.vz) > WAY_FROM ? { ...a, way: this.way } : a));
+    this.anchorsNow = anchors;
     const up = flight === 'ground' ? [] : footing(this.tiles, air, this.size).filter((t) => t.retryAt <= now);
     const afoot = flight === 'low' ? up.find((t) => !t.solid && t.state === 'out') : undefined;
     if (afoot && !this.footed) void this.foot(afoot);
@@ -905,7 +928,7 @@ export class TileStream {
     hurry(true, settling ? SETTLE : Math.max(sliceBefore(whole, SOON), sliceBefore(ground)));
     this.givenUp = this.coming && !this.held.has(this.coming.id) && overtaken(this.coming, load, looking, this.reach, this.size) ? this.coming : null;
     // the ground in the order he gets there, also of a square he leaves before all of it could stand
-    if (isOn('groundFirst') && this.running && !afoot && !this.footed) this.layAhead(first.length ? load : toLay(load, looking, this.reach, this.size), looking);
+    if (isOn('groundFirst') && this.running && !afoot && !this.footed) this.layAhead(first.length || !this.course ? load : toLay(load, looking, this.reach, this.size), looking);
     const next = load.filter((t) => t !== this.coming).slice(0, 1); // the one after it is on its way meanwhile
     const read = new Set([this.coming, ...next].flatMap((t) => (t ? [t.id] : [])));
     this.houses?.keepAhead(read);
@@ -1092,13 +1115,15 @@ export class TileStream {
     };
   }
 
-  /** What the worker does first: what the tile being built waits for, then pictures in the order they are needed, then the classes read ahead. */
+  /** What the worker does first: the ground somebody reaches within `WAITED` metres, then what the tile being built waits for, then by the way there. */
   private rankOf(q: PictureRequest): number {
     const t = this.byId.get(q.url.slice(q.url.lastIndexOf('/') + 1));
     if (!this.running || !t) return 0;
     const { coming } = this;
-    if (t === coming || (coming && q.classesOnly && Math.abs(t.ix - coming.ix) <= 1 && Math.abs(t.iz - coming.iz) <= 1)) return 0;
-    return 1 + Math.min(1e5, urgency(t, [...this.sink.anchors(), this.eye], this.reach, this.size)) + (q.classesOnly ? 1e6 : 0);
+    const waited = !!coming && Math.abs(t.ix - coming.ix) <= 1 && Math.abs(t.iz - coming.iz) <= 1;
+    const metres = Math.min(1e5, urgency(t, this.anchorsNow, this.reach, this.size));
+    if (!q.classesOnly) return q.streetsOnly ? WAITED : metres;
+    return waited ? Math.min(WAITED, metres) : metres + WAITED;
   }
 
   private answered(a: PictureAnswer): void {
@@ -1275,7 +1300,8 @@ export class TileStream {
   /** The speed (m/s) for somebody driving there: less where the ground straight ahead is not laid yet; Infinity = as he likes. */
   speedFor(a: Anchor): number {
     // along a way that is held only its own tiles come: what lies straight ahead beside it says nothing
-    return this.running && !this.courses.some((c) => c.holds(a.x, a.z)) ? speedTowards(a, this.drivable) : Infinity;
+    const { way } = this;
+    return this.running && way && !this.courses.some((c) => c.holds(a.x, a.z)) ? speedTowards({ ...a, way }, this.drivable) : Infinity;
   }
 
   /** Outside the world, and where a tile cannot be loaded, nobody waits for anything. */

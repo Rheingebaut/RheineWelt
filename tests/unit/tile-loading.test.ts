@@ -1,8 +1,9 @@
 // Rules of loading the world by distance: what comes, what goes, in which order.
 import { describe, expect, it } from 'vitest';
 import { SLOTS, slotOf } from '../../src/world/tiles/colours';
-import { COURSE, REACH, REACHES, atStart, flightOf, floorStays, footing, gap, lookAhead, needed, overtaken, retryAfter, nextToLay, speedTowards, toDrop, toLay, toLoad, underFoot, untilGap, type Anchor, type TileSpot } from '../../src/world/tiles/rules';
+import { REACH, REACHES, atStart, flightOf, floorStays, footing, gap, lookAhead, needed, overtaken, retryAfter, nextToLay, speedTowards, toDrop, toLay, toLoad, underFoot, untilGap, type Anchor, type TileSpot } from '../../src/world/tiles/rules';
 import { SLOWING, slowed } from '../../src/vendor/ruhrside/loading/course';
+import { wayAhead, type Way } from '../../src/world/tiles/way';
 import { solidPieces } from '../../src/world/tiles/solids';
 
 const grid = (x0: number, x1: number, z0: number, z1: number): TileSpot[] => {
@@ -133,26 +134,28 @@ describe('tiles by distance', () => {
     const kmh = (v: number): number => v / 3.6;
     const ids = (l: TileSpot[]): string[] => l.map((t) => t.id);
     const none = new Set<string>();
+    /** On a straight road. */
+    const on = (x: number, z: number, vx = 0, vz = 0): Anchor & { way: Way } => ({ ...at(x, z, vx, vz), way: wayAhead(at(x, z, vx, vz), 1500) });
 
     it('puts the tiles on the course first, in the order he gets there', () => {
-      for (const v of [100, 150, 250]) expect(ids(toLoad(world, [at(250, -750, 0, -kmh(v))], none, REACH)).slice(0, 2)).toEqual(['0_-2', '0_-3']);
+      for (const v of [100, 150, 250]) expect(ids(toLoad(world, [on(250, -750, 0, -kmh(v))], none, REACH)).slice(0, 2)).toEqual(['0_-2', '0_-3']);
       // close to the edge of the tile beside him, which would be the nearest
-      expect(ids(toLoad(world, [at(450, -750, 0, -kmh(150))], new Set(['0_-2']), REACH))[0]).toBe('0_-3');
+      expect(ids(toLoad(world, [on(450, -750, 0, -kmh(150))], new Set(['0_-2']), REACH))[0]).toBe('0_-3');
     });
 
     it('from 130 km/h builds nothing behind him and nothing far beside', () => {
-      const list = toLoad(world, [at(250, -750, 0, -kmh(150))], none, REACH);
+      const list = toLoad(world, [on(250, -750, 0, -kmh(150))], none, REACH);
       expect(list.every((t) => t.id.startsWith('0_') && t.z0 <= -1000)).toBe(true);
-      const near = ids(toLoad(world, [at(450, -750, 0, -kmh(150))], none, REACH)); // the strip reaches the next row
+      const near = ids(toLoad(world, [on(450, -750, 0, -kmh(150))], none, REACH)); // the strip reaches the next row
       expect(near).toContain('1_-3');
       expect(near.indexOf('0_-3')).toBeLessThan(near.indexOf('1_-2'));
-      expect(ids(toLoad(world, [at(250, -750, 0, -kmh(100))], none, REACH))).toContain('1_-2'); // slower: beside him too
+      expect(ids(toLoad(world, [on(250, -750, 0, -kmh(100))], none, REACH))).toContain('1_-2'); // slower: beside him too
     });
 
     it('from 130 km/h lays only the ground he drives over', () => {
-      expect(ids(toLay(world, [at(450, -750, 0, -kmh(150))], REACH)).every((id) => id.startsWith('0_'))).toBe(true);
-      expect(ids(toLay(world, [at(450, -750, 0, -kmh(100))], REACH))).toContain('1_-2');
-      expect(ids(toLay(world, [at(450, -750)], REACH))).toContain('1_-2');
+      expect(ids(toLay(world, [on(450, -750, 0, -kmh(150))], REACH)).every((id) => id.startsWith('0_'))).toBe(true);
+      expect(ids(toLay(world, [on(450, -750, 0, -kmh(100))], REACH))).toContain('1_-2');
+      expect(ids(toLay(world, [on(450, -750)], REACH))).toContain('1_-2');
     });
 
     it('looks farther ahead the faster he is', () => {
@@ -162,51 +165,72 @@ describe('tiles by distance', () => {
     });
 
     it('lets a tile wait that he leaves before it could stand', () => {
-      const car = [at(250, -900, 0, -kmh(250))]; // 100 m before the end of 0_-2
+      const car = [on(250, -900, 0, -kmh(250))]; // 100 m before the end of 0_-2
       expect(ids(toLoad(world, car, none, REACH, 500, 0))[0]).toBe('0_-2');
-      expect(ids(toLoad(world, car, none, REACH, 500, 5))[0]).toBe('0_-3');
-      expect(ids(toLoad(world, car, none, REACH, 500, 5))).toContain('0_-2');
+      expect(ids(toLoad(world, car, none, REACH, 500, 4))[0]).toBe('0_-3');
+      expect(ids(toLoad(world, car, none, REACH, 500, 4))).toContain('0_-2');
     });
 
     it('of tiles that all come too late takes the one he reaches last', () => {
-      const list = ids(toLoad(world, [at(250, -750, 0, -kmh(250))], none, REACH, 500, 60));
+      const list = ids(toLoad(world, [on(250, -750, 0, -kmh(250))], none, REACH, 500, 60));
       expect(list.indexOf('0_-3')).toBeLessThan(list.indexOf('0_-2'));
     });
 
     it('gives up the tile he has left behind, only when one ahead waits', () => {
       const [behind, here, ahead, beside] = ['0_-2', '0_-3', '0_-4', '1_-3'].map((id) => world.find((t) => t.id === id)!);
-      const fast = [at(250, -1200, 0, -kmh(150))];
+      const fast = [on(250, -1200, 0, -kmh(150))];
       expect(overtaken(behind!, [ahead!], fast, REACH)).toBe(true);
       expect(overtaken(behind!, [beside!], fast, REACH)).toBe(false);
       for (const t of [here!, ahead!]) expect(overtaken(t, [ahead!], fast, REACH)).toBe(false);
-      expect(overtaken(behind!, [ahead!], [at(250, -1200, 0, -kmh(60))], REACH)).toBe(false);
+      expect(overtaken(behind!, [ahead!], [on(250, -1200, 0, -kmh(60))], REACH)).toBe(false);
       expect(overtaken(behind!, [ahead!], [...fast, at(250, -900)], REACH)).toBe(false); // somebody stands there
     });
 
     it('says when he is where detailed ground is missing', () => {
       const v = kmh(250);
       const there = (...l: string[]) => (t: TileSpot): boolean => l.includes(t.id);
-      expect(untilGap(world, [at(250, -750, 0, -v)], there('0_-2'))).toBeCloseTo((250 - COURSE.on) / v, 5);
-      expect(untilGap(world, [at(250, -750, 0, -v)], there())).toBe(0);
-      expect(untilGap(world, [at(250, -750, 0, -v)], () => true)).toBe(Infinity);
-      expect(untilGap(world, [at(250, -750, 0, -kmh(50))], there())).toBe(Infinity);
+      expect(untilGap(world, [on(250, -750, 0, -v)], there('0_-2'))).toBeCloseTo(225 / v, 5);
+      expect(untilGap(world, [on(250, -750, 0, -v)], there())).toBe(0);
+      expect(untilGap(world, [on(250, -750, 0, -v)], () => true)).toBe(Infinity);
+      expect(untilGap(world, [on(250, -750, 0, -kmh(50))], there())).toBe(Infinity);
     });
 
     it('keeps ground laid ahead through a bend, and lets it go behind him', () => {
       const ahead = world.find((t) => t.id === '0_-4')!;
-      expect(floorStays(ahead, [at(250, -750, kmh(150), -kmh(150))], REACH)).toBe(true);
-      expect(floorStays(ahead, [at(250, -3000, 0, -kmh(150))], REACH)).toBe(false);
-      expect(floorStays(ahead, [at(250, -1500 + REACH.load + 50)], REACH)).toBe(true); // just out of reach: not to and fro
+      expect(floorStays(ahead, [on(250, -750, kmh(150), -kmh(150))], REACH)).toBe(true);
+      expect(floorStays(ahead, [on(250, -3000, 0, -kmh(150))], REACH)).toBe(false);
+      expect(floorStays(ahead, [on(250, -1500 + REACH.load + 50)], REACH)).toBe(true); // just out of reach: not to and fro
+    });
+
+    it('follows the road through a bend, not the heading', () => {
+      // a road north that turns east at z = -900
+      const road = (x: number, z: number): { x: number; z: number; dx: number; dz: number } => (z > -890 ? { x: 250, z, dx: 0, dz: 1 } : { x, z: -900, dx: 1, dz: 0 });
+      const bend = (x: number, z: number): { x: number; z: number; dx: number; dz: number } => (z > -800 || x > 350 ? road(x, z) : { x, z, dx: Math.SQRT1_2, dz: -Math.SQRT1_2 });
+      const car = { ...at(250, -600, 0, -kmh(150)), way: wayAhead(at(250, -600, 0, -kmh(150)), 1500, bend) };
+      expect(car.way.at(-1)!.x).toBeGreaterThan(1200);
+      const list = ids(toLoad(world, [car], none, REACH));
+      expect(list.slice(0, 2)).toEqual(['0_-2', '1_-2']);
+      expect(list.indexOf('0_-4')).toBe(-1);
+    });
+
+    it('a road that crosses does not lead away', () => {
+      const way = wayAhead(at(250, -600, 0, -40), 500, (x) => ({ x, z: -700, dx: 1, dz: 0 }));
+      expect(way.every((p) => p.x === 250)).toBe(true);
+    });
+
+    it('without a way only distance and heading count', () => {
+      expect(ids(toLoad(world, [at(250, -750, 0, -kmh(250))], none, REACH))).toContain('0_-1');
+      expect(untilGap(world, [at(250, -750, 0, -kmh(250))], () => false)).toBe(Infinity);
     });
 
     it('slows him before ground that is not ready, gently and never to a stop', () => {
       const ready = (_: number, z: number): boolean => z > -1000;
-      expect(speedTowards(at(250, -100, 0, -kmh(130)), ready)).toBe(Infinity); // still far
-      expect(speedTowards(at(250, -750, 0, -kmh(130)), () => true)).toBe(Infinity);
-      expect(speedTowards(at(250, -950, 0, -10), ready)).toBe(Infinity); // slow enough
+      expect(speedTowards(on(250, -100, 0, -kmh(130)), ready)).toBe(Infinity); // still far
+      expect(speedTowards(on(250, -750, 0, -kmh(130)), () => true)).toBe(Infinity);
+      expect(speedTowards(on(250, -950, 0, -10), ready)).toBe(Infinity); // slow enough
       let [z, v] = [-100, kmh(250)];
       for (let k = 0; k < 6000 && z > -1000; k++) {
-        const less = v * slowed(v, speedTowards(at(250, z, 0, -v), ready), 1 / 60);
+        const less = v * slowed(v, speedTowards(on(250, z, 0, -v), ready), 1 / 60);
         expect(v - less).toBeLessThanOrEqual(SLOWING.hard / 60 + 1e-9);
         v = less;
         z -= v / 60;
