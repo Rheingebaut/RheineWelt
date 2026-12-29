@@ -9,8 +9,19 @@ import { lowerTip } from './trunk-tip';
 
 export const modelled = (): boolean => isOn('modelTrees');
 
+type Variant = VegetationManifest['species'][string]['variants'][number] & {
+  /** How much larger the cards are in leaf than bare, per level. */
+  leaf?: number[];
+  /**
+   * Below high quality the near tree is drawn with so many corners of its wood, thickest first, and so many of its cards: pictures of
+   * whole branches in place of wood thinner than a pixel. At high quality the cards after those are drawn; the third number is how much larger
+   * they are in leaf, the fourth how many of their corners are drawn below high quality too.
+   */
+  medium?: [number, number, number, number];
+};
+
 interface ModelManifest {
-  species: Record<string, VegetationManifest['species'][string] & { twigs: string }>;
+  species: Record<string, Omit<VegetationManifest['species'][string], 'variants'> & { twigs: string; /** Kinds whose bark and leaves these are. */ bark?: string; leaves?: string; /** The file of the large trees. */ large?: string; variants: Variant[] }>;
   far: { color: string; normal: string; views: number; rows: number; blocks: number; /** Rows of the older species in this sheet. */ kept: Record<string, number> };
 }
 
@@ -50,28 +61,70 @@ export async function loadModelTrees(base: string, common: VegetationManifest): 
   const picture = pictures(`${base}trees/textures/`);
   const load = async (id: string): ReturnType<ModelTrees['load']> => {
     const m = own.species[id]!;
-    const [parts, bark, barkN] = await Promise.all([loadGeometry(base + m.file), picture.plain(`bark_${id}`, true), picture.plain(`bark_${id}_n`, false)]);
+    const [parts, bark, barkN] = await Promise.all([Promise.all([m.file, ...(m.large ? [m.large] : [])].map((f) => loadGeometry(base + f))).then((all) => new Map(all.flatMap((q) => [...q].map(([n, list]) => [n, list.map(metres)] as const)))), picture.plain(`bark_${m.bark ?? id}`, true), picture.plain(`bark_${m.bark ?? id}_n`, false)]);
     for (const v of m.variants) lowerTip(v.nodes.map((n) => parts.get(n)!));
     for (const t of [bark, barkN]) t.wrapS = t.wrapT = THREE.RepeatWrapping;
     const like = (o: object): THREE.MeshStandardMaterial => o as THREE.MeshStandardMaterial;
     const wood = barkMaterial(like({ name: `wood_${id}`, map: bark, normalMap: barkN, normalScale: new THREE.Vector2(1, 1), userData: {} }));
-    const made = (cards: THREE.MeshLambertMaterial): Species => ({
+    const made = (cards: THREE.MeshLambertMaterial, inLeaf: boolean): Species => ({
       id,
-      variants: m.variants.map((v) => ({ ...v, lods: v.nodes.map((n) => parts.get(n)!.map((geometry, k): Part => ({ geometry, material: k ? cards : wood }))) })),
+      variants: m.variants.map((v) => ({
+        ...v,
+        lods: v.nodes.map((n, level) =>
+          parts.get(n)!.map((geometry, k): Part => {
+            const near = !level && v.medium;
+            const shown = k && inLeaf ? larger(geometry, v.leaf?.[level] ?? 1, near ? near[1] / 1.5 : Infinity, near ? near[2] : 1) : geometry;
+            // [first corner, corners] below high quality and at high quality
+            if (near) shown.userData['parts'] = k ? [[0, near[1] + near[3]], [near[1], Infinity]] : [[0, near[0]], [0, Infinity]];
+            return { geometry: shown, material: k ? cards : wood };
+          }),
+        ),
+      })),
     });
     let [bare, leafy]: (Promise<Species> | null)[] = [null, null];
     return {
       bare: () =>
         (bare ??= Promise.all([picture.levelled(`twig_${m.twigs}`), picture.levelled(`twig_${m.twigs}_cut`)]).then(([map, shadowMap]) =>
-          made(twigsMaterial(like({ name: `twigs_${id}`, map, normalMap: picture.flat, normalScale: new THREE.Vector2(1, 1), userData: { translucency: 0, shadowCut: 0.45, shadowMap } }))),
+          made(twigsMaterial(like({ name: `twigs_${id}`, map, normalMap: picture.flat, normalScale: new THREE.Vector2(1, 1), userData: { translucency: 0, shadowCut: 0.45, shadowMap, shadowless: m.variants.some((v) => v.medium) } })), false),
         )),
       leafy: () =>
-        (leafy ??= Promise.all([picture.levelled(`leaf_${id}`), picture.plain(`leaf_${id}_n`, false)]).then(([map, normalMap]) =>
-          made(foliageMaterial(like({ name: `leaves_${id}`, map, normalMap, normalScale: new THREE.Vector2(0.6, 0.6), userData: { foliage: true, turns: true } }))),
+        (leafy ??= Promise.all([picture.levelled(`leaf_${m.leaves ?? id}`), picture.plain(`leaf_${m.leaves ?? id}_n`, false)]).then(([map, normalMap]) =>
+          made(foliageMaterial(like({ name: `leaves_${id}`, map, normalMap, normalScale: new THREE.Vector2(0.6, 0.6), userData: { foliage: true, turns: true } })), true),
         )),
     };
   };
   return { manifest, ids: new Set(Object.keys(own.species)), far: own.far, load };
+}
+
+/** Places and picture coordinates come as whole numbers (pack.mjs). */
+export function metres(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  for (const [name, n, by] of [['position', 3, 1 / 512], ['uv', 2, 1 / 1024]] as const) {
+    const from = g.getAttribute(name);
+    if (!(from.array instanceof Int16Array)) continue;
+    const to = new Float32Array(from.count * n);
+    for (let i = 0; i < from.count; i++) for (let k = 0; k < n; k++) to[i * n + k] = from.getComponent(i, k) * by;
+    g.setAttribute(name, new THREE.BufferAttribute(to, n));
+  }
+  g.computeBoundingBox();
+  g.computeBoundingSphere();
+  return g;
+}
+
+/** The same cards, each grown about its foot (its first two corners): small twigs in winter, a closed crown in summer. */
+/** The first `n` corners grow by `by`, the rest by `rest`. */
+function larger(cards: THREE.BufferGeometry, by: number, n: number, rest: number): THREE.BufferGeometry {
+  const from = cards.getAttribute('position');
+  const to = new Float32Array(from.count * 3);
+  for (let i = 0; i < from.count; i += 4)
+    for (let k = 0; k < 3; k++) {
+      const foot = (from.getComponent(i, k) + from.getComponent(i + 1, k)) / 2;
+      for (let j = i; j < i + 4; j++) to[j * 3 + k] = foot + (from.getComponent(j, k) - foot) * (i < n ? by : rest);
+    }
+  const g = new THREE.BufferGeometry();
+  for (const [name, a] of Object.entries(cards.attributes)) g.setAttribute(name, name === 'position' ? new THREE.BufferAttribute(to, 3) : a);
+  g.setIndex(cards.index);
+  g.computeBoundingSphere();
+  return g;
 }
 
 /** Loads each picture once. */
