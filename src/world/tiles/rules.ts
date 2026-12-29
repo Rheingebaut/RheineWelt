@@ -30,8 +30,9 @@ const BEHIND = 1000;
 export const COURSE = { from: 25, narrow: 36, wide: 150, on: 30, s: 8, most: 75 };
 /** Squares beside the course come after those on it, behind him last. */
 const ASIDE = 2000;
-/** On the course, but he is past its middle before it could stand: after those he still sees, the farthest of them first. */
+/** On the course, but he has driven most of it (`MOST`) before it could stand: after those he still sees, the farthest of them first. */
 const TOO_LATE = 1000;
+const MOST = 0.7;
 
 const speedOf = (a: Anchor): number => Math.hypot(a.vx, a.vz);
 /** Metres ahead that are loaded for somebody fast. */
@@ -60,7 +61,7 @@ function onCourse(t: TileSpot, a: Anchor & { way: Way }, reach: Reach, size: num
   const v = speedOf(a);
   const far = lookAhead(v, reach);
   const on = onWay(t, a, COURSE.on, far, size);
-  if (on) return takes > 0 && (on.from + Math.min(on.to, on.from + size)) / 2 < v * takes ? TOO_LATE + (1 - on.from / far) * 500 : on.from;
+  if (on) return takes > 0 && on.from + (Math.min(on.to, on.from + 2 * size) - on.from) * MOST < v * takes ? TOO_LATE + (1 - on.from / far) * 500 : on.from;
   const strip = onWay(t, a, COURSE.wide, far, size);
   if (strip) return ASIDE + strip.from;
   const d = gap(t, a.x, a.z, size);
@@ -206,12 +207,16 @@ export function toLoad<T extends TileSpot>(tiles: readonly T[], anchors: readonl
   return ranked(tiles, (t) => (loaded.has(t.id) ? Infinity : urgency(t, anchors, reach, size, takes)));
 }
 
-/** Tiles whose ground may be laid ahead, in the order he gets there. From 130 km/h on only those he drives through: each takes time from the one being built. */
+/** Ground is laid so many seconds and metres before he gets there, no sooner: it takes a second or two, and the road may turn off. */
+const LAID = { s: 6, m: 150 };
+
+/** Tiles whose ground may be laid ahead, in the order he gets there. From 130 km/h on only those he soon drives through: each takes time from the one being built. */
 export function toLay<T extends TileSpot>(tiles: readonly T[], anchors: readonly Anchor[], reach: Reach, size = 500): T[] {
   const narrow = anchors.length > 0 && anchors.every((a) => rides(a) && speedOf(a) > COURSE.narrow);
+  const soon = Math.max(0, ...anchors.map(speedOf)) * LAID.s + LAID.m;
   return ranked(tiles, (t) => {
     const u = urgency(t, anchors, reach, size);
-    return narrow && u >= ASIDE ? Infinity : u;
+    return narrow && u >= soon ? Infinity : u;
   });
 }
 

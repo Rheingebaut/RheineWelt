@@ -945,10 +945,10 @@ export class TileStream {
       // solids made in a hurry for somebody who has left again
       else for (const t of this.tiles) if (t.state === 'out' && t.solid && !this.held.has(t.id) && !this.awaited(t.id) && anchors.every((a) => gap(t, a.x, a.z, this.size) > this.reach.drop)) void this.dissolve(t);
     }
-    // a ring of tiles ahead of the loading is read and planned; what lies far behind is forgotten
+    // a ring of tiles ahead of the loading (at speed what lies on the way) is read and planned; what lies far behind is forgotten
     const { load: near, drop } = this.reach;
     const beside = new Set([...this.held].flatMap((id) => neighbourhood(this.tiles, this.byId.get(id)!, this.size).map((t) => t.id)));
-    const ring = [...new Set([...this.held, ...toLoad(this.tiles, looking, NOTHING, { load: near + this.size, drop }, this.size).map((t) => t.id), ...beside])];
+    const ring = [...new Set([...this.held, ...toLoad(this.tiles, looking, NOTHING, { load: this.way ? near : near + this.size, drop }, this.size).map((t) => t.id), ...beside])];
     // a square on its way asks its neighbours for their heights to the end, also when he has jumped away meanwhile
     const busy = new Set([this.coming, this.footed].flatMap((t) => (t ? neighbourhood(this.tiles, t, this.size).map((o) => o.id) : [])));
     const within = (more: number) => (id: string): boolean => {
