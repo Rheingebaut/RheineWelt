@@ -1,6 +1,6 @@
 // The slice of loading work in a picture is shared by everybody who loads (src/world/tiles/pace.ts).
 import { afterEach, expect, it, vi } from 'vitest';
-import { breathe, hurry, nextPicture, picture, setStreaming } from '../../src/world/tiles/pace';
+import { breathe, hurry, nextPicture, picture, setStreaming, sliceBefore, tidy } from '../../src/world/tiles/pace';
 
 let now = 0;
 vi.spyOn(performance, 'now').mockImplementation(() => now);
@@ -52,6 +52,19 @@ it('when it presses, a picture gives more time to loading, and no more than that
   hurry(false);
   expect(Math.max(...spent)).toBeGreaterThan(6);
   expect(Math.max(...spent)).toBeLessThanOrEqual(19);
+});
+
+it('gives more time the sooner a gap comes', () => {
+  expect([Infinity, 8, 3].map(sliceBefore)).toEqual([5, 12, 18]);
+});
+
+it('taking a tile apart has a small slice of its own and always gets on', async () => {
+  const { spent, done } = await load(1, 40, 0.2, tidy);
+  expect(done).toEqual([40]);
+  expect(Math.max(...spent)).toBeLessThanOrEqual(0.7);
+  const big = await load(1, 5, 3, tidy);
+  expect(big.done).toEqual([5]);
+  expect(Math.max(...big.spent)).toBeLessThanOrEqual(3.1);
 });
 
 it('gives loading a share of a slow picture, so that the world still arrives', async () => {
