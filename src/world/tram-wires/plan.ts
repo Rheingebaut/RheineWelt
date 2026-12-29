@@ -37,12 +37,13 @@ const BANK = 4;
 const APART = 4;
 /** How far along the track a support may slide to find its spot. */
 const SLIDES = [0, 1.5, -1.5, 3, -3, 4.5, -4.5];
-/** The underside of a bridge lies so far below its road, and the wire hangs so far under it; no tram fits under less than LOW: there the wire is left out. */
+/** Where only the road of a bridge is known its underside lies so far below that. In any case the wire hangs so far under it; no tram fits under less than LOW, and what lies lower than HEAD over the rail is no bridge: there the wire is left out. */
 const BEAM = 1.2;
 const UNDER = 0.15;
 /** The wire is down so far before the edge of the bridge. */
 const BEFORE = 2;
 const LOW = 4.4;
+const HEAD = 3;
 
 /** Half widths in metres. */
 const WIRE = 0.006;
@@ -123,7 +124,7 @@ export function planTramWires(site: Site, tiles: readonly SiteTile[], objects: r
     const rail = railAt(r, s);
     if (rail === null) return null;
     const p = placeAt(r, s);
-    const over = beamOver(site, p.x, p.z, rail, wayAt(r, s));
+    const over = beamOver(site, p, rail, wayAt(r, s));
     const free = over - UNDER;
     if (free < rail + LOW) return null; // no room: better a gap in the shade of the bridge than a wire through its road
     return free < rail + CONTACT + CARRY ? { y: Math.min(rail + CONTACT, free), under: true, beam: over } : { y: rail + CONTACT, under: false, beam: over };
@@ -131,11 +132,13 @@ export function planTramWires(site: Site, tiles: readonly SiteTile[], objects: r
 
   /** A piece of wire that would meet a bridge. */
   const pierces = (a: readonly number[], b: readonly number[]): boolean => {
-    if (!site.decks.length) return false;
+    const { beams } = site;
+    if (!beams && !site.decks.length) return false;
     const n = Math.max(1, Math.ceil(Math.hypot(b[0]! - a[0]!, b[2]! - a[2]!) * 2));
     for (let k = 0; k <= n; k++) {
       const [x, y, z] = [0, 1, 2].map((c) => a[c]! + ((b[c]! - a[c]!) * k) / n) as [number, number, number];
-      if (site.decksOver(x, z, 0.4).some((h) => y > h - BEAM && y < h + 0.3)) return true;
+      // from a little over the piece down to where the contact wire hangs under a carrying wire
+      if (beams ? beams.over(x, z, y - CARRY - 0.6) < y + 0.05 : site.decksOver(x, z, 0.4).some((h) => y > h - BEAM && y < h + 0.3)) return true;
     }
     return false;
   };
@@ -145,6 +148,7 @@ export function planTramWires(site: Site, tiles: readonly SiteTile[], objects: r
   const carried = new Set(runs.flatMap((r) => r.bridge.filter((w) => w !== null)));
   const taken = new Set<string>();
   const lamps = objects.filter((o) => o.model === 'lamp-led-street');
+  const underBeam = (x: number, z: number, foot: number): boolean => (site.beams?.over(x, z, foot + 1) ?? Infinity) < foot + MAST_HIGH + 0.4;
   const square = (x: number, z: number): Rect => ({ x, z, hx: MAST_RADIUS, hz: MAST_RADIUS, r: 0 });
   /** What holds for every mast. `beds`: it may stand on the bed between two tracks. */
   const stands = (x: number, z: number, rail: number, beds: boolean, up = UP): number | null => {
@@ -155,7 +159,7 @@ export function planTramWires(site: Site, tiles: readonly SiteTile[], objects: r
     const way = site.ways.nearest(x, z, 2);
     if (way && way.distance < (beds ? 2 : 0.8) && !/^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living|service)/.test(way.road.class)) return null;
     const y = site.standAt(x, z);
-    if (y === null || y < rail - DOWN || y > rail + up) return null;
+    if (y === null || y < rail - DOWN || y > rail + up || underBeam(x, z, y)) return null;
     if (!beds) return site.free(q, 0.3, MAST_HIGH) ? y : null;
     const ground = rectSamples({ ...q, hx: 0.4, hz: 0.4 }, 0.2);
     if (ground.some(([a, b]) => site.surface.at(a, b) === Surface.lane || site.surface.at(a, b) === Surface.drive || site.houses.has(a, b))) return null;
@@ -170,7 +174,8 @@ export function planTramWires(site: Site, tiles: readonly SiteTile[], objects: r
     const on = site.surface.at(x, z);
     if (on === Surface.lane || on === Surface.drive) return null;
     const y = deckAt(way, x, z);
-    if (y === null || edge) return y;
+    if (y === null || underBeam(x, z, y)) return null;
+    if (edge) return y;
     return site.decksOver(x, z, -0.3).some((h) => Math.abs(h - y) < 0.6) ? y : null;
   };
   /** Outwards from the outer track: the first spot for a mast, a lamp whose place it takes, or the wall of a house. */
@@ -243,6 +248,11 @@ export function planTramWires(site: Site, tiles: readonly SiteTile[], objects: r
       const level = (h: { run: Run; s: number }): boolean => Math.abs((contactAt(h.run, h.s)?.y ?? Infinity) - c.y) < 1.5;
       const hung = together(tracks.across(p, 20).filter((h) => (bridge ? level(h) : !carried.size || !wayAt(h.run, h.s) || level(h))));
       if (!hung.length) continue;
+      // a track beside this one may lie under the bridge already, its wire pressed down
+      if (hung.some((h) => contactAt(h.run, h.s)?.under)) {
+        deck = true;
+        continue;
+      }
       const [lo, hi] = [hung[0]!.t, hung.at(-1)!.t];
       const point = (t: number): [number, number] => [p.x - p.uz * t, p.z + p.ux * t];
       /** No bridge between two points across the track, from the contact wire up to the highest tie. */
@@ -353,11 +363,12 @@ export function planTramWires(site: Site, tiles: readonly SiteTile[], objects: r
     if (!isOwn(run.tile)) continue;
     // where a bridge begins and ends over the track the wire has corners of its own, or it would slope through the edge
     const edges: number[] = [];
-    if (site.decks.length) {
+    if (site.decks.length || site.beams) {
       let [was, last] = [Infinity, 0];
       for (let d = 0; ; d = Math.min(run.long, d + 1)) {
         const p = placeAt(run, d);
-        const low = Math.min(Infinity, ...site.decksOver(p.x, p.z, BEFORE, wayAt(run, d)));
+        const rail = site.beams ? railAt(run, d) : 0;
+        const low = site.beams ? (rail === null ? Infinity : beamOver(site, p, rail, null)) : Math.min(Infinity, ...site.decksOver(p.x, p.z, BEFORE, wayAt(run, d)));
         if (d && low !== was && !(Math.abs(low - was) < 0.05)) edges.push(...(contactAt(run, d) && contactAt(run, last) ? [low < was ? d : last] : [last, d]));
         [was, last] = [low, d];
         if (d >= run.long) break;
@@ -442,9 +453,13 @@ export function together<T extends { t: number }>(all: readonly T[]): T[] {
   return all.slice(i, j + 1);
 }
 
-/** Underside of the lowest bridge over a track; the bridge it runs on itself does not count. Infinity = open sky. */
-function beamOver(site: Site, x: number, z: number, rail: number, way: string | null): number {
+/** Underside of the lowest bridge over a place of a track and BEFORE it on both sides; the bridge it runs on itself does not count. Infinity = open sky. */
+function beamOver(site: Site, { x, z, ux, uz }: Place, rail: number, way: string | null): number {
   let low = Infinity;
+  if (site.beams) {
+    for (const d of [-BEFORE, -BEFORE / 2, 0, BEFORE / 2, BEFORE]) low = Math.min(low, site.beams.over(x + ux * d, z + uz * d, rail + HEAD));
+    return low;
+  }
   for (const y of site.decksOver(x, z, BEFORE, way)) if (y - BEAM > rail + 3) low = Math.min(low, y - BEAM);
   return low;
 }

@@ -6,6 +6,7 @@ Code: `src/world/tram-wires/`. Tests: `tests/unit/tram-wires.test.ts` (the last 
 |---|---|
 | `tracks.ts` | joins the mapped lines of a tile to long runs and says where along them a support is missing |
 | `plan.ts` | which support stands there, and every wire as a list of straight pieces; runs in the street kit's worker |
+| `beams.ts` | the undersides of the bridges as they are drawn |
 | `mast-model.ts` | the two masts as models of the street kit (plain, and with the head of the tall street lamp) |
 | `look.ts` | their shapes, and the mesh of the wires of a tile |
 
@@ -18,7 +19,7 @@ Code: `src/world/tram-wires/`. Tests: `tests/unit/tram-wires.test.ts` (the last 
 - **A mast** takes the first free spot outwards from the track and may slide 4.5 m along it. Never on a lane, yard or track, in front of a lowered kerb, in a house, within 1 m of a trunk, 1.5 m of another post or 4 m of another mast, on the middle line of a way for walkers, or under a bridge.
 - **Lamps:** a tall electric lamp that stands where a mast would is taken away; the mast stands in its place and carries its head and its light. Gas lamps stay.
 - **On a bridge** a mast stands between the tracks, at the edge of their deck, or on the pavement of the road bridge beside it, never in its lanes. Its foot has the height of the deck: `standAt` would give the ground far below.
-- **Under a bridge** the contact wire goes down below the beams, from 2 m before the bridge on, and hangs from them. Where that leaves less than 4.4 m the map and the heights do not fit together; there the wire has a gap.
+- **Under a bridge** the contact wire goes down below the beams, from 2 m before the bridge on, and hangs from them. Where the beams are is read from `bridges.glb` (`beams.ts`): the map knows only the road of a bridge, not how deep it is, and not the bridges built by hand. Where that leaves less than 4.4 m the map and the heights do not fit together; there the wire has a gap.
 
 ## What is still without a support
 
@@ -43,6 +44,7 @@ Masts are copies in the lists of the street kit: its material, its near and far 
 
 ## Watch out
 
+- Check against what is **drawn**. A test that shared the plan's own guess of how deep a bridge is found nothing wrong, while in seven tiles with low bridges 3 % of the contact wire lay above a drawn girder.
 - Heights in the data are of the ground. On a bridge ask the deck, and ask whether what lies across the track is on the same level.
 - A tram's collector is higher than some low bridges in the data: there the wire ducks and the tram does not.
 - A mast belongs to the tile of its **track**, not of its foot: `tile-plan.ts` lets it through by its model. Otherwise a mast just over the border would stand in no tile.
