@@ -44,6 +44,11 @@ const UNDER = 0.15;
 const BEFORE = 2;
 const LOW = 4.4;
 const HEAD = 3;
+/** Before a bridge the carrying wire comes down to the contact wire over this length, and no nearer than that to a support. */
+const ENDS = 6;
+const ENDS_LEAST = 0.5;
+/** A support stands no nearer than this to a bridge if it can. */
+const ROOM = 5;
 
 /** Half widths in metres. */
 const WIRE = 0.006;
@@ -137,8 +142,8 @@ export function planTramWires(site: Site, tiles: readonly SiteTile[], objects: r
     const n = Math.max(1, Math.ceil(Math.hypot(b[0]! - a[0]!, b[2]! - a[2]!) * 2));
     for (let k = 0; k <= n; k++) {
       const [x, y, z] = [0, 1, 2].map((c) => a[c]! + ((b[c]! - a[c]!) * k) / n) as [number, number, number];
-      // from a little over the piece down to where the contact wire hangs under a carrying wire
-      if (beams ? beams.over(x, z, y - CARRY - 0.6) < y + 0.05 : site.decksOver(x, z, 0.4).some((h) => y > h - BEAM && y < h + 0.3)) return true;
+      // down to a height that is still well over the own track
+      if (beams ? beams.over(x, z, y - 3.2) < y + 0.05 : site.decksOver(x, z, 0.4).some((h) => y > h - BEAM && y < h + 0.3)) return true;
     }
     return false;
   };
@@ -236,7 +241,9 @@ export function planTramWires(site: Site, tiles: readonly SiteTile[], objects: r
       if (site.houses.has(p.x, p.z)) continue;
       hall = false;
       if (!c) continue;
-      const late = Math.abs(slide) * 0.25;
+      // right before a bridge the wire would have to come down steeply
+      const steep = !c.under && [-ROOM, ROOM].some((d) => s + d > 0 && s + d < run.long && contactAt(run, s + d)?.under);
+      const late = Math.abs(slide) * 0.25 + (steep ? 3 : 0);
       if (c.under) {
         deck = true;
         if (c.beam - c.y < CARRY + 0.3) offer({ kind: 'bridge', cost: late, p, hung: [{ t: 0, run, s }], sides: [] });
@@ -298,7 +305,7 @@ export function planTramWires(site: Site, tiles: readonly SiteTile[], objects: r
       }
       if (left && right && right.t - left.t < LONGEST && clear(left.t, right.t)) offer({ kind: 'span', cost: 4 + late + (right.t - left.t) * 0.15 + (left.foot === null ? 2 : 0) + (right.foot === null ? 2 : 0) + bonus(left) + bonus(right), p, hung, sides: [left, right] });
       // good enough where it is, and no lamp near by whose place would be better
-      if (offers.some((o) => o.cost < 1 || (o.sides.every((q) => q.foot !== null) && (o.kind === 'span' || o.cost < 4))) && !lamps.some((o) => Math.abs(o.x - p.x) < 15 && Math.abs(o.z - p.z) < 15 && !taken.has(o.id))) break;
+      if (!steep && offers.some((o) => o.cost < 1 || (o.sides.every((q) => q.foot !== null) && (o.kind === 'span' || o.cost < 4))) && !lamps.some((o) => Math.abs(o.x - p.x) < 15 && Math.abs(o.z - p.z) < 15 && !taken.has(o.id))) break;
     }
     const best = offers.reduce<Choice | null>((m, o) => (m && m.cost <= o.cost ? m : o), null);
     if (!best) {
@@ -374,12 +381,19 @@ export function planTramWires(site: Site, tiles: readonly SiteTile[], objects: r
         if (d >= run.long) break;
       }
     }
-    const s = stops(run, edges);
-    const known = s.map((d) => ({ d, p: placeAt(run, d), c: contactAt(run, d) }));
     const on = [...new Set(held.get(run) ?? [])].sort((a, b) => a - b);
+    // where the wire slopes down to a bridge it begins to at the last support, which holds it high
+    const s = stops(run, [...edges, ...on.filter((d) => edges.some((e) => Math.abs(e - d) < 15))]);
+    const known = s.map((d) => ({ d, p: placeAt(run, d), c: contactAt(run, d) }));
     const hangs = run.long >= 15 && !run.yard;
+    /** Where the carrying wire ends: at the first corner under a bridge, or at the last before a gap in the wire. */
+    const ends = known.filter((k, i) => {
+      const beside = [known[i - 1], known[i + 1]].filter((o) => o !== undefined);
+      return k.c && (k.c.under ? beside.some((o) => o.c && !o.c.under) : beside.some((o) => !o.c));
+    }).map(({ d }) => ({ d, by: Math.max(ENDS_LEAST, Math.min(ENDS, d || ENDS, run.long - d || ENDS, ...on.map((o) => Math.abs(o - d)))) }));
     /** The carrying wire over the contact wire: high at a support, low half way to the next; the border of the tile is half way. */
-    const over = (d: number): number => {
+    const over = (d: number): number => ends.reduce((h, e) => Math.min(h, (CARRY * Math.abs(d - e.d)) / e.by), hung(d));
+    const hung = (d: number): number => {
       if (!on.length) return SAG;
       let i = 0;
       while (i < on.length && on[i]! <= d) i++;
@@ -394,22 +408,24 @@ export function planTramWires(site: Site, tiles: readonly SiteTile[], objects: r
       // what still meets a bridge, where heights or edges of the data do not fit together, is left out
       if (edges.length && pierces([a.p.x, a.c.y, a.p.z], [b.p.x, b.c.y, b.p.z])) continue;
       out.wires.push(a.p.x, a.c.y, a.p.z, b.p.x, b.c.y, b.p.z, WIRE);
-      if (!hangs || a.c.under || b.c.under) continue;
+      if (!hangs || (a.c.under && b.c.under)) continue;
       const parts = Math.max(1, Math.ceil((b.d - a.d) / 5));
-      const at = (k: number): [number, number, number] => {
-        const f = k / parts;
+      // a corner at each support too: there the wire has to be where the arm holds it
+      const cuts = [...new Set([...Array.from({ length: parts + 1 }, (_, k) => a.d + ((b.d - a.d) * k) / parts), ...on.filter((d) => d > a.d && d < b.d)])].sort((x, y) => x - y);
+      const at = (d: number): [number, number, number] => {
+        const f = (d - a.d) / (b.d - a.d);
         return [a.p.x + (b.p.x - a.p.x) * f, a.c!.y + (b.c!.y - a.c!.y) * f, a.p.z + (b.p.z - a.p.z) * f];
       };
-      for (let k = 0; k < parts; k++) {
-        const [p, q] = [at(k), at(k + 1)];
-        p[1] += over(a.d + ((b.d - a.d) * k) / parts);
-        q[1] += over(a.d + ((b.d - a.d) * (k + 1)) / parts);
+      for (let k = 0; k + 1 < cuts.length; k++) {
+        const [p, q] = [at(cuts[k]!), at(cuts[k + 1]!)];
+        p[1] += over(cuts[k]!);
+        q[1] += over(cuts[k + 1]!);
         if (!edges.length || !pierces(p, q)) out.wires.push(...p, ...q, WIRE);
       }
       for (; next < b.d; next += 8.5) {
         if (next < a.d) continue;
-        const [x, y, z] = at(((next - a.d) / (b.d - a.d)) * parts);
-        out.wires.push(x, y, z, x, y + over(next), z, DROPPER);
+        const [x, y, z] = at(next);
+        if (over(next) > 0.1) out.wires.push(x, y, z, x, y + over(next), z, DROPPER);
       }
     }
   }
