@@ -71,13 +71,15 @@ interface QualitySpec extends BandSpec {
   samples: number;
   ao: 'off' | 'half' | 'full';
   bloom: boolean;
+  /** By day the scene picture holds its colours in 32 bits a pixel instead of 64; no alpha, nothing below zero (docs/dev/small-colours.md). */
+  smallColours?: boolean;
 }
 
 const SPECS: Record<Quality, QualitySpec> = {
   low: { pixelRatio: 1, samples: 2, ...BANDS.low, ao: 'off', bloom: false },
   // 1.3 and 2 samples: measured 22 Dec 2026 with trees and streets in, a tree-lined street cost
   // 13 ms at 1.5 / 4 samples on a Retina screen and 9 ms like this (Apple M2 Pro)
-  medium: { pixelRatio: 1.3, samples: 2, ...BANDS.medium, ao: 'half', bloom: true },
+  medium: { pixelRatio: 1.3, samples: 2, ...BANDS.medium, ao: 'half', bloom: true, smallColours: isOn('smallColours') },
   high: { pixelRatio: 1.75, samples: 4, ...BANDS.high, ao: 'half', bloom: true },
 };
 
@@ -584,6 +586,11 @@ export function createLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene): L
 
   const pictureTime = (): number => still?.time ?? performance.now();
 
+  /** The scene picture has the small colours now. */
+  let small = false;
+  /** The guide arrows' pure orange lies below zero in the dark (night/unlit.ts): from dusk on the picture needs the format that can hold it. */
+  const nightColours = (isSmall: boolean): boolean => dark.open > (isSmall ? 0.15 : 0.1);
+
   function buildTargets(): void {
     const pr = pixelRatio();
     const w = still ? still.width : Math.max(2, Math.round(cssW * pr));
@@ -595,7 +602,8 @@ export function createLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene): L
 
     sceneTarget?.depthTexture?.dispose();
     sceneTarget?.dispose();
-    sceneTarget = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: spec.samples, depthBuffer: true, stencilBuffer: true });
+    const colours = (small = !still && !!spec.smallColours && !nightColours(small)) ? { type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat } : { type: THREE.HalfFloatType };
+    sceneTarget = new THREE.WebGLRenderTarget(w, h, { ...colours, samples: spec.samples, depthBuffer: true, stencilBuffer: true });
     sceneTarget.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedInt248Type);
     sceneTarget.depthTexture.format = THREE.DepthStencilFormat; // the stencil: night/beams.ts
 
@@ -1021,7 +1029,7 @@ export function createLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene): L
 
   /** Everything up to the finished light; returns where it is. */
   function drawLight(sc: THREE.Scene, camera: THREE.PerspectiveCamera): THREE.WebGLRenderTarget {
-    if (!sceneTarget) buildTargets();
+    if (!sceneTarget || (!still && !!spec.smallColours && small === nightColours(small))) buildTargets();
     if (!csm || csmCamera !== camera) buildShadows(camera);
     const proj = `${camera.fov}|${camera.aspect}|${camera.near}|${camera.far}`;
     if (proj !== csmProjection) {

@@ -395,6 +395,8 @@ const DEFAULTS = {
   churchFire: PLAYER,
   /** Clear air: glow only round the sun, lamps and glints, mixed in instead of added, on every quality setting; real blacks (src/world/glow.ts). Off: the old glow with its white veil. */
   clearView: PLAYER,
+  /** On medium the scene is drawn by day with 32 bits of colour a pixel instead of 64, less for the graphics chip to move (src/world/look.ts, docs/dev/small-colours.md). */
+  smallColours: PLAYER,
   /** Clouds with light and shade in them and the colours of the hour in the sky at dusk and dawn (src/vendor/ruhrside/sky/); needs `weather`. Off: the thin clouds of the sky's own shader. */
   fullClouds: PLAYER,
   /** Rain on vehicles: drops on paint and glass, water that runs down the flanks, other drops on the windscreen (src/world/weather/drops.ts); needs `weather`. */
