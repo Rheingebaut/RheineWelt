@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import type { RoadLine } from '../../core/types';
 import own from '@region/content/house-families.json';
 import { RingIndex, grow, noBounds } from '../lines';
-import { breathe } from '../tiles/pace';
+import { breathe as pause, type Rest } from '../tiles/pace';
 import { BRICK, FLAT, PLASTER, ROOF, dressRows, hsv, pull, rgb, type Dress, type House, type Range, type Rgb } from './rules';
 
 interface ChunkLike {
@@ -79,7 +79,7 @@ export function repaint(c: Rgb, kind: string, up: boolean, house: Baked | null):
 }
 
 /** Simple houses without their detailed ones, which alone say what each house wears: loud colours lose their strength, no more. */
-export async function calmFar(meshes: readonly THREE.Mesh[]): Promise<void> {
+export async function calmFar(meshes: readonly THREE.Mesh[], breathe: Rest = pause): Promise<void> {
   const made = new Map<number, Rgb>();
   for (const { geometry } of meshes) {
     const [C, N] = [geometry.getAttribute('color') as THREE.BufferAttribute, geometry.getAttribute('normal')];
@@ -117,7 +117,7 @@ export interface Around {
   roads: readonly RoadLine[];
 }
 
-export async function calmHouses(chunks: readonly ChunkLike[], map: Around): Promise<void> {
+export async function calmHouses(chunks: readonly ChunkLike[], map: Around, breathe: Rest = pause): Promise<void> {
   if (!map.own.length) return;
   const index = new RingIndex(map.own.map((b) => b.ring));
   /** Number of the building at a point; roofs reach a little over their walls. */

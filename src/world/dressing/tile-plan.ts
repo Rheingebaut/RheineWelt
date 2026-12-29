@@ -22,6 +22,7 @@ import { Levels, type Still } from '../levels';
 import type { KeepFree, SiteTile, readDecks } from './site';
 import { SurfaceMap } from './surface-map';
 import type { DressingParts } from './switches';
+import { turn, until } from '../give-up';
 
 /**
  * Metres round a tile in which things are placed too: each has a say only in what stands next to it.
@@ -161,10 +162,11 @@ export class TilePlanner {
   }
 
   /** `ms` = for deciding, without the reading. */
-  async plan(id: string): Promise<{ part: TilePart; ms: number }> {
+  async plan(id: string, signal?: AbortSignal): Promise<{ part: TilePart; ms: number }> {
     const m = this.manifest;
     const size = m.tileSize;
-    const [{ own, round, grounds }, books, all] = await Promise.all([this.look(id), this.books, this.crossings]);
+    const [{ own, round, grounds }, books, all] = await until(Promise.all([this.look(id), this.books, this.crossings]), signal);
+    await turn(signal);
     const t0 = performance.now();
     const field = new HeightField();
     round.forEach((t, i) => field.add({ x0: t.x0, z0: t.z0, size, samples: m.samples, heights: grounds[i]!.heights }));

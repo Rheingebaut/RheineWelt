@@ -134,15 +134,16 @@ export class Roadside {
   }
 
   /** Asks for a square's file ahead of its turn. */
-  fetch(id: string): Promise<RoadsideTile> | null {
+  fetch(id: string, signal?: AbortSignal): Promise<RoadsideTile> | null {
     if (!this.has(id)) return null;
     let p = this.files.get(id);
     if (!p) {
-      p = fetch(`${this.base}/${id}.json`).then((r) => {
+      p = fetch(`${this.base}/${id}.json`, signal && { signal }).then((r) => {
         if (!r.ok) throw new Error(`roadside ${id}: ${r.status}`);
         return (r.json() as Promise<RoadsideTile>).then(reword);
       });
-      p.catch(() => this.files.delete(id));
+      const mine = p;
+      p.catch(() => this.files.get(id) === mine && this.files.delete(id));
       this.files.set(id, p);
     }
     return p;

@@ -71,12 +71,14 @@ import { guardMesh, type SlideTile } from '../motorway/guard';
 import { Roadside } from '../motorway/roadside';
 import { Graffiti } from '../motorway/graffiti';
 import { Weeds } from '../motorway/weeds';
+import { LEFT_BEHIND, resting, until } from '../give-up';
+import type { Cancel } from '../files';
 import { Uploads } from '../uploads';
-import { atOnce, breathe, hurry, nextPicture, picture, setStreaming, SOON, sliceBefore, tidy, tidyMore, type Steps } from './pace';
+import { atOnce, breathe, breathe as pause, hurry, nextPicture, picture, setStreaming, SOON, sliceBefore, tidy, tidyMore, type Steps } from './pace';
 import { inStrips, writeStrips } from './strips';
 import { Waiting } from './queue';
 import { wayAhead, type Way } from './way';
-import { lookAhead, REACH, REACHES, atStart, flightOf, footing, gap, needed, overtaken, underFoot, retryAfter, toDrop, toLay, toLoad, floorStays, speedTowards, untilGap, urgency, type Anchor, type Flight, type Reach, nextToLay } from './rules';
+import { lookAhead, REACH, REACHES, atStart, flightOf, footing, gap, givenUp, needed, passed, underFoot, retryAfter, toDrop, toLay, toLoad, floorStays, speedTowards, untilGap, urgency, COURSE, type Anchor, type Flight, type Reach, nextToLay } from './rules';
 import { Fields } from '../fields';
 import { fieldsShown } from '../fields/tiles';
 import { solidPieces } from './solids';
@@ -148,6 +150,10 @@ interface Light {
 
 interface Tile {
   t: Entry;
+  /** Ends this try to bring it in or to lay its ground, at whatever step it is; null = nothing is under way. */
+  stop: AbortController | null;
+  /** Little is left to do of it. */
+  nearly: boolean;
   id: string;
   x0: number;
   z0: number;
@@ -246,8 +252,8 @@ function boundsOf(m: Manifest): Bounds {
   return { x0: Math.min(...m.tiles.map((t) => t.x0)), x1: Math.max(...m.tiles.map((t) => t.x0 + s)), z0: Math.min(...m.tiles.map((t) => t.z0)), z1: Math.max(...m.tiles.map((t) => t.z0 + s)) };
 }
 
-async function get(url: string): Promise<Response> {
-  const r = await fetch(url);
+async function get(url: string, signal?: AbortSignal): Promise<Response> {
+  const r = await fetch(url, signal && { signal });
   if (!r.ok) throw new Error(`${url}: ${r.status} ${r.statusText}`);
   return r;
 }
@@ -266,8 +272,8 @@ const SETTLING = 60_000;
 const SETTLE = 30;
 /** So many tiles ask for their small files at the same time at the start. */
 const AT_ONCE = 12;
-/** Ends the raising of a tile that is given up; not an error. */
-const GIVEN_UP = Symbol('given up');
+/** The pictures of a tile that nobody will see. */
+const closeAll = (a: PictureAnswer): void => [...(a.photo ?? []), a.surface].forEach((b) => b?.close());
 /** Metres round somebody that a post or a parked car keeps clear when a tile gets its street kit around him, besides its own size. */
 const CLEAR = 1.2;
 /** Heights of so many far tiles are kept for the next question. */
@@ -285,8 +291,10 @@ const HE_IS_BACK = 10;
 /** Seconds a tile takes from its beginning to the picture: guessed at first, then what the last ones took, within limits. */
 const TAKES = { first: 6, least: 2, most: 8 };
 
-/** Ends the building of a tile that was given up; not an error. */
-const LEFT_BEHIND = Symbol('left behind');
+/** Milliseconds within which a tile that was given up and begun again is not given up a second time. */
+const AGAIN = 60_000;
+/** The files of so many tiles that come next are kept when they change places. */
+const NEXT = 3;
 /** From these steps on the rest is quickly done. */
 const NEARLY_THERE: ReadonlySet<string> = new Set(['furniture, kit, signs', 'kit drawn', 'shown']);
 
@@ -350,8 +358,14 @@ export class TileStream {
   private coming: Tile | null = null;
   /** The light tile that gets its details, and what decides whether that goes on. */
   private raising: Tile | null = null;
+  private raisingStop: AbortController | null = null;
+  /** Whose ground is laid ahead right now. */
+  private laying: Tile | null = null;
+  /** When a tile was given up last, by what was done with it. */
+  private leftAt = new Map<string, number>();
+  /** The landmark whose details are being loaded. */
+  private marking: { mark: Landmark; stop: AbortController } | null = null;
   private seen: Seen = { who: [], fast: false, near: FULL_WITHIN.medium };
-  private toCome: readonly Tile[] = [];
   private going: Tile | null = null;
   private running = false;
   private lastLook = 0;
@@ -379,8 +393,6 @@ export class TileStream {
     const d = headingToDir(r.heading);
     return { x: r.x, z: r.z, dx: d.x, dz: d.z };
   };
-  /** The tile being built that somebody fast has left behind: its building ends at the next step. */
-  private givenUp: Tile | null = null;
   private leaving = 0;
   /** Ways whose tiles stay (`keep`), and their tiles now. */
   private courses: Course[] = [];
@@ -491,9 +503,10 @@ export class TileStream {
       fences: isOn('barriers'),
       kerbs: !planner || isOn('levelStreets') || isOn('realPavements'),
       ways: this.far.ways.size ? this.far.ways : null,
-      classes: async (t) => {
+      rank: (id) => urgency(this.byId.get(id)!, this.anchorsNow, this.reach, this.size),
+      classes: async (t, signal) => {
         if (!('surface.png' in t.files)) return null;
-        const a = await this.ask({ url: `${base}/tiles/${t.id}`, surface: true, classesOnly: true, ...this.planOf(t), ...this.bakedOf(t.id) });
+        const a = await this.ask({ url: `${base}/tiles/${t.id}`, surface: true, classesOnly: true, ...this.planOf(t), ...this.bakedOf(t.id) }, signal);
         keepDriven(t.id, a.drives ?? []);
         return a.classes ?? null;
       },
@@ -635,7 +648,7 @@ export class TileStream {
     const data = maps?.get(t.id) ?? ('data.json' in t.files ? ((await get(`${base}/tiles/${t.id}/data.json`)).json() as Promise<TileData>) : null);
     const [ix, iz] = [Math.round(t.x0 / m.tileSize), Math.round(t.z0 / m.tileSize)];
     const tile: Tile = {
-      t, id: t.id, x0: t.x0, z0: t.z0, ix, iz, n, data: await data, asked: null,
+      t, stop: null, nearly: false, id: t.id, x0: t.x0, z0: t.z0, ix, iz, n, data: await data, asked: null,
       things: null, props: [],
       jobs: null, solid: false, dressed: false, whole: false, planted: false, grown: false, state: 'out', failed: 0, retryAt: 0, floor: null, light: null, laying: null, root: null, furniture: null, photo: null, surface: null, colours: null, painted: null,
     };
@@ -779,14 +792,15 @@ export class TileStream {
   }
 
   /** Reads what is needed to say what stands in a tile, and says it. */
-  private async stock(t: Tile): Promise<Things> {
+  private async stock(t: Tile, signal?: AbortSignal): Promise<Things> {
     if (t.things?.whole) return t.things;
     const round = neighbourhood(this.tiles, t, this.size);
-    await Promise.all(round.map((o) => (o === t ? this.near.load(o.id) : this.near.load(o.id).catch(() => null))));
-    await breathe();
-    t.things = this.makeThings(t, round);
-    await breathe();
-    return t.things;
+    const rest = resting(breathe, signal);
+    await until(Promise.all(round.map((o) => (o === t ? this.near.load(o.id) : this.near.load(o.id).catch(() => null)))), signal);
+    await rest();
+    const things = (t.things = this.makeThings(t, round));
+    await rest();
+    return things;
   }
 
   private makeGrid(): void {
@@ -937,8 +951,11 @@ export class TileStream {
     const his = who.find((a) => Math.hypot(a.x - eye.x, a.z - eye.z) < BESIDE_HIM && Math.hypot(a.vx, a.vz) > 1) ?? air;
     [this.eye.vx, this.eye.vz] = this.course ? [his.vx, his.vz] : [0, 0];
     const v = Math.hypot(his.vx, his.vz);
-    this.way = this.course && flight === 'ground' && v > WAY_FROM ? wayAhead(his, lookAhead(v, this.reach) + this.size, this.roadNear) : null;
-    const anchors: Anchor[] = [...who, this.eye].map((a) => (this.way && Math.hypot(a.x - his.x, a.z - his.z) < BESIDE_HIM && Math.hypot(a.vx, a.vz) > WAY_FROM ? { ...a, way: this.way } : a));
+    // in the air there is no road: straight on
+    this.way = this.course && v > WAY_FROM ? wayAhead(his, lookAhead(v, this.reach) + this.size, flight === 'ground' ? this.roadNear : undefined) : null;
+    // a passenger on a train stands still on his feet and is as fast as the picture he sees
+    const carried = his === air && v > COURSE.from && who[0] && Math.hypot(who[0].x - eye.x, who[0].z - eye.z) < BESIDE_HIM && Math.hypot(who[0].vx, who[0].vz) < 1;
+    const anchors: Anchor[] = [...(carried ? [{ ...who[0]!, vx: air.vx, vz: air.vz }, ...who.slice(1)] : who), this.eye].map((a) => (this.way && Math.hypot(a.x - his.x, a.z - his.z) < BESIDE_HIM && Math.hypot(a.vx, a.vz) > WAY_FROM ? { ...a, way: this.way } : a));
     this.anchorsNow = anchors;
     const up = flight === 'ground' ? [] : footing(this.tiles, air, this.size).filter((t) => t.retryAt <= now);
     const afoot = flight === 'low' ? up.find((t) => !t.solid && t.state === 'out') : undefined;
@@ -960,6 +977,7 @@ export class TileStream {
     for (const id of this.askedAt.keys()) if (!wanted.has(id)) this.askedAt.delete(id);
     for (const id of wanted) if (!this.askedAt.has(id)) this.askedAt.set(id, now);
     this.see(anchors, load);
+    if (isOn('giveUp')) this.giveUp([...load, ...up], anchors, now);
     const raise = this.toRaise(now);
     if (!this.coming && !this.raising && !afoot && !this.footed) {
       // in the air the solids below go first
@@ -970,14 +988,14 @@ export class TileStream {
     // just after a quick start, while nobody is under way yet, the surroundings come in with most of each picture
     const settling = isOn('quickStart') && !!load[0] && now - this.begun < SETTLING && anchors.every((a) => Math.hypot(a.vx, a.vz) < 3);
     // houses that are missing are worth less of a picture than ground that is missing
-    const whole = untilGap(this.tiles, looking, (t) => t.state === 'in' || t.retryAt > now, this.size);
-    const ground = pressing ? 0 : untilGap(this.tiles, looking, (t) => t.state === 'in' || !!t.floor || t.retryAt > now, this.size);
+    const driving = flight === 'ground' ? looking : []; // from above the far view fills a gap
+    const whole = untilGap(this.tiles, driving, (t) => t.state === 'in' || t.retryAt > now, this.size);
+    const ground = pressing ? 0 : untilGap(this.tiles, driving, (t) => t.state === 'in' || !!t.floor || t.retryAt > now, this.size);
     hurry(true, settling ? SETTLE : Math.max(sliceBefore(whole, SOON), sliceBefore(ground)));
-    this.givenUp = this.coming && !this.held.has(this.coming.id) && overtaken(this.coming, load, looking, this.reach, this.size) ? this.coming : null;
     // the ground in the order he gets there, also of a square he leaves before all of it could stand
     if (isOn('groundFirst') && this.running && !afoot && !this.footed) this.layAhead(first.length || !this.course ? load : toLay(load, looking, this.reach, this.size), looking);
     const next = load.filter((t) => t !== this.coming).slice(0, 1); // the one after it is on its way meanwhile
-    const read = new Set([this.coming, this.raising, ...next].flatMap((t) => (t ? [t.id] : [])));
+    const read = new Set([this.coming, this.raising, ...load.slice(0, NEXT)].flatMap((t) => (t ? [t.id] : [])));
     this.houses?.keepAhead(read);
     this.bridges?.keepAhead(read);
     for (const t of next) this.ahead(t);
@@ -995,7 +1013,7 @@ export class TileStream {
     const beside = new Set([...this.held].flatMap((id) => neighbourhood(this.tiles, this.byId.get(id)!, this.size).map((t) => t.id)));
     const ring = [...new Set([...this.held, ...toLoad(this.tiles, looking, NOTHING, { load: this.way ? near : near + this.size, drop }, this.size).map((t) => t.id), ...beside])];
     // a square on its way asks its neighbours for their heights to the end, also when he has jumped away meanwhile
-    const busy = new Set([this.coming, this.raising, this.footed].flatMap((t) => (t ? neighbourhood(this.tiles, t, this.size).map((o) => o.id) : [])));
+    const busy = new Set([this.coming, this.raising, this.footed, this.laying].flatMap((t) => (t ? neighbourhood(this.tiles, t, this.size).map((o) => o.id) : [])));
     const within = (more: number) => (id: string): boolean => {
       const t = this.byId.get(id)!;
       return t.state !== 'out' || t.solid || reading.has(id) || busy.has(id) || this.awaited(id) || anchors.some((a) => gap(t, a.x, a.z, this.size) < drop + more);
@@ -1003,6 +1021,11 @@ export class TileStream {
     // what is built next needs its neighbours too: at speed the ring is a strip, and they may lie beside it
     const soon = load.slice(0, 3);
     const reading = new Set([...soon.flatMap((t) => [t, ...neighbourhood(this.tiles, t, this.size)]).map((t) => t.id), ...ring]);
+    if (isOn('giveUp')) {
+      const left = (id: string): boolean => !reading.has(id) && !busy.has(id) && !this.awaited(id) && !this.isAgain(`read ${id}`, now) && passed(this.byId.get(id)!, anchors, { load: drop, drop: drop + 2 * this.size }, this.size);
+      this.dressing?.leave(left);
+      this.near.giveUp((id) => left(id) && !!this.leftAt.set(`read ${id}`, now));
+    }
     for (const id of reading) void this.near.load(id);
     this.dressing?.want([...new Set([...soon.map((t) => t.id), ...ring])]);
     if (!quiet || rolls) {
@@ -1012,13 +1035,36 @@ export class TileStream {
     if (!settled && !this.markBusy && now - this.begun > 800) void this.landmarkLevels(anchors);
   }
 
+  private isAgain(what: string, now: number): boolean {
+    return now - (this.leftAt.get(what) ?? -Infinity) < AGAIN;
+  }
+
+  /** Ends the work on tiles that nobody will get to, at whatever step it is. */
+  private giveUp(waiting: readonly Tile[], anchors: readonly Anchor[], now: number): void {
+    for (const [what, at] of this.leftAt) if (now - at > AGAIN) this.leftAt.delete(what);
+    for (const t of new Set([this.coming, this.laying, this.footed])) {
+      if (!t?.stop || t.stop.signal.aborted || this.held.has(t.id) || this.awaited(t.id)) continue;
+      if (!givenUp(t, waiting.filter((o) => o !== t), anchors, this.reach, { nearly: t.nearly, again: this.isAgain(t.id, now), high: this.flight === 'high' }, this.size)) continue;
+      this.leftAt.set(t.id, now);
+      t.stop.abort(LEFT_BEHIND);
+    }
+    const { marking } = this;
+    if (marking && this.awayFrom(marking.mark, anchors) > LANDMARK.drop) marking.stop.abort(LEFT_BEHIND);
+  }
+
+  /** The signal of the try that is under way with a tile, or that begins now. */
+  private signalOf(t: Tile): AbortSignal {
+    return (t.stop ??= new AbortController()).signal;
+  }
+
   /** Who looks, and how fast he is: what light and full tiles go by. */
   private see(anchors: readonly Anchor[], load: readonly Tile[]): void {
     const him = anchors[0]!;
     const { air, seen } = this;
     const speed = Math.max(Math.hypot(him.vx, him.vz), Math.hypot(air.vx, air.vz));
     this.seen = { near: seen.near, fast: isFast(speed, seen.fast), who: [him, { x: this.eye.x, z: this.eye.z, vx: air.vx, vz: air.vz }] };
-    this.toCome = load;
+    // details are built only as long as he is slow and near
+    if (this.raising && givesUp(this.raising, load, this.seen, this.held, this.size)) this.raisingStop?.abort(LEFT_BEHIND);
   }
 
   /** Light tiles that may be raised. */
@@ -1066,24 +1112,35 @@ export class TileStream {
     const next = gone ?? nextToLay(load, this.coming);
     if (!next) return;
     this.layingAhead = true;
+    const signal = next === gone ? null : this.signalOf(next);
+    this.laying = signal && next;
     void (async () => {
       try {
-        if (next === gone) {
-          await this.free(next);
-          await this.dissolve(next);
-          this.changed();
-        } else await this.lay(next);
+        if (signal) await this.lay(next);
+        else await this.clear(next);
       } catch (e) {
-        this.missed(next, 'has no ground', e);
-        await this.free(next).catch(() => undefined);
-        await this.dissolve(next).catch(() => undefined);
+        if (!signal?.aborted) this.missed(next, 'has no ground', e);
+        // one that is being built already is cleared by whoever builds it
+        if (next.state === 'out') await this.clear(next);
       } finally {
+        this.laying = null;
         this.layingAhead = false;
       }
     })();
   }
 
-  /** A tile is never given up: it is asked for again, later each time. */
+  /** Takes away what there is of a tile that is not in the picture; the next try starts from nothing. */
+  private async clear(t: Tile): Promise<void> {
+    t.state = 'going';
+    await this.free(t).catch((f: unknown) => console.warn(`world: tile ${t.id} not cleared`, f));
+    await this.dissolve(t).catch((f: unknown) => console.warn(`world: tile ${t.id} not cleared`, f));
+    t.stop = null;
+    t.nearly = false;
+    t.state = 'out';
+    this.changed();
+  }
+
+  /** A tile that failed is asked for again, later each time. */
   private missed(t: Tile, what: string, why: unknown): void {
     const wait = retryAfter(++t.failed);
     t.retryAt = performance.now() + wait;
@@ -1093,12 +1150,14 @@ export class TileStream {
   /** The solids of one square in slices, ahead of its picture. */
   private async foot(t: Tile): Promise<void> {
     this.footed = t;
+    const signal = this.signalOf(t);
     try {
-      await this.stock(t);
-      await this.makeSolid(t);
+      await this.stock(t, signal);
+      await this.makeSolid(t, signal);
       this.sink.refreshQueries();
     } catch (e) {
-      this.missed(t, 'has no solids', e);
+      if (signal.aborted) await this.clear(t);
+      else this.missed(t, 'has no solids', e);
     }
     this.footed = null;
     this.lastLook = Math.min(this.lastLook, performance.now() - 250); // the next one at once
@@ -1152,18 +1211,29 @@ export class TileStream {
     }
   }
 
+  /** Metres from the nearest of them, or of the ways that are held, to a landmark. */
+  private awayFrom(mark: Landmark, anchors: readonly Anchor[]): number {
+    const [x, , z] = mark.entry.anchor;
+    return Math.min(...anchors.map((a) => Math.hypot(a.x - x, a.z - z)), ...this.courses.map((c) => c.distance(x, z)));
+  }
+
   private async landmarkLevels(anchors: readonly Anchor[]): Promise<void> {
     this.markBusy = true;
     for (const mark of this.landmarks) {
-      const [x, , z] = mark.entry.anchor;
-      const d = Math.min(...anchors.map((a) => Math.hypot(a.x - x, a.z - z)), ...this.courses.map((c) => c.distance(x, z)));
+      const d = this.awayFrom(mark, this.anchorsNow.length ? this.anchorsNow : anchors); // the one before may have taken long
       if (!mark.detailed && d < LANDMARK.load) {
         const before = mark.triangles;
+        const stop = new AbortController();
+        this.marking = { mark, stop };
         try {
-          await mark.loadNear((parts) => this.warm(parts));
+          await mark.loadNear((parts) => until(this.warm(parts), stop.signal).catch((e: unknown) => {
+            this.uploads?.forget(parts);
+            throw e;
+          }), stop.signal);
         } catch (e) {
-          console.warn(`world: detailed ${mark.entry.name} not loaded, the simple one stays`, e);
+          if (!stop.signal.aborted) console.warn(`world: detailed ${mark.entry.name} not loaded, the simple one stays`, e);
         }
+        this.marking = null;
         this.host.stats.buildingTriangles += mark.triangles - before;
       } else if (mark.detailed && d > LANDMARK.drop) mark.unloadNear();
     }
@@ -1199,17 +1269,29 @@ export class TileStream {
   }
 
   private answered(a: PictureAnswer): void {
-    this.tickets.get(a.ticket)?.(a);
+    const take = this.tickets.get(a.ticket);
+    if (take) take(a);
+    else closeAll(a); // given up meanwhile
     this.tickets.delete(a.ticket);
   }
 
   // ── one tile in ────────────────────────────────────────────────────────────────────
-  private ask(q: Omit<PictureRequest, 'ticket'>): Promise<PictureAnswer> {
+  /** `signal`: what waits is taken back, what the worker has begun ends there at its next step. */
+  private ask(q: Omit<PictureRequest, 'ticket'>, signal?: AbortSignal): Promise<PictureAnswer> {
+    if (signal?.aborted) return Promise.reject(signal.reason);
     const ticket = ++this.ticket;
+    const n = workerOf(q.url, this.workers.length);
     return new Promise((resolve, reject) => {
+      const leave = (): void => {
+        clearTimeout(timer);
+        this.tickets.delete(ticket);
+        if (!this.asking[n]!.take((o) => o.ticket === ticket)) this.workers[n]!.postMessage({ cancel: ticket } satisfies Cancel);
+        reject(signal!.reason);
+      };
+      signal?.addEventListener('abort', leave, { once: true });
       const timer = setTimeout(() => this.answered({ ticket, error: 'the picture worker does not answer' }), WORKER_WAIT);
-      this.tickets.set(ticket, (a) => (clearTimeout(timer), a.error ? reject(new Error(a.error)) : resolve(a)));
-      this.asking[workerOf(q.url, this.workers.length)]!.add({ ...q, url: new URL(q.url, location.href).href, ticket, bundles: this.manifest.bundles && { base: new URL(this.base, location.href).href, spec: this.manifest.bundles } } satisfies PictureRequest);
+      this.tickets.set(ticket, (a) => (clearTimeout(timer), signal?.removeEventListener('abort', leave), a.error ? reject(new Error(a.error)) : resolve(a)));
+      this.asking[n]!.add({ ...q, url: new URL(q.url, location.href).href, ticket, bundles: this.manifest.bundles && { base: new URL(this.base, location.href).href, spec: this.manifest.bundles } } satisfies PictureRequest);
     });
   }
 
@@ -1231,20 +1313,22 @@ export class TileStream {
     return fits ? { baked: new URL(`${this.base}/${baked.path}/${file}`, location.href).href } : {};
   }
 
-  private pictures(t: Tile): Promise<PictureAnswer> {
+  private pictures(t: Tile, signal?: AbortSignal): Promise<PictureAnswer> {
     const fields = this.fields?.inTile(t.x0, t.z0, this.size) ?? [];
-    const p = this.ask({ url: `${this.base}/tiles/${t.id}`, surface: 'surface.png' in t.t.files, classesOnly: false, half: this.half, ...this.planOf(t.t), ...this.bakedOf(t.id), ...(fields.length && { farm: { fields, x0: t.x0, z0: t.z0, size: this.size, paint: fieldsShown() } }) });
-    p.catch(() => undefined); // reported by whoever waits for it
+    const p = this.ask({ url: `${this.base}/tiles/${t.id}`, surface: 'surface.png' in t.t.files, classesOnly: false, half: this.half, ...this.planOf(t.t), ...this.bakedOf(t.id), ...(fields.length && { farm: { fields, x0: t.x0, z0: t.z0, size: this.size, paint: fieldsShown() } }) }, signal);
+    // reported by whoever waits for it; given up, what came is let go of
+    p.then((a) => (signal?.aborted ? closeAll(a) : signal?.addEventListener('abort', () => closeAll(a), { once: true })), () => undefined);
     return p;
   }
 
   /** The streets with their pavements mended: they come with the pictures, or are asked for where the plan was baked. */
-  private async streetsFor(t: Tile, pictures: Promise<PictureAnswer>): Promise<PictureAnswer['streets']> {
+  private async streetsFor(t: Tile, pictures: Promise<PictureAnswer>, signal?: AbortSignal): Promise<PictureAnswer['streets']> {
     const p = await pictures.catch(() => null); // told by whoever waits for the pictures
     if (!p?.unmended) return p?.streets;
     try {
-      return (await this.ask({ url: `${this.base}/tiles/${t.id}`, surface: false, classesOnly: false, streetsOnly: true, ...this.planOf(t.t) })).streets;
+      return (await this.ask({ url: `${this.base}/tiles/${t.id}`, surface: false, classesOnly: false, streetsOnly: true, ...this.planOf(t.t) }, signal)).streets;
     } catch (e) {
+      if (signal?.aborted) return undefined;
       console.warn(`world: the streets of tile ${t.id} stay as baked: ${e instanceof Error ? e.message : String(e)}`);
       return undefined;
     }
@@ -1259,17 +1343,17 @@ export class TileStream {
   private async load(t: Tile): Promise<void> {
     this.coming = t;
     const t0 = performance.now();
+    const signal = this.signalOf(t);
     try {
-      await this.bring(t, t.floor ? Promise.resolve(t.floor.pictures) : this.pictures(t));
+      await this.bring(t, t.floor ? Promise.resolve(t.floor.pictures) : this.pictures(t, signal), signal);
       const took = performance.now() - t0;
       this.counts.slowestMs = Math.max(this.counts.slowestMs, took);
       this.takes = Math.min(TAKES.most, Math.max(TAKES.least, this.takes + (took / 1000 - this.takes) / 3));
       t.failed = 0;
     } catch (e) {
-      if (e === LEFT_BEHIND) {
+      if (signal.aborted) {
         // no failure: the next one begins at once, while this one is taken apart
         this.takes = Math.min(TAKES.most, Math.max(this.takes, (performance.now() - t0) / 1000));
-        t.state = 'going';
         this.coming = null;
         this.lastLook = 0;
       } else {
@@ -1278,31 +1362,29 @@ export class TileStream {
       }
       this.riverGround?.gone(t.id);
       for (const part of [this.streets, this.bridges, this.houses]) if (part) part.into = null;
-      // what had come of it goes, so that the next try starts from nothing
-      await this.free(t).catch((f: unknown) => console.warn(`world: tile ${t.id} not cleared`, f));
-      await this.dissolve(t).catch((f: unknown) => console.warn(`world: tile ${t.id} not cleared`, f));
-      t.state = 'out';
-      this.changed();
+      await this.clear(t);
     }
     if (this.coming === t) this.coming = null;
   }
 
   /** Parapets and tunnel walls of a square, smooth to slide along; null = there are none. */
-  private async slides(id: string): Promise<ReturnType<typeof guardMesh>> {
+  private async slides(id: string, signal?: AbortSignal): Promise<ReturnType<typeof guardMesh>> {
     const e = this.manifest.structures;
     if (!e?.tiles.includes(id)) return null;
-    const r = await fetch(`${this.base}/${e.path}/${id}.json`);
+    const r = await fetch(`${this.base}/${e.path}/${id}.json`, signal && { signal });
     if (!r.ok) throw new Error(`structures ${id}: ${r.status}`);
     const { slide } = (await r.json()) as SlideTile;
     return guardMesh(slide.map((s) => s.line), slide);
   }
 
   /** The pictures of a tile onto the graphics card, and the material of its ground. */
-  private async surfaceOf(t: Tile, p: PictureAnswer): Promise<Pick<Floor, 'material' | 'farm'>> {
+  private async surfaceOf(t: Tile, p: PictureAnswer, signal?: AbortSignal): Promise<Pick<Floor, 'material' | 'farm'>> {
     await nextPicture();
+    signal?.throwIfAborted();
     if (p.fieldMap) t.painted = p.painted!;
     const { host } = this;
-    const photo = (t.photo = await inStrips(host.renderer, p.photo!, { srgb: true, anisotropy: this.anisotropy }, this.uploads?.room));
+    const photo = (t.photo = await inStrips(host.renderer, p.photo!, { srgb: true, anisotropy: this.anisotropy }, this.uploads?.room, signal));
+    signal?.throwIfAborted();
     if (p.surface) {
       // the grey value IS the class: nearest pixel, no smaller levels, no colour conversion
       const s = this.texture(p.surface);
@@ -1340,16 +1422,26 @@ export class TileStream {
   /** What a driver needs of a tile, ahead of the rest of it: its ground with the streets as the photo shows them, solid. */
   private lay(t: Tile, pictures?: Promise<PictureAnswer>): Promise<void> {
     return (t.laying ??= (async () => {
-      const asked = pictures ?? this.pictures(t);
-      await this.near.load(t.id);
+      const signal = this.signalOf(t);
+      const asked = pictures ?? this.pictures(t, signal);
+      await until(this.near.load(t.id), signal);
       const p = await asked;
-      const made = await this.surfaceOf(t, p);
+      const made = await this.surfaceOf(t, p, signal);
       const mesh = this.groundMesh(t, made.material);
-      await (this.uploads?.send([mesh], true) ?? breathe());
+      try {
+        await (this.uploads ? until(this.uploads.send([mesh], true), signal) : breathe());
+        signal.throwIfAborted();
+      } catch (e) {
+        this.uploads?.forget(mesh);
+        mesh.geometry.dispose();
+        made.material.dispose();
+        throw e;
+      }
+      t.nearly = true;
       this.host.group.add(mesh);
       t.floor = { pictures: p, mesh, ...made };
       this.tellFar();
-      await this.makeSolid(t);
+      await this.makeSolid(t, signal);
       this.sink.refreshQueries();
       this.laid.add(t.id);
       this.laidAt.set(t.id, performance.now());
@@ -1360,6 +1452,7 @@ export class TileStream {
   /** The ground alone goes: the whole tile stands in its place, or nobody wants it any more. */
   private unlay(t: Tile): void {
     if (!t.floor) return;
+    this.uploads?.forget(t.floor.mesh);
     t.floor.mesh.removeFromParent();
     t.floor.mesh.geometry.dispose();
     this.laid.delete(t.id);
@@ -1386,7 +1479,7 @@ export class TileStream {
   speedFor(a: Anchor): number {
     // along a way that is held only its own tiles come: what lies straight ahead beside it says nothing
     const { way } = this;
-    return this.running && way && !this.courses.some((c) => c.holds(a.x, a.z)) ? speedTowards({ ...a, way }, this.drivable) : Infinity;
+    return this.running && way && this.flight === 'ground' && !this.courses.some((c) => c.holds(a.x, a.z)) ? speedTowards({ ...a, way }, this.drivable) : Infinity;
   }
 
   /** Outside the world, and where a tile cannot be loaded, nobody waits for anything. */
@@ -1395,16 +1488,16 @@ export class TileStream {
     return !t || t.failed > 0 || this.isLaid(x, z);
   };
 
-  private async bring(t: Tile, pictures: Promise<PictureAnswer>): Promise<void> {
+  /** `signal`: ends it at the next step. */
+  private async bring(t: Tile, pictures: Promise<PictureAnswer>, signal = this.signalOf(t)): Promise<void> {
     t.state = 'coming';
     const light = this.comesLight(t);
     const times: TileTimes = { id: t.id, asked: this.askedAt.get(t.id) ?? performance.now(), begun: performance.now(), steps: [], ...(light && { light }) };
-    const stop = (): void => {
-      if (this.givenUp === t) throw LEFT_BEHIND;
-    };
+    const breathe = resting(pause, signal);
     const step = (name: string): void => {
       times.steps.push([name, performance.now()]);
-      if (!NEARLY_THERE.has(name)) stop();
+      t.nearly = NEARLY_THERE.has(name);
+      signal.throwIfAborted();
     };
     if (this.times.push(times) > 100) this.times.shift();
     this.ahead(t);
@@ -1413,15 +1506,15 @@ export class TileStream {
       step('floor');
       times.drivable = this.laidAt.get(t.id)! - times.asked;
     }
-    const mending = light ? Promise.resolve(undefined) : this.streetsFor(t, t.floor ? Promise.resolve(t.floor.pictures) : pictures);
-    const planned = light ? null : this.dressing?.ready(t.id);
-    this.roadside?.fetch(t.id)?.catch(() => undefined); // reported by `bring`
-    const extras = Promise.all([this.weeds, this.graffiti].map((l) => l?.bring(t.id).catch((e: unknown) => console.warn(`world: no weeds or paint in ${t.id}`, e))));
-    const slides = this.slides(t.id);
+    const mending = light ? Promise.resolve(undefined) : this.streetsFor(t, t.floor ? Promise.resolve(t.floor.pictures) : pictures, signal);
+    const planned = light ? null : this.dressing?.ready(t.id, signal);
+    this.roadside?.fetch(t.id, signal)?.catch(() => undefined); // reported by `bring`
+    const extras = Promise.all([this.weeds, this.graffiti].map((l) => l?.bring(t.id, signal).catch((e: unknown) => signal.aborted || console.warn(`world: no weeds or paint in ${t.id}`, e))));
+    const slides = this.slides(t.id, signal);
     slides.catch(() => undefined); // reported where it is waited for
-    const things = await this.stock(t);
+    const things = await this.stock(t, signal);
     step('files');
-    await this.makeSolid(t);
+    await this.makeSolid(t, signal);
     step('solids');
     const guard = await this.roadside?.solid(t.id);
     if (guard) this.sink.addMesh(t.id, { ...guard, kind: 'rail' });
@@ -1441,7 +1534,7 @@ export class TileStream {
     const p = t.floor?.pictures ?? (await pictures);
     step('pictures');
     const { manifest: m, streets, bridges, houses, host } = this;
-    const { material } = t.floor ?? (await this.surfaceOf(t, p));
+    const { material } = t.floor ?? (await this.surfaceOf(t, p, signal));
     const files = this.near.now(t.id); // there since `stock`
     const photo = t.photo!;
 
@@ -1462,7 +1555,7 @@ export class TileStream {
     if (streets && files.road) {
       const mended = await mending;
       step('streets mended');
-      await this.layStreets(t, part, ground, p, mended, light, stop);
+      await this.layStreets(t, part, ground, p, mended, light, signal);
       this.vegetation?.layAgain({ x0: t.x0, z0: t.z0, x1: t.x0 + m.tileSize, z1: t.z0 + m.tileSize });
       await breathe();
     }
@@ -1483,22 +1576,22 @@ export class TileStream {
     step('water and ground');
     if (bridges) {
       bridges.into = root;
-      await bridges.loadTile({ id: t.id, x0: t.x0, z0: t.z0, size: m.tileSize, photo }, streets, [...(host.openings?.clearOf(t.x0, t.z0, m.tileSize) ?? []), ...bridgesGone(t.id)], clearSlope(t.id));
+      await bridges.loadTile({ id: t.id, x0: t.x0, z0: t.z0, size: m.tileSize, photo }, streets, [...(host.openings?.clearOf(t.x0, t.z0, m.tileSize) ?? []), ...bridgesGone(t.id)], clearSlope(t.id), signal);
       bridges.into = null;
       await breathe();
     }
     step('bridges');
     void this.uploads?.send([root]); // on its way while the houses are built; nothing changes these any more
     if (houses && m.houses?.tiles.includes(t.id)) {
-      await this.buildHouses(t, houses, part, light);
+      await this.buildHouses(t, houses, part, light, signal);
     } else if ('buildings.glb' in t.t.files) {
-      const b = await loadBuildings(await (await get(`${this.base}/tiles/${t.id}/buildings.glb`)).arrayBuffer(), photo, this.wallMaterial, bridges?.passages);
+      const b = await loadBuildings(await (await get(`${this.base}/tiles/${t.id}/buildings.glb`, signal)).arrayBuffer(), photo, this.wallMaterial, bridges?.passages);
       for (const o of b.group.children as THREE.Mesh[]) if ((o.material as THREE.Material).name !== this.wallMaterial.name) (o.material as THREE.Material).userData.perTile = true;
       root.add(b.group);
       host.stats.buildingTriangles += b.triangles;
     }
     await breathe();
-    if ((await planned) && houses) await this.cutCarports(t, houses);
+    if ((await planned) && houses) await this.cutCarports(t, houses, signal);
     step('houses');
     void this.uploads?.send([root]);
     const yards = this.yardsOf(light ? null : t);
@@ -1518,6 +1611,7 @@ export class TileStream {
     }
     // a tile with bare streets is better than a hole in the world
     if (await planned) await this.dress(t).catch((e: unknown) => console.warn(`world: no street kit in ${t.id}`, e));
+    signal.throwIfAborted();
     if (this.roadside?.has(t.id)) {
       const light = await this.roadside.bring(t.id);
       await breathe();
@@ -1533,10 +1627,12 @@ export class TileStream {
     // a carriageway is drawn a little above the ground
     if (!light) await this.dressing?.bring(t.id, this.lift);
     step('kit drawn');
-    await this.warm(root, t.furniture, this.dressing?.group, this.roadside?.group, this.weeds?.group, this.graffiti?.group); // lists and signs it brought along
+    await until(this.warm(root, t.furniture, this.dressing?.group, this.roadside?.group, this.weeds?.group, this.graffiti?.group), signal); // lists and signs it brought along
     await nextPicture();
     step('shown');
 
+    t.stop = null;
+    t.nearly = false;
     t.state = 'in';
     t.things = null;
     root.visible = true;
@@ -1564,30 +1660,30 @@ export class TileStream {
   private readonly lift = (x: number, z: number): number => (this.streets?.covers(x, z) && this.host.raised.topAt(x, z) === null ? 0.025 : 0);
 
   /** The streets of a tile into `into`; they take what they cover out of `ground`. */
-  private async layStreets(t: Tile, into: THREE.Group, ground: THREE.Mesh, p: PictureAnswer, mended: PictureAnswer['streets'], light: boolean, stop?: () => void): Promise<void> {
+  private async layStreets(t: Tile, into: THREE.Group, ground: THREE.Mesh, p: PictureAnswer, mended: PictureAnswer['streets'], light: boolean, signal: AbortSignal): Promise<void> {
     const { manifest: m, host, bridges } = this;
     const streets = this.streets!;
     const files = this.near.now(t.id);
     const shore = shoreGeometry(painted(ground, files.heights, t.data?.water ?? []), level.now ? (x, z) => level.now!.groundAt(x, z) ?? host.field.groundAt(x, z) : host.field.groundAt, { x0: t.x0, z0: t.z0, size: m.tileSize });
     const openings = host.openings?.of(t.x0, t.z0, m.tileSize) ?? [];
     streets.into = into;
-    await streets.loadTile({ id: t.id, light, stop, x0: t.x0, z0: t.z0, size: m.tileSize, photo: t.photo!, ground, hide: mended?.hide ?? files.road!.hide, file: mended?.file, openings, rails: t.data?.rails ?? [], groundAt: this.roughAt, roads: t.data?.roads, levels: files.levels, even: files.even, drives: p.drives, laid: p.laid && laidIn(p.laid, t.x0, t.z0, m.tileSize), stops: { roads: t.data?.roads ?? [], areas: t.data?.areas ?? [], points: t.data?.points ?? [], trees: files.trees, buildings: t.data?.buildings ?? [], pois: t.data?.pois } }, shore ? [{ geometry: shore, kind: 'path_gravel_edge' }] : [], leaveOut(bridges?.edit(t.id) ?? null, streetEdit(t.id)), host.field.groundAt);
+    await streets.loadTile({ id: t.id, light, signal, x0: t.x0, z0: t.z0, size: m.tileSize, photo: t.photo!, ground, hide: mended?.hide ?? files.road!.hide, file: mended?.file, openings, rails: t.data?.rails ?? [], groundAt: this.roughAt, roads: t.data?.roads, levels: files.levels, even: files.even, drives: p.drives, laid: p.laid && laidIn(p.laid, t.x0, t.z0, m.tileSize), stops: { roads: t.data?.roads ?? [], areas: t.data?.areas ?? [], points: t.data?.points ?? [], trees: files.trees, buildings: t.data?.buildings ?? [], pois: t.data?.pois } }, shore ? [{ geometry: shore, kind: 'path_gravel_edge' }] : [], leaveOut(bridges?.edit(t.id) ?? null, streetEdit(t.id)), host.field.groundAt);
     streets.into = null;
   }
 
-  private async buildHouses(t: Tile, houses: Houses, into: THREE.Group, light: boolean): Promise<void> {
+  private async buildHouses(t: Tile, houses: Houses, into: THREE.Group, light: boolean, signal: AbortSignal): Promise<void> {
     houses.into = into;
     const round = neighbourhood(this.tiles, t, this.size);
-    await houses.loadTile(t.id, t.data?.buildings, t.data?.roads, { near: round.flatMap((o) => (o === t ? [] : (o.data?.buildings ?? []))), roads: round.flatMap((o) => o.data?.roads ?? []) }, light);
+    await houses.loadTile(t.id, t.data?.buildings, t.data?.roads, { near: round.flatMap((o) => (o === t ? [] : (o.data?.buildings ?? []))), roads: round.flatMap((o) => o.data?.roads ?? []) }, light, signal);
     houses.into = null;
     const rings = [...this.goneIn(t), ...this.host.drawnElsewhere.filter((r) => r.some((v, i) => i % 2 === 0 && v >= t.x0 && v < t.x0 + this.size && r[i + 1]! >= t.z0 && r[i + 1]! < t.z0 + this.size))];
-    if (rings.length) await houses.cut(rings, (v, i) => cutOutlines(v, i, rings), (x, z) => rings.some((r) => insideRing(x, z, r)), light ? lightBook(t.id) : t.id);
+    if (rings.length) await houses.cut(rings, (v, i) => cutOutlines(v, i, rings), (x, z) => rings.some((r) => insideRing(x, z, r)), light ? lightBook(t.id) : t.id, resting(breathe, signal));
   }
 
   /** Where the street kit has a carport, the plain roof on posts goes. */
-  private cutCarports(t: Tile, houses: Houses): Promise<void> {
+  private cutCarports(t: Tile, houses: Houses, signal: AbortSignal): Promise<void> {
     const rings = this.dressing!.carportRings(t.id);
-    return houses.cutCanopies(rings, otherCanopies(t.data?.buildings ?? [], rings), insideRing, t.id);
+    return houses.cutCanopies(rings, otherCanopies(t.data?.buildings ?? [], rings), insideRing, t.id, resting(breathe, signal));
   }
 
   /** The fences of the gardens that the street kit invents; null = none. */
@@ -1602,33 +1698,33 @@ export class TileStream {
     const { manifest: m, streets, houses } = this;
     const times: TileTimes = { id: t.id, asked: performance.now(), begun: performance.now(), steps: [], raised: true };
     if (this.times.push(times) > 100) this.times.shift();
-    const stop = (): void => {
-      if (givesUp(t, this.toCome, this.seen, this.held, this.size)) throw GIVEN_UP;
-    };
+    const stop = (this.raisingStop = new AbortController());
+    const { signal } = stop;
     const step = (name: string): void => {
       times.steps.push([name, performance.now()]);
-      if (name !== 'kit drawn' && name !== 'sent') stop(); // from there on the rest is quickly done
+      if (name === 'kit drawn') this.raisingStop = null; // from there on the rest is quickly done
+      signal.throwIfAborted();
     };
     const full = this.partOf(t.root!, 'full');
     full.visible = false;
     const back = this.riverGround?.hold(t.id);
     try {
-      const planned = this.dressing?.ready(t.id);
-      const mending = this.streetsFor(t, Promise.resolve(p));
-      await Promise.all(neighbourhood(this.tiles, t, this.size).map((o) => this.near.load(o.id).catch(() => null)));
+      const planned = this.dressing?.ready(t.id, signal);
+      const mending = this.streetsFor(t, Promise.resolve(p), signal);
+      await until(Promise.all(neighbourhood(this.tiles, t, this.size).map((o) => this.near.load(o.id).catch(() => null))), signal);
       step('files');
       const ground = this.groundMesh(t, material);
       this.riverGround?.begin(t.id, ground);
       await breathe();
-      if (streets && this.near.now(t.id).road) await this.layStreets(t, full, ground, p, await mending, false, stop);
+      if (streets && this.near.now(t.id).road) await this.layStreets(t, full, ground, p, await mending, false, signal);
       const pieces = chunkGround(ground, t.x0, t.z0, m.tileSize);
       this.riverGround?.finish(t.id, ground, pieces, m.samples);
       full.add(pieces);
       await breathe();
       step('streets');
       void this.uploads?.send([full]);
-      if (houses && m.houses?.tiles.includes(t.id)) await this.buildHouses(t, houses, full, false);
-      if ((await planned) && houses) await this.cutCarports(t, houses);
+      if (houses && m.houses?.tiles.includes(t.id)) await this.buildHouses(t, houses, full, false, signal);
+      if ((await planned) && houses) await this.cutCarports(t, houses, signal);
       step('houses');
       void this.uploads?.send([full]);
       const yards = this.yardsOf(t);
@@ -1647,11 +1743,13 @@ export class TileStream {
       if (await planned) await this.dress(t).catch((e: unknown) => console.warn(`world: no street kit in ${t.id}`, e));
       await nextPicture();
     } catch (e) {
-      if (e !== GIVEN_UP) {
+      if (!signal.aborted) {
         this.counts.errors++;
         this.missed(t, 'stays light', e);
       }
       back?.();
+      this.raisingStop = null;
+      for (const part of [streets, houses]) if (part) part.into = null;
       this.forgetFull(t.id);
       full.removeFromParent();
       this.raising = null;
@@ -1746,14 +1844,15 @@ export class TileStream {
   }
 
   /** The solids in slices; `secure` may finish the rest in between. */
-  private async makeSolid(t: Tile): Promise<void> {
+  private async makeSolid(t: Tile, signal?: AbortSignal): Promise<void> {
     if (t.solid) return;
+    const rest = resting(breathe, signal);
     // with the neighbours read, or the plants at the edge ask for their ground and everything waits for the files
-    if (!t.jobs && !t.things) await this.stock(t);
+    if (!t.jobs && !t.things) await this.stock(t, signal);
     if (t.solid) return; // `secure` was faster
     for (const job of this.solidJobs(t)) {
       job();
-      await breathe();
+      await rest();
     }
     t.solid = true;
     t.jobs = null;

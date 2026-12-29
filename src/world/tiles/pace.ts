@@ -64,11 +64,11 @@ export const tidyMore = (tiles: number): void => void (many = Math.max(1, Math.m
 export type Steps<T> = Generator<void, T, void>;
 
 /** Goes through the steps and lets pictures through in between. */
-export async function paced<T>(steps: Steps<T>): Promise<T> {
+export async function paced<T>(steps: Steps<T>, rest: Rest = breathe): Promise<T> {
   for (;;) {
     const s = steps.next();
     if (s.done) return s.value;
-    const wait = breathe();
+    const wait = rest();
     if (wait) await wait;
   }
 }

@@ -7,6 +7,7 @@
 // them at once while everything waits, so that no solid is ever missing. Only the ground classes
 // cannot be had that way, they come with `load`.
 import { parseBuildingCollision, type HeightTile } from '../heightgrid';
+import { LEFT_BEHIND, resting, until } from '../give-up';
 import { breathe, paced, type Steps } from './pace';
 import type { Triangles } from './solids';
 import type { InventedFurniture, KerbLine, Manifest, ParkingRow, PointObject, StreetEdges } from '../../core/types';
@@ -46,7 +47,9 @@ export interface NearWhat {
   fences: boolean;
   /** The simple street furniture keeps away from kerbs; the street kit reads them itself. */
   kerbs: boolean;
-  classes(t: Entry): Promise<Uint8Array | null>;
+  classes(t: Entry, signal: AbortSignal): Promise<Uint8Array | null>;
+  /** Of those that wait to be read the lowest goes first. */
+  rank?(id: string): number;
   /** `ways` lie in the folder `far/`, or here when the world was surveyed just now. */
   ways: ReadonlyMap<string, Uint8Array> | null;
   /** What takes long before `come`, in steps; left out where everything waits: `come` does it then. */
@@ -79,8 +82,8 @@ function triangles(file: ArrayBuffer): Triangles {
   return t.vertices.length / 3 > 0xffff ? t : { vertices: t.vertices.slice(), indices: Uint16Array.from(t.indices) };
 }
 
-async function read(url: string): Promise<ArrayBuffer> {
-  const r = await fetch(url);
+async function read(url: string, signal?: AbortSignal): Promise<ArrayBuffer> {
+  const r = await fetch(url, signal && { signal });
   if (!r.ok) throw new Error(`${url}: ${r.status} ${r.statusText}`);
   return r.arrayBuffer();
 }
@@ -90,13 +93,13 @@ const json = <T>(b: ArrayBuffer | null): T | null => (b ? (JSON.parse(text.decod
 
 export class NearStore {
   private known = new Map<string, NearFiles>();
-  private coming = new Map<string, Promise<NearFiles>>();
+  private coming = new Map<string, { files: Promise<NearFiles>; stop: AbortController }>();
   private byId: Map<string, Entry>;
   private fenced: Set<string>;
   private streets: Set<string>;
   private built: Set<string>;
   private reading = 0;
-  private queue: (() => void)[] = [];
+  private queue: { id: string; go: () => void }[] = [];
 
   constructor(private base: string, private manifest: Manifest, private what: NearWhat) {
     this.byId = new Map(manifest.tiles.map((t) => [t.id, t]));
@@ -149,31 +152,63 @@ export class NearStore {
   load(id: string): Promise<NearFiles> {
     const there = this.known.get(id);
     if (there?.whole) return Promise.resolve(there);
-    let p = this.coming.get(id);
-    if (!p) {
-      p = this.fetch(this.byId.get(id)!).finally(() => this.coming.delete(id));
-      p.catch(() => undefined); // told to whoever waits for it
-      this.coming.set(id, p);
-    }
-    return p;
+    const known = this.coming.get(id);
+    if (known) return known.files;
+    const stop = new AbortController();
+    const files = this.fetch(this.byId.get(id)!, stop.signal).finally(() => this.coming.get(id)?.stop === stop && this.coming.delete(id));
+    files.catch(() => undefined); // told to whoever waits for it
+    this.coming.set(id, { files, stop });
+    return files;
   }
 
-  private async fetch(t: Entry): Promise<NearFiles> {
-    if (this.reading >= AT_ONCE) await new Promise<void>((r) => this.queue.push(r));
-    else this.reading++;
+  /** Stops reading the tiles that somebody has passed. */
+  giveUp(passed: (id: string) => boolean): void {
+    for (const [id, { stop }] of this.coming) {
+      if (!passed(id)) continue;
+      this.coming.delete(id); // asked for again, it is read again
+      stop.abort(LEFT_BEHIND);
+    }
+  }
+
+  /** Lets the next one in: the one that is needed first, not the one that has waited longest. */
+  private next(): void {
+    let first = 0;
+    let least = Infinity;
+    this.queue.forEach(({ id }, i) => {
+      const r = this.what.rank?.(id) ?? 0;
+      if (r < least) [first, least] = [i, r];
+    });
+    const [next] = this.queue.splice(first, 1);
+    if (next) next.go();
+    else this.reading--;
+  }
+
+  private async fetch(t: Entry, signal: AbortSignal): Promise<NearFiles> {
+    if (this.reading >= AT_ONCE) {
+      const entry = { id: t.id, go: (): void => undefined };
+      const turn = new Promise<void>((r) => (entry.go = r));
+      this.queue.push(entry);
+      try {
+        await until(turn, signal);
+      } catch (e) {
+        const n = this.queue.indexOf(entry);
+        if (n >= 0) this.queue.splice(n, 1);
+        else this.next(); // its turn had just come
+        throw e;
+      }
+    } else this.reading++;
+    const rest = resting(breathe, signal);
     try {
-      const [classes, ...files] = await Promise.all([this.what.classes(t), ...this.urls(t).map((u) => (u === null ? null : read(u)))]);
-      await breathe(); // several may arrive in the same picture
+      const [classes, ...files] = await Promise.all([this.what.classes(t, signal), ...this.urls(t).map((u) => (u === null ? null : read(u, signal)))]);
+      await rest(); // several may arrive in the same picture
       const there = this.known.get(t.id);
       if (there) return Object.assign(there, { classes, whole: true }); // read in a hurry meanwhile
       const made = this.parse(t, files, classes, true);
-      await breathe();
-      await paced(this.what.ready(t.id, made));
+      await rest();
+      await paced(this.what.ready(t.id, made), rest);
       return this.keepFiles(t, made);
     } finally {
-      const next = this.queue.shift();
-      if (next) next();
-      else this.reading--;
+      this.next();
     }
   }
 
