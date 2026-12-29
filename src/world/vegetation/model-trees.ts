@@ -73,9 +73,9 @@ export async function loadModelTrees(base: string, common: VegetationManifest): 
         lods: v.nodes.map((n, level) =>
           parts.get(n)!.map((geometry, k): Part => {
             const near = !level && v.medium;
-            const shown = k && inLeaf ? larger(geometry, v.leaf?.[level] ?? 1, near ? near[1] / 1.5 : Infinity, near ? near[2] : 1) : geometry;
-            // [first corner, corners] below high quality and at high quality
-            if (near) shown.userData['parts'] = k ? [[0, near[1] + near[3]], [near[1], Infinity]] : [[0, near[0]], [0, Infinity]];
+            const shown = !inLeaf ? geometry : k ? larger(geometry, v.leaf?.[level] ?? 1, near ? near[1] / 1.5 : Infinity, near ? near[2] : 1) : near ? same(geometry) : geometry;
+            // [first corner, corners] below high quality and at high quality; in leaf the finest wood is hidden, so it is not drawn
+            if (near) shown.userData['parts'] = k ? [[0, near[1] + near[3]], [near[1], Infinity]] : [[0, near[0]], [0, inLeaf ? near[0] : Infinity]];
             return { geometry: shown, material: k ? cards : wood };
           }),
         ),
@@ -120,11 +120,17 @@ function larger(cards: THREE.BufferGeometry, by: number, n: number, rest: number
       const foot = (from.getComponent(i, k) + from.getComponent(i + 1, k)) / 2;
       for (let j = i; j < i + 4; j++) to[j * 3 + k] = foot + (from.getComponent(j, k) - foot) * (i < n ? by : rest);
     }
-  const g = new THREE.BufferGeometry();
-  for (const [name, a] of Object.entries(cards.attributes)) g.setAttribute(name, name === 'position' ? new THREE.BufferAttribute(to, 3) : a);
-  g.setIndex(cards.index);
+  const g = same(cards);
+  g.setAttribute('position', new THREE.BufferAttribute(to, 3));
   g.computeBoundingSphere();
   return g;
+}
+
+/** The same corners once more, to draw another part of them. */
+function same(from: THREE.BufferGeometry): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  for (const [name, a] of Object.entries(from.attributes)) g.setAttribute(name, a);
+  return g.setIndex(from.index);
 }
 
 /** Loads each picture once. */
