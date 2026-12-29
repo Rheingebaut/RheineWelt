@@ -61,6 +61,7 @@ instanced layer by `src/world/statues.ts`. The simple ones go by a box in `finis
 - **Eyeballs and lids are own small pieces** (`eyes`, some 200 triangles an eye), set into the clay: no thinning blunts them.
 - **Dents** in the clay must be wide and shallow; small sharp ones become dark nicks. What is smaller belongs into the pictures.
 - **Strands of hair** are laid out along the bare form, their distance from it evened out over their length, each ending in a curl. Too thick, they melt into one lump; the groove between them is what is seen.
-- **Level faces get dark triangles** near anything that stands on them: `groundContact` takes every face that looks up for ground and judges it by its flat side. Keep slopes near 45 degrees even, without jitter.
+- **Dark triangles on level faces** (paws, slab) come from `groundContact`, not from the model: it takes every face that looks up for ground and judges it by its flat side. `?off=groundContact` shows the work
+  without them. An evener slope hardly helped; the cure belongs in `src/world/ground-contact.ts`.
 - **The far form** comes from a coarser clay, not from thinning the fine one: curls with holes between them cannot be thinned far enough.
 - A new work needs a script, an entry in `statues.json`, a box in `finish.json` if the landmark holds a simple one, and a line in `CREDITS.md`. Only works that a free photograph shows.

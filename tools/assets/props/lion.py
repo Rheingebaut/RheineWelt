@@ -255,7 +255,7 @@ def slab(step):
     """The slab as squares of about `step`: enough corners for the weather to lie in. Returns points and faces, seen from outside."""
     nu, nw = max(2, round(1.95 / step)), max(2, round(0.8 / step))
     pts, faces = [], []
-    rubbed = lambda q, i: 0.0 if step > 0.1 or i in (1, 2, 3, 6, 7) else max(0, rough(q, 8, 2) + 0.5 * rough(q, 21, 6) - 0.10) * (0.040 if i in (4, 5) else 0.022)  # the slope itself stays even: the game darkens level faces one by one
+    rubbed = lambda q, i: 0.0 if step > 0.1 or i in (6, 7) else max(0, rough(q, 8, 2) + 0.5 * rough(q, 21, 6) - 0.10) * (0.075 if i in (4, 5) else 0.045 if i == 0 else 0.012)
 
     def sheet(rows):
         base, n = len(pts), len(rows[0])
