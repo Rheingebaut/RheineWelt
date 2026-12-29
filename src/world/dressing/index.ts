@@ -334,8 +334,8 @@ export class Dressing {
   /** Waits for the plan of a tile; null (with a warning) when it could not be made: the tile then has bare streets. */
   async ready(id: string): Promise<TilePart | null> {
     try {
-      const late = new Promise<never>((_, no) => setTimeout(() => no(new Error('not planned in time')), PLAN_WAIT));
-      const p = this.parts!.get(id) ?? withoutCleared(await Promise.race([this.planner!.get(id), late]));
+      const late = (): Promise<never> => new Promise((_, no) => setTimeout(() => no(new Error('not planned in time')), PLAN_WAIT));
+      const p = this.parts!.get(id) ?? withoutCleared(await Promise.race([this.planner!.get(id), late()]));
       this.parts!.set(id, p);
       this.noteSigns(p.objects);
       return p;
