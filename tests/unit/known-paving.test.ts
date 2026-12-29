@@ -24,8 +24,8 @@ it('every known band is a kind of stone the streets can draw', () => {
 });
 it('the whole ring is filled, also where the bands of a bend do not reach', () => {
   const ring = [0, 0, 10, 0, 10, 10, 5, 4, 0, 10];
-  const sum = filled({ ring, bands: [['pave_slabs', 2], ['pave_small', 3]] }).reduce((s, { outline: [a, b, c], kind }) => {
-    expect(kind).toBe('pave_small');
+  const sum = filled({ ring, bands: [['pave_slabs', 2], ['pave_blocks', 3]] }).reduce((s, { outline: [a, b, c], kind }) => {
+    expect(kind).toBe('pave_blocks');
     return s + Math.abs((b![0] - a![0]) * (c![1] - a![1]) - (c![0] - a![0]) * (b![1] - a![1])) / 2;
   }, 0);
   expect(sum).toBeCloseTo(70);

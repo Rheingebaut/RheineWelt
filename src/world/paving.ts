@@ -26,7 +26,6 @@ export const WORKED: Record<string, Partial<Look>> = {
 export const STONES: Record<string, readonly [number, number, number, number]> = {
   gutter_sett: [0.19, 0.17, 0.014, 0.5],
   pave_blocks: [0.3, 0.3, 0.005, 0.5],
-  pave_small: [0.2, 0.1, 0.005, 0.5],
   pave_slabs: [0.5, 0.5, 0.005, 0.5],
   pave_stand: [0.5, 0.5, 0.005, 0.5],
   // bigger setts in rows across the way of the cars (driveways.ts gives them their direction)
