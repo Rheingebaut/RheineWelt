@@ -1433,6 +1433,9 @@ export class TileStream {
   /** The solids in slices; `secure` may finish the rest in between. */
   private async makeSolid(t: Tile): Promise<void> {
     if (t.solid) return;
+    // with the neighbours read, or the plants at the edge ask for their ground and everything waits for the files
+    if (!t.jobs && !t.things) await this.stock(t);
+    if (t.solid) return; // `secure` was faster
     for (const job of this.solidJobs(t)) {
       job();
       await breathe();
