@@ -8,7 +8,8 @@ Solfstraße in Benrath: swept slate edge, two dormers, flat garage, front garden
 - **Baked house:** not drawn on the outline `instead` (`world.drawnElsewhere`), but still solid. Keep the outline half a metre
   inside a wall shared with a neighbour: the cut takes in up to 0.56 m more, away from the middle.
 - **Front garden** (`front`): laid out by the model. The garden rules leave it alone, mapped trees and bushes and the runs
-  in `runs` are left out, no path is laid to the baked door. The drive of the garage and the back garden stay with the rules.
+  in `runs` are left out, no path is laid to the baked door. The back garden
+  stays with the rules. The rules still lay a drive to the garage, for the kerb; the model lays its own pavers over it.
   `paved` keeps grass off; `shrubs` are bushes drawn by the vegetation.
 - **Two levels:** the detailed one within 95 m, the simple one beyond. Files are asked for on the way there (700 m and 160 m).
 - **Materials:** those of the baked houses, the glass of the landmarks and the pane of the station lifts. Paving wears the plain `trim`: the houses' `concrete` draws the joints of wall slabs. Only the slate in
