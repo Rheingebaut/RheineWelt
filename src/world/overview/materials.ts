@@ -142,8 +142,11 @@ export function skylineMaterial(): THREE.MeshStandardMaterial {
   return m;
 }
 
-/** Metres from the camera within which these crowns are not shown, and from where they have their full size: seen close they are dark lumps. After a jump the ground stands here until the detailed one is there. */
-export const TREES_FROM = { none: 130, full: 250 };
+/**
+ * Metres from the camera within which these crowns are not shown, and from where they have their full size: only what
+ * would stand in his face goes. They are plain seen close, but a tile whose detailed trees are late has no others.
+ */
+export const TREES_FROM = { none: 25, full: 60 };
 
 export function farTrees(): THREE.MeshStandardMaterial {
   return finish(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }), 'far-trees', (s) => {
