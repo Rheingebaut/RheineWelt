@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { crownGeometry } from '../../src/world/overview/crown';
 import { EDGE, INNER, readTile, snapBorder, type OverviewManifest } from '../../src/world/overview/format';
-import { FAR, KEEP, SHARP_KEEP, aloft, dropTile, farParts, nearTiles, photoBudget, photoBytes, photoSize, tileDistance, wantedTiles } from '../../src/world/overview/rules';
+import { FAR, KEEP, SHARP_KEEP, aloft, dropTile, farParts, isEye, nearTiles, photoBudget, photoBytes, photoSize, tileDistance, wantedTiles } from '../../src/world/overview/rules';
 import { loadWorld } from './helpers';
 
 const grid = Array.from({ length: 400 }, (_, k) => ({ id: `${(k % 20) - 10}_${Math.floor(k / 20) - 10}`, x0: ((k % 20) - 10) * 500, z0: (Math.floor(k / 20) - 10) * 500 }));
@@ -98,6 +98,12 @@ describe('far view: which parts of a tile show', () => {
   });
   it('a tile that is not in the detailed world is far only', () => {
     expect(farParts('elsewhere', nearTiles([{ id: 'a', state: 'in', floor: null }], NONE))).toEqual(ALL);
+  });
+  it('follows the camera of the picture, not those of the small pictures for paint and mirrors', () => {
+    expect(isEye({ parent: null }, false)).toBe(true);
+    expect(isEye({ parent: { type: 'Scene' } }, false)).toBe(true);
+    expect(isEye({ parent: { type: 'CubeCamera' } }, false)).toBe(false);
+    expect(isEye({ parent: null }, true)).toBe(false);
   });
 });
 

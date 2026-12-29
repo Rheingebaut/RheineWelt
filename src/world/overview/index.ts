@@ -18,7 +18,8 @@ import type { RiverLevel } from '../../water/level';
 import { riverTint } from '../../water/level/tint';
 import { farBlocks, farEnd, farGround, farLand, farTrees, farWater, TO_HORIZON, treeEnd } from './materials';
 import { loadLand } from './land';
-import { FAR, aloft, dropTile, farParts, photoBudget, photoBytes, photoSize, tileDistance, wantedTiles, type FarQuality, type FarSpec, type NearTiles } from './rules';
+import { drawingMirror } from '../mirror-view';
+import { FAR, aloft, dropTile, farParts, isEye, photoBudget, photoBytes, photoSize, tileDistance, wantedTiles, type FarQuality, type FarSpec, type NearTiles } from './rules';
 import { facingUp } from './skyline';
 import type { FarAnswer, FarRequest } from './worker';
 
@@ -223,6 +224,7 @@ export class Overview extends THREE.Object3D {
   }
 
   update(camera: THREE.Camera): void {
+    if (!isEye(camera, drawingMirror)) return;
     const now = performance.now();
     if (this.arrived.length && (this.hurry || now - this.lastTile > 1000 / (this.air ? AIR.perSecond : PER_SECOND))) {
       this.lastTile = now;

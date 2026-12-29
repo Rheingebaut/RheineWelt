@@ -66,6 +66,12 @@ export function farParts(id: string, near: NearTiles): { held: boolean; ground: 
   return { held: true, ground: !near.laid.has(id), standing: true };
 }
 
+/**
+ * Is this the camera of the picture itself? The small pictures for the paint of the car and for the mirrors are drawn
+ * with others, whose `position` is not a place in the world: what is held must not follow those.
+ */
+export const isEye = (camera: { parent: { type: string } | null }, mirror: boolean): boolean => !mirror && camera.parent?.type !== 'CubeCamera';
+
 export interface Eye {
   x: number;
   z: number;
