@@ -193,6 +193,19 @@ Each builder ends with a short list of rules that hold beyond its own place. The
 - The kind of a house (age and type) can be read from open data for most houses; one field per house serves fronts, depth and roofs better than three separate guesses.
 - A wall keeps the material the survey names: plaster stays plaster, clinker stays clinker.
 
+**From the night of 28 to 29 December**
+- A missing value is no value. Where the map gives no surface, the field is absent, not false; a rule that reads "not tagged as paved" as "asphalt" turns a guess into a fact. Ask for the tag itself, and where it is missing keep what lies there.
+- Asphalt on a footpath only where the map says so or a stated reason speaks for it.
+- A rule found at one crossing is not a rule for the town. Before a rule for the whole region goes on, measure what it changes everywhere (ours would have paved about 32,200 m² of lawn strip) and look at five other places with it on and off.
+- An air photo of 10 cm a pixel settles widths, bands and edges. It does not settle the stone: joints are not visible. Somebody who knows the street decides that.
+- New paving looks freshly laid. A cycle band needs wear: darker, faded unevenly, rubbed where wheels run, dirt at the edges.
+- Parts that reach out of a house (terraces, awnings) are checked against the trees in front of it.
+- One browser for many builders needs a hard time limit in every turn script, which stops picture script, browser and server by their own process numbers and always gives the turn back. One script that hung on closing its browser held the line for five hours.
+- Average draw calls over many frames; a single frame swings by about 200. Do not trust the first frame time after loading.
+- Press pictures come from the game's photo mode, not from screenshots of the running game: at full size people and trees are coarse otherwise, and markers get into the frame.
+- Before changing the order of drawing, rank the cost: leave out one part at a time in the running page and see what the graphics chip saves. Ours went to trees and shrubs, smoothing and ambient shadow; sky and draw order were within the noise.
+- Let wall joints reach a little under the stones (2 mm), or single dark pixels show from afar.
+
 ## For a new region: the order we would take again
 
 1. Get the region running ([new-region.md](new-region.md)).
