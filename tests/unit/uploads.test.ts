@@ -38,11 +38,8 @@ const told = (p: Promise<void>): { yes: boolean } => {
 const settle = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
 
 describe('the portion of one picture', () => {
-  it('grows with slow pictures up to three times, and while nobody would notice', () => {
-    expect(allowance(8)).toBe(PER_PICTURE);
-    expect(allowance(34)).toBe(2 * PER_PICTURE);
-    expect(allowance(5000)).toBe(3 * PER_PICTURE);
-    expect(allowance(17, true)).toBe(8 * PER_PICTURE);
+  it('is larger while nobody would notice', () => {
+    expect([allowance(), allowance(true)]).toEqual([PER_PICTURE, 8 * PER_PICTURE]);
   });
 
   it('takes from the front what fits, and one that is too large by itself', () => {
@@ -99,20 +96,17 @@ describe('the queue', () => {
     const root = new THREE.Group().add(mesh(1.2e6), mesh(1.2e6), mesh(1.2e6));
     root.visible = false;
     const t = told(uploads.send([root, null]));
-    uploads.update(false);
-    // the first gap is long: up to three portions; what follows comes at once
-    const left = 3 - drawn[0]!.length;
-    await settle();
-    expect(t.yes).toBe(left === 0);
-    for (let i = 0; i < left; i++) uploads.update(false);
-    await settle();
-    expect(t.yes).toBe(true);
+    for (const done of [false, false, true]) {
+      uploads.update(false);
+      await settle();
+      expect(t.yes).toBe(done);
+    }
+    expect(drawn.map((d) => d.length)).toEqual([1, 1, 1]);
     expect(root.visible).toBe(false);
   });
 
   it('keeps to the limit in every picture', () => {
     const { uploads, drawn } = queue();
-    uploads.update(false); // the clock runs from here
     void uploads.send(Array.from({ length: 8 }, () => mesh(0.9e6)));
     while (uploads.stats.waiting) uploads.update(false);
     expect(drawn.map((d) => d.length)).toEqual([2, 2, 2, 2]);
@@ -146,6 +140,29 @@ describe('the queue', () => {
     uploads.live = true;
     await uploads.send([m]);
     expect(drawn).toHaveLength(1);
+  });
+
+  it('answers a second asker only when what the first one asked for is there', async () => {
+    const { uploads } = queue();
+    const m = mesh(3e6);
+    void uploads.send([m, mesh(3e6)]);
+    const t = told(uploads.send([m]));
+    uploads.update(false);
+    await settle();
+    expect(t.yes).toBe(false);
+    uploads.update(false);
+    await settle();
+    expect(t.yes).toBe(true);
+  });
+
+  it('does not send what was thrown away, and still answers', async () => {
+    const { uploads, drawn } = queue();
+    const root = new THREE.Group().add(mesh(3e6), mesh(3e6));
+    const t = told(uploads.send([root]));
+    uploads.forget(root);
+    uploads.update(false);
+    await settle();
+    expect([drawn.length, t.yes]).toEqual([0, true]);
   });
 
   it('waits for room in a picture for what somebody uploads himself', async () => {

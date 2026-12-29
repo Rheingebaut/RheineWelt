@@ -37,7 +37,8 @@ export class Uploads {
   private queue: Item[] = [];
   private known = new WeakSet<object>();
   private asked = new Set<THREE.Texture>();
-  private at = 0;
+  /** Large pictures on their way in strips. */
+  private cutting = new Set<Promise<void>>();
   private strip = new THREE.Vector2();
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera();
@@ -63,7 +64,11 @@ export class Uploads {
         for (const picture of picturesOf(m, this.renderer.properties, seen)) {
           if ((picture.image as { complete?: boolean }).complete === false || this.asked.has(picture)) continue;
           this.asked.add(picture);
-          if (this.live && this.divides(picture)) cut.push(this.cut(picture, first));
+          if (this.live && this.divides(picture)) {
+            const p = this.cut(picture, first).finally(() => this.cutting.delete(p));
+            this.cutting.add(p);
+            cut.push(p);
+          }
           else items.push({ bytes: weight(picture), write: () => this.whole(picture) });
         }
         if (shapes.has(m.geometry) && !(m as THREE.InstancedMesh).isInstancedMesh) return;
@@ -76,8 +81,23 @@ export class Uploads {
         if (bytes) items.push({ bytes, shape: m });
       });
     }
+    // what somebody asked for before may still wait: the answer comes behind it
+    if (this.queue.length) items.push({ bytes: 0 });
     const all = this.enter(items, first);
-    return cut.length ? Promise.all([all, ...cut]).then(() => undefined) : all;
+    const pending = first ? cut : [...this.cutting];
+    return pending.length ? Promise.all([all, ...pending]).then(() => undefined) : all;
+  }
+
+  /** Shapes below this are thrown away: those that wait still do not go up. */
+  forget(root: THREE.Object3D): void {
+    if (!this.queue.length) return;
+    const gone = new Set<THREE.Object3D>();
+    root.traverse((o) => void gone.add(o));
+    for (const i of this.queue) {
+      if (!i.shape || !gone.has(i.shape)) continue;
+      i.shape = undefined;
+      i.bytes = 0;
+    }
   }
 
   /** Can it go in strips, and is it large enough to need that? */
@@ -155,11 +175,8 @@ export class Uploads {
 
   /** Once per picture. `calm`: the player stands still, a longer picture is not felt. */
   update(calm: boolean): void {
-    const now = performance.now();
-    const ms = now - this.at;
-    this.at = now;
     if (!this.queue.length) return;
-    const batch = this.queue.splice(0, fitting(this.queue, allowance(ms, calm)));
+    const batch = this.queue.splice(0, fitting(this.queue, allowance(calm)));
     this.stats.waiting = this.queue.length;
     const bytes = batch.reduce((n, i) => n + i.bytes, 0);
     this.stats.bytes += bytes;

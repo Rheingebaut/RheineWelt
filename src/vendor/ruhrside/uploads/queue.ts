@@ -2,16 +2,13 @@
 // queue goes in one picture of the game. Used by src/world/uploads.
 import type * as THREE from 'three';
 
-/** Bytes per picture of the game at 60 a second. */
+/** Bytes per picture of the game. */
 export const PER_PICTURE = 2e6;
 /** So many times as much while nobody would notice. */
 export const RUSH = 8;
-/** A picture at 60 a second, ms; a slower one takes more, up to so many times. */
-const PICTURE = 17;
-const SLOWEST = 3;
 
-/** What may go in a picture that comes `ms` after the last one. */
-export const allowance = (ms: number, rush = false): number => PER_PICTURE * (rush ? RUSH : 1) * Math.min(SLOWEST, Math.max(1, ms / PICTURE));
+/** What may go in a picture. */
+export const allowance = (rush = false): number => PER_PICTURE * (rush ? RUSH : 1);
 
 type Buffered = THREE.BufferAttribute | THREE.InterleavedBufferAttribute | THREE.GLBufferAttribute | null | undefined;
 
@@ -47,6 +44,6 @@ export function* picturesOf(o: THREE.Mesh, properties: THREE.WebGLRenderer['prop
 /** How many from the front go in one picture: as many as fit, and always one, or a large one would wait for ever. */
 export function fitting(queue: readonly { bytes: number }[], room: number): number {
   let [n, sum] = [0, 0];
-  while (n < queue.length && (n === 0 || sum + queue[n]!.bytes <= room)) sum += queue[n++]!.bytes;
+  while (n < queue.length && (n === 0 || queue[n]!.bytes === 0 || sum + queue[n]!.bytes <= room)) sum += queue[n++]!.bytes;
   return n;
 }

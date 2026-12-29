@@ -1317,6 +1317,7 @@ export class TileStream {
       await breathe();
     }
     step('bridges');
+    void this.uploads?.send([root]); // on its way while the houses are built; nothing changes these any more
     if (houses && m.houses?.tiles.includes(t.id)) {
       houses.into = root;
       const round = neighbourhood(this.tiles, t, this.size);
@@ -1335,6 +1336,7 @@ export class TileStream {
     await breathe();
     if ((await planned) && houses) await houses.cutCanopies(this.dressing!.carportRings(t.id), otherCanopies(t.data?.buildings ?? [], this.dressing!.carportRings(t.id)), insideRing, t.id);
     step('houses');
+    void this.uploads?.send([root]);
     const yards = planBarriers({ runs: this.dressing?.gardensIn(t.id)?.runs ?? [], pieces: [] }, this.over(t, host.standAt), this.open);
     if (things.fences || yards.panels.length) {
       const layer = await drawBarriers([...(things.fences ? [things.fences] : []), yards], dataUrl('/textures/buildings'), this.anisotropy);
@@ -1619,6 +1621,7 @@ export class TileStream {
     // a floor whose tile never got as far as a root keeps its material to itself
     if (t.floor && !root) t.floor.material.dispose();
     this.unlay(t);
+    if (root) this.uploads?.forget(root);
     root?.removeFromParent();
     furniture?.removeFromParent();
     const { photo, surface } = t;
