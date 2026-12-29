@@ -18,7 +18,8 @@ import { farCaster, meshesOf, trianglesOf } from './meshes';
 import { calmLandmark, calmsLandmark } from './house-families';
 import type { Passages } from './passages';
 import { winter } from './season';
-import { breathe } from './tiles/pace';
+import { readModel, resting } from './give-up';
+import { breathe as pause } from './tiles/pace';
 import { openPanes } from './underground/doors';
 
 interface LandmarkInfo {
@@ -171,11 +172,12 @@ export class Landmark {
     return this.info?.skyline === true;
   }
 
-  private async level(files: string[], into: THREE.Group, detail: boolean, extra = false): Promise<void> {
+  private async level(files: string[], into: THREE.Group, detail: boolean, extra = false, signal?: AbortSignal): Promise<void> {
+    const breathe = resting(pause, signal);
     const info = this.info!;
     const from = extra ? dataUrl('/models/landmarks') : `${this.base}/${this.entry.path}`;
     for (const f of files) {
-      const gltf = await this.loader.loadAsync(`${from}/${f}`);
+      const gltf = await readModel(this.loader, `${from}/${f}`, signal);
       gltf.scene.updateMatrixWorld(true);
       measureBounds(gltf.scene); // the files' own sizes read as zero: parts vanished when their middle left the picture
       for (const o of meshesOf(gltf.scene)) {
@@ -236,14 +238,14 @@ export class Landmark {
     if (detail) o.visible = false; // until update() has looked at the distance
   }
 
-  /** The detailed level: large, loaded while the game already runs. */
-  async loadNear(ready?: (parts: THREE.Group) => Promise<void>): Promise<void> {
+  /** The detailed level: large, loaded while the game already runs. `signal`: ends it when he has gone away meanwhile. */
+  async loadNear(ready?: (parts: THREE.Group) => Promise<void>, signal?: AbortSignal): Promise<void> {
     if (this.detailed || !this.info) return;
     const summer = this.info.states?.summer;
     const more = (typeof summer === 'object' ? (summer.files ?? []) : []).filter((f) => !this.entry.near.includes(f));
     try {
-      await this.level([...this.entry.near, ...more], this.near, true);
-      if (this.finish?.extraNear) await this.level(this.finish.extraNear, this.near, true, true);
+      await this.level([...this.entry.near, ...more], this.near, true, false, signal);
+      if (this.finish?.extraNear) await this.level(this.finish.extraNear, this.near, true, true, signal);
       await ready?.(this.near);
     } catch (e) {
       this.unloadNear();

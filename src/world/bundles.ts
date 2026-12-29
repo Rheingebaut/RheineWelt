@@ -14,6 +14,8 @@ export interface BundleSpec {
   start?: string;
 }
 
+import { until } from './give-up';
+
 type Files = Map<string, Uint8Array<ArrayBuffer>>;
 
 /** Unpacks a bundle: gzip of a header length (uint32), the header `{files: {path: [from, length]}}` and the files. */
@@ -41,23 +43,37 @@ const START_KEPT = 180_000;
 export function bundled(base: string, spec: BundleSpec, ask: typeof fetch, here: string = globalThis.location?.href): typeof fetch {
   const root = new URL(`${base}/`, here).href;
   const holds = new Set(spec.holds);
-  const kept = new Map<string, Promise<Files | null>>();
-  const open = (file: string): Promise<Files | null> =>
-    ask(`${root}${spec.path}/${file}`)
+  /** `users`: how many wait for it; when all of them have given up, it is not read to the end. */
+  const kept = new Map<string, { files: Promise<Files | null>; users: number; stop: AbortController }>();
+  const open = (file: string, signal?: AbortSignal): Promise<Files | null> =>
+    ask(`${root}${spec.path}/${file}`, signal && { signal })
       .then(openBundle)
       .catch((e: unknown) => {
+        if (signal?.aborted) return null;
         console.warn(`world: bundle ${file} not read, its files are asked for one by one: ${e instanceof Error ? e.message : String(e)}`);
         return null;
       });
   let start = spec.start ? open(spec.start) : null;
   if (start) setTimeout(() => (start = null), START_KEPT);
-  const tileBundle = (file: string): Promise<Files | null> => {
+  const tileBundle = (file: string, signal?: AbortSignal | null): Promise<Files | null> => {
     let b = kept.get(file);
     if (b) kept.delete(file);
-    else b = open(file);
+    else {
+      const stop = new AbortController();
+      const made = (b = { files: open(file, stop.signal), users: 0, stop });
+      void made.files.then(() => (made.users = Infinity)); // there: nothing to end any more
+    }
     kept.set(file, b);
     if (kept.size > KEPT) kept.delete(kept.keys().next().value!);
-    return b;
+    const mine = b;
+    mine.users++;
+    return until(mine.files, signal ?? undefined).catch((e: unknown) => {
+      if (--mine.users === 0) {
+        mine.stop.abort();
+        if (kept.get(file) === mine) kept.delete(file);
+      }
+      throw e;
+    });
   };
   return async (input, init) => {
     const url = new URL(input instanceof Request ? input.url : String(input), here).href;
@@ -65,10 +81,11 @@ export function bundled(base: string, spec: BundleSpec, ask: typeof fetch, here:
     const path = url.slice(root.length);
     if (path.startsWith(`${spec.path}/`)) return ask(input, init);
     let found = (await start)?.get(path);
+    init?.signal?.throwIfAborted();
     if (!found) {
       const p = partsOf(path);
       const file = p && holds.has(p.kind) ? spec.tiles[p.id] : undefined;
-      if (file) found = (await tileBundle(file))?.get(path);
+      if (file) found = (await tileBundle(file, init?.signal))?.get(path);
     }
     if (!found) return ask(input, init);
     // a copy: who reads it may hand the bytes on to a worker

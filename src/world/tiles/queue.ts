@@ -12,6 +12,12 @@ export class Waiting<Q> {
     this.next();
   }
 
+  /** Nobody needs it any more: true when it had not gone to the worker yet. */
+  take(which: (q: Q) => boolean): boolean {
+    const n = this.waiting.findIndex(which);
+    return n >= 0 && !!this.waiting.splice(n, 1);
+  }
+
   /** The worker has answered one. */
   answered(): void {
     this.out = Math.max(0, this.out - 1);

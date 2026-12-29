@@ -43,7 +43,8 @@ import { bankStands, guideStones, keepStands, paveStands, standsOf } from './sto
 import type { Levels } from './levels';
 import { StreetCover, coverOf } from './street-cover';
 import { FLOOR_GLSL, floorKinds } from './stations/benrath/floor-look';
-import { atOnce, breathe, paced, type Steps } from './tiles/pace';
+import { atOnce, breathe as pause, paced, type Steps } from './tiles/pace';
+import { readModel, resting } from './give-up';
 import { ownersOf, readLines, type MarkOwner, type MarkShape } from './street-wear/marks';
 import { StreetWear, paintLoss, type Way } from './street-wear/rule';
 import { WEAR_ASPHALT, WEAR_PAINT, WEAR_PARS, WEAR_VERTEX, WEAR_VERTEX_PARS } from './street-wear/shader';
@@ -561,8 +562,8 @@ interface Tile {
 export const lightBook = (id: string): string => `${id} light`;
 
 export interface StreetTileInput {
-  /** Called now and then: throws when nobody wants the tile any more. */
-  stop?: () => void;
+  /** Ends the work between two steps when nobody wants the tile any more. */
+  signal?: AbortSignal;
   id: string;
   x0: number;
   z0: number;
@@ -740,6 +741,7 @@ export class Streets {
 
   /** `heightAt`: the open ground, for the seams beside the paving. `edit`: what bridges change in this tile's streets (dropped triangles, corners lowered with the ground). */
   async loadTile(t: StreetTileInput, extra: { geometry: THREE.BufferGeometry; kind: string }[] = [], edit: BridgeEdit | null = null, heightAt: ((x: number, z: number) => number | null) | null = null): Promise<void> {
+    const breathe = resting(pause, t.signal);
     if (t.light) {
       t = { ...t, even: undefined, stops: undefined };
       heightAt = null;
@@ -750,8 +752,8 @@ export class Streets {
     const real = heightAt !== null && isOn('realPavements');
     const own = this.lines.has(t.id) ? `${LINES}/${t.id}.glb` : null;
     const [roads, marks, edges] = await Promise.all([
-      t.file ? this.loader.parseAsync(t.file, '') : this.loader.loadAsync(`${dir}/roads.glb`), this.loader.loadAsync(own ?? `${dir}/markings.glb`),
-      real && !t.even ? fetch(`${dir}/edges.json`).then((r) => (r.ok ? (r.json() as Promise<StreetEdges>) : null), () => null) : null,
+      t.file ? this.loader.parseAsync(t.file, '') : readModel(this.loader, `${dir}/roads.glb`, t.signal), readModel(this.loader, own ?? `${dir}/markings.glb`, t.signal),
+      real && !t.even ? fetch(`${dir}/edges.json`, t.signal && { signal: t.signal }).then((r) => (r.ok ? (r.json() as Promise<StreetEdges>) : null), () => null) : null,
     ]);
     await breathe();
     const kerbs = lowered(real ? (t.even ?? edges)?.kerbs ?? [] : [], t.drives ?? []);
@@ -767,7 +769,7 @@ export class Streets {
       readLines(wear, shapeOf(o.geometry));
     }
     const sort = async (geometry: THREE.BufferGeometry, name: string): Promise<void> => {
-      t.stop?.();
+      t.signal?.throwIfAborted();
       const { part, kind } = kindOf(name);
       if (kind < 0) {
         console.warn(`streets: no material for "${name}", left out`);
@@ -815,7 +817,7 @@ export class Streets {
     for (const gltf of [roads, marks]) {
       for (const o of gltf.scene.children as THREE.Mesh[]) {
         await breathe();
-        t.stop?.();
+        t.signal?.throwIfAborted();
         if (t.even && !TRACKS.test(String(o.userData.kind))) {
           await refine(o.geometry, t.even, breathe);
           const P = o.geometry.getAttribute('position');
@@ -840,11 +842,11 @@ export class Streets {
         settle(o.geometry);
         if (t.openings?.length) cutGeometry(o.geometry, t.openings);
         await breathe();
-        if (courses && ALONG_KERBS.test(String(o.userData.kind))) await paced(courses.laying(o.geometry));
+        if (courses && ALONG_KERBS.test(String(o.userData.kind))) await paced(courses.laying(o.geometry), breathe);
         if (!real && !replaced(String(o.userData.kind))) await place({ geometry: o.geometry, kind: String(o.userData.kind) });
       }
     }
-    t.stop?.();
+    t.signal?.throwIfAborted();
     const pieces = (roads.scene.children as THREE.Mesh[]).flatMap((o) => banks({ geometry: o.geometry, kind: String(o.userData.kind) }, t.laid?.grown));
     if (real && t.stops) {
       const stands = standsOf(kerbs, t.stops.areas, t.stops.points);
@@ -854,7 +856,7 @@ export class Streets {
       await breathe();
       const paved = await paveStands(pieces, stands, t.stops.trees, breathe);
       for (const s of paved) {
-        if (courses && ALONG_KERBS.test(s.kind)) await paced(courses.laying(s.geometry));
+        if (courses && ALONG_KERBS.test(s.kind)) await paced(courses.laying(s.geometry), breathe);
         await breathe();
       }
       pieces.push(...paved);
@@ -868,11 +870,11 @@ export class Streets {
     if (real) {
       const baked = [...pieces, ...(marks.scene.children as THREE.Mesh[]).map((o) => ({ geometry: o.geometry, kind: String(o.userData.kind) }))].filter((s) => !replaced(s.kind));
       await breathe();
-      quiet = await paced(Quiet.of(baked.filter((s) => SLABS.test(s.kind)).map((s) => s.geometry), kerbs));
+      quiet = await paced(Quiet.of(baked.filter((s) => SLABS.test(s.kind)).map((s) => s.geometry), kerbs), breathe);
       await breathe();
       const behind = new LyingOn();
-      for (const s of pieces) if (/^(pave|verge)_/.test(s.kind) && !s.kind.endsWith('_edge')) await paced(behind.adding(s.geometry));
-      const laid = kerbs.length ? await paced(kerbstones(kerbs, t.levels?.gutter ?? heightAt!, behind.at)) : [];
+      for (const s of pieces) if (/^(pave|verge)_/.test(s.kind) && !s.kind.endsWith('_edge')) await paced(behind.adding(s.geometry), breathe);
+      const laid = kerbs.length ? await paced(kerbstones(kerbs, t.levels?.gutter ?? heightAt!, behind.at), breathe) : [];
       if (t.levels) for (const s of laid) settle(s.geometry);
       for (const s of laid) if (t.openings?.length) cutGeometry(s.geometry, t.openings);
       // the stones take the place of the baked kerb and gutter
@@ -883,7 +885,7 @@ export class Streets {
         await place(s);
       }
     }
-    t.stop?.();
+    t.signal?.throwIfAborted();
     if (todo.length) {
       const border = (v: number, from: number): boolean => Math.abs(v - from) < 0.05 || Math.abs(v - from - t.size) < 0.05;
       const steps = dressing(todo, { rails: t.rails ?? [], groundAt: t.groundAt ?? (() => null), isBorder: (x, z) => border(x, t.x0) || border(z, t.z0), area: t });
@@ -892,7 +894,7 @@ export class Streets {
       await breathe();
       growOn(book, step.value.grass);
       near = step.value.near;
-      await paced(sinkGround(t.ground.geometry.getAttribute('position'), step.value.floors));
+      await paced(sinkGround(t.ground.geometry.getAttribute('position'), step.value.floors), breathe);
       for (const s of step.value.surfaces) {
         await breathe();
         await sort(s.geometry, s.kind);
@@ -902,7 +904,7 @@ export class Streets {
       const surfaces = [roads, marks].flatMap((g) => (g.scene.children as THREE.Mesh[]).map((o) => ({ geometry: o.geometry, kind: String(o.userData.kind) })));
       for (const p of (await layArrows(rows, surfaces, breathe)).pieces) await sort(p.geometry, p.kind);
     }
-    t.stop?.();
+    t.signal?.throwIfAborted();
     if (heightAt && isOn('cleanGround')) {
       const strips = await seams(pieces, heightAt, t, t.laid, pavedDrives(t.drives ?? []));
       await breathe();
@@ -929,10 +931,10 @@ export class Streets {
     // full streets that take the place of light ones wear the same materials
     const mats: Tile['mats'] = this.tiles.find((o) => o.id === lightBook(t.id))?.mats ?? { solid: make('solid'), edge: make('edge'), mark: make('mark') };
     await breathe();
-    const under = await paced(this.splitGround(t));
+    const under = await paced(this.splitGround(t), breathe);
     const tile: Tile = { id: book, mats, chunks: [], plug: null, plugIndex: null };
     for (let i = 0; i < PER * PER; i++) {
-      t.stop?.();
+      t.signal?.throwIfAborted();
       const group = new THREE.Group();
       const x = t.x0 + (i % PER) * CHUNK;
       const z = t.z0 + Math.floor(i / PER) * CHUNK;
@@ -945,7 +947,7 @@ export class Streets {
           this.cover.paint(book, p.geometry, p.tris, coverOf(KINDS[p.kind]!));
           await breathe();
         }
-        const mesh = partMesh(part, order, await paced(merging(pieces)), mats[part], `street ${part} ${t.id}/${i}`);
+        const mesh = partMesh(part, order, await paced(merging(pieces), breathe), mats[part], `street ${part} ${t.id}/${i}`);
         mesh.layers.set(LAYER_DETAIL);
         box.union(mesh.geometry.boundingBox!);
         group.add(mesh);

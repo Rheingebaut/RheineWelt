@@ -47,6 +47,8 @@ const DEFAULTS = {
   lightTiles: PLAYER,
   /** Faster than 90 km/h the tiles on the way along the road come first, those left behind are given up (src/world/tiles/rules.ts, `COURSE`). */
   courseFirst: PLAYER,
+  /** A tile that is being read or built is given up when he has passed it, by land, water or air, or has jumped away (src/world/give-up.ts). */
+  giveUp: PLAYER,
   /** A fast car is slowed gently while the ground straight ahead of it is still being laid (src/world/tiles/rules.ts, `speedTowards`). Not yet tried in the game. */
   waitForGround: false,
   /** The far view of the whole area (display only). */

@@ -207,24 +207,50 @@ export function toLoad<T extends TileSpot>(tiles: readonly T[], anchors: readonl
   return ranked(tiles, (t) => (loaded.has(t.id) ? Infinity : urgency(t, anchors, reach, size, takes)));
 }
 
-/** Ground is laid so many seconds and metres before he gets there, no sooner: it takes a second or two, and the road may turn off. */
-const LAID = { s: 6, m: 150 };
+/** Ground is laid so many seconds and metres before he gets there, no sooner: it takes a second or two (`takes`), and the road may turn off. */
+const LAID = { s: 6, m: 150, takes: 2.5 };
 
-/** Tiles whose ground may be laid ahead, in the order he gets there. From 130 km/h on only those he soon drives through: each takes time from the one being built. */
+/** Tiles whose ground may be laid ahead, in the order he gets there. From 130 km/h on only those he soon drives through: each takes time from the one being built. One he leaves before its ground could lie is left out. */
 export function toLay<T extends TileSpot>(tiles: readonly T[], anchors: readonly Anchor[], reach: Reach, size = 500): T[] {
   const narrow = anchors.length > 0 && anchors.every((a) => rides(a) && speedOf(a) > COURSE.narrow);
   const soon = Math.max(0, ...anchors.map(speedOf)) * LAID.s + LAID.m;
   return ranked(tiles, (t) => {
-    const u = urgency(t, anchors, reach, size);
+    const u = urgency(t, anchors, reach, size, narrow ? LAID.takes : 0);
     return narrow && u >= soon ? Infinity : u;
   });
 }
 
+/** Has everybody passed the tile, all of them fast? */
+const leftBehind = (t: TileSpot, anchors: readonly Anchor[], reach: Reach, size: number): boolean =>
+  anchors.length > 0 && anchors.every((a) => rides(a) && gap(t, a.x, a.z, size) > 0 && isBehind(t, a, size)) && urgency(t, anchors, reach, size) >= ASIDE;
+
 /** Is the tile being built left behind by somebody fast, while one on his course waits? Then it is given up. */
-export function overtaken(t: TileSpot, waiting: readonly TileSpot[], anchors: readonly Anchor[], reach: Reach, size = 500): boolean {
-  if (!anchors.length) return false;
-  const behind = anchors.every((a) => rides(a) && gap(t, a.x, a.z, size) > 0 && isBehind(t, a, size));
-  return behind && urgency(t, anchors, reach, size) >= ASIDE && waiting.some((o) => urgency(o, anchors, reach, size) < ASIDE);
+export const overtaken = (t: TileSpot, waiting: readonly TileSpot[], anchors: readonly Anchor[], reach: Reach, size = 500): boolean =>
+  leftBehind(t, anchors, reach, size) && waiting.some((o) => urgency(o, anchors, reach, size) < ASIDE);
+
+/** Will nobody get to this tile as they go now? Passed by somebody fast, or farther away than what comes in: he turned off, or jumped to another place. */
+export const passed = (t: TileSpot, anchors: readonly Anchor[], reach: Reach, size = 500): boolean =>
+  leftBehind(t, anchors, reach, size) || outOfReach(t, anchors, reach, size);
+
+/** Some way beyond the limit of loading, so that nothing is begun and ended again by turn there. */
+const outOfReach = (t: TileSpot, anchors: readonly Anchor[], reach: Reach, size: number): boolean =>
+  anchors.length > 0 && urgency(t, anchors, reach, size) === Infinity && anchors.every((a) => gap(t, a.x, a.z, size) > (reach.load + reach.drop) / 2);
+
+export interface Begun {
+  /** Little is left to do: it is finished, unless it would be dropped at once. */
+  nearly: boolean;
+  /** It was given up a moment ago already: whoever circles gets it the second time. */
+  again: boolean;
+  /** He flies so high that nothing waits for him; then what lies behind him is given up all the same. */
+  high: boolean;
+}
+
+/** Is a tile that was begun given up? */
+export function givenUp(t: TileSpot, waiting: readonly TileSpot[], anchors: readonly Anchor[], reach: Reach, { nearly, again, high }: Begun, size = 500): boolean {
+  const beyond = (metres: number): boolean => anchors.length > 0 && anchors.every((a) => gap(t, a.x, a.z, size) > metres);
+  if (again && !beyond(2 * reach.drop)) return false;
+  if (outOfReach(t, anchors, reach, size)) return !nearly || beyond(reach.drop);
+  return !nearly && (overtaken(t, waiting, anchors, reach, size) || (high && leftBehind(t, anchors, reach, size)));
 }
 
 /** Loaded tiles to drop, the farthest first. Nothing goes that would be wanted again at once. */

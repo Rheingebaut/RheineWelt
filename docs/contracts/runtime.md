@@ -171,7 +171,11 @@ With loading by distance:
 - The order (`tiles/rules.ts`): up to 90 km/h by distance and the next 8 s. Faster, the course counts: the tiles he
   drives through in the order he gets there, those beside it after them; from 130 km/h only a strip of 150 m to
   each side is built. A tile he has mostly crossed before it could stand waits for the next one; its ground comes all the
-  same, 6 s before he gets there. One that is left behind while it is built is given up at the next step of `TileStream.bring` (no failure).
+  same, 6 s before he gets there, unless he leaves the tile before the ground could lie. In the air the course is the straight line ahead.
+- What he has passed is given up (switch `giveUp`; `givenUp` and `passed` in `tiles/rules.ts`). Every try to bring in a tile has an
+  `AbortSignal` with the reason `LEFT_BEHIND` (`src/world/give-up.ts`). A loader that works for one tile hands the signal to `fetch` and
+  `readModel`, pauses with `resting(breathe, signal)` and leaves the cleaning to `TileStream.clear`. It is no failure: no warning, no longer
+  wait before the next try. A worker job is ended by its ticket (`Cancel` in `src/world/files.ts`) and answers all the same.
 - A picture gives 5 ms to loading, 12 ms when somebody fast reaches a tile within 9 s that is not whole, 18 ms when he
   reaches one without ground within 4 s. Taking dropped tiles apart has 0.5 ms of its own (`await tidy()`), more when several wait.
 - Loaders called while the game runs pause with `await breathe()` (`tiles/pace.ts`) between steps. Without

@@ -5,8 +5,8 @@ import { nextPicture } from './pace';
 
 type Room = ((bytes: number) => Promise<void>) | undefined;
 
-/** Only its room at first, then a strip in each picture (all at once behind the progress bar). The strips lie below one another and are closed. */
-export async function inStrips(renderer: THREE.WebGLRenderer | null, strips: readonly ImageBitmap[], look: { srgb: boolean; anisotropy: number }, room?: Room): Promise<THREE.Texture> {
+/** Only its room at first, then a strip in each picture (all at once behind the progress bar). The strips lie below one another and are closed. `signal`: the rest is not sent once it is given up; the texture is the caller's to free. */
+export async function inStrips(renderer: THREE.WebGLRenderer | null, strips: readonly ImageBitmap[], look: { srgb: boolean; anisotropy: number }, room?: Room, signal?: AbortSignal): Promise<THREE.Texture> {
   const t = new THREE.Texture({ width: strips[0]!.width, height: strips.reduce((n, s) => n + s.height, 0) });
   if (look.srgb) t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = look.anisotropy;
@@ -14,7 +14,7 @@ export async function inStrips(renderer: THREE.WebGLRenderer | null, strips: rea
   t.source.dataReady = false; // only its room for now
   t.needsUpdate = true;
   renderer?.initTexture(t);
-  await writeStrips(renderer, strips, t, undefined, room);
+  await writeStrips(renderer, strips, t, () => !signal?.aborted, room);
   return t;
 }
 

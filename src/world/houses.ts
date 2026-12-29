@@ -23,7 +23,8 @@ import { farCaster, meshesOf, wallMaterial, type WallLook } from './meshes';
 import type { Passages } from './passages';
 import { lightBook } from './streets';
 import { surfaceClock } from './surfaces';
-import { breathe } from './tiles/pace';
+import { LEFT_BEHIND, follow, readModel, resting } from './give-up';
+import { breathe as pause, type Rest } from './tiles/pace';
 
 type ChunkInfo = { box: [number[], number[]] | null; nearTris: number; instTris: number; farTris: number; parts: [string, number, number][] };
 type Index = { tile: string; recordBytes: number; chunks: Record<string, ChunkInfo> };
@@ -338,35 +339,38 @@ export class Houses {
   /** `light`: the simple houses only (src/world/tiles/level.ts); their chunks go by `lightBook`.
    *  `buildings`: the outlines of the tile's houses; without them the fronts stay as they were baked. `roads`: for the fronts that go by the street.
    *  `round`: buildings of the tiles beside and the streets here and there, for the colours of the rows; without it the houses keep the baked ones. */
-  private files = new Map<string, ReturnType<Houses['read']>>();
+  private files = new Map<string, { files: ReturnType<Houses['read']>; stop: AbortController }>();
 
   /** Asks for the files of a tile ahead of `loadTile`, which then finds them on their way. */
   ahead(id: string, light = false): void {
     const book = light ? lightBook(id) : id;
     if (this.files.has(book)) return;
-    const p = this.read(id, light);
-    p.catch(() => this.files.delete(book)); // told to `loadTile`, which asks again
-    this.files.set(book, p);
+    const stop = new AbortController();
+    const files = this.read(id, light, stop.signal);
+    files.catch(() => this.files.get(book)?.stop === stop && this.files.delete(book)); // told to `loadTile`, which asks again
+    this.files.set(book, { files, stop });
   }
 
-  /** Lets go of what was asked for ahead and is not wanted any more. */
+  /** Lets go of what was asked for ahead and is not wanted any more; what is still being read is not unpacked. */
   keepAhead(wanted: ReadonlySet<string>): void {
-    for (const book of this.files.keys()) if (!wanted.has(book.split(' ')[0]!)) this.files.delete(book);
+    for (const [book, { stop }] of this.files) if (!wanted.has(book.split(' ')[0]!) && this.files.delete(book)) stop.abort(LEFT_BEHIND);
   }
 
-  private read(id: string, light: boolean) {
+  private read(id: string, light: boolean, signal: AbortSignal) {
     const dir = `${this.base}/${id}`;
     return Promise.all([
-      fetch(`${dir}/index.json`).then((r) => r.json() as Promise<Index>),
-      light ? null : this.loader.loadAsync(`${dir}/near.glb`), this.loader.loadAsync(`${dir}/far.glb`),
-      light ? null : fetch(`${dir}/instances.bin`).then((r) => r.arrayBuffer()),
+      fetch(`${dir}/index.json`, { signal }).then((r) => r.json() as Promise<Index>),
+      light ? null : readModel(this.loader, `${dir}/near.glb`, signal), readModel(this.loader, `${dir}/far.glb`, signal),
+      light ? null : fetch(`${dir}/instances.bin`, { signal }).then((r) => r.arrayBuffer()),
     ]);
   }
 
-  async loadTile(id: string, buildings?: readonly { id: string; fn: string; h: number; ring: number[] }[], roads: FrontData['roads'] = [], round?: Omit<Around, 'own'>, light = false): Promise<void> {
+  async loadTile(id: string, buildings?: readonly { id: string; fn: string; h: number; ring: number[] }[], roads: FrontData['roads'] = [], round?: Omit<Around, 'own'>, light = false, signal?: AbortSignal): Promise<void> {
+    const breathe = resting(pause, signal);
     this.ahead(id, light);
     const book = light ? lightBook(id) : id;
-    const files = this.files.get(book)!;
+    const { files, stop } = this.files.get(book)!;
+    follow(signal, stop);
     this.files.delete(book); // the geometry goes into the scene: it is read once
     const [index, near, far, bin] = await files;
     const map = new Map<string, Chunk>();
@@ -410,15 +414,16 @@ export class Houses {
       }
     }
     if (light) {
-      if (isOn('houseFamilies')) await calmFar([...map.values()].flatMap((c) => c.far.children as THREE.Mesh[]));
+      if (isOn('houseFamilies')) await calmFar([...map.values()].flatMap((c) => c.far.children as THREE.Mesh[]), breathe);
       return;
     }
     // first: what follows reads the colours of the walls
-    if (buildings && round && isOn('houseFamilies')) await calmHouses([...map.values()], { own: buildings, ...round });
+    if (buildings && round && isOn('houseFamilies')) await calmHouses([...map.values()], { own: buildings, ...round }, breathe);
     const data = buildings && { buildings, roads };
     const layered = data && isOn('houseFronts') ? onTheList(data) : null;
-    if (buildings && isOn('deepFronts')) await deepenFronts([...map.values()], buildings, { parts: this.kit, material: this.kitMat, dirt: this.dirtMat, depth: this.depthMat }, (b) => handMade(b) || !!layered?.has(b.id), isOn('houseFamilies'));
-    if (data && layered?.size) await dressFronts(data, [...map.values()], this.kitMat);
+    if (buildings && isOn('deepFronts')) await deepenFronts([...map.values()], buildings, { parts: this.kit, material: this.kitMat, dirt: this.dirtMat, depth: this.depthMat }, (b) => handMade(b) || !!layered?.has(b.id), isOn('houseFamilies'), breathe);
+    if (data && layered?.size) await dressFronts(data, [...map.values()], this.kitMat, breathe);
+    signal?.throwIfAborted();
     // the passes above add windows, balconies and ledges of their own, also to walls that are not drawn
     if (isOn('streetFronts')) hideBehindStreetFronts([...map.values()]);
   }
@@ -466,7 +471,7 @@ export class Houses {
   }
 
   /** Takes the buildings on these outlines out (bus shelters that have a model of their own); `tile`: only in this one. */
-  async cut(rings: readonly number[][], keep: (vertices: Float32Array, indices: ArrayLike<number>) => Uint32Array, inside: (x: number, z: number) => boolean, tile?: string): Promise<void> {
+  async cut(rings: readonly number[][], keep: (vertices: Float32Array, indices: ArrayLike<number>) => Uint32Array, inside: (x: number, z: number) => boolean, tile?: string, breathe: Rest = pause): Promise<void> {
     const near = this.chunks.filter((c) => (tile === undefined || c.id.startsWith(`${tile}/`)) && rings.some((r) => r.some((x, i) => i % 2 === 0 && x > c.box.min.x - 2 && x < c.box.max.x + 2 && r[i + 1]! > c.box.min.z - 2 && r[i + 1]! < c.box.max.z + 2)));
     const v = new THREE.Vector3();
     const zero = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -518,7 +523,7 @@ export class Houses {
    * (tools/bake/facade_gen.py, build_canopy) makes such a roof from its top, the same points 20 cm lower, and posts.
    * `others` = outlines of the roofs that stay; their posts stay too.
    */
-  async cutCanopies(rings: readonly number[][], others: readonly number[][], inside: (x: number, z: number, ring: readonly number[]) => boolean, tile?: string): Promise<void> {
+  async cutCanopies(rings: readonly number[][], others: readonly number[][], inside: (x: number, z: number, ring: readonly number[]) => boolean, tile?: string, breathe: Rest = pause): Promise<void> {
     /** Metres from an outline, 0 inside. */
     const away = (x: number, z: number, ring: readonly number[]): number => {
       if (inside(x, z, ring)) return 0;
