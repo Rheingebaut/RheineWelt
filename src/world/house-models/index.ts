@@ -20,6 +20,8 @@ const NEAR = { ask: 160, show: 95, leave: 105 };
 const FAR = 700;
 /** How much of what lies behind it a pane of the canopy covers. */
 const PANE = 0.3;
+/** Metres from the edge of a pavement within which the ground rises to it. */
+const SLOPE = 0.3;
 
 interface Placed {
   house: HouseModel;
@@ -70,7 +72,7 @@ export class HouseModels {
       const g = plain(o.geometry, o.matrixWorld, material === 'pane' ? PANE : null);
       if (o.name.startsWith('lay')) {
         const at = g.getAttribute('position');
-        for (let i = 0; i < at.count; i++) at.setY(i, at.getY(i) + (this.world.groundAt(x + at.getX(i), z + at.getZ(i)) ?? y) - y);
+        for (let i = 0; i < at.count; i++) at.setY(i, at.getY(i) + this.top(x + at.getX(i), z + at.getZ(i), y) - y);
       }
       by.set(material, [...(by.get(material) ?? []), g]);
     }
@@ -91,6 +93,15 @@ export class HouseModels {
     p.root.add(made);
     p[level] = made;
     if (level === 'far') this.physics.addObstacles(`house model ${p.house.id}`, this.solids(p.house));
+  }
+
+  /** The ground as it is drawn: behind a pavement a strip of green rises to its edge, so the highest within a step counts. */
+  private top(x: number, z: number, otherwise: number): number {
+    const ground = this.world.groundAt(x, z);
+    if (ground === null) return otherwise;
+    let top = ground;
+    for (const [dx, dz] of [[0, 0], [SLOPE, 0], [-SLOPE, 0], [0, SLOPE], [0, -SLOPE]] as const) top = Math.max(top, this.world.standAt(x + dx, z + dz, ground + 0.4) ?? ground);
+    return top;
   }
 
   private solids(h: HouseModel): BoxCollision[] {
