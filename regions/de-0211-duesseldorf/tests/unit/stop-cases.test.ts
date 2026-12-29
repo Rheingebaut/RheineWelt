@@ -1,7 +1,9 @@
-// The modelled timetable cases, by numbers: file, script and game must have the same places.
+// The modelled timetable cases and the board in the shelters, by numbers: file, script and game must have the same places.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { boxShape, flagShape } from '../../../../src/world/stops/look';
+import { FIELDS, shelterFit, shelterSheet } from '../../../../src/world/dressing/shelter-fit';
+import type { Placed } from '../../../../src/world/dressing/catalogue';
+import { boxShape, flagShape, stopOf } from '../../../../src/world/stops/look';
 
 /** Positions of a mesh of a .glb by name. */
 function mesh(file: string, name: string): number[][] {
@@ -33,4 +35,24 @@ describe('modelled timetable cases', () => {
       expect(board.length).toBeGreaterThan(3);
     });
   }
+
+  it('in a shelter: the sheet covers the printed one of the file, between it and the pane', () => {
+    for (const look of FIELDS) {
+      const [x, y, z, w, h] = shelterSheet(look) as [number, number, number, number, number];
+      const inside = (p: number[]): boolean => Math.abs(p[0]! - x) < w / 2 + 0.002 && Math.abs(p[1]! - y) < h / 2 + 0.002;
+      const paper = mesh('shelters.glb', `${look}.near.opaque`).filter((p) => inside(p) && Math.abs(p[2]! - z) < 0.02);
+      expect(span(paper, 0)[0]).toBeCloseTo(x - w / 2, 3);
+      expect(span(paper, 1)[1]).toBeCloseTo(y + h / 2, 3);
+      expect(span(paper, 2)[0]).toBeGreaterThan(z + 0.0015);
+      const glass = mesh('shelters.glb', `${look}.near.glass`).concat(mesh('shelters.glb', `${look}.near.pane`)).filter((p) => Math.abs(p[0]! - x) < 0.3 && Math.abs(p[1]! - y) < 0.4 && Math.abs(p[2]! - z) < 0.02);
+      expect(span(glass, 2)[1]).toBeLessThan(z - 0.0015);
+    }
+    for (let s = 0.3; s < 3; s += 0.05) expect(FIELDS).toContain(shelterFit(s).model);
+  });
+
+  it('a shelter belongs to the nearest stop within 14 m', () => {
+    const at = (id: string, x: number, stop = true): Placed => ({ id, x, z: 0, stop }) as unknown as Placed;
+    expect(stopOf(at('s', 0, false), [at('a', 9), at('b', -5), at('tree', 1, false)])?.id).toBe('b');
+    expect(stopOf(at('s', 0, false), [at('a', 15)])).toBeNull();
+  });
 });

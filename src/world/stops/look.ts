@@ -4,10 +4,11 @@
 import * as THREE from 'three';
 import type { InstanceLayer, LayerItem, LayerModel } from '../dressing/layer';
 import type { Placed } from '../dressing/catalogue';
-import { BOARD, boardFor, type BoardSheet, type TimetableFile } from './board';
+import { BOARD, boardFor, departures, type BoardSheet, type TimetableFile } from './board';
 import { paintAged, paintFilm, wearOf } from './film';
 import type { Case } from './reach';
 import { CASE_LEVELS } from './case-look';
+import { BIN, FIELDS, isShelter, shelterFit, shelterSheet } from '../dressing/shelter-fit';
 import { deal, SHEET, sheetOf, stopSign, type StopSign } from './plan';
 
 /** Stops with a sheet of their own, and the metres within which they get it. */
@@ -117,6 +118,11 @@ export function caseShape(): THREE.BufferGeometry {
   const s = new Shape();
   for (const nz of [-1, 1]) s.panel(0, nz, 0.0185, 0.3, 1.46 - 0.2585, 1.46 + 0.2585, PAPER, 3);
   return s.build().translate(-0.218, 0, 0);
+}
+
+/** Only the sheet on the timetable's board inside a modelled shelter. */
+function panelShape([x, y, z, w, h]: readonly number[]): THREE.BufferGeometry {
+  return new Shape().panel(0, -1, 0, w!, y! - h! / 2, y! + h! / 2, PAPER, 3).build().translate(x!, 0, z!);
 }
 
 function material(sheets: THREE.DataArrayTexture, boards: THREE.DataArrayTexture | null, night: { value: number }): THREE.MeshStandardMaterial {
@@ -233,6 +239,16 @@ function lay(stack: THREE.DataArrayTexture, pen: OffscreenCanvasRenderingContext
   stack.needsUpdate = true;
 }
 
+/** The stop a shelter belongs to: the nearest within 14 m. */
+export function stopOf(shelter: Placed, objects: readonly Placed[]): Placed | null {
+  let best: [number, Placed] | null = null;
+  for (const o of objects) {
+    const d = o.stop ? Math.hypot(o.x - shelter.x, o.z - shelter.z) : Infinity;
+    if (d < 14 && (!best || d < best[0])) best = [d, o];
+  }
+  return best && best[1];
+}
+
 export class StopSigns {
   readonly models: Map<string, LayerModel>;
   private stack: THREE.DataArrayTexture;
@@ -242,12 +258,14 @@ export class StopSigns {
   private held = new Map<string, number>();
   /** Copies that show only the timetable. */
   private bare = new Set<string>();
+  /** Boards in shelters: the copy of the stop whose timetable they show, and where the board stands in the shelter. */
+  private panels = new Map<string, { stop: string; at: readonly number[] }>();
   private wait = 0;
   private boards: { stack: THREE.DataArrayTexture; pen: OffscreenCanvasRenderingContext2D; gloss: OffscreenCanvasRenderingContext2D | null; held: Map<string, number> } | null = null;
 
   /** `times`: the departures for the cases; null = grey bars in them. `film`: a worn plastic film over those one can read (film.ts).
-   *  `cased`: the cases are modelled (case-look.ts). */
-  constructor(night: { value: number }, anisotropy: number, readonly times: TimetableFile | null = null, film = false, cased = false) {
+   *  `cased`: the cases are modelled (case-look.ts); `sheltered`: so are the shelters, and their boards get the timetable of the stop too. */
+  constructor(night: { value: number }, anisotropy: number, readonly times: TimetableFile | null = null, film = false, cased = false, private sheltered = false) {
     this.pen = penOf(SHEET);
     this.stack = stackOf(SHEET, SHEETS, anisotropy);
     for (let i = 0; i <= SHEETS; i++) this.write(i, null);
@@ -265,6 +283,7 @@ export class StopSigns {
     };
     this.models = new Map([['flag', model(flagShape)], ['box', model(boxShape)]]);
     if (real) this.models.set('case', { levels: [{ parts: [{ geometry: caseShape(), material: m }], to: 60, shadow: 'receive' }], radius: 2 });
+    if (real && sheltered) for (const f of FIELDS) this.models.set(`panel-${f}`, { levels: [{ parts: [{ geometry: panelShape(shelterSheet(f)), material: m }], to: 22, shadow: 'receive' }], radius: 4 });
   }
 
   private write(layer: number, s: StopSign | null): void {
@@ -293,15 +312,28 @@ export class StopSigns {
       this.data.set(id, data);
       yield { id, model: bare ? 'case' : stopSign(o.id).kind, matrix: matrixOf(bare ? { ...o, scaleX: 1 } : o), data };
     }
+    if (!this.sheltered || !this.times) return;
+    for (const o of objects) {
+      if (!isShelter(o.model) || o.model === BIN) continue;
+      const stop = stopOf(o, objects);
+      if (!stop || !departures(this.times, stop.id).length) continue; // the shelter's own bars stay
+      const { model, scale } = shelterFit(o.scaleX);
+      const [id, of] = [`${o.id}#stop`, `${stop.id}#stop`];
+      const data = [0, this.boards?.held.get(of) ?? 0, 0, 0];
+      this.data.set(id, data);
+      this.panels.set(id, { stop: of, at: shelterSheet(model as (typeof FIELDS)[number]) });
+      yield { id, model: `panel-${model}`, matrix: matrixOf({ ...o, scaleX: scale }), data };
+    }
   }
 
   /** Cases within `r` metres: place, the way the sheet faces, and whether it has one on the back too. */
   cases(layer: InstanceLayer, x: number, z: number, r: number): Case[] {
-    return layer.near(x, z, r + 0.3).map((id) => {
+    return layer.near(x, z, r + (this.sheltered ? 3 : 0.3)).map((id) => {
       const e = layer.matrixOf(id)!.elements;
+      const panel = this.panels.get(id);
       const both = this.bare.has(id);
-      const aside = both ? -0.218 : 0;
-      return { id: id.replace(/#stop$/, ''), x: e[12]! + e[0]! * aside, z: e[14]! + e[2]! * aside, nx: -e[8]!, nz: -e[10]!, both };
+      const [ax, az] = panel ? [panel.at[0]!, panel.at[2]!] : [both ? -0.218 : 0, 0];
+      return { id: (panel?.stop ?? id).replace(/#stop$/, ''), x: e[12]! + e[0]! * ax + e[8]! * az, z: e[14]! + e[2]! * ax + e[10]! * az, nx: -e[8]!, nz: -e[10]!, both };
     });
   }
 
@@ -313,9 +345,19 @@ export class StopSigns {
       const at = layer.matrixOf(id)!.elements;
       return { id, d: Math.hypot(at[12]! - e[12]!, at[14]! - e[14]!) };
     });
-    for (const id of this.data.keys()) if (!layer.has(id)) this.data.delete(id), this.held.delete(id), this.boards?.held.delete(id), this.bare.delete(id);
-    if (this.boards && this.renew(near.filter((s) => s.d < STAND), this.boards.held, 1, BOARDS, (n, id) => this.writeBoard(n, id))) return layer.touch();
-    if (this.renew(near.filter((s) => !this.bare.has(s.id)), this.held, 0, SHEETS, (n, id) => this.write(n, stopSign(id)))) layer.touch();
+    for (const id of this.data.keys()) if (!layer.has(id)) this.data.delete(id), this.held.delete(id), this.boards?.held.delete(id), this.bare.delete(id), this.panels.delete(id);
+    if (this.boards && this.renew(this.readable(near), this.boards.held, 1, BOARDS, (n, id) => this.writeBoard(n, id))) return layer.touch();
+    if (this.renew(near.filter((s) => !this.bare.has(s.id) && !this.panels.has(s.id)), this.held, 0, SHEETS, (n, id) => this.write(n, stopSign(id)))) layer.touch();
+  }
+
+  /** The stops whose timetable one can stand in front of, at the post or in a shelter; each once. */
+  private readable(near: readonly { id: string; d: number }[]): { id: string; d: number }[] {
+    const out = new Map<string, number>();
+    for (const { id, d } of near) {
+      const stop = this.panels.get(id)?.stop ?? id;
+      if (d < STAND && d < (out.get(stop) ?? Infinity)) out.set(stop, d);
+    }
+    return [...out].map(([id, d]) => ({ id, d })).sort((a, b) => a.d - b.d);
   }
 
   /** Gives the nearest stop without a picture one of the `own` places, `slot` in the data of its copy; false when nobody waits. */
@@ -325,6 +367,7 @@ export class StopSigns {
       else held.delete(id);
       const d = this.data.get(id);
       if (d) d[slot] = n;
+      if (slot) for (const [panel, p] of this.panels) if (p.stop === id) this.data.get(panel)![1] = n;
     };
     const { drop, next } = deal(near, held, own);
     for (const id of drop) give(id, 0);

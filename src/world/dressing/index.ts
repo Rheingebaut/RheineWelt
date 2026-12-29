@@ -612,7 +612,7 @@ export class Dressing {
         return null;
       }) : null;
       const cases = times && carLook && isOn('mouldedCases') ? await caseModels(carLook.opaque, carLook.glass) : null;
-      const signs = new StopSigns(this.night, anisotropy, times, isOn('timetableFilm'), cases !== null);
+      const signs = new StopSigns(this.night, anisotropy, times, isOn('timetableFilm'), cases !== null, shelters !== null && isOn('shelterTimetables'));
       const layer = new InstanceLayer('stop signs', signs.models, { name: 'iSheet', size: 4 });
       this.stops = { signs, layer };
       // a stop with a modelled post and board of its own (stop-look.ts) gets no second sign
