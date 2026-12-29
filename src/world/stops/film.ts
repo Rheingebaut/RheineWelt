@@ -108,7 +108,7 @@ export function paintFilm(c: Pen, gloss: Pen, b: BoardSheet, wear: Wear): void {
     pen.fillStyle = q;
     pen.fillRect(x - size, y - size, size * 2, size * 2);
   };
-  for (let i = 0; i < 9; i++) cloud(c, r() * w, r() * h, 70 + r() * 170, i % 3 ? '214, 178, 92' : '196, 170, 120', (0.07 + 0.13 * r()) * age);
+  for (let i = 0; i < 9; i++) cloud(c, r() * w, r() * h, 70 + r() * 170, i % 3 ? '214, 178, 92' : '196, 170, 120', (0.12 + 0.18 * r()) * age);
   // dirt that gathers along the frame, most of all below, where water stood
   for (const [x, y, x1, y1, a] of [[0, h, 0, h - 60, 0.5], [0, 0, 0, 26, 0.3], [0, 0, 20, 0, 0.3], [w, 0, w - 20, 0, 0.3]] as const) {
     const q = c.createLinearGradient(x, y, x1, y1);
@@ -139,13 +139,13 @@ export function paintFilm(c: Pen, gloss: Pen, b: BoardSheet, wear: Wear): void {
     for (let k = 0; k <= 20; k++) {
       const [px, py, a] = [x + (lean * k) / 20 + Math.sin(phase + k * 0.3) * swing, y + (len * k) / 20, Math.sin((k / 20) * Math.PI)];
       cloud(c, px, py, wide, '255, 253, 240', 0.035 * a);
-      cloud(c, px + wide * 0.9, py + 4, wide * 0.8, '92, 78, 44', 0.03 * a);
+      cloud(c, px + wide * 0.9, py + 4, wide * 0.8, '92, 78, 44', 0.042 * a);
     }
   }
   for (let i = 0; i < 1 + Math.round(age); i++) {
     const [left, low] = [r() < 0.5, r() < 0.6];
     const [x, y, len, steep] = [left ? 0 : w, low ? h : 0, 50 + 80 * r(), 0.5 + 0.9 * r()];
-    wave([0, 1, 2, 3].map((k) => [x + ((left ? 1 : -1) * len * k) / 3, y + (low ? -1 : 1) * len * steep * (1 - k / 3) + (k % 3 ? 3 * r() : 0)]), 2.5, 0.4, 0.22);
+    wave([0, 1, 2, 3].map((k) => [x + ((left ? 1 : -1) * len * k) / 3, y + (low ? -1 : 1) * len * steep * (1 - k / 3) + (k % 3 ? 3 * r() : 0)]), 3, 0.65, 0.42);
   }
   // ---- fine scratches
   for (let i = 0; i < 10 + 22 * age; i++) {

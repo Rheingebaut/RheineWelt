@@ -3,8 +3,8 @@
 import { expect, test, type Page } from '@playwright/test';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-/** Stops: name, id of the pole, a place close by. */
-const STOPS: [string, string, number, number][] = [['orangerie', 'stop:243_-546', 243, -546], ['benrath-s', 'n476512602', 605, -921]];
+/** Stops: name, id of the pole, a place close by. No id: the case with the most sticker remains round there. */
+const STOPS: [string, string, number, number][] = [['orangerie', 'stop:243_-546', 243, -546], ['stickers', '', 605, -921]];
 
 async function begin(page: Page, more: string): Promise<void> {
   await page.routeWebSocket(/.*/, () => {});
@@ -47,13 +47,26 @@ test('the timetable at the stop and large on the screen', async ({ page }, info)
   page.on('pageerror', (e) => errors.push(String(e)));
   await begin(page, '');
   const seen: any[] = [];
-  for (const [name, id, x, z] of STOPS) {
+  const names = new Map<string, string>();
+  for (const [name, wish, x, z] of STOPS) {
     await page.evaluate(() => (window as any).__game.holdTime(true));
     await go(page, x, z, 0, 8000);
-    const find = (): Promise<any> => page.evaluate(([x, z, id]) => (window as any).__game.world.dressing?.timetables()?.near(x, z, 300).find((q: any) => q.id === id) ?? null, [x, z, id] as const);
-    await expect.soft.poll(find, { message: `the case ${id}`, timeout: 60_000 }).toBeTruthy();
+    const find = (): Promise<any> => page.evaluate(async ([x, z, wish]) => {
+      const t = (window as any).__game.world.dressing?.timetables();
+      const all: any[] = t?.near(x, z, wish ? 300 : 700) ?? [];
+      if (wish) return all.find((q) => q.id === wish) ?? null;
+      // the game's own modules, served as they are
+      const [film, board] = ['/src/world/stops/film.ts', '/src/world/stops/board.ts'];
+      const { wearOf } = await import(/* @vite-ignore */ film!);
+      const { boardFor, departures } = await import(/* @vite-ignore */ board!);
+      const stuck = (q: any): number => (departures(t.times, q.id).length ? wearOf(q.id, boardFor(t.times, q.id)).remains.length : 0);
+      return all.filter((q) => stuck(q) > 0).sort((a, b) => stuck(b) - stuck(a))[0] ?? null;
+    }, [x, z, wish] as const);
+    await expect.soft.poll(find, { message: `the case ${name}`, timeout: 60_000 }).toBeTruthy();
     const c = await find();
     if (!c) continue;
+    const id: string = c.id;
+    names.set(id, name);
     seen.push(c);
     console.log(name, 'film', JSON.stringify(await views(page, c, (v) => info.outputPath(`${name}-${v}.png`))));
     const deg = (Math.atan2(-c.nx, c.nz) * 180) / Math.PI;
@@ -77,7 +90,7 @@ test('the timetable at the stop and large on the screen', async ({ page }, info)
   }
   await begin(page, '&off=timetableFilm');
   for (const [i, c] of seen.entries()) {
-    const name = STOPS.find((s) => s[1] === c.id)![0];
+    const name = names.get(c.id)!;
     await go(page, c.x + c.nx * 8, c.z + c.nz * 8, 0, i ? 8000 : 12_000);
     console.log(name, 'plain', JSON.stringify(await views(page, c, (v) => info.outputPath(`${name}-${v}-plain.png`))));
   }
