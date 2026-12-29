@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { insideRing } from '../lines';
 import { lampLightMaterial } from '../dressing/materials';
+import { pavingLamps } from '../floodlights';
 import { LAYER_DETAIL } from '../look';
 import { geometryOf } from '../meshes';
 import { seedAt } from '../night/dark';
@@ -302,7 +303,11 @@ class Court extends Part {
     buildBenches(m, this.area, this.back, taken);
     const halos: number[] = [];
     buildThings(m, own, (x, z) => this.area.heightAt(x, z), this.back, halos, things);
-    this.near.push(this.add(new THREE.Mesh(m.geometry(), this.paint.body), 'cafes', 'both', LAYER_DETAIL), this.heads(halos), this.shine(own.filter((t) => t[0] === 'globe' || t[0] === 'mast').map((t) => ({ x: t[1], z: t[2] })), (x, z) => this.area.heightAt(x, z)));
+    // lamps set into the paving that light a landmark: they go into the same two meshes
+    const floods = pavingLamps().filter((l) => this.area.inside(l.x, l.z));
+    for (const l of floods) halos.push(...this.back([l.x, (this.area.heightAt(l.x, l.z) ?? l.y) + 0.12, l.z]));
+    const shining = own.filter((t) => t[0] === 'globe' || t[0] === 'mast').map((t) => ({ x: t[1], z: t[2] }));
+    this.near.push(this.add(new THREE.Mesh(m.geometry(), this.paint.body), 'cafes', 'both', LAYER_DETAIL), this.heads(halos), this.shine([...shining, ...floods], (x, z) => this.area.heightAt(x, z)));
     this.physics.addObstacles(this.group.name, [...this.cafes.flatMap((c) => furniture(c, c.items)), ...benchSolids(this.area, taken), ...thingSolids(own, (x, z) => this.area.heightAt(x, z))]);
   }
 

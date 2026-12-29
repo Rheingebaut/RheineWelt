@@ -406,6 +406,8 @@ const DEFAULTS = {
   houseFronts: PLAYER,
   /** Schloss Benrath: pale rose plaster, light stone steps and figures, stone edges at the pond and the lawns (src/world/landmark-finish.ts). */
   palaceLook: PLAYER,
+  /** Floodlit landmarks get their light from lamps that stand somewhere: brightest low down, shade above ledges, a warm patch on the ground (src/world/floodlights.ts). */
+  floodlightFromBelow: PLAYER,
   /** Finer bodies, wheels and glass for the cars of the vehicle pack (src/vehicles/bodies/). */
   ruhrsideCars: PLAYER,
   /** Cars that reach the end of an exit drive on in the town, and town cars drive up the entries (src/traffic/motorway/ramps.ts). */

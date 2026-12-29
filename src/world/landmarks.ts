@@ -11,6 +11,7 @@ import type { LandmarkEntry } from '../core/types';
 import { dataUrl } from '../core/base';
 import { measureBounds } from '../core/bounds';
 import { isOn } from '../core/switches';
+import { FLOOD_PARS, floodUniforms } from './floodlights';
 import { cutOut, finishInUse, recolour, type Finish } from './landmark-finish';
 import { LAMPS } from './light-clock';
 import { LAYER_DETAIL } from './look';
@@ -42,12 +43,14 @@ function waterMaterial(covering: number): THREE.Material {
  * Window panes: uv runs 0..1 (x 4096) across one window, vertex colour = its light at night.
  * With a first coordinate of 4 or more it is no window but a floodlit wall or a lamp (tools/bake/landmarks/city.py):
  * vertex colour = the colour by day, 4 white, 5 blue, 6 red, 7 warm light at night, |second coordinate| = its strength,
- * negative = shiny like tinted glass.
+ * negative = shiny like tinted glass. Where the region names the lamps (floodlights.ts), a wall's strength is worked out from them instead.
  */
-function glassMaterial(night: { value: number }): THREE.Material {
+function glassMaterial(night: { value: number }, name: string): THREE.Material {
+  const flood = floodUniforms(name);
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.05, vertexColors: true });
   mat.name = 'landmark-glass';
   mat.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, flood);
     s.uniforms.uNight = night;
     s.uniforms.uLampsLow = LAMPS.low;
     s.uniforms.uLampsHigh = LAMPS.high;
@@ -55,6 +58,7 @@ function glassMaterial(night: { value: number }): THREE.Material {
       .replace('#include <common>', '#include <common>\nattribute vec2 pane; varying vec2 vPane;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPane = pane / 4096.;');
     s.fragmentShader = s.fragmentShader
+      .replace('#include <clipping_planes_pars_fragment>', `#include <clipping_planes_pars_fragment>${FLOOD_PARS}`)
       .replace('#include <common>', `#include <common>
 uniform float uNight; varying vec2 vPane;
 vec3 lamp;
@@ -96,6 +100,10 @@ float paneNoise(vec3 p) {
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
+        if (litWall && vPane.y > 0. && uNight > 0. && uFloodNow.x > .5) {
+          vec3 spot = cameraPosition - vViewPosition * mat3(viewMatrix);
+          if (spot.y < uFloodNow.y) lamp *= uFloodTint * floodAt(spot, normalize(normal * mat3(viewMatrix))) / vPane.y;
+        }
         totalEmissiveRadiance += lamp * uNight * 1.5 * (litWall ? 1. : mix(.55 + .7 * smoothstep(.1, .8, vPane.y), .55, drape));`,
       )
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor = vec3(.10); material.specularColorBlended = vec3(.10);');
@@ -151,7 +159,7 @@ export class Landmark {
     private night: { value: number },
     private passages: Passages | null = null,
   ) {
-    this.glass = glassMaterial(night);
+    this.glass = glassMaterial(night, entry.name);
     this.finish = finishInUse(entry.name);
     this.group.name = `landmark ${entry.name}`;
     this.group.position.set(entry.anchor[0], entry.anchor[1], entry.anchor[2]);
