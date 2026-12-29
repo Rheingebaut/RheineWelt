@@ -73,6 +73,7 @@ import { ParkedCars, hornOfModel } from './player/parked';
 import { DRESSING } from './world/dressing/switches';
 import { Player } from './player/player';
 import { createUi } from './ui';
+import { createAvatar, fetchFigures } from './avatar';
 import { Perf, perfPanel } from './perf';
 import { ENGINE_TITLE, GAME_TITLE } from './core/title';
 import { warmExamples, warmLater } from './core/warm';
@@ -234,6 +235,7 @@ async function boot(): Promise<void> {
 
   const models = new Models();
   await models.load();
+  if (isOn('chooseFigure')) createAvatar({ events, save, models });
   if (isOn('amphibian')) await loadAmphibian();
   if (isOn('jet')) await loadJet();
   if (isOn('riverLevel')) await loadRiverLevel();
@@ -273,7 +275,7 @@ async function boot(): Promise<void> {
   const jumps = isOn('parachute') ? new Jumps({ scene, events, player, land: { physics: player.physics, groundAt: world.surfaceTop, bounds: () => world.bounds, isWater: (x, z) => SURFACE_CLASSES[world.surfaceAt(x, z)] === 'water' } }) : null;
   player.jumps = jumps;
   const game = createGame({ scene, events, world, player, save, content, models, audio: () => ({ desk: radio.desk }), weather: () => weather.getWeather() });
-  const ui = createUi({ root: uiRoot, events, save, world, intro: () => content.config.intro ?? REGION.texts.intro, street: () => game.street?.overview() ?? null, career: () => game.street?.career ?? null, calendar: () => game.calendar, cheats: () => cheats });
+  const ui = createUi({ root: uiRoot, events, save, world, intro: () => content.config.intro ?? REGION.texts.intro, street: () => game.street?.overview() ?? null, career: () => game.street?.career ?? null, calendar: () => game.calendar, cheats: () => cheats, fetchFigures: () => fetchFigures(models) });
   const stunts = createStunts({ scene, events, root: uiRoot, world, player, save, street: game.street, prompts: ui.prompts, tellMarks: game.tellMarks });
   if (stunts) game.moreMarks.push(() => stunts.marks());
   const trail = createTrail({ scene, events, root: uiRoot, world, player, save, prompts: ui.prompts, weather, anisotropy: 8, streets: { close: (id, s) => closures.close(id, s), open: (id) => closures.open(id) }, busy: () => player.frozen || game.street?.racing === true, season: () => game.calendar?.season() ?? null });
