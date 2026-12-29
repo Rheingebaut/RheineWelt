@@ -71,6 +71,7 @@ import { guardMesh, type SlideTile } from '../motorway/guard';
 import { Roadside } from '../motorway/roadside';
 import { Graffiti } from '../motorway/graffiti';
 import { Weeds } from '../motorway/weeds';
+import { Uploads } from '../uploads';
 import { atOnce, breathe, hurry, nextPicture, picture, setStreaming, SOON, sliceBefore, tidy, tidyMore, type Steps } from './pace';
 import { inStrips, writeStrips } from './strips';
 import { Waiting } from './queue';
@@ -393,6 +394,8 @@ export class TileStream {
   private askedAt = new Map<string, number>();
   private counts = { forced: 0, slowestMs: 0, startMs: 0, errors: 0 };
   private warmTarget = new THREE.WebGLRenderTarget(1, 1);
+  /** What comes in goes to the graphics card a few megabytes per picture, and is shown when all of it is there. */
+  readonly uploads: Uploads | null = null;
   private warmScene = new THREE.Scene();
   private warmCamera = new THREE.PerspectiveCamera();
   private shared: ReadonlySet<unknown> = new Set();
@@ -403,6 +406,7 @@ export class TileStream {
     this.riverGround = level.now && new RiverGround(level.now, sink, (t) => host.openings?.of(t.x0, t.z0, t.size));
     this.anisotropy = Math.min(8, host.renderer?.capabilities.getMaxAnisotropy() ?? 1);
     for (let n = 0; n < PICTURE_WORKERS; n++) this.startWorker(n);
+    if (host.renderer && isOn('uploadQueue')) this.uploads = new Uploads(host.renderer, this.warmTarget);
     this.warmScene.overrideMaterial = new THREE.MeshBasicMaterial();
     this.warmScene.matrixWorldAutoUpdate = false;
     this.warmCamera.layers.enableAll();
@@ -597,6 +601,7 @@ export class TileStream {
       this.half = q.level === 'low';
     });
     setStreaming(true);
+    if (this.uploads) this.uploads.live = true;
     this.begun = performance.now();
     this.running = true;
     this.counts.startMs = this.begun - t0;
@@ -914,6 +919,7 @@ export class TileStream {
   update(eye: THREE.Vector3): void {
     if (!this.running) return;
     picture();
+    this.uploads?.update(this.sink.anchors().every((a) => Math.hypot(a.vx, a.vz) < 3));
     this.eye.x = eye.x;
     this.eye.z = eye.z;
     const now = performance.now();
@@ -1296,7 +1302,7 @@ export class TileStream {
     await nextPicture();
     if (p.fieldMap) t.painted = p.painted!;
     const { host } = this;
-    const photo = (t.photo = await inStrips(host.renderer, p.photo!, { srgb: true, anisotropy: this.anisotropy }));
+    const photo = (t.photo = await inStrips(host.renderer, p.photo!, { srgb: true, anisotropy: this.anisotropy }, this.uploads?.room));
     if (p.surface) {
       // the grey value IS the class: nearest pixel, no smaller levels, no colour conversion
       const s = this.texture(p.surface);
@@ -1304,11 +1310,13 @@ export class TileStream {
       s.generateMipmaps = false;
       if (!this.tidy) s.format = THREE.RedFormat; // one number per pixel: a quarter of the room
       t.surface = s;
+      await this.uploads?.room(p.surface.width * p.surface.height * 4);
       host.renderer?.initTexture(s);
     }
     const farm = (p.fieldMap && this.fields?.lay(t.x0, t.z0, p.fieldMap)) || null;
     if (farm) {
       t.surface = farm.picture;
+      await this.uploads?.room(p.fieldMap!.byteLength);
       host.renderer?.initTexture(farm.picture);
       if (gap(t, this.eye.x, this.eye.z, this.size) < COLOUR_REACH) this.vegetation?.groundChanged();
     }
@@ -1337,7 +1345,7 @@ export class TileStream {
       const p = await asked;
       const made = await this.surfaceOf(t, p);
       const mesh = this.groundMesh(t, made.material);
-      await breathe();
+      await (this.uploads?.send([mesh], true) ?? breathe());
       this.host.group.add(mesh);
       t.floor = { pictures: p, mesh, ...made };
       this.tellFar();
@@ -1357,6 +1365,15 @@ export class TileStream {
     this.laid.delete(t.id);
     t.floor = null;
     this.tellFar(); // in the same picture: the whole tile shows, or the far ground again
+  }
+
+  /**
+   * Is the tile really in the picture: streets, houses and furniture, all of it on the graphics card? A light tile
+   * counts too; `isFull` asks for all details.
+   * From the picture on that shows it until the one that takes it away. For the far view and whoever stands in for a tile.
+   */
+  inPicture(id: string): boolean {
+    return this.shown.has(id);
   }
 
   /** Is there ground to drive on, whole tile or not? */
@@ -1471,6 +1488,7 @@ export class TileStream {
       await breathe();
     }
     step('bridges');
+    void this.uploads?.send([root]); // on its way while the houses are built; nothing changes these any more
     if (houses && m.houses?.tiles.includes(t.id)) {
       await this.buildHouses(t, houses, part, light);
     } else if ('buildings.glb' in t.t.files) {
@@ -1482,6 +1500,7 @@ export class TileStream {
     await breathe();
     if ((await planned) && houses) await this.cutCarports(t, houses);
     step('houses');
+    void this.uploads?.send([root]);
     const yards = this.yardsOf(light ? null : t);
     if (things.fences || yards.panels.length) {
       const layer = await drawBarriers([...(things.fences ? [things.fences] : []), yards], dataUrl('/textures/buildings'), this.anisotropy);
@@ -1514,7 +1533,7 @@ export class TileStream {
     // a carriageway is drawn a little above the ground
     if (!light) await this.dressing?.bring(t.id, this.lift);
     step('kit drawn');
-    await this.warm(root);
+    await this.warm(root, t.furniture, this.dressing?.group, this.roadside?.group, this.weeds?.group, this.graffiti?.group); // lists and signs it brought along
     await nextPicture();
     step('shown');
 
@@ -1607,9 +1626,11 @@ export class TileStream {
       full.add(pieces);
       await breathe();
       step('streets');
+      void this.uploads?.send([full]);
       if (houses && m.houses?.tiles.includes(t.id)) await this.buildHouses(t, houses, full, false);
       if ((await planned) && houses) await this.cutCarports(t, houses);
       step('houses');
+      void this.uploads?.send([full]);
       const yards = this.yardsOf(t);
       if (yards.panels.length) {
         const layer = await drawBarriers([yards], dataUrl('/textures/buildings'), this.anisotropy);
@@ -1620,7 +1641,7 @@ export class TileStream {
       step('fences');
       if (await planned) await this.dressing!.bring(t.id, this.lift);
       step('kit drawn');
-      await this.warm(full);
+      await this.warm(full, this.dressing?.group);
       step('sent');
       // nobody runs into what he does not see yet: the posts are made solid last
       if (await planned) await this.dress(t).catch((e: unknown) => console.warn(`world: no street kit in ${t.id}`, e));
@@ -1669,7 +1690,7 @@ export class TileStream {
     try {
       const p = await this.pictures(t);
       const { photo } = t;
-      await writeStrips(this.host.renderer, p.photo!, photo, () => t.photo === photo);
+      await writeStrips(this.host.renderer, p.photo!, photo, () => t.photo === photo, this.uploads?.room);
       if (t.photo !== photo) return; // dropped meanwhile
       this.fields?.show(t.x0, t.z0);
       if (gap(t, this.eye.x, this.eye.z, this.size) < COLOUR_REACH) this.vegetation?.groundChanged();
@@ -1819,7 +1840,8 @@ export class TileStream {
   }
 
   // ── to the graphics card before it is seen ─────────────────────────────────────────
-  private async warm(root: THREE.Object3D): Promise<void> {
+  private async warm(root: THREE.Object3D, ...more: (THREE.Object3D | null | undefined)[]): Promise<void> {
+    if (this.uploads) return this.uploads.send([root, ...more]);
     const r = this.host.renderer;
     if (!r) return;
     const meshes: THREE.Mesh[] = [];
@@ -1904,6 +1926,7 @@ export class TileStream {
     // a floor whose tile never got as far as a root keeps its material to itself
     if (t.floor && !root) t.floor.material.dispose();
     this.unlay(t);
+    if (furniture) this.uploads?.forget(furniture);
     root?.removeFromParent();
     furniture?.removeFromParent();
     const { photo, surface } = t;
@@ -1921,6 +1944,7 @@ export class TileStream {
 
   /** Frees the shapes below `root` and answers with the materials made for this tile alone. */
   private async scrap(root: THREE.Object3D): Promise<Set<THREE.Material>> {
+    this.uploads?.forget(root); // given up or changed over: what still waits does not go up any more
     const materials = new Set<THREE.Material>();
     const meshes: THREE.Mesh[] = [];
     root.traverse((o) => void ((o as THREE.Mesh).isMesh && meshes.push(o as THREE.Mesh)));

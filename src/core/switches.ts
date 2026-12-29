@@ -41,6 +41,8 @@ const DEFAULTS = {
   quickStart: PLAYER,
   /** A tile that comes while playing shows its ground with the photo of the streets and is solid before streets and houses are built. */
   groundFirst: PLAYER,
+  /** What comes into the world while playing goes to the graphics card a few megabytes per picture and shows when all of it is there (src/world/uploads/). */
+  uploadQueue: PLAYER,
   /** Tiles come in light at speed and far away (baked streets, simple houses) and get their details when he is slow and near (src/world/tiles/level.ts). */
   lightTiles: PLAYER,
   /** Faster than 90 km/h the tiles on the way along the road come first, those left behind are given up (src/world/tiles/rules.ts, `COURSE`). */
