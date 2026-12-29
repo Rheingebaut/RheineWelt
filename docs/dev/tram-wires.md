@@ -35,7 +35,8 @@ Masts are copies in the lists of the street kit: its material, its near and far 
 
 ## Watch out
 
-- Check against what is **drawn**. A test that shared the plan's own guess of how deep a bridge is found nothing wrong, while in seven tiles with low bridges 3 % of the contact wire lay above a drawn girder.
+- Check against what is **drawn**, and in the test against every kind of surface, not through the filter of the plan. A test that shared the plan's own guess of how deep a bridge is found nothing wrong, while in seven tiles with low bridges 3 % of the contact wire lay above a drawn girder; and some decks are drawn as ballast or paving alone, without an underside.
+- A wire that slopes begins to at a support. Corners put in for the slope alone left the last arm before a bridge holding nothing.
 - Heights in the data are of the ground. On a bridge ask the deck, and ask whether what lies across the track is on the same level.
 - A tram's collector is higher than some low bridges in the data: there the wire ducks and the tram does not.
 - A mast belongs to the tile of its **track**, not of its foot: `tile-plan.ts` lets it through by its model. Otherwise a mast just over the border would stand in no tile.

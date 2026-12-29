@@ -8,7 +8,7 @@ import type { CarCatalogue, StreetCatalogue } from '../../src/world/dressing/cat
 import { shelterOutlines } from '../../src/world/dressing/place-kit';
 import { Site, readDecks, type SiteTile } from '../../src/world/dressing/site';
 import { Surface, SurfaceMap } from '../../src/world/dressing/surface-map';
-import { TilePlanner, type Crossings, type TileFiles, type TilePart } from '../../src/world/dressing/tile-plan';
+import { TilePlanner, hasTunnel, type Crossings, type TileFiles, type TilePart } from '../../src/world/dressing/tile-plan';
 import { parseShrubs, parseTrees } from '../../src/world/layers';
 import { Beams, beamsIn } from '../../src/world/tram-wires/beams';
 import { CONTACT, planTramWires, together } from '../../src/world/tram-wires/plan';
@@ -99,8 +99,16 @@ describe('an overhead line on open ground', () => {
     for (let i = 0; i < w.wires.length; i += 7) if (w.wires[i + 6] === 0.006 && Math.max(w.wires[i + 1]!, w.wires[i + 4]!) > 45.5) carrying.push([...w.wires.slice(i, i + 6)]);
     for (const side of [carrying.filter((c) => c[0]! < 250), carrying.filter((c) => c[0]! > 250)]) {
       const last = side.flatMap((c) => [c.slice(0, 3), c.slice(3, 6)]).sort((a, b) => Math.abs(a[0]! - 250) - Math.abs(b[0]! - 250))[0]!;
-      expect(last[1]).toBeCloseTo(45.43, 2);
+      expect(last[1]).toBeCloseTo(44.65, 2);
     }
+    // and at every support it is where the arm holds it: at the top of the dropper there
+    const corners = new Set(carrying.flatMap((c) => [c.slice(0, 3), c.slice(3, 6)]).map((c) => c.map((v) => v.toFixed(2)).join(' ')));
+    let held = 0;
+    for (let i = 0; i < w.wires.length; i += 7) if (w.wires[i + 6] === 0.003 && Math.abs(w.wires[i + 4]! - w.wires[i + 1]! - 1.2) < 1e-6) {
+      held++;
+      expect(corners).toContain([3, 4, 5].map((c) => w.wires[i + c]!.toFixed(2)).join(' '));
+    }
+    expect(held).toBeGreaterThan(10);
   });
   it('reaches farther across a wide street than elsewhere', () => {
     const lanes = (z: number): SiteTile['roads'][number] => ({ id: `r${z}`, class: 'primary', width: 16, line: [0, z, 500, z] }) as SiteTile['roads'][number];
@@ -168,7 +176,10 @@ describe.skipIf(!full)('the overhead line of real tiles', () => {
     const s = new SurfaceMap(m.bounds);
     for (const g of streets) s.add(g);
     surfaces.set(t.id, s);
-    return { layer: layer(t), heights: file(`tiles/${t.id}/height.bin`), solid: roads ? file(`roads/${t.id}/collision.bin`) : null, edges: roads ? json<StreetEdges>(`roads/${t.id}/edges.json`) : null, streets };
+    const map = layer(t);
+    // over a road tunnel the street lies on a lid, as in the game's worker
+    const lids = hasTunnel(map) && existsSync(join(dir, `tiles/${t.id}/buildings_col.bin`)) ? file(`tiles/${t.id}/buildings_col.bin`) : null;
+    return { layer: map, lids, heights: file(`tiles/${t.id}/height.bin`), solid: roads ? file(`roads/${t.id}/collision.bin`) : null, edges: roads ? json<StreetEdges>(`roads/${t.id}/edges.json`) : null, streets };
   }, Promise.resolve(crossings), Promise.resolve({ keepFree: [], kit: withTramMasts(book<StreetCatalogue>('street/street.json'), true), cars: book<CarCatalogue>('vehicles/parked.json'), signs: null, on: { plots: true, wear: true, parked: true, tracks: true, tramWires: true } }));
 
   it('meets at the border, and stands and hangs clear', async () => {
@@ -184,7 +195,7 @@ describe.skipIf(!full)('the overhead line of real tiles', () => {
     const all = [...layers.values()];
     const s = new Site(all, [], new SurfaceMap(m.bounds), () => 0, [], new Set(shelterOutlines(all).values()), crossings ? readDecks(crossings, all.flatMap((t) => t.roads)) : []);
     const tracks = new Tracks(all.flatMap((t) => runsOf(t.id, t.rails ?? [])));
-    const beams = new Beams([...layers.keys()].map((id) => `bridges/${id}/bridges.glb`).filter((p) => existsSync(join(dir, p))).map((p) => beamsIn([file(p)])));
+    const beams = new Beams([...layers.keys()].map((id) => `bridges/${id}/bridges.glb`).filter((p) => existsSync(join(dir, p))).map((p) => beamsIn([file(p)], /./))); // every kind, whatever the plan takes for a bridge
     const surface = (x: number, z: number): Surface => surfaces.get(`${Math.floor(x / 500)}_${Math.floor(z / 500)}`)?.at(x, z) ?? Surface.none;
     const wrong: string[] = [];
     const masts = [...parts.values()].flatMap((p) => p.objects.filter((o) => isMast(o.model)));

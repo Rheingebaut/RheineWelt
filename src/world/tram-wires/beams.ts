@@ -3,20 +3,20 @@
 import { eachRoadTriangle } from '../dressing/surface-map';
 import { Squares } from '../lines';
 
-/** What carries a bridge, by the kinds of `bridges.glb`; rails, railings and paving lie on top of it. */
-const CARRIES = /^(soffit|concrete|concrete_light|fascia_blue|steel_red|steel_dark)$/;
+/** What a bridge is made of, by the kinds of `bridges.glb`. Its roads and its ballast too: some decks are drawn without an underside. Not the rails, sleepers and railings on top. */
+const CARRIES = /^(soffit|concrete|concrete_light|fascia_blue|steel_red|steel_dark|ballast|(road|pave|path|drive|verge|bank|gutter)_.*)$/;
 /** x, z of three corners and their heights, one after the other. */
 const EACH = 9;
 /** Walls and columns stand: seen from below they have no width, square metres. */
 const STANDS = 1e-4;
 
-/** The lying surfaces of the bridges in a tile's street files. */
-export function beamsIn(files: readonly ArrayBuffer[]): Float32Array {
+/** The lying surfaces in the files of a tile's bridges. */
+export function beamsIn(files: readonly ArrayBuffer[], kinds = CARRIES): Float32Array {
   const out: number[] = [];
   for (const f of files) eachRoadTriangle(f, (_, t, h) => {
     const wide = (t[2]! - t[0]!) * (t[5]! - t[1]!) - (t[4]! - t[0]!) * (t[3]! - t[1]!);
     if (Math.abs(wide) > STANDS) out.push(...t, ...h);
-  }, CARRIES);
+  }, kinds);
   return Float32Array.from(out);
 }
 
