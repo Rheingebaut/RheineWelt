@@ -167,6 +167,8 @@ const DEFAULTS = {
   boulevard: PLAYER, // not approved yet
   /** House fronts designed one by one for a street: storeys, windows, ground floors, lettering (src/world/street-fronts/). */
   streetFronts: PLAYER,
+  /** Single houses with a model of their own in place of the baked one, with their front garden (src/world/house-models/). */
+  houseModels: PLAYER,
   /** The children's cartwheel contest on the quay in June (src/game/events/cartwheel/); needs `riverside`. */
   cartwheel: PLAYER, // not approved yet
   /** The fish market below the concert hall on eight Sundays a year (src/game/events/fishmarket/). */
