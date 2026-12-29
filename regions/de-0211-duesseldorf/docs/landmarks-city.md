@@ -50,6 +50,8 @@ Photos lie in `game-data/reference-photos/landmarks/<name>/` (reference only, ne
 3. `tools/bake/landmarks/preview.py`: pictures without a browser, also at night, from a list of views.
 4. `facade_gen.py --state-tile E_N --landmarks <bridges> <folders>`: house fronts of the square without the replaced buildings.
 5. `tools/bake/landmarks/into_world.py`: writes only the changed files of a finished world into a new folder with FILES.txt.
+   If a way ran through one of the replaced houses, `linings.py --world W --add ADDITION --raw RAW --landmarks <models>/<name>` then takes the
+   old passage (the cut and its concrete lining, drawn and solid) out of the same addition; else it stands inside the model's own passage.
 6. `tools/shots/landmarks.mjs`: pictures from the game at road spots, by day and by night.
 7. `tools/bake/landmarks/roofs.py`: makes the solid shape fit the drawn one from above (a helicopter stands on the roofs, 0.3 m), after
    every new model: `--out` writes the new collision.bin, `--lay` changes only the faces that differ in the tiles of a finished world, so it
