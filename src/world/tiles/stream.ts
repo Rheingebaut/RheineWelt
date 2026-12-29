@@ -1367,7 +1367,7 @@ export class TileStream {
     // a carriageway is drawn a little above the ground
     await this.dressing?.bring(t.id, (x, z) => (streets?.covers(x, z) && host.raised.topAt(x, z) === null ? 0.025 : 0));
     step('kit drawn');
-    await this.warm(root, t.furniture);
+    await this.warm(root, t.furniture, this.dressing?.group, this.roadside?.group, this.weeds?.group, this.graffiti?.group); // lists and signs it brought along
     await nextPicture();
     step('shown');
 
@@ -1532,8 +1532,8 @@ export class TileStream {
   }
 
   // ── to the graphics card before it is seen ─────────────────────────────────────────
-  private async warm(root: THREE.Object3D, more: THREE.Object3D | null = null): Promise<void> {
-    if (this.uploads) return this.uploads.send([root, more]);
+  private async warm(root: THREE.Object3D, ...more: (THREE.Object3D | null | undefined)[]): Promise<void> {
+    if (this.uploads) return this.uploads.send([root, ...more]);
     const r = this.host.renderer;
     if (!r) return;
     const meshes: THREE.Mesh[] = [];

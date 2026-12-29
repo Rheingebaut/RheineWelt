@@ -11,9 +11,9 @@ interface Item {
   bytes: number;
   /** Goes ahead of all that does not press. */
   first?: boolean;
-  /** A shape with the buffers of its copies, a picture, or room that somebody uses himself. */
+  /** A shape with the buffers of its copies; otherwise what `write` does, or nothing but room that somebody uses himself. */
   shape?: THREE.Mesh;
-  picture?: THREE.Texture;
+  write?: () => void;
   done?: () => void;
 }
 
@@ -27,6 +27,9 @@ export function weight(t: THREE.Texture): number {
   return t.generateMipmaps ? (plain * 4) / 3 : plain;
 }
 
+/** A picture that weighs more goes in strips of about this many bytes. */
+const STRIP = 1.5e6;
+
 export class Uploads {
   /** Off while the progress bar is up: everything goes at once. */
   live = false;
@@ -35,6 +38,7 @@ export class Uploads {
   private known = new WeakSet<object>();
   private asked = new Set<THREE.Texture>();
   private at = 0;
+  private strip = new THREE.Vector2();
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera();
   private standIns: THREE.Mesh[] = [];
@@ -49,6 +53,7 @@ export class Uploads {
   /** Everything below these onto the card, `first` ahead of what waits already. They stay as they are, hidden or not. */
   send(roots: readonly (THREE.Object3D | null | undefined)[], first = false): Promise<void> {
     const items: Item[] = [];
+    const cut: Promise<void>[] = [];
     const shapes = new Set<THREE.BufferGeometry>();
     const seen = new Set<unknown>();
     for (const root of roots) {
@@ -58,7 +63,8 @@ export class Uploads {
         for (const picture of picturesOf(m, this.renderer.properties, seen)) {
           if ((picture.image as { complete?: boolean }).complete === false || this.asked.has(picture)) continue;
           this.asked.add(picture);
-          items.push({ bytes: weight(picture), picture });
+          if (this.live && this.divides(picture)) cut.push(this.cut(picture, first));
+          else items.push({ bytes: weight(picture), write: () => this.whole(picture) });
         }
         if (shapes.has(m.geometry) && !(m as THREE.InstancedMesh).isInstancedMesh) return;
         shapes.add(m.geometry);
@@ -70,7 +76,63 @@ export class Uploads {
         if (bytes) items.push({ bytes, shape: m });
       });
     }
-    return this.enter(items, first);
+    const all = this.enter(items, first);
+    return cut.length ? Promise.all([all, ...cut]).then(() => undefined) : all;
+  }
+
+  /** Can it go in strips, and is it large enough to need that? */
+  private divides(t: THREE.Texture): boolean {
+    const i = t.image as unknown;
+    const drawable = (typeof ImageBitmap !== 'undefined' && i instanceof ImageBitmap) || (typeof HTMLImageElement !== 'undefined' && i instanceof HTMLImageElement) || (typeof HTMLCanvasElement !== 'undefined' && i instanceof HTMLCanvasElement);
+    const { width, height } = i as { width: number; height: number };
+    return drawable && !t.mipmaps?.length && t.format === THREE.RGBAFormat && t.type === THREE.UnsignedByteType && width * height * 4 > 2 * STRIP && Math.max(width, height) <= this.renderer.capabilities.maxTextureSize;
+  }
+
+  /** A large picture: its room on the card first, then strip after strip, the smaller sizes with the last. */
+  private async cut(t: THREE.Texture, first: boolean): Promise<void> {
+    const i = t.image as ImageBitmap;
+    const { width, height } = i;
+    const rows = Math.max(1, Math.floor(STRIP / (width * 4)));
+    // a bitmap is not turned on its way to the card, so it is turned here
+    const turned = t.flipY && !(i instanceof ImageBitmap);
+    const strips: { y: number; bitmap: ImageBitmap }[] = [];
+    let gone = false;
+    const lost = (): void => void (gone = true);
+    t.addEventListener('dispose', lost);
+    try {
+      for (let y = 0; y < height; y += rows) {
+        const n = Math.min(rows, height - y);
+        strips.push({ y, bitmap: await createImageBitmap(i, 0, turned ? height - y - n : y, width, n, { imageOrientation: turned ? 'flipY' : 'none', premultiplyAlpha: !(i instanceof ImageBitmap) && t.premultiplyAlpha ? 'premultiply' : 'none', colorSpaceConversion: 'none' }) });
+      }
+      const there = (this.renderer.properties.get(t) as { __version?: number }).__version === t.version;
+      if (gone || there) return; // somebody drew it meanwhile
+      await this.enter(strips.map(({ y, bitmap }, k): Item => ({
+        bytes: width * bitmap.height * 4 * (k === strips.length - 1 && t.generateMipmaps ? 4 / 3 : 1),
+        write: () => {
+          if (gone) return;
+          if (k === 0) {
+            t.source.dataReady = false; // only its room
+            this.renderer.initTexture(t);
+            t.source.dataReady = true;
+          }
+          const own = t.mipmapsAutoUpdate;
+          t.mipmapsAutoUpdate = own && k === strips.length - 1;
+          this.renderer.copyTextureToTexture(new THREE.Texture(bitmap), t, null, this.strip.set(0, y));
+          t.mipmapsAutoUpdate = own;
+        },
+      })), first);
+    } catch (e) {
+      console.warn('uploads: a picture did not go in strips', e); // it goes whole when it is drawn
+    } finally {
+      t.removeEventListener('dispose', lost);
+      this.asked.delete(t);
+      for (const s of strips) s.bitmap.close();
+    }
+  }
+
+  private whole(t: THREE.Texture): void {
+    this.asked.delete(t);
+    this.renderer.initTexture(t);
   }
 
   /** Waits for a picture with room for so many bytes that the caller uploads himself, at once. Ahead of the shapes: ground to drive on waits for it. */
@@ -107,11 +169,9 @@ export class Uploads {
   }
 
   private go(items: readonly Item[]): void {
-    for (const { picture } of items) {
-      if (!picture) continue;
-      this.asked.delete(picture);
+    for (const { write } of items) {
       try {
-        this.renderer.initTexture(picture);
+        write?.();
       } catch (e) {
         console.warn('uploads: a picture did not go to the graphics card', e);
       }
