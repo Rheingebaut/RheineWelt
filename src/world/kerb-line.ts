@@ -234,12 +234,12 @@ export class EvenKerbs {
     const at = lengths(made.line);
     const cuts = [0, ...made.drops.slice(why).map((d) => d[0]), at[at.length - 1]!];
     const drops = made.drops.slice(0, why);
+    const [xs, zs] = [made.line.filter((_, q) => q % 2 === 0), made.line.filter((_, q) => q % 2 === 1)];
     let done = 0;
     return chain.map((k, i) => {
       const [a, b] = [cuts[i]!, cuts[i + 1]!];
       const s = [a, ...at.filter((v) => v > a + 0.02 && v < b - 0.02), b];
-      const pick = (n: number): number[] => s.map((v) => between(at, made.line.filter((_, q) => q % 2 === n), v));
-      const [X, Z] = [pick(0), pick(1)];
+      const [X, Z] = [s.map((v) => between(at, xs, v)), s.map((v) => between(at, zs, v))];
       const own = drops.slice(done, (done += k.drops.length));
       return { ...k, line: s.flatMap((_, q) => [X[q]!, Z[q]!]), top: s.map((v) => between(at, made.top, v)), depth: s.map((v) => between(at, made.depth, v)), drops: own.map(([p, q, w]): KerbLine['drops'][number] => [p - a, q - a, w]) };
     });
