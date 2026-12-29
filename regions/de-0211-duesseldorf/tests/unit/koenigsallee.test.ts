@@ -3,7 +3,7 @@ import { Form } from '../../../../src/world/boulevard/form';
 import { buildArcades } from '../../../../src/world/koenigsallee/arcades';
 import { buildFootbridge, buildRoadBridge } from '../../../../src/world/koenigsallee/bridges';
 import { pave } from '../../../../src/world/koenigsallee/ground';
-import { crest, edge, FOOT, inAvenue, paved, pieces, plainGone, ROAD, slabs, STREET } from '../../../../src/world/koenigsallee/plan';
+import { crest, edge, FOOT, inAvenue, paved, pieces, plainGone, promenade, ROAD, slabs, STREET } from '../../../../src/world/koenigsallee/plan';
 import { buildBanks } from '../../../../src/world/koenigsallee/street';
 import { floors } from '../../../../src/world/koenigsallee/tile';
 import { ARCADE_FRONTS, ARCADES, hiddenByArcades } from '../../../../src/world/koenigsallee/walls';
@@ -31,6 +31,15 @@ describe('the moat', () => {
     expect(paved(edge('east', -7900) + 1, -7900)).toBe(false);
     expect(paved(-6104, -7900)).toBe(false);
     expect(paved(-6119, -7625)).toBe(true);
+  });
+  it('has a promenade in pieces that do not overlap, off the roads of both bridges', () => {
+    const inside = (x: number, z: number): number => promenade().filter((o) => {
+      const turns = o.map(([ax, az], i) => { const [bx, bz] = o[(i + 1) % 4]!; return (bx - ax) * (z - az) - (bz - az) * (x - ax); });
+      return turns.every((v) => v > 0) || turns.every((v) => v < 0);
+    }).length;
+    for (let z = -8200.3; z < -7650; z += 7) for (const side of ['east', 'west'] as const) expect(inside(crest(side, z) + (side === 'east' ? 2 : -2), z)).toBeLessThan(2);
+    expect(inside(crest('east', -7880.3) + 2, -7880.3)).toBe(1);
+    expect(inside(crest('east', ROAD.middle[1]) + 2, ROAD.middle[1])).toBe(0);
   });
   it('knows which trees are between its house fronts', () => {
     expect(inAvenue(-6080, -8050)).toBe(true);

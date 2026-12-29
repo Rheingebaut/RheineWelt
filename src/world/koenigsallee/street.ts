@@ -7,7 +7,9 @@ import { crest, edge, pieces, STREET, type Side, type XZ } from './plan';
 
 export type HeightAt = (x: number, z: number) => number;
 
-const STONE = paint('limestone', '#b3a88e');
+const STONE = paint('limestone', '#aca595');
+/** Short grass behind the kerb, as far as the bank. */
+const GREEN = paint('plain', '#59652f');
 const PIPE = paint('plain', '#76877c');
 /** Metres between two posts, and between two points of the kerb. */
 const POST = 2.4;
@@ -20,8 +22,8 @@ function along(from: number, to: number, step: number): number[] {
   return Array.from({ length: n + 1 }, (_, i) => from + ((to - from) * i) / n);
 }
 
-/** A kerb along points whose land lies on their right; `y` = the water. */
-function kerb(f: Form, line: readonly XZ[], y: (p: XZ) => number): void {
+/** A kerb along points whose land lies on their right; `y` = the water, `over` = metres from the line out into the water. */
+function kerb(f: Form, line: readonly XZ[], y: (p: XZ) => number, over = 0.95): void {
   const at = line.map((p, i) => {
     const [a, b] = [line[Math.max(0, i - 1)]!, line[Math.min(line.length - 1, i + 1)]!];
     const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -34,8 +36,8 @@ function kerb(f: Form, line: readonly XZ[], y: (p: XZ) => number): void {
     const v = (o: typeof a, out: number, up: number): V => [o.p[0] + o.n[0] * out, o.y + up, o.p[1] + o.n[1] * out];
     const next = long + Math.hypot(b.p[0] - a.p[0], b.p[1] - a.p[1]);
     // face, bevel, top
-    for (const [o0, u0, o1, u1] of [[-0.12, -0.5, -0.12, 0.2], [-0.12, 0.2, -0.04, 0.27], [-0.04, 0.27, 0.42, 0.29]] as const) {
-      f.quad(v(a, o0, u0), v(b, o0, u0), v(b, o1, u1), v(a, o1, u1), STONE, 0, [long / 2.4, u0 + o0, next / 2.4, u1 + o1]);
+    for (const [o0, u0, o1, u1] of [[-over, -0.6, -over, 0.2], [-over, 0.2, 0.07 - over, 0.27], [0.07 - over, 0.27, 0.53 - over, 0.29], [0.53 - over, 0.28, 0.6, 0.3]] as const) {
+      f.quad(v(a, o0, u0), v(b, o0, u0), v(b, o1, u1), v(a, o1, u1), o1 === 0.6 ? GREEN : STONE, 0, [long / 2.4, u0 + o0, next / 2.4, u1 + o1]);
     }
     long = next;
   }
@@ -49,7 +51,7 @@ export function buildBanks(f: Form, z0: number, z1: number, ground: HeightAt): B
     for (const [from, to] of pieces(side)) {
       if (from < z0 || from >= z1) continue;
       const line = along(from, to, STEP).map((z): XZ => [edge(side, z), z]);
-      kerb(f, side === 'east' ? line.reverse() : line, (p) => water(p[0], p[1], side));
+      kerb(f, side === 'east' ? line.reverse() : line, (p) => water(p[0], p[1], side), side === 'east' ? 0.5 : 0.95);
       let last: V | null = null;
       for (const z of along(from, to, POST)) {
         const x = crest(side, z);

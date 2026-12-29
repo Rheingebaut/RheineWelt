@@ -55,7 +55,7 @@ export function insidePlaza(x: number, z: number): boolean {
 }
 
 /** Metres from the crest to the far kerb of the parked cars. */
-const WIDE: Record<Side, number> = { east: 15.5, west: 17 };
+const WIDE: Record<Side, number> = { east: 15.5, west: 12.5 };
 /** Is the ground paved there, if the picture from the air has it as grown? */
 export function paved(x: number, z: number): boolean {
   if (z < -8229 || z > -7616) return false;
@@ -64,6 +64,24 @@ export function paved(x: number, z: number): boolean {
   // at the southern end the bank goes round the water
   if (z > -7646) return e > 4 && e < WIDE.east;
   return (e > 0 && e < WIDE.east) || (w > 0 && w < WIDE.west);
+}
+
+/** The promenade on the street's own meshes, which lie over the ground plan: four-sided pieces, their first side along the crest. */
+export function promenade(): XZ[][] {
+  // the pavement before the square at the southern end
+  const out: XZ[][] = [[[-6131, -7623], [-6107, -7622], [-6107, -7614.6], [-6131, -7615.7]]];
+  for (const side of ['east', 'west'] as const) {
+    const s = side === 'east' ? 1 : -1;
+    const heights = [-8226, ...STREET[side].map((p) => p[1]).filter((z) => z > -8226 && z < -7646), ...STREET.breaks[side].flat().filter((z) => z > -8226), -7634].sort((a, b) => a - b);
+    for (let i = 0; i + 1 < heights.length; i++) {
+      const [a, b] = [heights[i]!, heights[i + 1]!];
+      const mid = (a + b) / 2;
+      if (b - a < 0.5 || Math.abs(mid - ROAD.middle[1]) < 19 || (mid > -8134 && mid < -8109)) continue;
+      const at = (z: number, d: number): XZ => [crest(side, z) + s * d, z];
+      out.push([at(a, -0.2), at(b, -0.2), at(b, WIDE[side]), at(a, WIDE[side])]);
+    }
+  }
+  return out;
 }
 
 /** Does it belong to the avenue between its house fronts? */
@@ -112,6 +130,8 @@ export function clear(): XZ[][] {
   return [
     FOOT.ring(-FOOT.long / 2 - 4.5, FOOT.long / 2 + 8, -foot.half - 0.2, foot.half + 0.2),
     ROAD.ring(-ROAD.long / 2 - 1, ROAD.long / 2 + 1, road.seam, road.south + 0.3),
+    // plain lining of the way through the arcades, as far as arcades.ts lines it
+    [[-5997, -8249], [-5973, -8242], [-5973, -8231], [-5997, -8240.5]],
   ];
 }
 /** Kinds of the bridge files that are not drawn under the road bridge: its plain concrete and its thin railing. */

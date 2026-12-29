@@ -3,7 +3,7 @@ import { isOn } from '../../core/switches';
 import { join } from '../riverside/bank';
 import type { NearFiles } from '../tiles/near';
 import type { Triangles } from '../tiles/solids';
-import { crest, inAvenue, plainGone, slabs, TILES } from './plan';
+import { crest, inAvenue, plainGone, promenade, slabs, TILES } from './plan';
 
 const mine = (tile: string): boolean => isOn('koenigsallee') && TILES.includes(tile);
 
@@ -24,6 +24,9 @@ function alongCrest(line: readonly number[]): boolean {
   }
   return true;
 }
+
+/** Where the verges and pavements of a tile's streets become one paved promenade. */
+export const promenadeIn = (tile: string): (readonly (readonly [number, number])[])[] => (mine(tile) ? promenade() : []);
 
 /** The floors of the bridges as solid ground one can also be asked about. */
 export function floors(): Triangles {

@@ -8,9 +8,9 @@ import { paint } from '../boulevard/look';
 import type { Paint, V } from '../riverside/shape';
 import { FOOT, ROAD, STREET, type Line } from './plan';
 
-const STONE = paint('limestone', '#b9ab8c');
-const DARK = paint('limestone', '#8b8068');
-const CAP = paint('stucco', '#c0b294');
+const STONE = paint('limestone', '#b0a998');
+const DARK = paint('limestone', '#827c6e');
+const CAP = paint('stucco', '#b5ad9c');
 const PAVING = paint('granite', '#b5aca0');
 const IRON = paint('plain', '#24292b');
 const STEEL = paint('plain', '#33393c');
