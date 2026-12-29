@@ -177,7 +177,10 @@ const stop = await serve();
 const browser = await launch();
 const page = await browser.newPage({ viewport: { width: 1512, height: 895 } });
 const notes = new Map();
-const note = (t) => notes.set(t, (notes.get(t) ?? 0) + 1);
+let during = 'start';
+const firstIn = {}; // the leg in which a message came first
+const note = (t) => (firstIn[t] ??= during, notes.set(t, (notes.get(t) ?? 0) + 1));
+const shot = (what) => process.env.SHOTS && page.screenshot({ path: `${process.env.SHOTS}/passed-${name}-${what}.png` });
 page.on('pageerror', (e) => note(`page error: ${e.message}`));
 page.on('console', (m) => ['error', 'warning'].includes(m.type()) && note(`${m.type()}: ${m.text().slice(0, 200)}`));
 const files = [];
@@ -217,6 +220,7 @@ const memory = () => page.evaluate(async () => {
 });
 let aloft = false;
 for (const leg of legs) {
+  during = leg;
   if (leg === 'jump') {
     // away in the middle of building: over an unloaded place, then somewhere else
     const from = await page.evaluate(() => performance.now());
@@ -269,9 +273,17 @@ for (const leg of legs) {
   const t0 = Date.now();
   await cdp.send('Profiler.start');
   const r = await go(page, plan);
+  if (leg === 'fly') await shot('fly');
   const { profile } = await cdp.send('Profiler.stop');
   out.legs[leg] = await sum(r, beside(profile, r), t0);
   console.log(leg, JSON.stringify(out.legs[leg]));
+  if (leg === 'ride' && process.env.SHOTS) {
+    // slow again: the light tiles near him get their details
+    await page.evaluate(() => window.__game.player.car.body.setLinvel({ x: 0, y: 0, z: 0 }, true));
+    await page.waitForTimeout(20_000);
+    out.slowed = await page.evaluate(() => { const s = window.__game.world.stream.stats(); return { loaded: s.loaded.length, light: s.light.length }; });
+    await shot('slowed');
+  }
 }
 
 /** The leg in numbers. "Never shown": not in the picture, whole or its ground, at any time from its start until now. */
@@ -311,7 +323,7 @@ async function sum(r, script, t0) {
     tiles: {
       read: of('read').length, readTwice: again('read'), readFailed: of('read failed').length,
       groundBegun: of('lay').length, groundLaid: of('laid').length, groundEnded: of('lay ended').length,
-      built: of('build').length, cameIn: of('in').length, cameInBehindHim: late, givenUp: of('build ended').length, mostTriesOfOne: again('build'), mostLaysOfOne: again('lay'), raised: `${of('raised').length} of ${of('raise').length}`,
+      built: of('build').length, cameIn: of('in').length, cameInBehindHim: late, givenUp: of('build ended').length, mostGivenUpOfOne: again('build ended'), mostTriesOfOne: again('build'), mostLaysOfOne: again('lay'), raised: `${of('raised').length} of ${of('raise').length}`,
     },
     buildSeconds: split([...of('in'), ...of('build ended')], (e) => e.id, (e) => e.ms / 1000),
     workerSeconds: byKind, allWorkers: split(mine, (j) => j.id, (j) => j.ms / 1000),
@@ -324,6 +336,7 @@ async function sum(r, script, t0) {
   };
 }
 
+during = 'end';
 // home again and quiet: what is left over is lost
 await page.evaluate(() => window.__game.teleport(750, -4750, 0));
 await page.waitForTimeout(3000);
@@ -332,6 +345,7 @@ await page.waitForTimeout(2000);
 out.end = await memory();
 if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/passed-${name}.png` });
 out.notes = Object.fromEntries(notes);
+out.firstIn = firstIn;
 writeFileSync(outFile(`passed-${name}.json`), JSON.stringify(out, null, 1));
 console.log(JSON.stringify({ end: out.end, notes: out.notes }));
 await browser.close();
