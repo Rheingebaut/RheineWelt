@@ -1,6 +1,7 @@
 // The underground (switch `underground`): stations to walk into, and the tubes between them with their mouths. A station is built
 // when the player comes near; it is only drawn for whom it can be seen: from below, or from the street near its stairs.
 import * as THREE from 'three';
+import { isOn } from '../../core/switches';
 import type { Vec3 } from '../../core/types';
 import type { Departure } from '../../traffic/rails/departures';
 import type { Physics } from '../../player/physics';
@@ -17,7 +18,7 @@ import { buildBoards, buildCollars, buildLifts, buildMouth, buildStation, buildS
 import { undergroundMaterial } from './look';
 import type { Lifts } from './lifts';
 import { carvesOf } from './doors';
-import { EDGE, floorsOf, liftBoxes, localOf, middle, STATIONS, wallsOf, worldOf, type Station } from './plan';
+import { carStops, EDGE, floorsOf, liftBoxes, localOf, middle, PITS, places, STATIONS, wallsOf, worldOf, type Station } from './plan';
 import { SIZES, standing } from './style';
 import { chunks, cutOf, frames, solidOf, SQUARE, TUBES, type Chunk } from './tubes';
 
@@ -41,6 +42,9 @@ const BELOW = 1.5;
 const pairs = (v: readonly number[]): [number, number][] => Array.from({ length: v.length / 2 }, (_, i) => [v[i * 2]!, v[i * 2 + 1]!]);
 const floorOf = (c: Chunk): Solid => solidOf(c.panels.filter((p) => p.part === 'floor').map((p) => p.p));
 
+/** One name can have several stairs of its own. */
+const idOf = (s: Station & { id?: string }): string => `under ${s.name}${s.id ? ` ${s.id}` : ''}`;
+
 /** The middle line of an opening, the long way, and its width. */
 function lineOf(h: readonly number[]): { a: [number, number]; b: [number, number]; w: number } {
   const p = pairs(h);
@@ -52,19 +56,20 @@ function lineOf(h: readonly number[]): { a: [number, number]; b: [number, number
 /** Everything that is open in the ground for the underground, added to what is open already; and all its floors. */
 export function dig(into: Openings | null): Openings {
   const o = into ?? new Openings([]);
-  o.add([...STATIONS.flatMap((s) => s.holes.map(pairs)), ...TUBES.mouths.map((m) => pairs(cutOf(m)))] as Outline[], [...STATIONS.flatMap((s) => s.gone), ...TUBES.gone], carvesOf(), STATIONS.flatMap((s) => (s.clear ?? []).map(pairs)));
+  if (isOn('stairHeads')) o.pits = PITS;
+  o.add([...places().flatMap((s) => s.holes.map(pairs)), ...TUBES.mouths.map((m) => pairs(cutOf(m)))] as Outline[], [...places().flatMap((s) => s.gone), ...TUBES.gone], carvesOf(), STATIONS.flatMap((s) => (s.clear ?? []).map(pairs)));
   // the map has a tree here and there where a stair goes down
-  for (const h of STATIONS.flatMap((s) => s.holes)) {
+  for (const h of places().flatMap((s) => s.holes)) {
     const { a, b, w } = lineOf(h);
     clearStrip([a, b], w / 2 + 0.4);
   }
-  for (const s of STATIONS) o.floors.add(floorsOf(s), `under ${s.name}`);
+  for (const s of places()) o.floors.add(floorsOf(s), idOf(s));
   for (const c of chunks().values()) o.floors.add(floorOf(c), `tube ${c.id}`);
   return o;
 }
 
 /** The street kit keeps off the stairs, their parapets and their signs. */
-export const keepFree = (): { ax: number; az: number; bx: number; bz: number; r: number }[] => STATIONS.flatMap((s) => [
+export const keepFree = (): { ax: number; az: number; bx: number; bz: number; r: number }[] => places().flatMap((s) => [
   ...s.holes.map((h) => {
     const { a, b, w } = lineOf(h);
     const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
@@ -109,7 +114,7 @@ interface Piece {
 
 export class Underground {
   readonly group = new THREE.Group();
-  readonly halls: Hall[] = STATIONS.map((s) => ({ id: `under ${s.name}`, s, root: null, lifts: null, moved: false, boards: null, steps: null }));
+  readonly halls: Hall[] = places().map((s) => ({ id: idOf(s), s, root: null, lifts: null, moved: false, boards: null, steps: null }));
   private pieces: Piece[] = [...chunks().values()].map((c) => ({ c, mesh: null, detail: null, solid: false, lit: null }));
   private pictures = 0;
   /** The eye is below the ground. */
@@ -196,7 +201,7 @@ export class Underground {
       const [t, u] = localOf(s, eye.x, eye.z);
       return eye.y < s.lid + 3 && s.foyers.some(([t0, t1, u0, u1]) => t > t0! && t < t1! && u > u0! && u < u1!);
     };
-    const near = this.halls.find((h) => h.root && Math.hypot(eye.x - h.s.x, eye.z - h.s.z) < LIVELY && (below || inHall(h.s))) ?? null;
+    const near = this.halls.find((h) => h.root && h.s.levels.length && Math.hypot(eye.x - h.s.x, eye.z - h.s.z) < LIVELY && (below || inHall(h.s))) ?? null;
     if (near) this.live(near, this.pictures % 30 === 0);
     this.waiters?.show(near?.s ?? null, spotsOf);
     if (this.pictures++ % 12 === 0 && this.pieces.some((p) => p.mesh?.visible && p.c.signals.length)) this.light(red());
@@ -285,7 +290,7 @@ export class Underground {
       root.add(it);
       return it;
     };
-    h.boards = { mesh: own(buildBoards(s, [], Math.floor(minuteOfDay()))), text: '' };
+    if (s.levels.length) h.boards = { mesh: own(buildBoards(s, [], Math.floor(minuteOfDay()))), text: '' };
     const steps = buildSteps(s);
     h.steps = steps && { mesh: own(steps.geometry), at: Float32Array.from(steps.geometry.getAttribute('position').array), moves: steps.moves };
     const rings = buildCollars(s);
@@ -295,6 +300,7 @@ export class Underground {
     this.physics.openTile(h.id);
     this.physics.addMesh(h.id, { ...floorsOf(s), kind: 'kerb' });
     this.physics.addMesh(h.id, { ...wallsOf(s), kind: 'building' });
+    if (isOn('stairHeads')) this.physics.addBarriers(h.id, carStops(s), this.world.groundAt);
     const rotation = Math.atan2(-s.dz, s.dx);
     // a column ends at its own ceiling: higher, it would stand unseen in the passage above
     this.physics.addObjects(h.id, [], [...liftBoxes(s), ...s.levels.flatMap((l) => l.platforms.flatMap((p) => standing(s, l, p).map(({ kind, t, u }) => ({ ...worldOf(s, t, u), y0: l.rail + 0.85, y1: Math.min(l.lid, l.rail + EDGE + SIZES[kind][2]), hx: SIZES[kind][0], hz: SIZES[kind][1], rotation }))))]);
@@ -313,10 +319,10 @@ export class Underground {
   }
 
   /** For tests: what is built, and the stations' places. */
-  state(): { waiting: number; boards: string[]; halls: string[]; tubes: number; shown: number; stations: { name: string; platform: Vec3 }[] } {
+  state(): { waiting: number; boards: string[]; halls: string[]; entrances: number; tubes: number; shown: number; stations: { name: string; platform: Vec3 }[] } {
     return {
       waiting: this.waiters?.count ?? 0, boards: this.halls.flatMap((h) => (h.boards?.text ? [h.boards.text] : [])),
-      halls: this.halls.filter((h) => h.root).map((h) => h.s.name), tubes: this.pieces.filter((p) => p.mesh).length, shown: this.pieces.filter((p) => p.mesh?.visible).length,
+      halls: this.halls.filter((h) => h.root && h.s.levels.length).map((h) => h.s.name), entrances: this.halls.filter((h) => h.root && !h.s.levels.length).length, tubes: this.pieces.filter((p) => p.mesh).length, shown: this.pieces.filter((p) => p.mesh?.visible).length,
       stations: STATIONS.map((s) => ({ name: s.name, platform: { ...worldOf(s, s.levels[0]!.t[0]! + 6, middle(s.levels[0]!.platforms[0]!)), y: s.levels[0]!.rail + EDGE } })),
     };
   }

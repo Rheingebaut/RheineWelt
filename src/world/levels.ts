@@ -45,6 +45,34 @@ const STAIR = [3, 11] as const;
 const UNDER = 0.06;
 const ON_WHEELS = /^(primary|secondary|tertiary|unclassified|residential|living_street|service)/;
 
+const smooth = (a: number, b: number, v: number): number => {
+  const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
+/** A pit in the ground beside a stair that goes down goes: so far from its opening wholly, from there on nothing, metres. */
+const PIT = [3.5, 5.5] as const;
+
+/** The ground sinks round real stairs, and the game has an opening of its own there: the opening (x, z in turn), and the street round it as a plane: height at the middle of the opening, per metre of x and of z. */
+export interface Pit {
+  hole: readonly number[];
+  plane: readonly number[];
+}
+/** By how much ground of height `h` at a place rises to the level of the street; never down. */
+export function filled(p: Pit, x: number, z: number, h: number): number {
+  const c = p.hole;
+  const [mx, mz] = [(c[0]! + c[4]!) / 2, (c[1]! + c[5]!) / 2];
+  if (Math.abs(x - mx) > 30 || Math.abs(z - mz) > 30) return 0;
+  // metres outside of the opening, by its two directions
+  const out = ([a, b]: readonly [number, number]): number => {
+    const [ux, uz] = [c[b]! - c[a]!, c[b + 1]! - c[a + 1]!];
+    const l = Math.hypot(ux, uz);
+    return Math.max(0, Math.abs(((x - mx) * ux + (z - mz) * uz) / l) - l / 2);
+  };
+  const by = p.plane[0]! + p.plane[1]! * (x - mx) + p.plane[2]! * (z - mz) - h;
+  return by > 0 ? by * smooth(PIT[1], PIT[0], Math.hypot(out([0, 2]), out([2, 4]))) : 0;
+}
+
 /** Where the old ground stays: whole tiles whose banks are shaped by hand (riverside/tile.ts), and round openings in the ground. */
 export interface Still {
   tiles: readonly string[];
@@ -61,11 +89,9 @@ export interface LevelsInput {
   kerbs: readonly KerbLine[];
   /** Openings in the ground (openings.ts). */
   still?: readonly Outline[];
+  /** Pits beside such openings, to be filled. */
+  pits?: readonly Pit[];
 }
-const smooth = (a: number, b: number, v: number): number => {
-  const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
 
 interface Side {
   ax: number;
@@ -135,6 +161,7 @@ export class Levels {
     yield;
     yield* this.streets();
     yield* this.fit(this.road, this.street);
+    this.fill();
     let sum = 0;
     for (let j = 0; j < n; j++) {
       yield;
@@ -149,6 +176,22 @@ export class Levels {
       }
     }
     this.stats.mean = this.stats.moved ? sum / this.stats.moved : 0;
+  }
+
+  /** Up to the border of the tile: the same numbers come out in the next one. */
+  private fill(): void {
+    const { n, plane, q: { x0, z0, size, heights, pits } } = this;
+    for (const p of pits ?? []) {
+      const [xs, zs] = [p.hole.filter((_, i) => i % 2 === 0), p.hole.filter((_, i) => i % 2 === 1)];
+      const from = (v: readonly number[], o: number): number => Math.max(0, Math.ceil((Math.min(...v) - PIT[1] - o) / STEP));
+      const to = (v: readonly number[], o: number): number => Math.min(n - 1, Math.floor((Math.max(...v) + PIT[1] - o) / STEP));
+      if (Math.min(...xs) > x0 + size + PIT[1] || Math.max(...xs) < x0 - PIT[1]) continue;
+      for (let j = from(zs, z0); j <= to(zs, z0); j++) for (let i = from(xs, x0); i <= to(xs, x0); i++) {
+        const o = j * n + i;
+        // two stairs side by side fill the same pit once
+        plane[o] = Math.max(plane[o]!, filled(p, x0 + i * STEP, z0 + j * STEP, heights[o]!));
+      }
+    }
   }
 
   /** Corners of the grid on carriageways; those on streets as a whole and a cell round them; and how far each may move (0 … 1). */

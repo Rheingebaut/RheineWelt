@@ -10,6 +10,7 @@ import { isCleared } from '../clearings';
 import { isOn } from '../../core/switches';
 import { isDriven } from '../drives/driven';
 import { isStand } from '../stops';
+import { inStairsWay } from '../underground/plan';
 import { keepWays } from '../ways-kept';
 import { busNear } from '../line-ways';
 import { railBarriers } from '../roads';
@@ -113,7 +114,7 @@ export function makeThings(id: string, round: readonly ThingsFrom[], o: ThingsRu
     mine.shrubs = [...mine.shrubs, ...green.shrubs];
   }
   const planted = o.vegetation && plantWorld(layers, o.vegetation, groundAt, o.classAt, id);
-  const fences = own.near?.fences ? planBarriers(own.near.fences, standAt, o.open, isStand) : null;
+  const fences = own.near?.fences ? planBarriers(own.near.fences, standAt, (x, z) => (o.open?.(x, z) ?? false) || inStairsWay(x, z), isStand) : null;
   const [plants, street] = [planted?.tiles[0], furniture.tiles.find((t) => t.id === id)!];
   return {
     posts: [...(plants?.posts ?? []), ...street.posts, ...(fences?.posts ?? [])],

@@ -3,15 +3,19 @@
 import * as THREE from 'three';
 import { glowMaterial } from '../market/look';
 import type { Rect } from '../market/shape';
-import { STATIONS } from './plan';
+import { ENTRANCES, STATIONS } from './plan';
 
 const SIZE = 2048;
 type Box = readonly [number, number, number, number];
 const rect = ([x, y, w, h]: Box): Rect => [(x + 1) / SIZE, 1 - (y + h - 1) / SIZE, (x + w - 1) / SIZE, 1 - (y + 1) / SIZE];
 const ROW = 64;
 /** What else is written. */
-const WORDS = ['Ausgang', 'Zu den Zügen', 'Gleis 1', 'Gleis 2', 'Gleis 3', 'Gleis 4', 'Aufzug', 'Stadtbahn', 'Bäckerei', 'Blumen', 'Presse', 'Imbiss', 'Bücher', 'Reisebedarf', 'Konrad-Adenauer-Platz', 'Bertha-von-Suttner-Platz', 'Nächste Abfahrten', 'Notruf', 'Feuerlöscher', 'Zu den Bahnsteigen'] as const;
+const WORDS = ['Ausgang', 'Zu den Zügen', 'Gleis 1', 'Gleis 2', 'Gleis 3', 'Gleis 4', 'Aufzug', 'Stadtbahn', 'Bäckerei', 'Blumen', 'Presse', 'Imbiss', 'Bücher', 'Reisebedarf', 'Konrad-Adenauer-Platz', 'Bertha-von-Suttner-Platz', 'Nächste Abfahrten', 'Notruf', 'Feuerlöscher', 'Zu den Bahnsteigen', 'Zugang geschlossen'] as const;
 export type Word = (typeof WORDS)[number];
+
+/** Names that only a closed stair has: they stand where the picture has room left. */
+const SHUT = [...new Set(ENTRANCES.map((s) => s.name))].filter((n) => !STATIONS.some((s) => s.name === n));
+const shutAt = (i: number): Box => (i < 4 ? [1024 + (i % 2) * 512, Math.floor(i / 2) * ROW, 512, ROW] : [1360, POSTERS + (i - 4) * ROW, 512, ROW]);
 
 /** Pixels from the top left: x, y, width, height. */
 const AT = {
@@ -41,7 +45,7 @@ const stationAt = (station: string): number => Math.max(0, STATIONS.findIndex((s
 
 export const PICTURE = {
   ...(Object.fromEntries(Object.entries(AT).map(([k, v]) => [k, rect(v)])) as Record<keyof typeof AT, Rect>),
-  name: (station: string): Rect => rect(nameAt(NAMES, stationAt(station))),
+  name: (station: string): Rect => rect(SHUT.includes(station) ? shutAt(SHUT.indexOf(station)) : nameAt(NAMES, stationAt(station))),
   /** The band with the name along the wall behind the track, and the same without a name. */
   band: (station: string): Rect => rect(nameAt(BANDS, stationAt(station))),
   blank: rect([BLANK % 4 * 512 + 100, BANDS + Math.floor(BLANK / 4) * ROW, 300, ROW]),
@@ -388,6 +392,7 @@ function paint(): HTMLCanvasElement {
     written(s.name, nameAt(NAMES, i), '#12479b', '#ffffff', 44);
     band(nameAt(BANDS, i), s.name);
   });
+  SHUT.forEach((n, i) => written(n, shutAt(i), '#12479b', '#ffffff', 44));
   band(nameAt(BANDS, BLANK), '');
   /** White between two red lines, the name in black. */
   function band(at: Box, text: string): void {
