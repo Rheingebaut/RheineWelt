@@ -2,8 +2,9 @@
 // crowns, water) around the detailed world. Display only: no collision, no streets.
 // Data and format: public/overview (a link to the output of tools/bake/full_area/overview.py), FORMAT.md there.
 //
-// A tile comes either from here or from the detailed world, never from both: `setDetailed` names
-// the detailed ones. Which tiles are held is decided in rules.ts; fetching and unpacking happens
+// A tile comes either from here or from the detailed world, never from both: `setNear` names the detailed
+// ones. Only while a detailed tile has no more than its ground do houses and trees from here stand on it.
+// Which tiles are held is decided in rules.ts; fetching and unpacking happens
 // in worker.ts. three.js calls `update(camera)` once per picture because of `isLOD`.
 import * as THREE from 'three';
 import type { GroundAt } from '../../core/types';
@@ -17,7 +18,7 @@ import type { RiverLevel } from '../../water/level';
 import { riverTint } from '../../water/level/tint';
 import { farBlocks, farEnd, farGround, farLand, farTrees, farWater, TO_HORIZON, treeEnd } from './materials';
 import { loadLand } from './land';
-import { FAR, aloft, dropTile, photoBudget, photoBytes, photoSize, tileDistance, wantedTiles, type FarQuality, type FarSpec } from './rules';
+import { FAR, aloft, dropTile, farParts, photoBudget, photoBytes, photoSize, tileDistance, wantedTiles, type FarQuality, type FarSpec, type NearTiles } from './rules';
 import { facingUp } from './skyline';
 import type { FarAnswer, FarRequest } from './worker';
 
@@ -29,6 +30,8 @@ interface Tile {
   px: number;
   /** Are the farm fields in its photo? */
   painted: boolean;
+  /** Is it nearer than the end of the far view? */
+  within: boolean;
 }
 
 interface WaterPiece {
@@ -78,9 +81,7 @@ export class Overview extends THREE.Object3D {
   /** Somebody is in the air: how fast he goes, m/s. */
   private air: { vx: number; vz: number } | null = null;
   private tiles = new Map<string, Tile>();
-  private detailed: ReadonlySet<string> = new Set();
-  /** Tiles still shown in detail that will soon be shown from here: held ready, not drawn. */
-  private standby: ReadonlySet<string> = new Set();
+  private near: NearTiles = { whole: new Set(), laid: new Set(), standby: new Set() };
   /** Tiles that stay for now, whatever the distance, and the photo each needs. */
   private kept = new Map<string, 256 | 512>();
   private worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
@@ -149,25 +150,36 @@ export class Overview extends THREE.Object3D {
     if (was !== flies) this.setQuality(this.quality);
   }
 
-  /** The tiles that the detailed world shows: they are not drawn from here. `standby`: those of them to hold ready. */
-  setDetailed(ids: ReadonlySet<string>, standby: ReadonlySet<string> = new Set()): void {
-    const same = ids.size === this.detailed.size && [...ids].every((id) => this.detailed.has(id));
-    this.standby = new Set(standby);
-    if (!same) {
-      this.detailed = new Set(ids);
+  /** What the detailed world shows; the parts of the tiles held here follow in the same picture. */
+  setNear(near: NearTiles): void {
+    const { whole, laid } = this.near;
+    const same = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean => a.size === b.size && [...a].every((id) => b.has(id));
+    const changed = !same(near.whole, whole) || !same(near.laid, laid);
+    this.near = near;
+    if (changed) {
       for (const [id, t] of this.tiles) {
-        if (!ids.has(id)) t.group.visible = true;
-        else if (standby.has(id)) t.group.visible = false;
+        if (farParts(id, near).held) this.showParts(t);
         else this.release(id);
       }
       this.fillWater();
       this.fillLand();
       // the ground of a tile that has just come is exact now: its neighbours here lie down on it
       const size = this.manifest.tileSize;
-      const own = [...this.manifest.tiles].filter((t) => ids.has(t.id));
+      const own = this.manifest.tiles.filter((t) => this.grounded(t.id) && !whole.has(t.id) && !laid.has(t.id));
       for (const t of this.tiles.values()) if (own.some((o) => Math.abs(o.x0 - t.info.x0) <= size && Math.abs(o.z0 - t.info.z0) <= size)) this.join(t);
     }
     this.lastPick = 0;
+  }
+
+  /** Has the detailed world ground here, with its water? Then none is drawn from here. */
+  private grounded(id: string): boolean {
+    return this.near.whole.has(id) || this.near.laid.has(id);
+  }
+
+  private showParts(t: Tile): void {
+    const { ground, standing } = farParts(t.info.id, this.near);
+    t.group.visible = t.within && standing;
+    t.ground.visible = ground;
   }
 
   /** Whether a tile can be shown from here at once (or is too far away to be seen, or not in the data). */
@@ -193,12 +205,13 @@ export class Overview extends THREE.Object3D {
 
   /** Detailed tiles that are not held here. */
   private covered(): ReadonlySet<string> {
-    return this.standby.size ? new Set([...this.detailed].filter((id) => !this.standby.has(id))) : this.detailed;
+    const { whole, standby } = this.near;
+    return standby.size ? new Set([...whole].filter((id) => !standby.has(id))) : whole;
   }
 
   /** Before the game starts: fetches what lies within `reach` of a place, as fast as it goes. */
   async prepare(x: number, z: number, reach: number): Promise<void> {
-    const near = this.manifest.tiles.filter((t) => !this.detailed.has(t.id) && tileDistance(t, x, z) < Math.min(reach, this.spec.far));
+    const near = this.manifest.tiles.filter((t) => !this.near.whole.has(t.id) && tileDistance(t, x, z) < Math.min(reach, this.spec.far));
     for (const t of near) this.request(t, photoSize(tileDistance(t, x, z), this.spec, 0), true);
     const end = performance.now() + 20000;
     const ids = new Set(near.map((t) => t.id));
@@ -253,7 +266,8 @@ export class Overview extends THREE.Object3D {
         continue;
       }
       const d = tileDistance(t.info, eye.x, eye.z);
-      t.group.visible = d < this.spec.far && !this.detailed.has(id);
+      t.within = d < this.spec.far;
+      this.showParts(t);
       if (t.trees) {
         t.trees.visible = d < this.spec.trees;
         t.trees.geometry = d < SIMPLE_TREES ? this.crown : this.farCrown;
@@ -265,6 +279,7 @@ export class Overview extends THREE.Object3D {
       for (const info of this.picked) {
         if (this.pending.size >= (this.air || this.hurry ? AIR.inFlight : IN_FLIGHT)) break;
         const t = this.tiles.get(info.id);
+        if (t && this.near.laid.has(info.id)) continue; // its photo does not show
         if (!!t === shapes || busy.has(info.id) || (this.failed.get(info.id) ?? 0) > 2) continue;
         const least = this.kept.get(info.id);
         const px = least ? (Math.max(least, t?.px ?? 0) as 256 | 512) : photoSize(tileDistance(info, eye.x, eye.z), this.spec, t?.px ?? 0);
@@ -327,9 +342,9 @@ export class Overview extends THREE.Object3D {
       trees.visible = false;
       group.add(trees);
     }
-    group.visible = !this.detailed.has(p.info.id);
     group.matrixAutoUpdate = false;
-    const tile: Tile = { info: p.info, group, ground, trees, px: p.px, painted: p.painted };
+    const tile: Tile = { info: p.info, group, ground, trees, px: p.px, painted: p.painted, within: true };
+    this.showParts(tile);
     this.join(tile);
     this.tiles.set(p.info.id, tile);
     this.add(group);
@@ -441,14 +456,14 @@ export class Overview extends THREE.Object3D {
     this.fillWater();
   }
 
-  /** Only the water of tiles that are not shown in detail (the detailed ground draws its own). */
+  /** Only the water of tiles without detailed ground, which draws its own, also when it is laid ahead. */
   private fillWater(): void {
     // one list, written anew: a new one for every tile that comes or goes leaves the old one on the graphics chip
     const g = this.water!.geometry;
     const index = g.index!;
     let n = 0;
     for (const p of this.pieces) {
-      if (this.detailed.has(p.tile)) continue;
+      if (this.grounded(p.tile)) continue;
       (index.array as Uint32Array).set(p.index, n);
       n += p.index.length;
     }
@@ -507,13 +522,13 @@ export class Overview extends THREE.Object3D {
   private fillLand(): void {
     let key = '';
     for (const [id, t] of this.tiles) if (t.group.visible) key += id;
-    key += [...this.detailed].join();
+    key += `|${[...this.near.whole, ...this.near.laid].join()}`;
     if (key === this.landKey) return;
     this.landKey = key;
     const index = this.land.geometry.index!;
     let n = 0;
     for (const { id, corners: [a, b, c, d] } of this.landCells) {
-      if (this.detailed.has(id) || this.tiles.get(id)?.group.visible) continue;
+      if (this.grounded(id) || this.tiles.get(id)?.group.visible) continue;
       (index.array as Uint16Array).set([a, c, b, b, c, d], n);
       n += 6;
     }

@@ -40,6 +40,32 @@ export function photoBudget(s: FarSpec, tileSize = 500): number {
   return sharp * photoBytes(512) + (s.tiles - sharp) * photoBytes(256);
 }
 
+/** What the far view is told about the detailed world. */
+export interface NearTiles {
+  /** Tiles shown whole: nothing of them is drawn from here. */
+  whole: ReadonlySet<string>;
+  /** Tiles of which only the ground is there yet (switch `groundFirst`). */
+  laid: ReadonlySet<string>;
+  /** Whole tiles that will soon be shown from here: held ready, not drawn. */
+  standby: ReadonlySet<string>;
+}
+
+/** What the far view is told, from the state of every detailed tile: the one place that decides it. */
+export function nearTiles(tiles: readonly { id: string; state: 'out' | 'coming' | 'in' | 'going'; floor: unknown }[], standby: ReadonlySet<string>): NearTiles {
+  const whole = new Set(tiles.filter((t) => t.state === 'in').map((t) => t.id));
+  const laid = new Set(tiles.filter((t) => t.floor && !whole.has(t.id)).map((t) => t.id));
+  return { whole, laid, standby: new Set([...standby].filter((id) => whole.has(id))) };
+}
+
+/**
+ * Which parts of a far tile there are: `held` on the graphics card, its `ground` drawn, what stands on it (houses, trees)
+ * drawn. The ground goes as soon as the detailed ground is laid, the rest only when the whole detailed tile is shown.
+ */
+export function farParts(id: string, near: NearTiles): { held: boolean; ground: boolean; standing: boolean } {
+  if (near.whole.has(id)) return { held: near.standby.has(id), ground: false, standing: false };
+  return { held: true, ground: !near.laid.has(id), standing: true };
+}
+
 export interface Eye {
   x: number;
   z: number;
