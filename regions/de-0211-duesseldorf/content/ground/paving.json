@@ -14,6 +14,12 @@
       "bands": [["pave_slabs", 14]]
     },
     {
+      "id": "schlossallee-street-mouth",
+      "why": "The last lawn before the pedestrian street is paved too (open aerial photo, Geobasis NRW, 2025).",
+      "ring": [350, -1014.8, 349, -1018, 354.5, -1018, 356, -1011, 351, -1012],
+      "bands": [["pave_slabs", 3.6]]
+    },
+    {
       "id": "allee-east-corner",
       "why": "Paved up to the kerb, no lawn (open aerial photo, Geobasis NRW, 2025).",
       "ring": [367.5, -977.5, 373.5, -977.5, 373.5, -964.5, 369, -964.5, 367.5, -969],
