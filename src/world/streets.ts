@@ -556,6 +556,8 @@ interface Tile {
 }
 
 export interface StreetTileInput {
+  /** Called now and then: throws when nobody wants the tile any more. */
+  stop?: () => void;
   id: string;
   x0: number;
   z0: number;
@@ -753,6 +755,7 @@ export class Streets {
       readLines(wear, shapeOf(o.geometry));
     }
     const sort = async (geometry: THREE.BufferGeometry, name: string): Promise<void> => {
+      t.stop?.();
       const { part, kind } = kindOf(name);
       if (kind < 0) {
         console.warn(`streets: no material for "${name}", left out`);
@@ -800,6 +803,7 @@ export class Streets {
     for (const gltf of [roads, marks]) {
       for (const o of gltf.scene.children as THREE.Mesh[]) {
         await breathe();
+        t.stop?.();
         if (t.even && !TRACKS.test(String(o.userData.kind))) {
           await refine(o.geometry, t.even, breathe);
           const P = o.geometry.getAttribute('position');
