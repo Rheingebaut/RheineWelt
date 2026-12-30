@@ -66,6 +66,13 @@ describe('steps before house doors', () => {
     }
   });
 
+  it('puts bins and plant tubs on the ground', () => {
+    const { file, parts } = chunk([{ part: 'bin', x: 8, y: 70 }, { part: 'planter', x: 6, y: 70 }]);
+    const on = (y: number | null) => stepsOnGround(file, parts, () => y).map((s) => [s.part, +read(s)[0]!.y.toFixed(2)]);
+    expect(on(69.6)).toEqual([['bin', 69.6], ['planter', 69.6]]);
+    expect(on(null)).toEqual([['bin', 70], ['planter', 70]]);
+  });
+
   it('leaves alone what it cannot judge', () => {
     const far = chunk([...door(70), { part: 'step3', x: 20, y: 69, h: 0.8, d: 1 }]);
     expect(stepsOnGround(far.file, far.parts, () => 69.5).map((s) => [s.part, s.count])).toEqual([['step1', 3], ['step3', 1]]);

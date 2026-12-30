@@ -1,6 +1,7 @@
 // Steps before house doors (switch `doorSteps`). The baked ones stand on the ground of the survey and are single
 // blocks up to 42 cm high; the ground that is drawn may lie half a metre lower (levels.ts). Here every door gets a flight that ends on the ground before
-// it, made of the kit's single step: boxes one behind the other, each with its foot 30 cm in the ground. Pure, no three.js.
+// it, made of the kit's single step: boxes one behind the other, each with its foot 30 cm in the ground. The bins and
+// plant tubs beside them were baked on the same old ground and go with it. Pure, no three.js.
 
 /** Bytes of one fitting in `instances.bin` (docs/contracts/world.md, houses/). */
 const RECORD = 32;
@@ -51,6 +52,10 @@ interface Fitting {
 
 const DOOR = /^(door\d|shop)$/;
 const STEP = /^step\d$/;
+/** Baked on the same old ground: they come down to the new one, or up. */
+const STANDS = /^(bin|planter)$/;
+/** The middle of such a thing is so far from its wall, metres. */
+const BEFORE = 0.4;
 /** What stands at the foot of a wall or opens there: a flight along the wall goes the other way. */
 const INWAY = /^(door\d|shop|garage\d|bin|planter)$/;
 
@@ -62,7 +67,7 @@ export interface Steps {
 }
 
 /**
- * The steps of one chunk made anew; the other fittings stay as they are. `ground`: the open ground as it is drawn; where it is
+ * The steps of one chunk made anew, and its bins and plant tubs on the ground; the other fittings stay as they are. `ground`: the open ground as it is drawn; where it is
  * not known a door keeps its baked steps, and so do steps that lead to no door.
  */
 export function stepsOnGround(file: DataView, parts: readonly PartRange[], ground: (x: number, z: number) => number | null): Steps[] {
@@ -106,6 +111,11 @@ export function stepsOnGround(file: DataView, parts: readonly PartRange[], groun
     }
   }
   for (const s of baked) copy(s.part, s.at);
+  for (const t of inway) {
+    if (!STANDS.test(t.part)) continue;
+    const y = ground(t.x + Math.sin(t.yaw) * BEFORE, t.z + Math.cos(t.yaw) * BEFORE);
+    copy(t.part, t.at).setFloat32(4, y === null || Math.abs(y - t.y) > MOST ? t.y : y, true);
+  }
   return [...made].map(([part, list]) => {
     const all = new Uint8Array(list.length * RECORD);
     list.forEach((one, i) => all.set(one, i * RECORD));
@@ -113,5 +123,5 @@ export function stepsOnGround(file: DataView, parts: readonly PartRange[], groun
   });
 }
 
-/** Is this part one that `stepsOnGround` makes anew? */
-export const isStep = (part: string): boolean => STEP.test(part);
+/** Is this part one that `stepsOnGround` puts out anew? */
+export const onGround = (part: string): boolean => STEP.test(part) || STANDS.test(part);

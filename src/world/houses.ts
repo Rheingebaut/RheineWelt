@@ -5,7 +5,7 @@
 // Light and shadows come from look.ts by themselves; `userData.shadow` says who casts.
 import { isOn } from '../core/switches';
 import { covered, NONE } from './boulevard/covers';
-import { isStep, stepsOnGround } from './door-steps';
+import { onGround, stepsOnGround } from './door-steps';
 import { behindArcade, hiddenByArcade } from './arcade-house/plan';
 import { behindFront, covered as behindFrontHere } from './street-fronts/plan';
 import { covered as behindShop } from './shop-rows/plan';
@@ -397,13 +397,13 @@ export class Houses {
       const ch: Chunk = { id: `${book}/${c}`, box, near: new THREE.Group(), far: new THREE.Group() };
       if (bin) {
         const file = new DataView(bin);
-        const onGround = isOn('doorSteps') && this.ground;
+        const ground = isOn('doorSteps') && this.ground;
         for (const [part, start, count] of info.parts) {
-          if (onGround && isStep(part)) continue;
+          if (ground && onGround(part)) continue;
           await breathe();
           ch.near.add(this.instances(part, file, start, count, index.recordBytes, box));
         }
-        if (onGround) for (const s of stepsOnGround(file, info.parts, onGround)) ch.near.add(this.instances(s.part, s.file, 0, s.count, index.recordBytes, box));
+        if (ground) for (const s of stepsOnGround(file, info.parts, ground)) ch.near.add(this.instances(s.part, s.file, 0, s.count, index.recordBytes, box));
       }
       map.set(c, ch);
       this.chunks.push(ch);
