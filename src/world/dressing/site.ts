@@ -13,7 +13,7 @@ export interface SiteTile {
   invented: PointObject[];
   barriers: BarrierLine[];
   roads: RoadLine[];
-  buildings: { fn?: string; h?: number; ring: number[] }[];
+  buildings: { id?: string; fn?: string; h?: number; ring: number[] }[];
   areas?: AreaShape[];
   /** Shops, offices, markets: `type` is the value of the map's tag. */
   pois?: readonly { type?: string; x: number; z: number }[];

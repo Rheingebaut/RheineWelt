@@ -7,7 +7,9 @@
   uv run tools/traffic/underground.py <extract.osm.pbf or its cache .json> <joined world> <U lines of rails.py> <out folder>
 
 Writes stations.json, tubes.json and lines.json (region content/underground/). With ONLY=<station> it makes the rooms of that
-station anew in <out folder>/stations.json and leaves all else as it is: for a change above its platforms. The U lines come from
+station anew in <out folder>/stations.json and leaves all else as it is: for a change above its platforms. With ONLY=entrances it
+writes entrances.json and nothing else: the mapped stairs of stops that have no hall in the game (CLOSED), and for all stairs to
+the street the pits the survey has there (it reads the stations.json in <out folder>: run it after a change of that). The U lines come from
   REFS=U75,U76,U77,U78,U79 SHORT=U75,U76,U77,U78,U79 uv run tools/traffic/rails.py <transit of the city> <world> <U lines> <world>/bridges
 which knows the track above ground; below ground this tool gives it its height. Run it again after a change of the ground.
 
@@ -320,6 +322,20 @@ STATIONS = [
      "risers": [(-71.2, -67.6, -13, 13), (-52.4, -49, -5.5, 5.5), (-31, -27.6, -5.5, 5.5), (-9.4, -6.4, -12.5, 13), (5.5, 9.1, -12.5, 13), (27.3, 30.3, -14.1, 13.9), (47.5, 51, -5.5, 5.5), (67.2, 70.6, -5.5, 5.5)],
      "levels": [{"level": -1, "rail": 28.9, "platforms": [(230429204,), (53798451,)], "tracks": [["4", "2"], ["1", "3"]], "routes": OUT + IN}]},
 ]
+
+
+# Stops whose tunnel the game does not have (the line of 2016 below the Schadowstraße and the Friedrichstraße), and an exit of the
+# Heinrich-Heine-Allee far from its hall: name on the sign, box of their mapped stairs. Each stair stands where it is mapped, and ends
+# at a closed shutter one flight down
+CLOSED = [
+    ("Schadowstraße", (-5860, -5665, -8415, -8315)),
+    ("Heinrich-Heine-Allee", (-6070, -6040, -8320, -8260)),
+    ("Benrather Straße", (-6380, -6280, -8000, -7980)),
+    ("Graf-Adolf-Platz", (-6380, -6300, -7515, -7470)),
+    ("Kirchplatz", (-6420, -6330, -6990, -6910)),
+    ("Pempelforter Straße", (-5360, -5200, -8555, -8470)),
+]
+FLIGHT, LANDING = 30, 2.6  # steps down to the landing, and how far it goes on to the shutter
 
 
 def levels(t):
@@ -957,8 +973,127 @@ def check():
     print("    tubes in each other:", len(bad), bad[:: max(1, len(bad) // 12)])
 
 
+DRIVEN = {"motorway", "trunk", "primary", "secondary", "tertiary", "residential", "unclassified", "living_street", "service", "busway", "primary_link", "secondary_link", "tertiary_link"}
+STREETS = {}
+
+
+def driven(x, z, more=0.0):
+    """Does a car or a tram pass there?"""
+    k = math.floor(x / 500), math.floor(z / 500)
+    if k not in STREETS:
+        d = json.load(open(Path(world) / "tiles" / f"{k[0]}_{k[1]}" / "data.json"))
+        STREETS[k] = [(np.array(r["line"]).reshape(-1, 2), r["width"] / 2) for r in d["roads"] if r["class"] in DRIVEN and not r.get("tunnel")] + [
+            (np.array(r["line"]).reshape(-1, 2), 1.5) for r in d["rails"] if not r.get("tunnel") and not r.get("underground")]
+    for p, half in STREETS[k]:
+        d = p[1:] - p[:-1]
+        f = np.clip((((x, z) - p[:-1]) * d).sum(1) / np.maximum(1e-9, (d ** 2).sum(1)), 0, 1)
+        if np.hypot(*(p[:-1] + d * f[:, None] - (x, z)).T).min() < half + more:
+            return True
+    return False
+
+
+class Closed(Station):
+    """One stair from the street to a landing with a shutter. Its frame: t along the stair, up it."""
+
+    def __init__(self, name, box, way):
+        self.o = {"name": name, "colour": 0x6A7076, "box": box, "without": []}
+        a, b = (np.array(way["p"][i], float) for i in (0, -1))
+        t = way["t"]
+        down = t["incline"] == "down" if t.get("incline") in ("up", "down") else int(t["level"].split(";")[0]) > int(t["level"].split(";")[-1])
+        if down:
+            a, b = b, a
+        self.d, self.o0 = (b - a) / np.linalg.norm(b - a), b
+        self.ops, self.stairs, self.lifts, self.signs, self.holes, self.gone = [], [], [], [], [], []
+        self.gates, self.foyers, self.columns = [], [], []
+        self.levels, self.lower, self.posts = [], [], []
+        self.carves, self.open, self.ways, self.marks, self.boards, self.shops, self.bare = [], [], [], [], [], [], []
+
+    def dig(self, s):
+        m = (s["m0"] + s["m1"]) / 2
+        high = self.beside(*self.world(s["b"], m))
+        self.floor = round(high - FLIGHT * RISE + 0.002, 3)  # so many steps and not one more
+        self.ceiling = self.floor + 2.5
+        f = {**self.flight(s, self.floor, high, head=s["b"]), "street": True}
+        spots = [self.world(t, u) for t in np.arange(f["a"], f["b"] + 0.5, 0.5) for u in np.linspace(f["m0"] - WALL, f["m1"] + WALL, 9)]
+        if any(driven(*q) for q in spots):
+            print("    stair", f["ids"], "would open in a carriageway: left out")
+            return False
+        if self.blocked(f):
+            return False
+        end = f["a"] - f["way"] * LANDING
+        self.foyers.append([min(end, f["a"]), max(end, f["a"]), f["m0"], f["m1"]])
+        self.op(end, f["a"], f["m0"], f["m1"], self.floor - 0.2, self.ceiling + 0.2, (self.floor, self.ceiling, FOYER))
+        self.street_stair(f)
+        return True
+
+
+def closed():
+    """All of them; stairs and escalators beside each other are one opening."""
+    out = []
+    for name, box in CLOSED:
+        x0, x1, z0, z1 = box
+        ways = [w for w in osm["ways"] if w["t"].get("highway") == "steps" and levels(w["t"]) == [-1, 0] and all(x0 < x < x1 and z0 < z < z1 for x, z in (w["p"][0], w["p"][-1]))]
+        print(name, len(ways), "mapped")
+        done = set()
+        for w in ways:
+            if w["id"] in done:
+                continue
+            c = Closed(name, box, w)
+            s = next(s for s in c.mapped([-1, 0]) if w["id"] in s["ids"])
+            done |= set(s["ids"])
+            if c.dig(s):
+                out.append({**c.data(), "id": f"w{min(s['ids'])}"})
+                print(f"    {s['ids']}: {s['m1'] - s['m0']:.1f} m wide at {c.world(s['b'], (s['m0'] + s['m1']) / 2)}")
+    return out
+
+
+def pits(stations):
+    """
+    The survey saw the real stairs: the ground sinks into them, and up to 4 m beside them. The game cuts its own opening, so the rest
+    of such a pit has to go. For every stair in one: the opening, and the plane of the street round it (height at the middle of the
+    opening, and per metre of x and z). Where the street is no plane (a ramp beside it) nothing is said and the ground stays.
+    """
+    out = []
+    for s in stations:
+        to = lambda x, z: ((x - s["x"]) * s["dx"] + (z - s["z"]) * s["dz"], (z - s["z"]) * s["dx"] - (x - s["x"]) * s["dz"])
+        world_ = lambda t, u: (s["x"] + s["dx"] * t - s["dz"] * u, s["z"] + s["dz"] * t + s["dx"] * u)
+        for f in s["stairs"]:
+            if not f.get("street") or f.get("trains"):
+                continue
+            a, b = sorted((f["a"], f["b"]))
+            t0, t1, u0, u1 = (a, b, f["m0"], f["m1"]) if f["axis"] == "t" else (f["m0"], f["m1"], a, b)
+            cx, cz = world_((t0 + t1) / 2, (u0 + u1) / 2)
+            p = []
+            for x in range(int((cx - 26) // 2) * 2, int(cx + 27), 2):  # the corners of the ground's grid
+                for z in range(int((cz - 26) // 2) * 2, int(cz + 27), 2):
+                    t, u = to(x, z)
+                    d = math.hypot(max(t0 - t, 0, t - t1), max(u0 - u, 0, u - u1))
+                    if d < 14:
+                        p.append((x - cx, z - cz, ground(x, z), d))
+            p = np.array(p)
+            m = np.c_[np.ones(len(p)), p[:, :2]]
+            plane = np.array([f["high"], 0, 0])
+            for _ in range(30):  # what lies far below it hardly counts, or the pit would pull it down
+                off = p[:, 2] - m @ plane
+                w = m * (1 / (1 + (off / np.where(off < 0, 0.12, 0.3)) ** 2) ** 2)[:, None]
+                plane = np.linalg.solve(w.T @ m + np.diag([0, 2, 2]), w.T @ p[:, 2])
+            off = p[:, 2] - m @ plane
+            deep, sure = -off[p[:, 3] < 4].min(), float(np.median(np.abs(off[p[:, 3] > 8])))
+            if deep < 0.3:
+                continue
+            if sure > 0.12:
+                print(f"    {s['name']}: a pit of {deep:.1f} m at {cx:.0f}, {cz:.0f} stays, the street round it is no plane ({sure:.2f} m off)")
+                continue
+            out.append({"hole": flat(c for q in ((t0, u0), (t1, u0), (t1, u1), (t0, u1)) for c in world_(*q)), "plane": [round(float(plane[0]), 3), round(float(plane[1]), 4), round(float(plane[2]), 4)]})
+    print(f"pits to fill: {len(out)}")
+    return out
+
+
 built = []
 ONLY = os.environ.get("ONLY")
+if ONLY == "entrances":
+    (Path(out) / "entrances.json").write_text(json.dumps({"credit": "© OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright); heights: Geobasis NRW, dl-de/zero-2-0", "entrances": (shut := closed()), "pits": pits(json.loads((Path(out) / "stations.json").read_text())["stations"] + shut)}, ensure_ascii=False, separators=(",", ":")))
+    sys.exit()
 for o in STATIONS:
     if ONLY and o["name"] != ONLY:
         continue

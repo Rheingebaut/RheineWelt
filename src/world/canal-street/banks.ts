@@ -1,4 +1,4 @@
-// The edge of the moat: a stone kerb at the water, and at the top of the bank a railing of pipes with a ball on every post.
+// The edge of the canal: a stone kerb at the water, and at the top of the bank a railing of pipes with a ball on every post.
 import type { BoxCollision } from '../../core/types';
 import type { Form } from '../boulevard/form';
 import { paint } from '../boulevard/look';
@@ -43,7 +43,7 @@ function kerb(f: Form, line: readonly XZ[], y: (p: XZ) => number, over = 0.95): 
   }
 }
 
-/** Kerb and railing of a stretch of the moat. Returns what of it is solid. */
+/** Kerb and railing of a stretch of the canal. Returns what of it is solid. */
 export function buildBanks(f: Form, z0: number, z1: number, ground: HeightAt): BoxCollision[] {
   const solids: BoxCollision[] = [];
   const water = (x: number, z: number, side: Side): number => ground(x + (side === 'east' ? -3 : 3), z);
@@ -68,6 +68,7 @@ export function buildBanks(f: Form, z0: number, z1: number, ground: HeightAt): B
       }
     }
   }
-  if (z1 > -7650) kerb(f, [...STREET.south], (p) => ground(-6118.7, Math.min(p[1], -7642)));
+  const [x, z] = STREET.southWater;
+  if (z >= z0 && z < z1) kerb(f, [...STREET.south], (p) => ground(x, Math.min(p[1], z)));
   return solids;
 }

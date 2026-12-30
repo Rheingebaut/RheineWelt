@@ -49,6 +49,8 @@ const DEFAULTS = {
   uploadQueue: PLAYER,
   /** Tiles come in light at speed and far away (baked streets, simple houses) and get their details when he is slow and near (src/world/tiles/level.ts). */
   lightTiles: PLAYER,
+  /** The detailed models of the landmarks come shortly before they can be seen, the nearest first, and hardly any at speed (src/world/tiles/near-marks.ts). */
+  landmarksBySight: PLAYER,
   /** Faster than 90 km/h the tiles on the way along the road come first, those left behind are given up (src/world/tiles/rules.ts, `COURSE`). */
   courseFirst: PLAYER,
   /** A tile that is being read or built is given up when he has passed it, by land, water or air, or has jumped away (src/world/give-up.ts). */
@@ -169,8 +171,12 @@ const DEFAULTS = {
   boulevard: PLAYER, // not approved yet
   /** House fronts designed one by one for a street: storeys, windows, ground floors, lettering (src/world/street-fronts/). */
   streetFronts: PLAYER,
-  /** The avenue itself: banks, bridges, rows of trees and paving along the moat, houses with a model of their own (src/world/koenigsallee/). */
-  koenigsallee: PLAYER, // not approved yet
+  /** A street with a canal down its middle: banks, bridges, rows of trees, paving (src/world/canal-street/). */
+  canalStreet: PLAYER, // not approved yet
+  /** A shopping arcade with a glass tower and a way through (src/world/arcade-house/). */
+  arcadeHouse: PLAYER, // not approved yet
+  /** Shop fronts by rule along a street: ground floors, lettering, lanterns, boards (src/world/shop-rows/). */
+  shopRows: PLAYER,
   /** Single houses with a model of their own in place of the baked one, with their front garden (src/world/house-models/). */
   houseModels: PLAYER,
   /** The children's cartwheel contest on the quay in June (src/game/events/cartwheel/); needs `riverside`. */
@@ -192,6 +198,8 @@ const DEFAULTS = {
   suttnerPlatz: PLAYER,
   /** The light rail below the town: stations to walk into, the tubes between them, and the U lines (src/world/underground/). */
   underground: PLAYER,
+  /** Its stairs in the street: closed ones for stops without a hall, no car goes down, no pit and no wall of the map beside them (src/world/underground/); needs `underground`. */
+  stairHeads: PLAYER,
   /** The floor of woods by the trees that stand there: moss, brambles, wood sorrel, young trees, dead wood, stumps, needles, and mushrooms in autumn (src/world/vegetation/floor/). */
   forestFloor: PLAYER,
   /** Openings in the paving round street trees: earth, stones or steel round it, tall grass, bent hoops against cars (src/world/dressing/pits/); needs `streetKit`. */
@@ -453,7 +461,7 @@ function fromAddress(key: 'on' | 'off' | 'only'): string[] {
 }
 
 /** A part that cannot work without another: turning the other off turns it off too, unless the address asks for it by name. */
-const NEEDS: Partial<Record<SwitchName, SwitchName>> = { chooseFigure: 'figures', ladders: 'riverside', waitForGround: 'courseFirst', ruhrsideCars: 'carShade', mirrors: 'insideViews', clearPanes: 'insideViews', brightCabins: 'cabinLook', parachute: 'fliegen', fullClouds: 'weather', rainDrops: 'weather', flatPuddles: 'weather', farLand: 'overview', amphibian: 'swimming', signs: 'streetKit', signals: 'streetKit', parkedCars: 'streetKit', parkedBikes: 'parkedCars', mouldedBins: 'parkedCars', mouldedSignals: 'signals', mouldedStops: 'signs', mouldedSigns: 'signs', cycleSigns: 'signs', mouldedShelters: 'parkedCars', graves: 'streetKit', unkraut: 'streetKit', graffiti: 'streetKit', posters: 'streetKit', gaerten: 'streetKit', treePits: 'streetKit', tramWires: 'streetKit', railWires: 'streetKit', paintShop: 'blaulicht', arrest: 'blaulicht', tyreShots: 'blaulicht', skyline: 'overview', dentPlace: 'clearDents', crashGlass: 'dentPlace', looseBumper: 'dentPlace', stuntJumps: 'street', trail: 'street', againKey: 'stuntJumps', winch: 'fliegen', jet: 'fliegen', airCockpits: 'airModels', railRide: 'rails', railNetwork: 'rails', calendar: 'clock', japanDay: 'calendar', skiRace: 'calendar', stationBenrath: 'stations', carports: 'streetKit' };
+const NEEDS: Partial<Record<SwitchName, SwitchName>> = { chooseFigure: 'figures', ladders: 'riverside', stairHeads: 'underground', waitForGround: 'courseFirst', ruhrsideCars: 'carShade', mirrors: 'insideViews', clearPanes: 'insideViews', brightCabins: 'cabinLook', parachute: 'fliegen', fullClouds: 'weather', rainDrops: 'weather', flatPuddles: 'weather', farLand: 'overview', amphibian: 'swimming', signs: 'streetKit', signals: 'streetKit', parkedCars: 'streetKit', parkedBikes: 'parkedCars', mouldedBins: 'parkedCars', mouldedSignals: 'signals', mouldedStops: 'signs', mouldedSigns: 'signs', cycleSigns: 'signs', mouldedShelters: 'parkedCars', graves: 'streetKit', unkraut: 'streetKit', graffiti: 'streetKit', posters: 'streetKit', gaerten: 'streetKit', treePits: 'streetKit', tramWires: 'streetKit', railWires: 'streetKit', paintShop: 'blaulicht', arrest: 'blaulicht', tyreShots: 'blaulicht', skyline: 'overview', dentPlace: 'clearDents', crashGlass: 'dentPlace', looseBumper: 'dentPlace', stuntJumps: 'street', trail: 'street', againKey: 'stuntJumps', winch: 'fliegen', jet: 'fliegen', airCockpits: 'airModels', railRide: 'rails', railNetwork: 'rails', calendar: 'clock', japanDay: 'calendar', skiRace: 'calendar', stationBenrath: 'stations', carports: 'streetKit' };
 
 const state: Record<string, boolean> = { ...DEFAULTS };
 if (search?.has('only')) for (const name of Object.keys(state)) state[name] = fromAddress('only').includes(name);
