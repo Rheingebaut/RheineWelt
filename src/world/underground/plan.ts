@@ -348,6 +348,12 @@ export const carStops = (s: Station): [number, number][][] => s.stairs.filter((f
   });
 });
 
+/** The street at the heads of its stairs, by the nearest: what stands there needs no ground that is loaded. */
+export const headAt = (s: Station) => (x: number, z: number): number | null => {
+  const heads = carStops(s).map(([a, b]) => Math.hypot((a![0] + b![0]) / 2 - x, (a![1] + b![1]) / 2 - z));
+  return s.stairs.filter((f) => f.street && !f.trains)[heads.indexOf(Math.min(...heads))]?.high ?? null;
+};
+
 /** Height of a parapet over the ground beside it, and its thickness. */
 export const PARAPET = 1.05;
 export const THICK = 0.25;

@@ -18,7 +18,7 @@ import { cutTriangles, inside } from '../../src/world/openings';
 import { RoadNetwork } from '../../src/world/roads';
 import { dig } from '../../src/world/underground';
 import { buildStation } from '../../src/world/underground/build';
-import { atWell, carStops, ENTRANCES, floorsOf, forecourts, inStairsWay, localOf, PARAPET, parapets, PITS, places, rooms, STATIONS, wallsOf, worldOf } from '../../src/world/underground/plan';
+import { atWell, carStops, ENTRANCES, floorsOf, forecourts, headAt, inStairsWay, localOf, PARAPET, parapets, PITS, places, rooms, STATIONS, wallsOf, worldOf } from '../../src/world/underground/plan';
 
 const WORLD = 'public/world-full';
 const hasWorld = existsSync(`${WORLD}/manifest.json`);
@@ -104,9 +104,10 @@ describe('the way in from the street', () => {
     for (const { s, f } of streets) {
       const physics = new Physics();
       physics.openTile('it');
-      physics.addBarriers('it', carStops(s), () => f.high);
+      physics.addBarriers('it', carStops(s), headAt(s));
       const [a, b] = carStops(s)[s.stairs.filter((q) => q.street && !q.trains).indexOf(f)]!;
       expect(Math.hypot(b![0] - a![0], b![1] - a![1]), s.name).toBeCloseTo(f.m1 - f.m0, 2);
+      expect(headAt(s)(a![0], a![1]), s.name).toBe(f.high);
       // it lies across the stair, just inside its head
       const mid = localOf(s, (a![0] + b![0]) / 2, (a![1] + b![1]) / 2)[f.axis === 't' ? 0 : 1];
       expect((f.b - mid) * Math.sign(f.b - f.a), s.name).toBeCloseTo(0.3, 2);
@@ -208,7 +209,7 @@ describe('the way in from the street', () => {
       p.openTile('under');
       p.addMesh('under', { ...floorsOf(s), kind: 'kerb' });
       p.addMesh('under', { ...wallsOf(s), kind: 'building' });
-      p.addBarriers('under', carStops(s), (x, z) => field.groundAt(x, z));
+      p.addBarriers('under', carStops(s), headAt(s));
       p.step();
       const standAt = (x: number, z: number, from = Infinity): number | null => {
         const g = field.groundAt(x, z);

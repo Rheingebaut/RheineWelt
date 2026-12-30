@@ -18,7 +18,7 @@ import { buildBoards, buildCollars, buildLifts, buildMouth, buildStation, buildS
 import { undergroundMaterial } from './look';
 import type { Lifts } from './lifts';
 import { carvesOf } from './doors';
-import { carStops, EDGE, floorsOf, liftBoxes, localOf, middle, PITS, places, STATIONS, wallsOf, worldOf, type Station } from './plan';
+import { carStops, EDGE, floorsOf, headAt, liftBoxes, localOf, middle, PITS, places, STATIONS, wallsOf, worldOf, type Station } from './plan';
 import { SIZES, standing } from './style';
 import { chunks, cutOf, frames, solidOf, SQUARE, TUBES, type Chunk } from './tubes';
 
@@ -95,6 +95,8 @@ interface Hall {
   id: string;
   s: Station;
   root: THREE.Group | null;
+  /** All of it is on the graphics card: it may be shown. */
+  sent: boolean;
   /** Doors and cars of its lifts; `moved`: not as they stand. */
   lifts: THREE.Mesh | null;
   moved: boolean;
@@ -114,7 +116,7 @@ interface Piece {
 
 export class Underground {
   readonly group = new THREE.Group();
-  readonly halls: Hall[] = places().map((s) => ({ id: idOf(s), s, root: null, lifts: null, moved: false, boards: null, steps: null }));
+  readonly halls: Hall[] = places().map((s) => ({ id: idOf(s), s, root: null, sent: false, lifts: null, moved: false, boards: null, steps: null }));
   private pieces: Piece[] = [...chunks().values()].map((c) => ({ c, mesh: null, detail: null, solid: false, lit: null }));
   private pictures = 0;
   /** The eye is below the ground. */
@@ -151,10 +153,10 @@ export class Underground {
       const away = Math.hypot(eye.x - h.s.x, eye.z - h.s.z);
       if (h.root && away > GOES) this.close(h);
       else if (!h.root && !built && away < COMES && this.world.groundAt(h.s.x, h.s.z) !== null) {
-        this.open(h);
+        this.open(h, below || away < SEEN);
         built = true;
       }
-      if (h.root) h.root.visible = below || h.s.holes.some((o) => Math.hypot(o[0]! - eye.x, o[1]! - eye.z) < SEEN);
+      if (h.root) h.root.visible = h.sent && (below || h.s.holes.some((o) => Math.hypot(o[0]! - eye.x, o[1]! - eye.z) < SEEN));
     }
     const mouth = Math.min(...this.mouths.map(({ m }) => Math.hypot(m.x - eye.x, m.z - eye.z)));
     for (const o of this.mouths) {
@@ -272,7 +274,8 @@ export class Underground {
     this.physics.discard(this.physics.detachTile(o.id));
   }
 
-  private open(h: Hall): void {
+  /** `first`: somebody stands before it, its shapes go ahead of the others. Solid at once, seen when all of it is on the graphics card. */
+  private open(h: Hall, first: boolean): void {
     const { s } = h;
     const root = new THREE.Group();
     root.name = h.id;
@@ -296,11 +299,17 @@ export class Underground {
     const rings = buildCollars(s);
     if (rings) root.add(this.mesh(rings, s.x, s.z, 'none'));
     root.updateMatrixWorld(true);
+    root.visible = false;
     this.group.add(root);
+    const uploads = this.world.stream?.uploads;
+    h.sent = !uploads;
+    void uploads?.send([root], first).then(() => {
+      if (h.root === root) h.sent = true;
+    });
     this.physics.openTile(h.id);
     this.physics.addMesh(h.id, { ...floorsOf(s), kind: 'kerb' });
     this.physics.addMesh(h.id, { ...wallsOf(s), kind: 'building' });
-    if (isOn('stairHeads')) this.physics.addBarriers(h.id, carStops(s), this.world.groundAt);
+    if (isOn('stairHeads')) this.physics.addBarriers(h.id, carStops(s), headAt(s));
     const rotation = Math.atan2(-s.dz, s.dx);
     // a column ends at its own ceiling: higher, it would stand unseen in the passage above
     this.physics.addObjects(h.id, [], [...liftBoxes(s), ...s.levels.flatMap((l) => l.platforms.flatMap((p) => standing(s, l, p).map(({ kind, t, u }) => ({ ...worldOf(s, t, u), y0: l.rail + 0.85, y1: Math.min(l.lid, l.rail + EDGE + SIZES[kind][2]), hx: SIZES[kind][0], hz: SIZES[kind][1], rotation }))))]);
@@ -309,6 +318,8 @@ export class Underground {
   }
 
   private close(h: Hall): void {
+    this.world.stream?.uploads?.forget(h.root!);
+    h.sent = false;
     this.group.remove(h.root!);
     h.lifts = h.boards = h.steps = null;
     h.moved = false;
