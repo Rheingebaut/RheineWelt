@@ -87,3 +87,4 @@ Switch `gardenFigures`, script `tools/assets/props/figures.py` (`blender -b -noa
 - **Dirt sits where rain never washes**: a dark fringe in upright stripes under chin, wrist and arm, and in the hollows; feet and caps of plinths are bare and grey-green.
 - **Measure dirt, do not judge it by eye**: compare the mean brightness of the same patch (jaw, neck, wreath, chest, knee) in the photograph and in a picture through the same camera. Dark stripes finer than the triangles
   blend to a pale grey: darken the whole patch, or give it more triangles. Fine flecks on the wide triangles of arms and knees cannot be carried by vertex colour at all.
+- **Judge a face from where the player stands**, not only through the photographs' cameras: from the front and below, cut folds and dirt in them turned a smile into a grimace. In the face, hollows get a third of the dirt.

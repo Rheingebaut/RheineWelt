@@ -346,14 +346,12 @@ def head(b, eyes, yaw, pitch):
     lips = [skin(q, v) for q, v in ((-0.058, -0.071), (-0.031, -0.086), (0, -0.092), (0.031, -0.086), (0.058, -0.071))]
     c.limb([q + up * 0.0065 for q in lips], [0.002, 0.0070, 0.0072, 0.0070, 0.002], 0.004)
     c.limb([q - up * h for q, h in zip(lips, (0.001, 0.0095, 0.0125, 0.0095, 0.001))], [0.002, 0.0082, 0.0100, 0.0082, 0.002], 0.004)
-    c.limb([skin(-0.030, -0.119, 0.004), skin(0, -0.124, 0.004), skin(0.030, -0.119, 0.004)], [0.003, 0.0050, 0.003], 0.012, cut=True)  # the hollow over the chin
+    c.limb([skin(-0.030, -0.119, 0.004), skin(0, -0.124, 0.005), skin(0.030, -0.119, 0.004)], [0.003, 0.0050, 0.003], 0.012, cut=True)  # the hollow over the chin
     for s in (-1, 1):                                                         # the corners go in, drawn up
         c.ball(lips[0 if s < 0 else 4] + f * 0.003 + up * 0.002, 0.0045, 0.006, cut=True)
     b.mouth = [q - up * 0.002 + f * 0.004 for q in lips]                      # a little open
-    c.limb(b.mouth, [0.003, 0.0058, 0.0068, 0.0058, 0.003], 0.002, cut=True)
+    c.limb(b.mouth, [0.002, 0.0042, 0.0052, 0.0042, 0.002], 0.002, cut=True)
     b.small.append((lips[2] - up * 0.003, 0.066, 850))
-    for s in (-1, 1):                                                         # the fold from the nose round the smile
-        c.limb([skin(0.030 * s, -0.052, 0.004), skin(0.064 * s, -0.070, 0.004), skin(0.071 * s, -0.096, 0.005)], [0.003, 0.0050, 0.003], 0.012, cut=True)
     return on
 
 
@@ -413,10 +411,11 @@ def weathered(green=None, old=None, mouth=None):
         if line is not None:
             a, d = line[:-1], line[1:] - line[:-1]
             t = np.clip(((np.array(p) - a) * d).sum(1) / (d * d).sum(1), 0, 1)
-            c = c + (dirt * 0.6 - c) * 0.92 * np.clip((0.0085 - np.linalg.norm(a + d * t[:, None] - p, axis=1).min()) / 0.004, 0, 1)
-        c = c + (dirt - c) * min(0.90, 0.88 * hollow)
+            c = c + (dirt * 1.6 - c) * 0.60 * np.clip((0.0065 - np.linalg.norm(a + d * t[:, None] - p, axis=1).min()) / 0.004, 0, 1)
+        mild = np.clip(1.6 - math.dist(p, green[0]) / 0.075, 0, 1) if green else 0          # in the face deep dirt looks like a grimace
+        c = c + (dirt - c) * min(0.90, 0.88 * hollow) * (1 - 0.62 * mild)
         if green:
-            near = np.clip(1.4 - math.dist(p, green[0]) / green[1], 0, 1) * max(0, n[1] + 0.2) * max(0, rough(p, 26, 5) + 0.05)
+            near = np.clip(1.4 - math.dist(p, green[0]) / green[1], 0, 1) * max(0, n[1] + 0.2) * max(0, rough(p, 26, 5) + 0.05) * (1 if line is None else np.clip(np.linalg.norm(line - p, axis=1).min() / 0.02 - 1, 0, 1))
             c = c + (np.array((0.44, 0.27, 0.05)) - c) * min(0.75, 3.2 * near)
         return (*c, 0.9)
     return at
@@ -439,8 +438,8 @@ def small_eyes(places, fine):
         on = lambda q, h, r: o + R * r * (out * math.cos(q) * math.cos(h) + a * math.sin(q) * math.cos(h) * 1.12 + up * math.sin(h))  # noqa: B023
         xs = np.linspace(-1, 1, 13 if fine else 7)
         turn = [math.radians(62) * x for x in xs]
-        top = [math.radians(37) * max(0, 1 - abs(x) ** 2.3) ** 0.8 for x in xs]
-        low = [-math.radians(25) * max(0, 1 - abs(x) ** 2.2) ** 0.8 for x in xs]
+        top = [math.radians(46) * max(0, 1 - abs(x) ** 2.3) ** 0.8 for x in xs]
+        low = [-math.radians(29) * max(0, 1 - abs(x) ** 2.2) ** 0.8 for x in xs]
         sheet([[on(q, b + (t - b) * k, 1.0) for q, t, b in zip(turn, top, low)] for k in np.linspace(-0.15, 1.15, 6 if fine else 3)])
         d = math.radians
         sheet([[on(q, t + d(h), r) for q, t in zip(turn, top)] for h, r in (((-1, 0.98), (0, 1.13), (10, 1.17), (19, 1.10), (25, 1.13), (40, 0.94)) if fine else ((-1, 0.98), (4, 1.16), (36, 0.94)))])
@@ -527,15 +526,15 @@ def garland(step=0.007):
 
 def stepped(colour):
     """The plinth's own weather: cap and steps have lost their paint and are grey and green, most where they lie flat and near the ground."""
-    grey, moss = np.array((0.150, 0.146, 0.118)), np.array((0.070, 0.082, 0.034))
+    grey, moss = np.array((0.115, 0.112, 0.088)), np.array((0.070, 0.082, 0.034))
 
     def at(p, n, free):
         c = np.array(colour(p, n, free)[:3])
         spots = 0.5 + 0.5 * rough(p, 5, 11)
         cap, foot = np.clip((p[1] + 0.12) / 0.03, 0, 1), np.clip((-1.02 - p[1]) / 0.06, 0, 1)
-        bare = max(cap * (0.55 + 0.35 * spots), foot * (0.35 + 0.35 * spots + 0.25 * np.clip((-1.25 - p[1]) / 0.05, 0, 1)), max(0, n[1]) * 0.6 * spots)
+        bare = max(cap * (0.55 + 0.35 * spots), foot * (0.55 + 0.35 * spots + 0.20 * np.clip((-1.25 - p[1]) / 0.05, 0, 1)), max(0, n[1]) * 0.6 * spots)
         c = c + (grey * (0.85 + 0.4 * spots) - c) * min(0.92, bare)
-        green = np.clip((-1.05 - p[1]) / 0.6, 0, 1) * np.clip(rough(p, 7, 12) + 0.35, 0, 1) * 0.75 + max(0, n[1]) * foot * 0.35 * spots
+        green = np.clip((-1.05 - p[1]) / 0.6, 0, 1) * np.clip(rough(p, 7, 12) + 0.35, 0, 1) * 1.0 + max(0, n[1]) * foot * 0.55 * spots
         c = c + (moss - c) * min(0.7, green)
         return (*c, 0.9)
     return at
