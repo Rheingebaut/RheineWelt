@@ -24,7 +24,7 @@ Wires over the S-Bahn and all other electrified track. It builds on the overhead
 
 ## How much there is
 
-Over the 129 tiles with electrified railway (277 km of track in the open): 3,380 masts and 114,000 pieces of wire, at most 5,800 in one tile. 98 % of the track has its wire; the rest lies in the halls of the main station and the depots, and under bridges that are drawn too low. The wires add no draw call where trams have some already, else one per tile, and no shader program.
+Over the 129 tiles with electrified railway (277 km of track in the open): 3,380 masts and 114,000 pieces of wire, at most 5,800 in one tile. 98 % of the track has its wire; the rest lies in the halls of the main station and the depots, and under bridges that are drawn too low. The wires add no draw call where trams have some already, else one per tile; the masts add theirs through the lists of the street kit. Measured at medium with the line on and off, traffic moving in between: at Benrath station and in the widest track field up to 29 draw calls and 18,000 triangles more in a view of 1,200 to 1,400 calls, and no shader program. Under one low deck, at 2884, 2705, the wire lies 2 cm inside the drawn underside; the test lets 5 cm pass.
 
 ## Watch out
 
