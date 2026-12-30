@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { expect, it } from 'vitest';
+import { metres } from '../../src/world/vegetation/model-trees';
 import { lowerTip } from '../../src/world/vegetation/trunk-tip';
 
 const FOLDER = 'public/vegetation/trees/models/';
@@ -13,7 +14,7 @@ async function trees(file: string): Promise<Map<string, THREE.BufferGeometry[]>>
   const g = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer, '');
   return new Map(g.scene.children.map((node) => {
     const parts: THREE.BufferGeometry[] = [];
-    node.traverse((o) => void ((o as THREE.Mesh).isMesh && parts.push((o as THREE.Mesh).geometry)));
+    node.traverse((o) => void ((o as THREE.Mesh).isMesh && parts.push(metres((o as THREE.Mesh).geometry))));
     return [node.name, parts];
   }));
 }
@@ -40,9 +41,7 @@ it('leaves no tuft of leaves standing above a crown, and touches only the trees 
       } else expect(levels.map((l) => l.map((g) => Array.from(g.getAttribute('position').array))), name).toEqual(before);
     }
   }
-  // the worst ones of the models as they are stand well over a metre above their crown
-  expect(lowered.lime_l5).toBeGreaterThan(1.5);
-  expect(lowered.chestnut_l4).toBeGreaterThan(1.5);
-  expect(lowered.maple_l5).toBeGreaterThan(1);
-  expect(lowered.birch_l1).toBeUndefined();
+  // of the trees that grow into the outline of their kind only two beeches had such a tuft
+  expect(Object.keys(lowered).sort()).toEqual(['beech_l1', 'beech_l3']);
+  expect(lowered.beech_l3).toBeGreaterThan(1.5);
 }, 120_000);

@@ -56,7 +56,7 @@ export const RACES_WORTH = 2;
 export const HEISTS: readonly Heist[] = [
   {
     id: 'flucht-meliesallee', name: 'Meliesallee', victim: () => 'Kunsthandel van Kettel',
-    teaser: 'Fahrer gesucht, Nördlinger Straße. Der Van hat dunkle Scheiben. Mehr musst du nicht wissen.',
+    teaser: 'Jemand zum Fahren gesucht, Nördlinger Straße. Der Van hat dunkle Scheiben. Mehr musst du nicht wissen.',
     start: { street: 'Nördlinger Straße', x: -412, z: -1408 }, target: { street: 'Meliesallee', x: -400, z: -935 },
     inside: 45, pay: 700, homes: ['hassels', 'garath', 'eller', 'oberbilk'],
   },
