@@ -7,6 +7,7 @@
 // Works on one tile: near its border the line stays, because the neighbour must meet it there. Pure.
 import type { KerbLine, ParkingRow } from '../core/types';
 import { RingIndex, pushTo } from './lines';
+import { atOnce, type Steps } from './tiles/pace';
 
 const STEP = 0.25;
 const DEG = 180 / Math.PI;
@@ -105,7 +106,7 @@ const toLine = (x: number, z: number, line: readonly number[]): number => {
 };
 
 export class EvenKerbs {
-  readonly kerbs: KerbLine[];
+  kerbs: KerbLine[] = [];
   readonly judged: Judged[] = [];
   /** Kerbs with bends that were drawn round. */
   rounded = 0;
@@ -114,7 +115,10 @@ export class EvenKerbs {
   private houses: RingIndex;
   private held = new Map<number, { line: readonly number[]; by: number }[]>();
 
-  constructor(kerbs: readonly KerbLine[], parking: readonly ParkingRow[], buildings: readonly { ring: number[] }[], private tile: KerbTile) {
+  constructor(kerbs: readonly KerbLine[], parking: readonly ParkingRow[], buildings: readonly { ring: number[] }[], tile: KerbTile);
+  /** Only for `making`. */
+  constructor(kerbs: null, parking: readonly ParkingRow[], buildings: readonly { ring: number[] }[], tile: KerbTile);
+  constructor(kerbs: readonly KerbLine[] | null, parking: readonly ParkingRow[], buildings: readonly { ring: number[] }[], private tile: KerbTile) {
     this.houses = new RingIndex(buildings.map((b) => b.ring));
     const bays = parking.filter((p) => p.kind === 'bay');
     // pieces of the lines that hold a kerb, by the cells they reach into
@@ -127,8 +131,24 @@ export class EvenKerbs {
         }
       }
     }
+    if (kerbs) atOnce(this.evening(kerbs, bays));
+  }
+
+  /** The same as the constructor, in steps. */
+  static *making(kerbs: readonly KerbLine[], parking: readonly ParkingRow[], buildings: readonly { ring: number[] }[], tile: KerbTile): Steps<EvenKerbs> {
+    const e = new EvenKerbs(null, parking, buildings, tile);
+    yield;
+    yield* e.evening(kerbs, parking.filter((p) => p.kind === 'bay'));
+    return e;
+  }
+
+  private *evening(kerbs: readonly KerbLine[], bays: readonly ParkingRow[]): Steps<void> {
     const made = new Map<KerbLine, KerbLine>();
-    for (const c of this.chains(kerbs)) this.whole(c, bays).forEach((k, i) => made.set(c[i]!, k));
+    const chains = this.chains(kerbs);
+    for (const c of chains) {
+      yield;
+      (yield* this.whole(c, bays)).forEach((k, i) => made.set(c[i]!, k));
+    }
     this.kerbs = kerbs.map((k) => made.get(k)!);
   }
 
@@ -212,8 +232,8 @@ export class EvenKerbs {
   }
 
   /** A chain evened as one line, and cut again where its pieces met. */
-  private whole(chain: readonly KerbLine[], bays: readonly ParkingRow[]): KerbLine[] {
-    if (chain.length === 1) return [this.even(chain[0]!, bays)];
+  private *whole(chain: readonly KerbLine[], bays: readonly ParkingRow[]): Steps<KerbLine[]> {
+    if (chain.length === 1) return [yield* this.even(chain[0]!, bays)];
     const all: KerbLine = { ...chain[0]!, line: [], top: [], depth: [], drops: [] };
     const [joints, banks]: [number[], [number, number][]] = [[0], []];
     for (const k of chain) {
@@ -230,23 +250,24 @@ export class EvenKerbs {
     const marks = joints.slice(1, -1);
     const why = all.drops.length;
     // the places of the joints go along as lowered stretches without a length
-    const made = this.even({ ...all, behind: 'pavement', drops: [...all.drops, ...marks.map((s): KerbLine['drops'][number] => [s, s, 'corner'])] }, bays, banks);
+    const made = yield* this.even({ ...all, behind: 'pavement', drops: [...all.drops, ...marks.map((s): KerbLine['drops'][number] => [s, s, 'corner'])] }, bays, banks);
+    yield;
     const at = lengths(made.line);
     const cuts = [0, ...made.drops.slice(why).map((d) => d[0]), at[at.length - 1]!];
     const drops = made.drops.slice(0, why);
+    const [xs, zs] = [made.line.filter((_, q) => q % 2 === 0), made.line.filter((_, q) => q % 2 === 1)];
     let done = 0;
     return chain.map((k, i) => {
       const [a, b] = [cuts[i]!, cuts[i + 1]!];
       const s = [a, ...at.filter((v) => v > a + 0.02 && v < b - 0.02), b];
-      const pick = (n: number): number[] => s.map((v) => between(at, made.line.filter((_, q) => q % 2 === n), v));
-      const [X, Z] = [pick(0), pick(1)];
+      const [X, Z] = [s.map((v) => between(at, xs, v)), s.map((v) => between(at, zs, v))];
       const own = drops.slice(done, (done += k.drops.length));
       return { ...k, line: s.flatMap((_, q) => [X[q]!, Z[q]!]), top: s.map((v) => between(at, made.top, v)), depth: s.map((v) => between(at, made.depth, v)), drops: own.map(([p, q, w]): KerbLine['drops'][number] => [p - a, q - a, w]) };
     });
   }
 
   /** `banks`: stretches with no pavement behind them. */
-  private even(k: KerbLine, bays: readonly ParkingRow[], banks: readonly (readonly [number, number])[] = []): KerbLine {
+  private *even(k: KerbLine, bays: readonly ParkingRow[], banks: readonly (readonly [number, number])[] = []): Steps<KerbLine> {
     const at = lengths(k.line);
     const length = at[at.length - 1]!;
     const n = Math.round(length / STEP) + 1;
@@ -278,6 +299,7 @@ export class EvenKerbs {
     const [nx, nz] = [x.slice(), z.slice()];
     let moved = false;
     for (const [a0, b0] of spots) {
+      yield;
       // on both sides to where the line is steady
       const steady = (i: number, by: number): number => {
         let q = i;
@@ -345,13 +367,15 @@ export class EvenKerbs {
       moved = true;
       for (let i = a; i <= b; i++) [nx[i], nz[i]] = to[i - a]!;
     }
-    if (this.round(k, s, nx, nz)) moved = true;
+    yield;
+    if (yield* this.round(k, s, nx, nz)) moved = true;
     if (!moved) return k;
-    return this.redraw(k, at, s, x, z, nx, nz);
+    yield;
+    return yield* this.redraw(k, at, s, x, z, nx, nz);
   }
 
   /** Bends in straight pieces become curves. Corners, bays, tracks, bridge ends, houses and the border of the tile stay. */
-  private round(k: KerbLine, s: readonly number[], x: number[], z: number[]): boolean {
+  private *round(k: KerbLine, s: readonly number[], x: number[], z: number[]): Steps<boolean> {
     const n = s.length;
     const { x0, z0, size } = this.tile;
     const step = s[1]! - s[0]!;
@@ -376,6 +400,7 @@ export class EvenKerbs {
       for (let i = 1; i < n; i++) bell[i] = Math.min(bell[i]!, bell[i - 1]! + GROWS * step);
       for (let i = n - 2; i >= 0; i--) bell[i] = Math.min(bell[i]!, bell[i + 1]! + GROWS * step);
     };
+    yield;
     ease();
     // on straight stretches there is nothing to do: no bend within twice the widest reach
     const bends = new Float64Array(n + 1);
@@ -401,6 +426,7 @@ export class EvenKerbs {
     };
     let [X, Z] = [course(x), course(z)];
     for (let pass = 0; pass < 6; pass++) {
+      yield;
       let far = false;
       for (let i = 0; i < n; i++) {
         if (!bell[i]) continue;
@@ -426,7 +452,7 @@ export class EvenKerbs {
   }
 
   /** The line with its new course; what is told by metres along it goes with it. */
-  private redraw(k: KerbLine, at: readonly number[], s: readonly number[], x: readonly number[], z: readonly number[], nx: readonly number[], nz: readonly number[]): KerbLine {
+  private *redraw(k: KerbLine, at: readonly number[], s: readonly number[], x: readonly number[], z: readonly number[], nx: readonly number[], nz: readonly number[]): Steps<KerbLine> {
     const off = (i: number): number => Math.hypot(nx[i]! - x[i]!, nz[i]! - z[i]!);
     const n = s.length;
     // the old corners where nothing moved, close points where it did
@@ -448,6 +474,7 @@ export class EvenKerbs {
       out.top.push(between(at, k.top, v));
       out.depth.push(Math.max(0, deep - (mx * -uz + mz * ux) / l));
     }
+    yield;
     const now = lengths(out.line);
     out.drops = k.drops.map(([a, b, why]) => [between(sorted, now, a), between(sorted, now, b), why]);
     // What lies beside goes the shortest way to the new line. A bulge is longer than the line that takes its place: going along
@@ -465,6 +492,7 @@ export class EvenKerbs {
     };
     // every half metre is enough to say how far it moves in between
     for (let i = 0; i < n; i += 2) {
+      if (i % 200 === 198) yield;
       if (!off(i) && !(i && off(i - 1)) && !(i < n - 1 && off(i + 1)) && !(i > 9 && off(i - 10)) && !(i < n - 10 && off(i + 10))) continue;
       const [a, b] = [Math.max(0, i - 1), Math.min(n - 1, i + 1)];
       const l = Math.hypot(x[b]! - x[a]!, z[b]! - z[a]!) || 1;

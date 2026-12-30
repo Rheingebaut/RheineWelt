@@ -5,6 +5,7 @@ import { withoutFile } from '../core/gltf';
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { GroundAt } from '../core/types';
+import { avatarFigure } from '../avatar/choice';
 import { Figure } from './figure';
 import type { NaturalSpeeds } from './gait';
 import { dressMaterial } from './cloth';
@@ -247,7 +248,7 @@ export class FigureLibrary {
   /** Shrinks the pictures of a detailed body before they go to the graphics chip. */
   private async smaller(path: string, g: GLTF): Promise<GLTF> {
     const most = this.nearPixels;
-    if (!path.includes('.near.') || PLAYERS.test(path)) return g;
+    if (!path.includes('.near.') || PLAYERS.test(path) || path === `${avatarFigure()}.near.glb`) return g;
     const face = await photoFace(this.base, path, g);
     const pictures = new Set<THREE.Texture>();
     g.scene.traverse((o) => {

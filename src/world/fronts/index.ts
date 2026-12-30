@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import listed from '@region/content/fronts/streets.json';
 import { insideRing } from '../lines';
 import { LAYER_DETAIL } from '../look';
-import { breathe } from '../tiles/pace';
+import { breathe as pause, type Rest } from '../tiles/pace';
 import { DRESSED, EMPTY, MODE, layers, pictureGeometry } from './look';
 import { dice, isRoomWindow, planFronts, storeysOf, type Front, type House, type Opening } from './plan';
 
@@ -104,7 +104,7 @@ const linear = (c: readonly number[]): [number, number, number] => c.map((v) => 
 /** Ids of the houses that get their front here; the fronts with depth (../house-depth) leave them alone. */
 export const onTheList = (data: FrontData): Set<string> => new Set(homesOf(data).map((h) => h.id));
 
-export async function dressFronts(data: FrontData, chunks: readonly ChunkLike[], kitMaterial: THREE.Material): Promise<void> {
+export async function dressFronts(data: FrontData, chunks: readonly ChunkLike[], kitMaterial: THREE.Material, breathe: Rest = pause): Promise<void> {
   const homes = homesOf(data);
   if (!homes.length) return;
 

@@ -40,8 +40,8 @@
       "drink": "Kribbelpitter", "drinkReal": "Killepitsch",
       "front": [-6528.4, -8213.3, -6540.0, -8213.5], "at": 8.4, "letters": "#d9b45c",
       "no": [
-        "Zweiundvierzig Umdrehungen, Jung. Und du bist sechzehn. Rechne selbst.",
-        "Dat is Medizin. Für Große. Komm wieder, wenn der Bart nich mehr abfärbt.",
+        "Zweiundvierzig Umdrehungen, {Mädche|Jung|Kind}. Und du bist sechzehn. Rechne selbst.",
+        "Dat is Medizin. Für Große. Komm wieder, wenn de Auto fahren darfst.",
         "Ausweis? … Dacht ich mir. Fenster zu, et zieht."
       ]
     },
@@ -51,7 +51,7 @@
       "front": [-6528.4, -8213.3, -6540.0, -8213.5], "at": 4.3, "letters": "#e06a5a",
       "no": [
         "Is Kirsche drin, ja. Is auch Wodka drin. Also: nein.",
-        "Schmeckt wie Saft, is aber keiner. In zwei Jahren, Jung.",
+        "Schmeckt wie Saft, is aber keiner. In zwei Jahren, {Mädche|Jung|Kind}.",
         "Netter Versuch. Kirschen gibt et aufm Markt."
       ]
     }
@@ -66,15 +66,15 @@
   ],
   "words": ["Kneipe", "Altstadtbar", "Tanzlokal", "Imbiss", "Cocktails", "Braustube", "Pilsstube", "Musikkeller"],
   "talk": {
-    "greet": ["Wat willste? Et gibt vier Sachen, und drei davon sind falsch.", "Na, Jung. Alt?", "Setzen kannste dich zu Hause. Wat darf et sein?"],
+    "greet": ["Wat willste? Et gibt vier Sachen, und drei davon sind falsch.", "Na, {Mädche|Jung|Kind}. Alt?", "Setzen kannste dich zu Hause. Wat darf et sein?"],
     "serve": ["Ein Alt. Bitte, danke, bitte.", "Hier. Nich kleckern.", "Lecker Dröppke. Prost."],
     "next": ["Noch eins? Deckel aufs Glas, wenn Schluss is.", "Strich is drauf. Weiter geht et."],
     "ignore": ["Der Köbes guckt durch dich durch und bedient den Nachbartisch.", "Keine Reaktion. Als hättest du nichts gesagt.", "Er poliert ein Glas. Sehr gründlich. Nicht deins."],
     "koelsch": ["WAT haste gesagt?!", "Sach dat noch mal. Nee. Sach et nich noch mal.", "Kölsch?! In MEINEM Haus?!"],
-    "chase": ["Bleib stehen, du Imi!", "Ich geb dir Kölsch!", "Lauf nur! Bis zum Dom sind et vierzig Kilometer!", "Haltet den!"],
+    "chase": ["Bleib stehen, du Imi!", "Ich geb dir Kölsch!", "Lauf nur! Bis zum Dom sind et vierzig Kilometer!", "{Haltet die|Haltet den|Festhalten}!"],
     "grabbed": ["So. Sitz. Und jetzt überlegste, wat du bestellst.", "Dat war nur der Anfang vom Schubsen. Alt oder nix.", "Nächstes Mal schrubbste die Fässer."],
-    "lost": ["Lass dich hier nich mehr blicken! … Bis morgen.", "Puh … ich hab et am Knie, Jung. Glück gehabt.", "Die Schürze is zu eng für sowat."],
-    "guests": ["Der hat Kölsch bestellt!", "Lauf, Jung, lauf!", "Dat wird teuer!", "Hahaha! Kölsch!"]
+    "lost": ["Lass dich hier nich mehr blicken! … Bis morgen.", "Puh … ich hab et am Knie, {Mädche|Jung|Kind}. Glück gehabt.", "Die Schürze is zu eng für sowat."],
+    "guests": ["Da hat wer Kölsch bestellt!", "Lauf, {Mädche|Jung|Kind}, lauf!", "Dat wird teuer!", "Hahaha! Kölsch!"]
   },
   "round": { "event": "laengste-theke", "start": [-6388.6, -8337.2, 0], "seconds": 900, "prize": 1000, "chalk": ["Längste Theke", "der Welt", "4 Häuser", "15 Minuten"] }
 }

@@ -1,14 +1,19 @@
 // Pictures of a detailed tile, unpacked away from the main thread.
 import { limitFetch } from '../../core/fetch-limit';
+import type { TileData } from '../../core/types';
 import type { Field } from '../fields/data';
 import { mapFields } from '../fields/map';
 import { paintFields } from '../fields/paint';
 import { read, serve } from '../files';
+import { turn, until } from '../give-up';
 import { useBundles, type BundleSpec } from '../bundles';
 import type { Drive } from '../drives/plan';
 import { painted } from '../ground-picture';
 import type { StreetFiles } from '../mend';
 import { CLASS_N, readClasses, readColours, type ReadPicture } from '../vegetation/ground-info';
+import { pave } from '../canal-street/ground';
+import { paveShops } from '../shop-rows/ground';
+import { inSquare } from '../shop-rows/plan';
 import { openPlan } from './baked';
 import { makePlan, mendedStreets, type Plan, type PlanRequest } from './plan';
 
@@ -55,6 +60,8 @@ export interface PictureAnswer {
 }
 
 const STRIPS = 8;
+/** Metres of a tile. */
+const TILE = 500;
 const plain = { colorSpaceConversion: 'none', premultiplyAlpha: 'none' } as const;
 
 const canvas = new OffscreenCanvas(CLASS_N, CLASS_N);
@@ -68,45 +75,72 @@ const pixels: ReadPicture = (source, n) => {
 /** The ground picture while fields are painted into it. */
 let field: OffscreenCanvasRenderingContext2D | null = null;
 
-const blob = async (url: string): Promise<Blob> => (await read(url)).blob();
+const blob = async (url: string, signal?: AbortSignal): Promise<Blob> => (await read(url, signal)).blob();
 
-/** A tile is asked for twice, first its classes and then its pictures: the plan of the last few is kept. */
-const plans = new Map<string, Promise<Plan>>();
+/** A tile is asked for twice, first its classes and then its pictures: the plan of the last few is kept. One whose askers have all given up is ended. */
+const plans = new Map<string, { plan: Promise<Plan>; users: number; stop: AbortController }>();
 /** More than the nine tiles of the start, whose classes are all asked for before their pictures. */
 const KEPT = 12;
 
 /** The classes of `surface.png`. */
-async function classesOf(url: string): Promise<Uint8Array> {
-  const upright = await createImageBitmap(await blob(`${url}/surface.png`), plain);
+async function classesOf(url: string, signal: AbortSignal): Promise<Uint8Array> {
+  const upright = await createImageBitmap(await blob(`${url}/surface.png`, signal), plain);
   const classes = readClasses(pixels, upright);
   upright.close();
   return classes;
 }
 
-/** The plan of the join tool where there is one that fits, else made here. */
-function planOf(q: PictureRequest): Promise<Plan> {
-  const there = plans.get(q.url);
-  if (there) return there;
-  const here = (): Promise<Plan> => makePlan(q, () => classesOf(q.url));
-  const made = q.baked
-    ? read(q.baked)
-        .then(openPlan)
-        .catch((e: unknown) => (console.warn(`world: baked ground plan of ${q.url} not used: ${e instanceof Error ? e.message : String(e)}`), here()))
-    : here();
-  plans.set(q.url, made);
-  made.catch(() => plans.delete(q.url)); // may be tried again
-  if (plans.size > KEPT) plans.delete(plans.keys().next().value!);
-  return made;
+/** A plan of the join tool may be older than the rows of shops in its square. */
+async function shopsPaved(p: Plan, { url, reasons }: PictureRequest, signal: AbortSignal): Promise<Plan> {
+  if (!reasons || !inSquare(reasons.x0, reasons.z0, TILE)) return p;
+  const d = (await (await read(`${url}/data.json`, signal)).json()) as TileData;
+  paveShops(p.ground, { roads: d.roads ?? [], areas: d.areas ?? [], buildings: d.buildings ?? [], pois: d.pois }, reasons.x0, reasons.z0, TILE / CLASS_N);
+  return p;
 }
 
-async function work(q: PictureRequest): Promise<PictureAnswer> {
+/** The plan of the join tool where there is one that fits, else made here. */
+function planOf(q: PictureRequest, signal: AbortSignal): Promise<Plan> {
+  let entry = plans.get(q.url);
+  if (!entry) {
+    const stop = new AbortController();
+    const here = (): Promise<Plan> => makePlan(q, () => classesOf(q.url, stop.signal), stop.signal);
+    const plan = q.baked
+      ? read(q.baked, stop.signal)
+          .then(openPlan)
+          .then((p) => shopsPaved(p, q, stop.signal))
+          .catch((e: unknown) => {
+            stop.signal.throwIfAborted();
+            console.warn(`world: baked ground plan of ${q.url} not used: ${e instanceof Error ? e.message : String(e)}`);
+            return here();
+          })
+      : here();
+    const { pave: at } = q;
+    const laid = at ? plan.then((p) => (pave(p.ground, at.x0, at.z0, TILE / CLASS_N), p)) : plan;
+    const made = (entry = { plan: laid, users: 0, stop });
+    plans.set(q.url, made);
+    laid.then(() => (made.users = Infinity), () => plans.get(q.url) === made && plans.delete(q.url)); // may be tried again
+    if (plans.size > KEPT) plans.delete(plans.keys().next().value!);
+  }
+  const mine = entry;
+  mine.users++;
+  return until(mine.plan, signal).catch((e: unknown) => {
+    if (signal.aborted && --mine.users === 0) {
+      mine.stop.abort(e);
+      if (plans.get(q.url) === mine) plans.delete(q.url);
+    }
+    throw e;
+  });
+}
+
+async function work(q: PictureRequest, signal: AbortSignal): Promise<PictureAnswer> {
   if (q.bundles) useBundles(q.bundles.base, q.bundles.spec);
   if (q.streetsOnly) {
-    const made = await mendedStreets(q);
+    const made = await mendedStreets(q, signal);
     return { ticket: q.ticket, ...(made && { streets: made }) };
   }
-  const planned = q.surface && (q.tidy || q.drives) ? planOf(q) : null;
-  const [surfaceFile, photoFile] = await Promise.all([q.surface && !planned ? blob(`${q.url}/surface.png`) : null, q.classesOnly ? null : blob(`${q.url}/ground.webp`)]);
+  const planned = q.surface && (q.tidy || q.drives) ? planOf(q, signal) : null;
+  planned?.catch(() => undefined); // told where it is awaited
+  const [surfaceFile, photoFile] = await Promise.all([q.surface && !planned ? blob(`${q.url}/surface.png`, signal) : null, q.classesOnly ? null : blob(`${q.url}/ground.webp`, signal)]);
   const upright = surfaceFile && (await createImageBitmap(surfaceFile, plain));
   const { ground: plan, drives, streets, baked } = (await planned) ?? { ground: null, drives: [], streets: null, baked: undefined };
   const unmended = !!baked && !!q.reasons?.streets;
@@ -114,10 +148,12 @@ async function work(q: PictureRequest): Promise<PictureAnswer> {
   upright?.close();
   // what is handed over is gone here: the plan keeps its own
   if (!photoFile) return { ticket: q.ticket, classes: plan ? classes.slice() : classes, ...(q.drives && { drives }) };
+  await turn(signal);
   const flat = await createImageBitmap(photoFile, plain);
   const colours = readColours(pixels, flat, classes);
   const { width, height } = flat;
   flat.close();
+  await turn(signal);
   // the graphics card wants the southern row first
   const whole = await createImageBitmap(photoFile, { ...plain, imageOrientation: 'flipY', ...(q.half && { resizeWidth: width >> 1, resizeHeight: height >> 1, resizeQuality: 'high' as const }) });
   const { farm } = q;

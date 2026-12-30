@@ -1,6 +1,7 @@
 {
-  "about": "The windows of the large department store at the north end of the avenue. Sizes as in its model (tools/bake/landmarks/kaufhof.py); from and to = metres along the front, glass from sill to head. christmas = the scene with toy animals while the Christmas markets are there.",
+  "about": "The windows of the large department store at the north end of the avenue. Sizes as in its model (tools/bake/landmarks/kaufhof.py); from and to = metres along the front, glass from sill to head. christmas = the scene with toy animals while the Christmas markets are there. squareLandmark = the model of the house on the square: in a world that has it, the fronts of `square` in fronts.json are left out.",
   "landmark": "kaufhof",
+  "squareLandmark": "carsch_haus",
   "names": {"store": {"invented": "Kaufhaus am Königsgraben", "name": "Kaufhof an der Kö"}, "square": {"invented": "Haus Engelhardt", "name": "Carsch-Haus"}},
   "gone": {"about": "Left out of the baked tile: a mapped wall round a stair to the trains that is not built, before the south windows; and the porch of a hotel that opened in 2008.", "tile": "-13_-17", "walls": ["w915419852"], "roofs": [[-6158.1, -8246.9, -6158.4, -8240.6, -6171.1, -8241.1, -6170.9, -8247.5]]},
   "sill": 36.4,
