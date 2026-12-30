@@ -122,6 +122,10 @@ def windows(m, line, s0, s1, rows, rng, far, wide=1.05, back=.25, on=.5):
         shelf(m, "trim", line, s0, s1, y + .05, -back, -back + .12, STEEL, True)
     for y, up in ((rows[0], True), (rows[-1], False)):  # the depth of the wall round the band
         shelf(m, "trim", line, s0, s1, y, -back, 0, shade(STEEL, .7), up)
+    for s in (s0, s1):
+        o, d = line(np.array([s]))[0], line.out(np.array([s]))[0]
+        for k, t in ((1, (-back, 0)), (-1, (0, back))):  # seen from both sides
+            rect(m, "trim", Frame((o[0], 0, o[1]), (k * d[0], 0, k * d[1])), *t, rows[0], rows[-1], 0, shade(STEEL, .7))
 
 
 def post_on(m, line, s, w, y0, y1, n0, n1, col=STEEL):
