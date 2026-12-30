@@ -43,7 +43,7 @@ export const bonusOf = (pays: readonly number[]): number => Math.round((pays.red
 
 export const WARES: Record<Ware, { goods: string; good: string[]; bad: string[] }> = {
   pizza: { goods: 'Pizza', good: ['„Boah, noch heiß. Stimmt so.“', '„Endlich! Der Kleine kaut schon am Tisch.“', '„Genau in der Halbzeit. Perfekt.“'], bad: ['„Is dat Pizza oder Lasagne?“', '„Der Käse klebt am Deckel. Alles.“'] },
-  doener: { goods: 'Döner', good: ['„Mit scharf? Mit scharf. Guter Mann.“', '„Noch warm, super. Rest is für dich.“'], bad: ['„Dat is Salat mit Papier.“', '„Hast du den geworfen?“'] },
+  doener: { goods: 'Döner', good: ['„Mit scharf? Mit scharf. So muss dat.“', '„Noch warm, super. Rest is für dich.“'], bad: ['„Dat is Salat mit Papier.“', '„Hast du den geworfen?“'] },
   asia: { goods: 'Nudeln', good: ['„Riecht ja schon durchs Treppenhaus.“', '„Schneller als letztes Mal. Danke.“'], bad: ['„Die Soße is in der Tüte. Die ganze.“', '„Suppe hatte ich nicht bestellt.“'] },
   burger: { goods: 'Burger', good: ['„Sogar die Pommes sind noch knusprig.“', '„Top. Stimmt so.“'], bad: ['„Den kann ich ja faxen, so platt is der.“', '„Wo ist oben?“'] },
   essen: { goods: 'Essen', good: ['„Dat riecht ja wie bei Oma.“', '„Sauber. Stimmt so.“'], bad: ['„Die Knödel sind … überall.“', '„Früher kam dat auf Tellern.“'] },

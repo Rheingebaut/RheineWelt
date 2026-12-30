@@ -349,9 +349,10 @@ def clay_tpl(name):
 
 
 # ================================================================== terrace and steps
-def steps(cx, top, n, riser, tread, y, clip=None, round_=False):
+def steps(cx, top, n, riser, tread, y, clip=None, round_=False, col=None):
     """Open flight around a plan polygon: every step is the polygon widened by one tread. Collision is a smooth ramp."""
     m, prev = cx.m, None
+    col = STEP if col is None else col
     js = 1 if round_ else 2
     P = [top.buffer(k * tread, join_style=js, mitre_limit=3) if k else top for k in range(n + 1)]
     P = [p.intersection(clip) if clip is not None else p for p in P]
@@ -362,8 +363,8 @@ def steps(cx, top, n, riser, tread, y, clip=None, round_=False):
     for k in cols:
         h = y - k * riser
         ring = P[k] if prev is None else P[k].difference(prev)
-        flat(m, "stone", ring, h, shade(STEP, 1.0 - 0.06 * (k % 2)))
-        skirt(m, "stone", P[k], h - (riser if not m.far and k < n else 0.6), h, shade(STEP, 0.62))
+        flat(m, "stone", ring, h, shade(col, 1.0 - 0.06 * (k % 2)))
+        skirt(m, "stone", P[k], h - (riser if not m.far and k < n else 0.6), h, shade(col, 0.62))
         prev = P[k]
     # ramp
     lo = y - n * riser

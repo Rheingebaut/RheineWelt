@@ -12,7 +12,7 @@
 import * as THREE from 'three';
 import { isOn } from '../core/switches';
 import { townOf, type TownMap } from './town';
-import { treePits } from './tree-pits';
+import { digging } from './tree-pits';
 import { lowerStreets, settleStreets, type BridgeEdit } from './bridges';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { dataUrl } from '../core/base';
@@ -39,11 +39,13 @@ import type { EvenKerbs } from './kerb-line';
 import { GARDEN_PATH, gardenGround } from './dressing/gardens/ground';
 import { refine } from './street-refine';
 import { driveways, layDriveways } from './driveways';
+import { promenadeIn } from './koenigsallee/tile';
 import { bankStands, guideStones, keepStands, paveStands, standsOf } from './stops';
 import type { Levels } from './levels';
 import { StreetCover, coverOf } from './street-cover';
 import { FLOOR_GLSL, floorKinds } from './stations/benrath/floor-look';
-import { breathe } from './tiles/pace';
+import { atOnce, breathe as pause, paced, type Steps } from './tiles/pace';
+import { readModel, resting } from './give-up';
 import { ownersOf, readLines, type MarkOwner, type MarkShape } from './street-wear/marks';
 import { StreetWear, paintLoss, type Way } from './street-wear/rule';
 import { WEAR_ASPHALT, WEAR_PAINT, WEAR_PARS, WEAR_VERTEX, WEAR_VERTEX_PARS } from './street-wear/shader';
@@ -127,6 +129,8 @@ const LOOKS: Record<string, Look> = {
   worn_earth: like('soil', { colour: [0.078, 0.071, 0.058], lo: 0.9, hi: 1.1, hue: 0 }),
   // where people wait for a bus (stops.ts)
   pave_stand: hard('paved', 1.8, [0.265, 0.255, 0.235]),
+  // … and where the map gives the platform a paving of its own, in grey and pale fields
+  pave_check: hard('asphalt_new', 2.1, [0.2, 0.193, 0.18]),
   pave_drive: hard('asphalt_new', 2.1, [0.15, 0.143, 0.13]),
   // the paving of yards (LAID_STONES in paving.ts) where it goes up to a pavement
   yard_paving: hard('asphalt_new', 2.1, [0.205, 0.199, 0.187], { order: 2, bump: 0.4 }),
@@ -201,9 +205,9 @@ function warmShadow(): THREE.Mesh {
   return m;
 }
 
-function partMesh(part: StreetPart, order: number, pieces: readonly Piece[], material: THREE.Material, name: string): THREE.Mesh {
+function partMesh(part: StreetPart, order: number, merged: THREE.BufferGeometry, material: THREE.Material, name: string): THREE.Mesh {
   // kerbs throw their small shadow in the nearest shadow band only
-  const mesh = still(new THREE.Mesh(mergePieces(pieces), material), name, part === 'solid' ? 'both' : 'receive');
+  const mesh = still(new THREE.Mesh(merged, material), name, part === 'solid' ? 'both' : 'receive');
   mesh.renderOrder = order;
   if (part === 'solid') mesh.customDepthMaterial = SHADOW;
   return mesh;
@@ -286,7 +290,7 @@ function makeMaterial(part: StreetPart, photo: THREE.Texture, rect: THREE.Vector
         ${varies ? 'sBump = vec3( nn.xy * tint.w, nn.z );' : `vec3 nn = texture( uKitN, uvw ).rgb;
         sBump = vec3( ( nn.xy * 2.0 - 1.0 ) * vec2( 1.0, -1.0 ) * tint.w, nn.z );`}
       }
-      ${real ? PAVING(KINDS.indexOf('kerb'), KINDS.indexOf('guide_slabs'), ['pave_slabs', 'pave_stand'].map((k) => KINDS.indexOf(k)), ['pave_slabs', 'pave_blocks', 'bank_paved'].map((k) => KINDS.indexOf(k)), KINDS.flatMap((k, i) => (/^road_/.test(k) && k !== 'road_motorway' && !STONES[k] ? [i] : []))) : ''}
+      ${real ? PAVING(KINDS.indexOf('kerb'), KINDS.indexOf('guide_slabs'), KINDS.indexOf('pave_check'), ['pave_slabs', 'pave_stand'].map((k) => KINDS.indexOf(k)), ['pave_slabs', 'pave_blocks', 'bank_paved'].map((k) => KINDS.indexOf(k)), KINDS.flatMap((k, i) => (/^road_/.test(k) && k !== 'road_motorway' && !STONES[k] ? [i] : []))) : ''}
       ${real ? `if ( vKind == ${KINDS.indexOf('bank_grass')} ) { // the path of a garden goes on up to the pavement
         vec4 path = gardenPath( vXZ, max( fwidth( vXZ.x ), fwidth( vXZ.y ) ) );
         c = mix( c, path.rgb, path.a ); sBump *= 1.0 - path.a;
@@ -475,7 +479,9 @@ const shapeOf = (g: THREE.BufferGeometry): MarkShape => {
 };
 
 /** One geometry out of all pieces; vertices used by several triangles of a piece are kept once. */
-export function mergePieces(pieces: readonly Piece[]): THREE.BufferGeometry {
+export const mergePieces = (pieces: readonly Piece[]): THREE.BufferGeometry => atOnce(merging(pieces));
+
+function* merging(pieces: readonly Piece[]): Steps<THREE.BufferGeometry> {
   let corners = 0;
   for (const p of pieces) corners += p.tris.length * 3;
   const pos = new Float32Array(corners * 3);
@@ -491,7 +497,9 @@ export function mergePieces(pieces: readonly Piece[]): THREE.BufferGeometry {
     const [P, N, U, M, I] = [g.getAttribute('position'), g.getAttribute('normal'), g.getAttribute('uv'), g.getAttribute('uv1'), g.index!] as const;
     const at = new Map<number, number>();
     const places = new Map<Way, number>(); // a corner on the seam of two streets is kept once for each
-    for (const [i, t] of tris.entries()) {
+    for (let i = 0; i < tris.length; i++) {
+      if (i % 500 === 499) yield;
+      const t = tris[i]!;
       const way = w?.ways?.[i] ?? null;
       if (way && !places.has(way)) places.set(way, places.size + 1);
       const own = way ? places.get(way)! * P.count : 0;
@@ -544,14 +552,21 @@ interface Chunk {
 }
 
 interface Tile {
+  /** Of the tile, or its `lightBook`. */
   id: string;
+  mats: Record<StreetPart, THREE.Material>;
   chunks: Chunk[];
   /** The left-out terrain below streets that are not drawn; shares its vertices with the ground. */
   plug: THREE.Mesh | null;
   plugIndex: THREE.BufferAttribute | null;
 }
 
+/** Under this name the books of a tile's light streets are kept: for a while they stand beside the full ones. */
+export const lightBook = (id: string): string => `${id} light`;
+
 export interface StreetTileInput {
+  /** Ends the work between two steps when nobody wants the tile any more. */
+  signal?: AbortSignal;
   id: string;
   x0: number;
   z0: number;
@@ -562,6 +577,8 @@ export interface StreetTileInput {
   hide: Uint8Array;
   /** The tile's roads: where wheels run and how old the asphalt is (street-wear/). */
   roads?: readonly RoadLine[];
+  /** Only the baked streets, without kerbstones, stops, driveways and seams (src/world/tiles/level.ts). */
+  light?: boolean;
   /** `roads.glb` with its pavements mended (src/world/mend/); else the baked file is read. */
   file?: ArrayBuffer;
   /** Left out of the streets: stairs go down there. */
@@ -704,7 +721,7 @@ export class Streets {
     }
     const rect = new THREE.Vector3(t.x0, t.z0, 1 / t.size);
     return ORDER.flatMap(([part, order]) =>
-      parts[part].length ? [partMesh(part, order, parts[part], shared?.[part] ?? makeMaterial(part, t.photo, rect, this.kit, this.marks, ALWAYS), `structure ${part} ${t.id}`)] : []);
+      parts[part].length ? [partMesh(part, order, mergePieces(parts[part]), shared?.[part] ?? makeMaterial(part, t.photo, rect, this.kit, this.marks, ALWAYS), `structure ${part} ${t.id}`)] : []);
   }
 
   /** The floor of a railway platform: as `structure`, in a frame of its own and without the photo, which shows roofs and trains there.
@@ -727,22 +744,35 @@ export class Streets {
 
   /** `heightAt`: the open ground, for the seams beside the paving. `edit`: what bridges change in this tile's streets (dropped triangles, corners lowered with the ground). */
   async loadTile(t: StreetTileInput, extra: { geometry: THREE.BufferGeometry; kind: string }[] = [], edit: BridgeEdit | null = null, heightAt: ((x: number, z: number) => number | null) | null = null): Promise<void> {
+    const breathe = resting(pause, t.signal);
+    if (t.light) {
+      t = { ...t, even: undefined, stops: undefined };
+      heightAt = null;
+    }
+    const book = t.light ? lightBook(t.id) : t.id;
     const leaveOut = edit?.hideRoads ?? [];
     const dir = `${this.base}/${t.id}`;
     const real = heightAt !== null && isOn('realPavements');
     const own = this.lines.has(t.id) ? `${LINES}/${t.id}.glb` : null;
     const [roads, marks, edges] = await Promise.all([
-      t.file ? this.loader.parseAsync(t.file, '') : this.loader.loadAsync(`${dir}/roads.glb`), this.loader.loadAsync(own ?? `${dir}/markings.glb`),
-      real && !t.even ? fetch(`${dir}/edges.json`).then((r) => (r.ok ? (r.json() as Promise<StreetEdges>) : null), () => null) : null,
+      t.file ? this.loader.parseAsync(t.file, '') : readModel(this.loader, `${dir}/roads.glb`, t.signal), readModel(this.loader, own ?? `${dir}/markings.glb`, t.signal),
+      real && !t.even ? fetch(`${dir}/edges.json`, t.signal && { signal: t.signal }).then((r) => (r.ok ? (r.json() as Promise<StreetEdges>) : null), () => null) : null,
     ]);
+    await breathe();
     const kerbs = lowered(real ? (t.even ?? edges)?.kerbs ?? [] : [], t.drives ?? []);
+    await breathe();
     const courses = kerbs.length ? new Courses(coursesOf(kerbs)) : null;
+    await breathe();
     let quiet: Quiet | null = null;
     const parts: Record<StreetPart, Piece[][]> = { solid: [], edge: [], mark: [] };
     for (const k of Object.keys(parts) as StreetPart[]) for (let i = 0; i < PER * PER; i++) parts[k].push([]);
     const wear = isOn('markingWear') && t.roads?.length ? new StreetWear(t.roads) : null;
-    if (wear) for (const o of marks.scene.children as THREE.Mesh[]) if (o.userData.kind === 'mark_line') readLines(wear, shapeOf(o.geometry));
-    const sort = (geometry: THREE.BufferGeometry, name: string): void => {
+    if (wear) for (const o of marks.scene.children as THREE.Mesh[]) if (o.userData.kind === 'mark_line') {
+      await breathe();
+      readLines(wear, shapeOf(o.geometry));
+    }
+    const sort = async (geometry: THREE.BufferGeometry, name: string): Promise<void> => {
+      t.signal?.throwIfAborted();
       const { part, kind } = kindOf(name);
       if (kind < 0) {
         console.warn(`streets: no material for "${name}", left out`);
@@ -752,15 +782,18 @@ export class Streets {
       const I = geometry.index!;
       const lists = new Map<number, number[]>();
       for (let k = 0; k < I.count; k += 3) {
+        if (k % 9000 === 8997) await breathe();
         const [a, b, c] = [I.getX(k), I.getX(k + 1), I.getX(k + 2)];
         if (leaveOut.length && touches([P.getX(a), P.getZ(a), P.getX(b), P.getZ(b), P.getX(c), P.getZ(c)], leaveOut)) continue;
         const ch = chunkOf(P, a, b, c, t);
         pushTo(lists, ch, k);
       }
-      const rust = kind === BALLAST && t.rails?.length ? rustOf(P, t.rails) : quiet && SLABS.test(name) ? quiet.of(geometry) : null;
+      await breathe();
+      const rust = kind === BALLAST && t.rails?.length ? rustOf(P, t.rails) : quiet && SLABS.test(name) ? quiet.at(geometry) : null;
       const owners = wear && part === 'mark' ? ownersOf(wear, shapeOf(geometry), MARKS[kind]!) : null;
       const middle = (k: number, by: (v: number) => number): number => (by(I.getX(k)) + by(I.getX(k + 1)) + by(I.getX(k + 2))) / 3;
       for (const [ch, tris] of lists) {
+        await breathe();
         const piece: Piece = { geometry, kind, tris, rust };
         if (wear && owners) piece.worn = { wear, owners };
         else if (wear && part === 'solid' && WORN.includes(kind)) piece.worn = { wear, ways: tris.map((k) => wear.ownerAt(middle(k, (v) => P.getX(v)), middle(k, (v) => P.getZ(v)))) };
@@ -780,14 +813,19 @@ export class Streets {
     // with tracks of their real shape everything is first collected, then dressed
     const todo: Surface[] = [];
     let near: Near[] = [];
-    const place = (s: Surface): void => (TRACK_BED ? void todo.push(s) : sort(s.geometry, s.kind));
+    const place = async (s: Surface): Promise<void> => {
+      if (TRACK_BED) todo.push(s);
+      else await sort(s.geometry, s.kind);
+    };
     for (const gltf of [roads, marks]) {
       for (const o of gltf.scene.children as THREE.Mesh[]) {
         await breathe();
+        t.signal?.throwIfAborted();
         if (t.even && !TRACKS.test(String(o.userData.kind))) {
           await refine(o.geometry, t.even, breathe);
           const P = o.geometry.getAttribute('position');
           for (let k = 0; k < P.count; k++) {
+            if (k % 2000 === 1999) await breathe();
             const [x, z] = [P.getX(k), P.getZ(k)];
             const [dx, dz] = t.even.shift(x, z);
             // paint is no rubber: it goes along with small corrections only
@@ -798,37 +836,49 @@ export class Streets {
         }
         if (t.levels) {
           const [P, { laid, open }, loose] = [o.geometry.getAttribute('position'), t.levels, onGround.test(String(o.userData.kind))];
-          for (let k = 0; k < P.count; k++) P.setY(k, loose ? P.getY(k) + open(P.getX(k), P.getZ(k)) : laid(P.getX(k), P.getY(k), P.getZ(k)));
+          for (let k = 0; k < P.count; k++) {
+            if (k % 2000 === 1999) await breathe();
+            P.setY(k, loose ? P.getY(k) + open(P.getX(k), P.getZ(k)) : laid(P.getX(k), P.getY(k), P.getZ(k)));
+          }
           P.needsUpdate = true;
         }
         settle(o.geometry);
         if (t.openings?.length) cutGeometry(o.geometry, t.openings);
-        if (courses && ALONG_KERBS.test(String(o.userData.kind))) courses.lay(o.geometry);
-        if (!real && !replaced(String(o.userData.kind))) place({ geometry: o.geometry, kind: String(o.userData.kind) });
+        await breathe();
+        if (courses && ALONG_KERBS.test(String(o.userData.kind))) await paced(courses.laying(o.geometry), breathe);
+        if (!real && !replaced(String(o.userData.kind))) await place({ geometry: o.geometry, kind: String(o.userData.kind) });
       }
     }
+    t.signal?.throwIfAborted();
     const pieces = (roads.scene.children as THREE.Mesh[]).flatMap((o) => banks({ geometry: o.geometry, kind: String(o.userData.kind) }, t.laid?.grown));
     if (real && t.stops) {
-      const stands = standsOf(kerbs, t.stops.areas, t.stops.points);
+      const stands = standsOf(kerbs, t.stops.areas, t.stops.points, t.stops.buildings);
+      await breathe();
       const bands = driveways(kerbs, t.stops.roads);
       keepStands(t.id, stands, bands);
-      const paved = paveStands(pieces, stands, t.stops.trees);
-      for (const s of paved) if (ALONG_KERBS.test(s.kind)) courses?.lay(s.geometry);
+      await breathe();
+      const paved = await paveStands(pieces, stands, t.stops.trees, breathe);
+      for (const s of paved) {
+        if (courses && ALONG_KERBS.test(s.kind)) await paced(courses.laying(s.geometry), breathe);
+        await breathe();
+      }
       pieces.push(...paved);
       if (heightAt) pieces.push(...bankStands(pieces, stands, heightAt));
-      pieces.push(...layDriveways(pieces, bands));
-      pieces.push(...guideStones(pieces, stands));
+      await breathe();
+      pieces.push(...(await layDriveways(pieces, bands, breathe)));
+      pieces.push(...(await layDriveways(pieces, promenadeIn(t.id), breathe, /^(pave_(?!drive)|verge_|bank_)/)));
+      pieces.push(...(await guideStones(pieces, stands, breathe)));
     }
-    if (real && t.drives?.length) pieces.push(...crossVerges(pieces, t.drives));
-    if (real) meetPavements(pieces);
+    if (real && t.drives?.length) pieces.push(...(await crossVerges(pieces, t.drives, breathe)));
+    if (real) await meetPavements(pieces, breathe);
     if (real) {
       const baked = [...pieces, ...(marks.scene.children as THREE.Mesh[]).map((o) => ({ geometry: o.geometry, kind: String(o.userData.kind) }))].filter((s) => !replaced(s.kind));
       await breathe();
-      quiet = new Quiet(baked.filter((s) => SLABS.test(s.kind)).map((s) => s.geometry), kerbs);
+      quiet = await paced(Quiet.of(baked.filter((s) => SLABS.test(s.kind)).map((s) => s.geometry), kerbs), breathe);
       await breathe();
       const behind = new LyingOn();
-      for (const s of pieces) if (/^(pave|verge)_/.test(s.kind) && !s.kind.endsWith('_edge')) behind.add(s.geometry);
-      const laid = kerbs.length ? kerbstones(kerbs, t.levels?.gutter ?? heightAt!, behind.at) : [];
+      for (const s of pieces) if (/^(pave|verge)_/.test(s.kind) && !s.kind.endsWith('_edge')) await paced(behind.adding(s.geometry), breathe);
+      const laid = kerbs.length ? await paced(kerbstones(kerbs, t.levels?.gutter ?? heightAt!, behind.at), breathe) : [];
       if (t.levels) for (const s of laid) settle(s.geometry);
       for (const s of laid) if (t.openings?.length) cutGeometry(s.geometry, t.openings);
       // the stones take the place of the baked kerb and gutter
@@ -836,46 +886,59 @@ export class Streets {
       if (laid.length) for (const b of baked) if (b.kind.startsWith('gutter_')) laid.push({ geometry: b.geometry.translate(0, -GUTTER_BED, 0), kind: 'road_asphalt' });
       for (const s of [...baked.filter((b) => !laid.length || !/^(kerb|gutter_)/.test(b.kind)), ...laid]) {
         await breathe();
-        place(s);
+        await place(s);
       }
     }
+    t.signal?.throwIfAborted();
     if (todo.length) {
       const border = (v: number, from: number): boolean => Math.abs(v - from) < 0.05 || Math.abs(v - from - t.size) < 0.05;
       const steps = dressing(todo, { rails: t.rails ?? [], groundAt: t.groundAt ?? (() => null), isBorder: (x, z) => border(x, t.x0) || border(z, t.z0), area: t });
       let step = steps.next();
       for (; !step.done; step = steps.next()) await breathe();
-      growOn(t.id, step.value.grass);
+      await breathe();
+      growOn(book, step.value.grass);
       near = step.value.near;
-      sinkGround(t.ground.geometry.getAttribute('position'), step.value.floors);
+      await paced(sinkGround(t.ground.geometry.getAttribute('position'), step.value.floors), breathe);
       for (const s of step.value.surfaces) {
         await breathe();
-        sort(s.geometry, s.kind);
+        await sort(s.geometry, s.kind);
       }
     }
     if (rows?.length) {
       const surfaces = [roads, marks].flatMap((g) => (g.scene.children as THREE.Mesh[]).map((o) => ({ geometry: o.geometry, kind: String(o.userData.kind) })));
-      for (const p of (await layArrows(rows, surfaces, breathe)).pieces) sort(p.geometry, p.kind);
+      for (const p of (await layArrows(rows, surfaces, breathe)).pieces) await sort(p.geometry, p.kind);
     }
+    t.signal?.throwIfAborted();
     if (heightAt && isOn('cleanGround')) {
       const strips = await seams(pieces, heightAt, t, t.laid, pavedDrives(t.drives ?? []));
+      await breathe();
       if (t.openings?.length) for (const e of strips) cutGeometry(e.geometry, t.openings); // no strip across a stair
       extra = [...extra, ...strips];
     }
     // on ground that is paved already: only there its edges are clean
+    await breathe();
     if (heightAt && t.laid && t.drives?.length) extra = [...extra, ...driveMeshes(t.drives, heightAt)];
     if (real && t.stops && isOn('cleanGround')) {
       const { roads: ways, areas, buildings, trees, pois } = t.stops;
-      extra = [...extra, ...treePits({ surfaces: pieces, trees: trees.filter((p) => !isCleared(p) && !isDriven(p.x, p.z, true)), kerbs, roads: ways, heightAt: heightAt!, yard: t.laid?.hard, town: townOf({ roads: ways, areas, buildings, pois }) }).surfaces];
+      const town = townOf({ roads: ways, areas, buildings, pois });
+      await breathe();
+      extra = [...extra, ...(await paced(digging({ surfaces: pieces, trees: trees.filter((p) => !isCleared(p) && !isDriven(p.x, p.z, true)), kerbs, roads: ways, heightAt: heightAt!, yard: t.laid?.hard, town }))).surfaces];
     }
-    for (const e of extra) sort(e.geometry, e.kind);
+    for (const e of extra) {
+      await breathe();
+      await sort(e.geometry, e.kind);
+    }
     await breathe();
 
     const rect = new THREE.Vector3(t.x0, t.z0, 1 / t.size);
     const make = (part: StreetPart): THREE.Material => makeMaterial(part, t.photo, rect, this.kit, this.marks, this.range);
-    const mats: Record<StreetPart, THREE.Material> = { solid: make('solid'), edge: make('edge'), mark: make('mark') };
-    const under = this.splitGround(t);
-    const tile: Tile = { id: t.id, chunks: [], plug: null, plugIndex: null };
+    // full streets that take the place of light ones wear the same materials
+    const mats: Tile['mats'] = this.tiles.find((o) => o.id === lightBook(t.id))?.mats ?? { solid: make('solid'), edge: make('edge'), mark: make('mark') };
+    await breathe();
+    const under = await paced(this.splitGround(t), breathe);
+    const tile: Tile = { id: book, mats, chunks: [], plug: null, plugIndex: null };
     for (let i = 0; i < PER * PER; i++) {
+      t.signal?.throwIfAborted();
       const group = new THREE.Group();
       const x = t.x0 + (i % PER) * CHUNK;
       const z = t.z0 + Math.floor(i / PER) * CHUNK;
@@ -884,8 +947,11 @@ export class Streets {
         const pieces = parts[part][i]!;
         if (!pieces.length) continue;
         await breathe();
-        if (part === 'solid') for (const p of pieces) this.cover.paint(t.id, p.geometry, p.tris, coverOf(KINDS[p.kind]!));
-        const mesh = partMesh(part, order, pieces, mats[part], `street ${part} ${t.id}/${i}`);
+        if (part === 'solid') for (const p of pieces) {
+          this.cover.paint(book, p.geometry, p.tris, coverOf(KINDS[p.kind]!));
+          await breathe();
+        }
+        const mesh = partMesh(part, order, await paced(merging(pieces), breathe), mats[part], `street ${part} ${t.id}/${i}`);
         mesh.layers.set(LAYER_DETAIL);
         box.union(mesh.geometry.boundingBox!);
         group.add(mesh);
@@ -895,14 +961,14 @@ export class Streets {
       tile.chunks.push({ box, group, under: under[i]!, shown: false });
     }
     if (near.length) {
-      this.fittings.add(t.id, near, this.into ?? this.group, (surfaces, name) => {
+      this.fittings.add(book, near, this.into ?? this.group, (surfaces, name) => {
         const pieces = surfaces.flatMap(({ geometry, kind: k }): Piece[] => {
           const [P, I, kind, tris] = [geometry.getAttribute('position'), geometry.index!, kindOf(k).kind, [] as number[]];
           for (let n = 0; n < I.count; n += 3) if (!leaveOut.length || !touches([0, 1, 2].flatMap((q) => [P.getX(I.getX(n + q)), P.getZ(I.getX(n + q))]), leaveOut)) tris.push(n);
           return tris.length ? [{ geometry, kind, tris, rust: kind === BALLAST ? rustOf(P, t.rails ?? []) : null }] : [];
         });
         if (!pieces.length) return null;
-        const mesh = partMesh('solid', -1, pieces, mats.solid, name);
+        const mesh = partMesh('solid', -1, mergePieces(pieces), mats.solid, name);
         mesh.layers.set(LAYER_DETAIL);
         return mesh;
       });
@@ -928,7 +994,7 @@ export class Streets {
       // a little deeper below them, hidden from everywhere else
       add('ground below streets', new THREE.BufferAttribute(Uint32Array.from(under.flatMap((u) => Array.from(u))), 1), BED_DEPTH);
     }
-    this.covered.push({ id: t.id, x0: t.x0, z0: t.z0, size: t.size, hide: t.hide });
+    this.covered.push({ id: book, x0: t.x0, z0: t.z0, size: t.size, hide: t.hide });
     this.tiles.push(tile);
   }
 
@@ -943,26 +1009,29 @@ export class Streets {
   }
 
   /** Takes the marked triangles out of the ground's index and returns them per chunk. */
-  private splitGround(t: StreetTileInput): Uint32Array[] {
+  private *splitGround(t: StreetTileInput): Steps<Uint32Array[]> {
     const index = t.ground.geometry.index!.array;
     const P = t.ground.geometry.getAttribute('position');
     const keep = new Uint32Array(index.length);
     const under: number[][] = Array.from({ length: PER * PER }, () => []);
     let n = 0;
     for (let k = 0; k * 3 < index.length; k++) {
+      if (k % 5000 === 4999) yield;
       const [a, b, c] = [index[k * 3]!, index[k * 3 + 1]!, index[k * 3 + 2]!];
       if ((t.hide[k >> 3]! >> (k & 7)) & 1) {
         const ch = chunkOf(P, a, b, c, t);
         under[ch]!.push(a, b, c);
       } else {
-        keep.set([a, b, c], n);
-        n += 3;
+        keep[n++] = a;
+        keep[n++] = b;
+        keep[n++] = c;
       }
     }
     t.ground.geometry.setIndex(new THREE.BufferAttribute(keep.slice(0, n), 1));
     if (t.levels) {
-      const [down, wide] = [t.levels.sunk(t.hide), t.size / 2 + 1];
+      const [down, wide] = [yield* t.levels.sinking(t.hide), t.size / 2 + 1];
       for (let v = 0; v < P.count; v++) {
+        if (v % 5000 === 4999) yield;
         const [i, j] = [(P.getX(v) - t.x0) / 2, (P.getZ(v) - t.z0) / 2];
         if (Number.isInteger(i) && Number.isInteger(j) && down[j * wide + i]) P.setY(v, P.getY(v) - down[j * wide + i]!);
       }

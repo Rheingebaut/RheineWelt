@@ -2,6 +2,7 @@
 // and what it needs to know about a pavement when a tile loads: where few people tread and where cars cross.
 import * as THREE from 'three';
 import type { KerbLine } from '../core/types';
+import type { Steps } from './tiles/pace';
 import type { Look } from './streets';
 
 const SETTS: Partial<Look> = { tex: 'asphalt_new', metres: 2.1, colour: [0.165, 0.158, 0.145], bump: 0.4 };
@@ -13,6 +14,7 @@ export const WORKED: Record<string, Partial<Look>> = {
   pave_slabs: { tex: 'asphalt_new', metres: 2.1, colour: [0.25, 0.24, 0.22], bump: 0.4 },
   pave_stand: { tex: 'asphalt_new', metres: 2.1, colour: [0.25, 0.24, 0.22], bump: 0.4 },
   pave_drive: { ...SETTS },
+  pave_check: { bump: 0.4 },
   road_sett: { ...SETTS },
   tram_bed: { ...SETTS },
   drive_sett: { ...SETTS },
@@ -30,6 +32,8 @@ export const STONES: Record<string, readonly [number, number, number, number]> =
   pave_stand: [0.5, 0.5, 0.005, 0.5],
   // bigger setts in rows across the way of the cars (driveways.ts gives them their direction)
   pave_drive: [0.16, 0.16, 0.011, 0.5],
+  // five by five of them make a field
+  pave_check: [0.1, 0.1, 0.006, 0],
   road_sett: [0.1, 0.1, 0.009, 2],
   tram_bed: [0.1, 0.1, 0.009, 2],
   drive_sett: [0.1, 0.1, 0.009, 2],
@@ -73,10 +77,10 @@ ${LINES}`;
 
 /**
  * Joints are averaged over what a pixel covers, so they thin out into the plain tone with distance instead of flickering; tone,
- * tilt, cracks and moss come from the place of a stone and fade the same way. `kerb`, `slabs`: numbers of these kinds; `rows`: those laid along the kerb (laying.ts),
+ * tilt, cracks and moss come from the place of a stone and fade the same way. `kerb`, `slabs`: numbers of these kinds; `check`: fields of grey and pale stones; `rows`: those laid along the kerb (laying.ts),
  * which carry what works on a street leave behind: trenches, slabs put in later, mended corners; `lanes`: asphalt of town streets.
  */
-export const PAVING = (kerb: number, guide: number, slabs: readonly number[], rows: readonly number[], lanes: readonly number[]): string => /* glsl */ `
+export const PAVING = (kerb: number, guide: number, check: number, slabs: readonly number[], rows: readonly number[], lanes: readonly number[]): string => /* glsl */ `
       vec4 stone = S_STONE[ vKind ];
       if ( stone.x > 0.0 ) {
         vec2 size = stone.xy, q = vUvM.yx / size, w = max( fwidth( q ), vec2( 0.0005 ) );
@@ -110,6 +114,13 @@ export const PAVING = (kerb: number, guide: number, slabs: readonly number[], ro
         }
         float wide = smoothstep( 0.15, 0.4, size.x ), close = 1.0 - smoothstep( 0.012, 0.06, max( w.x, w.y ) * size.y );
         vec3 wear = wearAt( vXZ, vMask.z );
+        if ( vKind == ${check} ) { // grey and pale fields of half a metre, out of the same stones: concrete with more or less basalt in it, evened out by years of feet
+          vec2 field = q / 5.0, fw = fwidth( field );
+          float odd = mod( floor( field.x ) + floor( field.y ), 2.0 );
+          float faded = 0.75 + 0.5 * wn( vXZ * 0.9 + 21.0 ) + 0.35 * ( a - 0.5 ) * one;
+          c *= mix( 1.0 + mix( -0.27, 0.25, odd ) * faded, 1.0, smoothstep( 0.4, 1.0, max( fw.x, fw.y ) ) );
+          c *= mix( vec3( 0.985, 1.0, 1.02 ), vec3( 1.03, 1.0, 0.95 ), odd );
+        }
         // stones of several deliveries
         c *= 1.0 + ( ( a - 0.5 ) * mix( 0.26, 0.2, wide ) + ( b > 0.93 ? 0.1 : 0.0 ) - ( d > 0.94 ? 0.12 : 0.0 ) ) * one;
         c *= mix( vec3( 1.0 ), vec3( 1.04, 1.0, 0.94 ), ( d - 0.5 ) * 1.6 * one );
@@ -216,47 +227,64 @@ export const PAVING = (kerb: number, guide: number, slabs: readonly number[], ro
 export const SLABS = /^(pave_|bank_paved|drive_paving|path_paving)/;
 
 type Positions = THREE.BufferAttribute | THREE.InterleavedBufferAttribute;
-const nameOf = (P: Positions, v: number): string => `${Math.round(P.getX(v) * 50)}_${Math.round(P.getZ(v) * 50)}`;
+/** Places told apart by a number: names of letters for each of them were most of the work. */
+const spot = (i: number, j: number): number => i * 0x4000000 + j;
+const spotOf = (P: Positions, v: number): number => spot(Math.round(P.getX(v) * 50), Math.round(P.getZ(v) * 50));
 
 /** Where few people tread: at the free edge of the paving (walls, gardens, lawns), not at the kerb. */
 export class Quiet {
-  private edge = new Set<string>();
-  private road = new Set<string>();
+  private edge = new Set<number>();
+  private road = new Set<number>();
 
-  constructor(slabs: readonly THREE.BufferGeometry[], kerbs: readonly KerbLine[]) {
+  private constructor() {}
+
+  static *of(slabs: readonly THREE.BufferGeometry[], kerbs: readonly KerbLine[]): Steps<Quiet> {
+    const q = new Quiet();
     for (const { line } of kerbs) {
       for (let i = 0; i + 3 < line.length; i += 2) {
         const [ax, az, bx, bz] = [line[i]!, line[i + 1]!, line[i + 2]!, line[i + 3]!];
         const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.25) || 1;
-        for (let s = 0; s <= n; s++) this.road.add(`${Math.round((ax + ((bx - ax) * s) / n) * 2)}_${Math.round((az + ((bz - az) * s) / n) * 2)}`);
+        for (let s = 0; s <= n; s++) q.road.add(spot(Math.round((ax + ((bx - ax) * s) / n) * 2), Math.round((az + ((bz - az) * s) / n) * 2)));
       }
+      yield;
     }
-    // sides that belong to one triangle only are the border
-    const sides = new Map<string, [string, string]>();
+    // sides that belong to one triangle only are the border; corners are numbered, a side is the two numbers
+    const [numbers, spots] = [new Map<number, number>(), [] as number[]];
+    const numberOf = (at: number): number => {
+      let n = numbers.get(at);
+      if (n === undefined) numbers.set(at, (n = spots.push(at) - 1));
+      return n;
+    };
+    const sides = new Set<number>();
+    const side = (a: number, b: number): void => {
+      const name = Math.min(a, b) * 0x4000000 + Math.max(a, b);
+      if (!sides.delete(name)) sides.add(name);
+    };
     for (const g of slabs) {
       const [P, I] = [g.getAttribute('position'), g.index!];
       for (let k = 0; k < I.count; k += 3) {
-        const names = [0, 1, 2].map((c) => nameOf(P, I.getX(k + c)));
-        for (let c = 0; c < 3; c++) {
-          const [a, b] = [names[c]!, names[(c + 1) % 3]!];
-          const name = a < b ? `${a} ${b}` : `${b} ${a}`;
-          if (!sides.delete(name)) sides.set(name, [a, b]);
-        }
+        if (k % 3000 === 2997) yield;
+        const [a, b, c] = [numberOf(spotOf(P, I.getX(k))), numberOf(spotOf(P, I.getX(k + 1))), numberOf(spotOf(P, I.getX(k + 2)))];
+        side(a, b);
+        side(b, c);
+        side(c, a);
       }
     }
-    for (const [a, b] of sides.values()) this.edge.add(a).add(b);
+    yield;
+    for (const s of sides) q.edge.add(spots[Math.floor(s / 0x4000000)]!).add(spots[s % 0x4000000]!);
+    return q;
   }
 
   private byRoad(x: number, z: number): boolean {
     const [i, j] = [Math.round(x * 2), Math.round(z * 2)];
-    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (this.road.has(`${i + a}_${j + b}`)) return true;
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (this.road.has(spot(i + a, j + b))) return true;
     return false;
   }
 
   /** 0 … 255 for every corner. */
-  of(g: THREE.BufferGeometry): Uint8Array {
+  at(g: THREE.BufferGeometry): Uint8Array {
     const P = g.getAttribute('position');
-    return Uint8Array.from({ length: P.count }, (_, v) => (this.edge.has(nameOf(P, v)) && !this.byRoad(P.getX(v), P.getZ(v)) ? 255 : 0));
+    return Uint8Array.from({ length: P.count }, (_, v) => (this.edge.has(spotOf(P, v)) && !this.byRoad(P.getX(v), P.getZ(v)) ? 255 : 0));
   }
 }
 

@@ -258,7 +258,7 @@ export function createFlucht(c: FluchtContext): JobKind {
     map: 'flucht',
     colour: 0x8f7bd8,
     word: 'Fluchtwagen',
-    verb: 'Fahrerjob',
+    verb: 'Fahrjob',
     onFoot: null, // the van stands there
     none: '„Heute nicht. Zu viele Leute unterwegs.“',
     again: 'Noch ein Ding',
@@ -270,7 +270,7 @@ export function createFlucht(c: FluchtContext): JobKind {
         note: `„${heist.teaser}“${done && best[1] ? ` · Bester Lohn: ${Math.round(best[1])} €` : ''}`,
         rows: [
           {
-            id: 'start', label: 'Fahrer machen', step: 1, detail: `${heist.victim()}, dann ein Wohnhaus, dann der Schrottplatz · mehr Geld ohne Aufsehen`,
+            id: 'start', label: 'Den Van fahren', step: 1, detail: `${heist.victim()}, dann ein Wohnhaus, dann der Schrottplatz · mehr Geld ohne Aufsehen`,
             make(out) {
               if (c.pursuit().state().stage > 0) {
                 out.say('„Mit der Polizei am Hals? Komm später wieder.“');

@@ -148,6 +148,15 @@ Each builder ends with a short list of rules that hold beyond its own place. The
 - If a kerb moves, lay the ground behind it and under the gutter again.
 - Two-colour paving is grey and pale, never black and white, and each stone is worn differently. Grit needs trodden, loose and single-stone parts, no grid.
 - Rain water lies in long thin strips along wheel tracks and kerb, with soft edges.
+- Read widths, kerbs, lines and islands off the open aerial photo before you build the ground of a place ([ground-from-aerial.md](dev/ground-from-aerial.md)). At 10 cm a pixel it does not show which stones lie there.
+- Look in the map for the reason before you lay a pattern: the red-brown field at a kerb was a cycle path, and the map had 350 stretches of it.
+- Old paving is darker and uneven: the colour faded in places, the middle rubbed, dirt at the edges, now and then another stone. One clean red reads as new.
+
+**Rules for the whole region**
+- Count what a rule changes and look at its largest places, on and off, before you offer it. Ours for lawn at crossings paved 32,000 m², among it a long verge under trees.
+- Compare with the state the request goes to, not with your preview: half of our "before" was a fault only the preview had.
+- Balconies and parapets by rule need a wall behind every metre of them; on a stepped front they hang in the air.
+- Look at the finished picture at full size, up to its edges. On a small overview we called a fault gone that was still there.
 
 **Landmarks and statues**
 - The survey decides the plan, photos decide heights and divisions; check the photo's scale against a second known height. Take side count and door direction from the air picture and photos, never from the older model.
@@ -186,6 +195,7 @@ Each builder ends with a short list of rules that hold beyond its own place. The
 - Note mains or battery, load and swap beside every number; a laptop on battery or with a full swap gives numbers that mean nothing.
 - Move the camera as the game moves (small steps per picture), or the game takes it for a jump and lays everything at once.
 - One game browser at a time on a 16 GB machine.
+- Give every picture script a hard limit that stops it, its browser and its server by their pids: closing the browser can hang and block everybody behind it.
 
 ## For a new region: the order we would take again
 
