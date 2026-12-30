@@ -25,7 +25,7 @@ OVER = {3: [(1.86, .5), (1.86, .74), (2.12, .885), (3.98, .885), (4.3, .74), (4.
 
 
 # ------------------------------------------------------------------ what the years leave on it
-FILM, RUST, SOOT, DULL = (lin(c) for c in ("#8b7862", "#6e4a33", "#57524b", "#8d867a"))
+FILM, RUST, SOOT, DULL = (lin(c) for c in ("#827a6e", "#6e4a33", "#57524b", "#8d867a"))
 def ease(a, b, v): t = min(1, max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t)
 def cloud(*q):
     """Soft patches, 0 to 1."""
