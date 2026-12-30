@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RoadLine } from '../../src/core/types';
-import { designGardens } from '../../src/world/dressing/gardens/design';
+import { designGardens, frontLayout } from '../../src/world/dressing/gardens/design';
 import { doorsOf } from '../../src/world/dressing/gardens/doors';
 import { GARDEN, gardenBodies, type GardenModel, type GardenThing } from '../../src/world/dressing/gardens/kit';
 import { BLOCK, PAINT_BYTES, PAINT_CELL } from '../../src/world/dressing/gardens/paint';
@@ -53,6 +53,15 @@ describe('gardens', () => {
         }
       }
     }
+  });
+  it('have no lawn on a shallow front plot, and keep it on a deep one', () => {
+    for (let lot = 0; lot < 1; lot += 0.05) {
+      for (const room of [1, 2.5, 4.4]) expect(['gravel', 'bed']).toContain(frontLayout(room, lot));
+      expect(['gravel', 'bed', 'beds', 'round']).toContain(frontLayout(5, lot));
+    }
+    expect(frontLayout(5, 0.6)).toBe('beds');
+    expect(frontLayout(9, 0.1)).toBe('beds');
+    expect(frontLayout(6, 0.9)).toBe('round');
   });
   it('are mostly lawn behind the house, and a path leads to the door', () => {
     const cell = (x: number, z: number): [number, number, number] => {

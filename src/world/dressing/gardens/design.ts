@@ -87,6 +87,17 @@ interface Side {
 type Layout = 'gravel' | 'bed' | 'beds' | 'round' | 'lawn';
 type Zone = [u0: number, u1: number, w0: number, w1: number];
 
+/** A front plot no deeper than this has no lawn: nobody mows a strip between wall and pavement. Metres. */
+const NO_LAWN = 4.5;
+/** What a front garden is, by its depth in metres and the lot of its house, 0 … 1. */
+export function frontLayout(room: number, lot: number): Layout {
+  if (room < 0.9) return 'lawn';
+  if (room < NO_LAWN) return lot < 0.3 ? 'gravel' : 'bed';
+  if (lot < 0.14 && room < 8) return 'gravel';
+  if (lot < 0.38 && room < 5.5) return 'bed';
+  return lot > 0.8 ? 'round' : 'beds';
+}
+
 const clamp = (v: number, a: number, b: number): number => Math.max(a, Math.min(b, v));
 /** Share of a cell that lies inside, from the metres to the edge. */
 const cover = (d: number): number => clamp(0.5 + d / PAINT_CELL, 0, 1);
@@ -376,7 +387,7 @@ export function designGardens(input: GardenInput): GardenPart {
     // ---- the front: one plan for the whole of it
     const room0 = shared || parcel ? 0 : frontEdge(h, doorU > 0 ? -h.a * 0.4 : h.a * 0.4) - h.b;
     const lot = r(17);
-    const layout: Layout = room0 < 0.9 ? 'lawn' : lot < 0.14 && room0 < 8 ? 'gravel' : lot < 0.38 && room0 < 5.5 ? 'bed' : lot > 0.8 && room0 > 3.6 ? 'round' : 'beds';
+    const layout = frontLayout(room0, lot);
     const set = (layout === 'gravel' ? DRY : SETS)[Math.floor(r(23) * (layout === 'gravel' ? DRY : SETS).length)]!;
     /** Beds in front: at the wall, and at the street when enough lawn stays between. */
     const wallBed = layout === 'beds' || layout === 'round' ? Math.min(1.1 + 0.4 * r(24), room0 * 0.45) : 0;
