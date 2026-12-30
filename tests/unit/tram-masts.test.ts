@@ -20,11 +20,12 @@ const kit = withTramMasts(JSON.parse(readFileSync('public/models/street/street.j
 const solid = (model: string, z = 88): ObjectCollision =>
   collisionOf({ objects: [{ id: model, model, x: 0, y: 0, z, rotation: 0 }], cars: [] }, kit, { models: {} } as unknown as CarCatalogue)[0]!;
 
-/** Flat ground, one thing in the way of a vehicle at 0,100 that looks north; crashes as in src/crash/index.ts. */
+const flat = (o: ObjectCollision): TileCollision => ({ id: 't', x0: -250, z0: -250, size: 500, samples: 251, heights: new Float32Array(251 * 251), buildingVertices: null, buildingIndices: null, objects: [o] });
+
+/** Flat ground, one thing in the way of a car at 0,100 that looks north; crashes as in src/crash/index.ts. */
 function field(o: ObjectCollision) {
-  const tile: TileCollision = { id: 't', x0: -250, z0: -250, size: 500, samples: 251, heights: new Float32Array(251 * 251), buildingVertices: null, buildingIndices: null, objects: [o] };
   const physics = new Physics();
-  physics.addTile(tile);
+  physics.addTile(flat(o));
   const knocks = new Knocks(physics, () => {});
   knocks.heavy = (thing, c, speed) => yields(thing, c.mass(), speed);
   knocks.fell = (thing, body) => {
@@ -101,8 +102,7 @@ describe('a mast of the overhead line', () => {
     for (const v of [8, 18, 30, 45]) {
       const g = new Ground();
       const heli = g.make<Helicopter>('helicopter', 0, 0);
-      g.physics.openTile('t');
-      g.physics.addObject(solid(MAST, -60), 't');
+      g.physics.addTile(flat(solid(MAST, -60)));
       const knocks = new Knocks(g.physics, () => {});
       knocks.heavy = (thing, c, speed) => yields(thing, c.mass(), speed);
       g.physics.onStep = knocks;
