@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { flight, stepsOnGround, type PartRange } from '../../src/world/door-steps';
+import { flight, onRoad, stepsOnGround, type PartRange } from '../../src/world/door-steps';
 
 type Fit = { part: string; x: number; y: number; z?: number; yaw?: number; w?: number; h?: number; d?: number };
 /** Fittings as in `instances.bin`, sorted by part. */
@@ -97,6 +97,27 @@ describe('steps before house doors', () => {
     const on = (y: number | null) => stepsOnGround(file, parts, () => y).map((s) => [s.part, +read(s)[0]!.y.toFixed(2)]);
     expect(on(69.6)).toEqual([['bin', 69.6], ['planter', 69.6]]);
     expect(on(null)).toEqual([['bin', 70], ['planter', 70]]);
+  });
+
+  it('ends a long flight on paving where there is some', () => {
+    const { file, parts } = chunk([...door(70), { part: 'bin', x: 6.5, y: 69 }]);
+    const nowhere: (x: number, z: number) => boolean = () => false;
+    const end = (isLaid: typeof nowhere, isRoad = nowhere, isPublic = nowhere) => {
+      const low = read(stepsOnGround(file, parts, () => 68.74, isPublic, nowhere, isLaid, isRoad)[0]!)[0]!;
+      return Math.abs(low.x - 5) < 0.01 ? 'ahead' : low.x > 5 ? 'right' : 'left';
+    };
+    expect(end(nowhere)).toBe('left'); // away from the bin
+    expect(end((x) => Math.abs(x - 5) < 0.6)).toBe('ahead'); // the path of a garden
+    expect(end((x) => x > 5.6)).toBe('right');
+    expect(end(() => true)).toBe('ahead');
+    // not onto a road or the pavement of the street
+    expect(end(() => true, onRoad([{ class: 'residential', width: 5, line: [-20, 4, 20, 4] }]))).toBe('left');
+    expect(end(() => true, nowhere, (_, z) => z > 1.8)).toBe('left');
+    // beside a driveway a car keeps its room
+    const drive = (z: number) => onRoad([{ class: 'service', width: 3, line: [-20, z, 20, z] }]);
+    expect(end(() => true, drive(2.9))).toBe('ahead');
+    expect(end(() => true, drive(2.5))).toBe('left');
+    expect(end(() => true, onRoad([{ class: 'footway', width: 3, line: [-20, 2, 20, 2] }]))).toBe('ahead');
   });
 
   it('leaves out a bin or a tub that a flight would run through', () => {

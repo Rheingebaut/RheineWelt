@@ -54,13 +54,26 @@ export function paintedAt(x: number, z: number): 0 | 1 | 2 | 3 {
   const [gx, gz] = [Math.floor(x / PAINT_CELL), Math.floor(z / PAINT_CELL)];
   const [i, j] = [Math.floor(gx / BLOCK), Math.floor(gz / BLOCK)];
   for (const b of blocks.get(keyOf(i, j)) ?? []) {
-    const k = b.from + ((gz - j * BLOCK) * BLOCK + gx - i * BLOCK) * PAINT_BYTES;
-    const [soft, hard] = [b.data[k]!, b.data[k + 1]! & 15];
-    if (hard > 5) return 3;
-    if (soft >> 4 > 5) return 2;
-    if (soft & 15) return 1;
+    const what = whatIs(b.data, b.from + ((gz - j * BLOCK) * BLOCK + gx - i * BLOCK) * PAINT_BYTES);
+    if (what) return what;
   }
   return 0;
+}
+
+function whatIs(data: Uint8Array, k: number): 0 | 1 | 2 | 3 {
+  const [soft, hard] = [data[k]!, data[k + 1]! & 15];
+  return hard > 5 ? 3 : soft >> 4 > 5 ? 2 : soft & 15 ? 1 : 0;
+}
+
+/** The same for gardens that are planned and not laid yet. */
+export function paintedIn(p: Paint): typeof paintedAt {
+  const at = new Map(Array.from({ length: p.blocks.length / 2 }, (_, n) => [keyOf(p.blocks[n * 2]!, p.blocks[n * 2 + 1]!), n * BLOCK * BLOCK * PAINT_BYTES]));
+  return (x, z) => {
+    const [gx, gz] = [Math.floor(x / PAINT_CELL), Math.floor(z / PAINT_CELL)];
+    const [i, j] = [Math.floor(gx / BLOCK), Math.floor(gz / BLOCK)];
+    const from = at.get(keyOf(i, j));
+    return from === undefined ? 0 : whatIs(p.data, from + ((gz - j * BLOCK) * BLOCK + gx - i * BLOCK) * PAINT_BYTES);
+  };
 }
 
 /** Which of the three greens the lawn of the garden at a point has (`tone` in GARDEN_COLOUR). */

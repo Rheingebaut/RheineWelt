@@ -12,7 +12,7 @@ import { dice, isRoomWindow, planFronts, storeysOf, type Front, type House, type
 /** What is read of a tile's data.json. */
 export interface FrontData {
   buildings: readonly { id: string; fn: string; h: number; ring: number[] }[];
-  roads: readonly { name?: string | null; class: string; line: number[] }[];
+  roads: readonly { name?: string | null; class: string; width?: number; line: number[] }[];
 }
 interface Outline {
   ring: number[];

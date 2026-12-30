@@ -5,7 +5,7 @@
 // Light and shadows come from look.ts by themselves; `userData.shadow` says who casts.
 import { isOn } from '../core/switches';
 import { covered, NONE } from './boulevard/covers';
-import { onGround, stepsOnGround } from './door-steps';
+import { onGround, onRoad, stepsOnGround } from './door-steps';
 import { insideRing } from './lines';
 import { behindArcade, hiddenByArcade } from './arcade-house/plan';
 import { behindFront, covered as behindFrontHere } from './street-fronts/plan';
@@ -320,6 +320,8 @@ export class Houses {
   ground: ((x: number, z: number) => number | null) | null = null;
   /** Is a place on the pavement of the street? Steps keep off it. */
   isPublic: (x: number, z: number) => boolean = () => false;
+  /** Is it paved there? Long flights end on such ground. */
+  isLaid: (x: number, z: number) => boolean = () => false;
   /** Simple copies of every house, drawn only into the far shadow bands (always "visible"). */
   private casters = new THREE.Group();
   private casterMat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
@@ -392,6 +394,7 @@ export class Houses {
     this.files.delete(book); // the geometry goes into the scene: it is read once
     const [index, near, far, bin] = await files;
     const map = new Map<string, Chunk>();
+    const isRoad = onRoad(roads);
     for (const [c, info] of Object.entries(index.chunks)) {
       if (!info.box) continue;
       const [lo, hi] = info.box.map((v) => new THREE.Vector3(v[0], v[1], v[2]));
@@ -407,7 +410,7 @@ export class Houses {
           await breathe();
           ch.near.add(this.instances(part, file, start, count, index.recordBytes, box));
         }
-        if (ground) for (const s of stepsOnGround(file, info.parts, ground, this.isPublic, (x, z) => walls.some((r) => insideRing(x, z, r)))) ch.near.add(this.instances(s.part, s.file, 0, s.count, index.recordBytes, box));
+        if (ground) for (const s of stepsOnGround(file, info.parts, ground, this.isPublic, (x, z) => walls.some((r) => insideRing(x, z, r)), this.isLaid, isRoad)) ch.near.add(this.instances(s.part, s.file, 0, s.count, index.recordBytes, box));
       }
       map.set(c, ch);
       this.chunks.push(ch);

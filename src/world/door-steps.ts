@@ -68,7 +68,28 @@ const CLEAR = 0.3;
 /** What stands at the foot of a wall or opens there: a flight along the wall goes the other way. */
 const INWAY = /^(door\d|shop|garage\d|bin|planter)$/;
 
+/** Somebody who leaves the last step stands so far from it, metres. */
+const ONWARD = 0.3;
+
 type Where = (x: number, z: number) => boolean;
+
+/** Metres from the middle of a driveway that stay free for a car: what the map gives as its width is mostly a guess. */
+const DRIVE = 0.7;
+const DRIVEN = /^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service)/;
+
+/** Is a place on one of these roads, as far as cars need it? */
+export function onRoad(roads: readonly { class: string; width?: number; line: readonly number[] }[]): Where {
+  const parts = roads.filter((r) => DRIVEN.test(r.class)).flatMap((r) => {
+    const half = r.class === 'service' ? DRIVE : (r.width ?? 5) / 2;
+    return Array.from({ length: Math.max(0, r.line.length / 2 - 1) }, (_, i) => [r.line[i * 2]!, r.line[i * 2 + 1]!, r.line[i * 2 + 2]!, r.line[i * 2 + 3]!, half] as const);
+  });
+  return (x, z) => parts.some(([ax, az, bx, bz, half]) => {
+    if (x < Math.min(ax, bx) - half || x > Math.max(ax, bx) + half || z < Math.min(az, bz) - half || z > Math.max(az, bz) + half) return false;
+    const [dx, dz] = [bx - ax, bz - az];
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+    return Math.hypot(x - ax - t * dx, z - az - t * dz) < half;
+  });
+}
 
 /** Records of one part, to be drawn like those of the file. */
 export interface Steps {
@@ -82,8 +103,10 @@ export interface Steps {
  * where it is not known a door keeps its baked steps, and so do steps that lead to no door. `isPublic`: is a place on the
  * pavement of the street? No flight goes farther onto it than `NARROW`.
  * `isWall`: does a building stand there? No flight goes down into one.
+ * `isLaid`: is it paved, by the street, a yard or the path of a garden? A flight too long for its place before the door goes
+ * straight out all the same if it ends on such ground there and keeps off every road (`isRoad`), else to the side that is paved.
  */
-export function stepsOnGround(file: DataView, parts: readonly PartRange[], ground: (x: number, z: number) => number | null, isPublic: Where = () => false, isWall: Where = () => false): Steps[] {
+export function stepsOnGround(file: DataView, parts: readonly PartRange[], ground: (x: number, z: number) => number | null, isPublic: Where = () => false, isWall: Where = () => false, isLaid: Where = () => false, isRoad: Where = () => false): Steps[] {
   const read = (what: RegExp): Fitting[] => parts.filter(([part]) => what.test(part)).flatMap(([part, start, count]) => Array.from({ length: count }, (_, i): Fitting => {
     const at = (start + i) * RECORD;
     return { part, at, x: file.getFloat32(at, true), y: file.getFloat32(at + 4, true), z: file.getFloat32(at + 8, true), yaw: file.getInt16(at + 12, true) / 1e4, w: file.getUint16(at + 16, true) / 1000 };
@@ -107,7 +130,7 @@ export function stepsOnGround(file: DataView, parts: readonly PartRange[], groun
     const near = rise(TOP);
     let room = 0.3;
     while (room < REACH && !isPublic(d.x + nx * room, d.z + nz * room)) room += 0.1;
-    const high = Math.max(near, rise(flight(near, wide, 1, room)[0]?.deep ?? TOP));
+    let high = Math.max(near, rise(flight(near, wide, 1, room)[0]?.deep ?? TOP));
     if (Number.isNaN(high) || high > MOST) continue;
     if (old) baked.delete(old);
     const taken = (side: 1 | -1): number => inway.filter((o) => {
@@ -122,9 +145,22 @@ export function stepsOnGround(file: DataView, parts: readonly PartRange[], groun
       return Math.min(u, long);
     };
     const [right, left] = [free(1), free(-1)];
-    const side = right === left ? (taken(1) <= taken(-1) ? 1 : -1) : right > left ? 1 : -1;
+    const [laidRight, laidLeft] = [1, -1].map((s) => (s > 0 ? right : left) >= long && isLaid(d.x + nz * (long + ONWARD) * s + nx * 0.8 * LANDING, d.z - nx * (long + ONWARD) * s + nz * 0.8 * LANDING));
+    const side = laidRight !== laidLeft ? (laidRight ? 1 : -1) : right === left ? (taken(1) <= taken(-1) ? 1 : -1) : right > left ? 1 : -1;
     let boxes = flight(high, wide, side, room);
     const reach = Math.max(right, left);
+    if (boxes.some((b) => b.along)) {
+      const deeper = Math.max(near, rise(straight(near, wide)[0]?.deep ?? TOP));
+      const far = deeper <= MOST ? straight(deeper, wide) : [];
+      const end = far[0]?.deep ?? 0;
+      const open = (off: number): boolean => [-wide / 2, 0, wide / 2].every((u) => {
+        const [x, z] = [d.x + nx * off + nz * u, d.z + nz * off - nx * u];
+        return !isPublic(x, z) && !isWall(x, z) && !isRoad(x, z);
+      });
+      let off = CLEAR;
+      while (off < end && open(off)) off += 0.1;
+      if (end && off >= end && !isPublic(d.x + nx * (end + ONWARD), d.z + nz * (end + ONWARD)) && isLaid(d.x + nx * (end + ONWARD), d.z + nz * (end + ONWARD))) [boxes, high] = [far, deeper];
+    }
     // in a niche: straight out if the plot has room for it, else along the wall with narrower treads
     if (boxes.some((b) => b.along) && reach < long) {
       const ahead = straight(high, wide);
