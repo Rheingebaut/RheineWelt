@@ -86,66 +86,72 @@ export async function loadRoofKit(url = dataUrl('/models/roofs/roof-kit.glb')): 
   return kit;
 }
 
-/** Height of a dormer's own top over its foot, `x` right of its middle and `z` out of its front. */
-function topOf(name: string, p: Stand, x: number, z: number): number {
-  if (name.startsWith('shed')) return p.h - p.more * z;
-  if (!name.startsWith('gable')) return p.h;
-  const y = p.h + p.more * (1 - Math.abs(x) / (p.w / 2));
-  return name === 'gable-c' ? Math.min(y, p.h - (p.more * z) / HIP) : y;
-}
-
-/** Sets a template to one place. `windows`: how many stand side by side; `origin`: what the points are given relative to. */
+/** Sets a template to one place. `windows`: how many stand side by side; `origin`: what the points are given relative to.
+ *  A chunk of houses has up to a hundred parts and is built while somebody plays: one pass over plain numbers, nothing thrown away. */
 export function fit(t: Template, p: Stand, windows: number, paint: Paint, origin: readonly [number, number, number]): Fitted[] {
-  const [s, c] = [Math.sin(p.yaw), Math.cos(p.yaw)];
-  const lean = t.name.startsWith('shed') ? p.more : 0, steep = Math.max(p.rise - lean, 0.1), field = p.w / windows;
+  const s = Math.sin(p.yaw), c = Math.cos(p.yaw), { w, h, rise, more } = p, deep = p.deep ?? 1;
+  const gable = t.name.startsWith('gable'), shed = t.name.startsWith('shed'), hipped = t.name === 'gable-c';
+  const steep = Math.max(rise - (shed ? more : 0), 0.1), field = w / windows;
+  const [px, py, pz] = [p.x - origin[0], p.y - origin[1], p.z - origin[2]];
   const paints: Rgb[] = ROLES.map((r) => (r === 'own' ? [1, 1, 1] : paint[r]));
   return t.layers.map((l) => {
-    const n = l.ride.length, times = l.bay ? windows : 1;
-    const position = new Float32Array(n * times * 3), colour = new Float32Array(n * times * 4), index = new Uint32Array(l.index.length * times);
+    const { rule, ride, shade, role, index: from } = l;
+    const n = ride.length, times = l.bay ? windows : 1, all = n * times, many = from.length;
+    const position = new Float32Array(all * 3), normal = new Float32Array(all * 3), colour = new Float32Array(all * 4), uv = new Float32Array(all * 2), index = new Uint32Array(many * times);
     for (let b = 0, k = 0; b < times; b++) {
-      for (let i = 0; i < l.index.length; i++) index[b * l.index.length + i] = l.index[i]! + b * n;
+      for (let i = 0; i < many; i++) index[b * many + i] = from[i]! + b * n;
+      const middle = (b + 0.5) * field - w / 2;
       for (let i = 0; i < n; i++, k++) {
-        const [ox, oy, oz, ax, ay, back] = l.rule.subarray(i * 6, i * 6 + 6) as unknown as [number, number, number, number, number, number];
-        const x = l.bay ? ox + (b + 0.5 + ax) * field - p.w / 2 : ox + ax * p.w, ride = l.ride[i]!;
+        const r = i * 6, ox = rule[r]!, oy = rule[r + 1]!, oz = rule[r + 2]!, ax = rule[r + 3]!, ay = rule[r + 4]!, back = rule[r + 5]!, way = ride[i]!;
+        const x = l.bay ? ox + ax * field + middle : ox + ax * w;
         // the slope sideways only: at the back a hipped gable is a plain one
-        const across = t.name.startsWith('gable') ? p.h + p.more * (1 - Math.abs(x) / (p.w / 2)) : p.h;
-        let y = oy + ay * p.h, z = oz - (back * y) / p.rise;
-        if (ride > 3) {
-          z = oz + back * (p.deep ?? 1);
-          y = ride === 4 ? oy + ay * p.h : oy - p.rise * z;
-        } else if (ride === 1) {
+        const across = gable ? h + more * (1 - Math.abs(x) / (w / 2)) : h;
+        let y = oy + ay * h, z: number;
+        if (way > 3) {
+          z = oz + back * deep;
+          if (way > 4) y = oy - rise * z;
+        } else if (way === 1) {
           z = oz - (back * (across + oy)) / steep;
-          y = topOf(t.name, p, x, z) + oy;
-        } else if (ride > 1) {
-          z = oz - (back * (ride === 2 ? p.h : across)) / steep;
-          y = oy - p.rise * z;
-        }
-        position.set([p.x + c * x + s * z - origin[0], p.y + y - origin[1], p.z - s * x + c * z - origin[2]], k * 3);
-        const q = paints[l.role[i]!]!;
-        colour.set([l.shade[i * 3]! * q[0], l.shade[i * 3 + 1]! * q[1], l.shade[i * 3 + 2]! * q[2], 1], k * 4);
+          y = oy + (shed ? h - more * z : hipped ? Math.min(across, h - (more * z) / HIP) : across);
+        } else if (way > 1) {
+          z = oz - (back * (way === 2 ? h : across)) / steep;
+          y = oy - rise * z;
+        } else z = oz - (back * y) / rise;
+        const o = k * 3, q = paints[role[i]!]!;
+        position[o] = px + c * x + s * z;
+        position[o + 1] = py + y;
+        position[o + 2] = pz - s * x + c * z;
+        colour[k * 4] = shade[i * 3]! * q[0];
+        colour[k * 4 + 1] = shade[i * 3 + 1]! * q[1];
+        colour[k * 4 + 2] = shade[i * 3 + 2]! * q[2];
+        colour[k * 4 + 3] = 1;
       }
     }
     // the slopes are another at every house, and with them the way each face looks
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(position, 3));
-    g.setIndex(new THREE.BufferAttribute(index, 1));
-    g.computeVertexNormals();
-    const normal = g.getAttribute('normal').array as Float32Array;
-    return { surface: l.surface, position, normal, colour, uv: flatUv(position, normal), index };
+    for (let i = 0; i < index.length; i += 3) {
+      const i0 = index[i]! * 3, i1 = index[i + 1]! * 3, i2 = index[i + 2]! * 3;
+      const x = position[i0]!, y = position[i0 + 1]!, z = position[i0 + 2]!;
+      const ux = position[i1]! - x, uy = position[i1 + 1]! - y, uz = position[i1 + 2]! - z, vx = position[i2]! - x, vy = position[i2 + 1]! - y, vz = position[i2 + 2]! - z;
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      normal[i0]! += nx; normal[i0 + 1]! += ny; normal[i0 + 2]! += nz;
+      normal[i1]! += nx; normal[i1 + 1]! += ny; normal[i1 + 2]! += nz;
+      normal[i2]! += nx; normal[i2 + 1]! += ny; normal[i2 + 2]! += nz;
+    }
+    // texture: metres along the face and up it, as on the walls and roofs of the houses
+    for (let k = 0, o = 0; k < all; k++, o += 3) {
+      let nx = normal[o]!, ny = normal[o + 1]!, nz = normal[o + 2]!;
+      const long = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+      normal[o] = nx /= long;
+      normal[o + 1] = ny /= long;
+      normal[o + 2] = nz /= long;
+      const flat = Math.sqrt(nx * nx + nz * nz), upright = flat > 0.02;
+      const tx = upright ? nz / flat : 1, tz = upright ? -nx / flat : 0; // to the right, seen from outside
+      const x = position[o]!, z = position[o + 2]!;
+      uv[k * 2] = (x * tx + z * tz) * UV;
+      uv[k * 2 + 1] = ((z * tx - x * tz) * ny + (upright ? position[o + 1]! * flat : 0)) * UV;
+    }
+    return { surface: l.surface, position, normal, colour, uv, index };
   });
-}
-
-/** Metres along the face and up it, as on the walls and roofs of the houses. */
-function flatUv(position: Float32Array, normal: Float32Array): Float32Array {
-  const out = new Float32Array((position.length / 3) * 2);
-  for (let k = 0; k < out.length / 2; k++) {
-    const [x, y, z, nx, ny, nz] = [position[k * 3]!, position[k * 3 + 1]!, position[k * 3 + 2]!, normal[k * 3]!, normal[k * 3 + 1]!, normal[k * 3 + 2]!];
-    const flat = Math.hypot(nx, nz);
-    const [tx, tz] = flat > 0.02 ? [nz / flat, -nx / flat] : [1, 0]; // to the right, seen from outside
-    out[k * 2] = (x * tx + z * tz) * UV;
-    out[k * 2 + 1] = (x * ny * tz - z * ny * tx) * -UV + y * (flat > 0.02 ? flat : 0) * UV;
-  }
-  return out;
 }
 
 /** Middle of the sill, width and height of each window of a front, metres right of its middle and up. */
