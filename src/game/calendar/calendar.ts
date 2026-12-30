@@ -7,7 +7,7 @@ import { isOn } from '../../core/switches';
 import { dayNumber } from '../../world/sun';
 import type { MenuSpec } from '../menu';
 import type { Clock } from '../street/clock';
-import { FIRST_DAY, SEASON_DAY, dayOf, lastDay, longDay, nextDay, numberOf, seasonOfDay } from './dates';
+import { FIRST_DAY, SEASON_DAY, dayOf, isOneOf, lastDay, longDay, nextDay, numberOf, seasonOfDay } from './dates';
 import { dayFor, loadEvents, runAt, skyOf, type Dated } from './events';
 import type { Calendar, EventPart, EventRun } from './index';
 
@@ -139,7 +139,7 @@ export function createCalendar(c: CalendarContext): CalendarControl | null {
 
   const marks = (): GameEvents['map.marks']['marks'] => {
     const { day, hour } = now();
-    return all.filter((e) => parts.has(e.part) && (e.days.length > 0 && (runAt(e, day, hour) !== null || (nextDay(e.days, day) === day && hour < e.hours[1]))))
+    return all.filter((e) => parts.has(e.part) && (e.days.length > 0 && (runAt(e, day, hour) !== null || (isOneOf(e.days, day) && hour < e.hours[1]))))
       .map((e) => ({ id: `event-${e.id}`, kind: 'event' as const, name: `${e.title}, ${clockHour(e.hours[0])} Uhr`, x: e.place[0], z: e.place[1] }));
   };
 
@@ -167,7 +167,7 @@ export function createCalendar(c: CalendarContext): CalendarControl | null {
     isToday(id) {
       const e = find(id);
       const { day } = now();
-      return !!e && nextDay(e.days, day) === day;
+      return !!e && isOneOf(e.days, day);
     },
     // an event that cannot be shown changes no weather
     sky: (n) => skyOf(asking.filter((e) => parts.has(e.part)), clock.first + n),
@@ -184,7 +184,7 @@ export function createCalendar(c: CalendarContext): CalendarControl | null {
       const e = find(id);
       const today = now();
       // today's is gone when it has ended: then the next one
-      const over = !!e && nextDay(e.days, today.day) === today.day && today.hour >= e.hours[1];
+      const over = !!e && isOneOf(e.days, today.day) && today.hour >= e.hours[1];
       const day = e ? dayFor(e, today.day + (over ? 1 : 0), first) : null;
       if (!e || day === null) return 'Davon weiß gerade niemand etwas.';
       const why = street.bound();
