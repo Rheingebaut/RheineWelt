@@ -148,14 +148,18 @@ function tower(f: Form): void {
   f.rod([0, 34, 0], [0, 40.5, 0], 0.05, METAL, 5);
 }
 
+/** Panels round the entrance, and which of them (by the middle's angle) are the way in. */
+const PANELS = 14;
+const isWayIn = (t: number, from: number, to: number): boolean => Math.abs(t - (from + to) / 2) < 0.62;
+
 /** The round of the entrance: a hollow wall of red panels with the way in, in the tower's frame. */
 function entrance(f: Form, from: number, to: number, r: number): void {
-  const n = 14;
+  const n = PANELS;
   const at = (t: number, y: number, out = 0): V => [Math.sin(t) * (r - out), y, Math.cos(t) * (r - out)];
   const mid = (from + to) / 2;
   for (let k = 0; k < n; k++) {
     const [a, b] = [from + ((to - from) * k) / n, from + ((to - from) * (k + 1)) / n];
-    const open = Math.abs((a + b) / 2 - mid) < 0.62;
+    const open = isWayIn((a + b) / 2, from, to);
     const side = k < 3 || k >= n - 3;
     const low = open ? 4.5 : 4.2;
     if (!open) {
@@ -220,6 +224,9 @@ export function buildArcades(f: Form): BoxCollision[] {
   ARCADE_FRONTS.forEach(({ frame, bays, high }, i) => {
     const mid = frame.at(frame.long / 2);
     f.at(mid.x, ground, mid.z, frame.facing, () => wing(f, frame.long, bays, high, i * 997 + 5));
+    // the wall behind the pillars, whole: with the baked canopies pieces of the baked wall have gone
+    const wall = frame.at(frame.long / 2, 0.1);
+    solids.push({ x: wall.x, z: wall.z, y0: ground - 0.5, y1: ground + 20, hx: frame.long / 2, hz: 0.3, rotation: frame.facing });
     for (let k = 0; k <= bays; k++) {
       const p = frame.at((frame.long * k) / bays, OUT / 2);
       solids.push({ x: p.x, z: p.z, y0: ground - 0.5, y1: ground + 14, hx: 0.45, hz: OUT / 2, rotation: frame.facing });
@@ -233,8 +240,15 @@ export function buildArcades(f: Form): BoxCollision[] {
     const [a, b] = [angle(e.from), angle(e.to)];
     const [lo, hi] = [Math.min(a, b), Math.max(a, b)];
     const back = Math.PI / 2 > lo && Math.PI / 2 < hi;
-    if (back) entrance(f, lo, hi, e.r);
-    else entrance(f, hi, lo + 2 * Math.PI, e.r);
+    const [from, to] = back ? [lo, hi] : [hi, lo + 2 * Math.PI];
+    entrance(f, from, to, e.r);
+    const step = (to - from) / PANELS;
+    for (let k = 0; k < PANELS; k++) {
+      const t = from + step * (k + 0.5);
+      if (isWayIn(t, from, to)) continue;
+      const r = e.r * Math.cos(step / 2) + 0.15;
+      solids.push({ x: cx + Math.sin(t) * r, z: cz + Math.cos(t) * r, y0: ground - 0.5, y1: ground + 12, hx: e.r * Math.sin(step / 2), hz: 0.15, rotation: t });
+    }
   });
   return solids;
 }
