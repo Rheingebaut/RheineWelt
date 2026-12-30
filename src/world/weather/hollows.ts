@@ -89,6 +89,8 @@ export class Hollows {
   private n: number;
   private wide: number;
   private next: Uint8Array;
+  /** Metres of water on the street, kept from window to window: a new one each time would be 4 MB for the collector. */
+  private street: Float32Array | null = null;
 
   /** `known`: gives something else when more of the streets is there. */
   constructor(private groundAt: GroundAt, private streets: { fill: Streets; known: () => unknown } | null = null) {
@@ -118,7 +120,7 @@ export class Hollows {
       return;
     }
     const m = this.n;
-    const street = new Float32Array(m * m);
+    const street = (this.street ??= new Float32Array(m * m)).fill(0);
     yield;
     yield* this.streets.fill({ out: street, n: m, cell: 1 / FINE, x0, z0 });
     // the hollows between the middles of their cells, as the graphics card read them before
