@@ -116,7 +116,7 @@ ${M} .pm-mark .note { margin: 0; }
 
 /* ---- Bausteine (parts-page.ts) */
 ${M} #parts-search { flex: 1 1 260px; min-width: 0; box-sizing: border-box; font: inherit; font-size: 20px; padding: 9px 20px 10px; color: ${INK}; background: #fff; ${PILL} }
-${M} #parts-search:focus { border-color: ${ACCENT}; box-shadow: 0 0 0 2px ${ACCENT}; }
+${M} #parts-search:focus { border-color: ${ACCENT}; box-shadow: inset 0 0 0 2px ${ACCENT}; }
 ${M} .pm-choices:has(> #parts-search) { margin: 0 0 14px; }
 ${M} .pm-choices:has(> #parts-search) .pm-choice, ${M} :is(.pm-part, .pm-waiting) .pm-choice { font-size: 18px; padding: 8px 18px 9px; white-space: nowrap; }
 ${M} .pm-parts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
@@ -127,7 +127,7 @@ ${M} .pm-part .pm-row { flex: 1; min-width: 0; }
 ${M} .pm-part b { white-space: normal; }
 ${M} .pm-part .pm-warn { color: ${LOSS_ON_SHEET}; }
 ${M} .pm-part .pm-state { width: 74px; text-align: center; }
-${M} .pm-part .pm-state.off { opacity: .6; }
+${M} .pm-part .pm-row:not(:focus) .pm-state.off { opacity: .6; }
 ${M} .pm-waiting { position: sticky; bottom: 40px; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 18px; margin: 14px 0 0; padding: 10px 12px 10px 20px; border-radius: 6px; background: ${INK}; color: ${SHEET}; font-weight: 600; }
 ${M} .pm-waiting .pm-choice { color: ${INK}; background: ${LAND}; }
 ${M} .pm-out { display: none; }
