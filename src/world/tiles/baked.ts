@@ -7,7 +7,7 @@ import { openBundle } from '../bundles';
 import type { Plan } from './plan';
 
 /** Goes up whenever the same map would give another plan: a file of another version is left aside. */
-export const BAKED_VERSION = 2;
+export const BAKED_VERSION = 3;
 
 /** What the plan is made with; a game that asks for something else works it out itself. */
 export const BAKED_SWITCHES = { tidy: true, drives: true, land: true } as const;

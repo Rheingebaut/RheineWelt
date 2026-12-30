@@ -5,6 +5,7 @@ import { laidAtCrossings } from './crossings';
 import { laidAsKnown } from './known-paving';
 import { sheetsOf, withSheets, type Sheet } from './glb';
 import { COVERS, fillHoles, GREEN } from './holes';
+import { plotLimits } from './plot-edge';
 import { MENDED, mendRows, READ, type Report } from './rows';
 
 export interface StreetFiles {
@@ -49,10 +50,10 @@ function inSetts(file: ArrayBuffer, map: TownMap): ArrayBuffer {
 /** Triangles of the open ground, two to a square of so many metres. */
 const SQUARE = 2;
 
-/** `crossings`: paved up to the kerb where people cross (switch `pavedCrossings`). `known`: known pavements as they are (switch `knownPaving`). */
-export function mended(streets: StreetFiles, kerbs: readonly KerbLine[], buildings: readonly { ring: number[] }[], tile: Tile, map?: TownMap, crossings = false, known = false): StreetFiles & { report?: Report } {
+/** `land`: whose ground it is (street-land.ts). `crossings`: paved up to the kerb where people cross (switch `pavedCrossings`). `known`: known pavements as they are (switch `knownPaving`). */
+export function mended(streets: StreetFiles, kerbs: readonly KerbLine[], buildings: readonly { ring: number[] }[], tile: Tile, map?: TownMap, land?: readonly (readonly number[])[], crossings = false, known = false): StreetFiles & { report?: Report } {
   const read = map ? inSetts(streets.file, map) : streets.file;
-  const m = mendRows({ sheets: sheetsOf(read, READ), kerbs, buildings });
+  const m = mendRows({ sheets: sheetsOf(read, READ), kerbs, buildings, limits: land?.length ? plotLimits(kerbs, land, { buildings, pois: map?.pois }, tile) : undefined });
   const hide = streets.hide.slice();
   // the open ground is left out where streets cover it: that has changed
   if (m) for (const s of squares(m.touched, tile)) leaveOut(hide, s, tile, m.covered);

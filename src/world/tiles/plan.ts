@@ -50,7 +50,7 @@ export function planRequest(base: string, m: Pick<Manifest, 'houses' | 'roads' |
     // only what is asked of the lists of tiles: they are long, and every message copies them
     const round = placesRound(m.tiles, { x0, z0 }, tileSize).map((t) => ({ id: t.id, x0: t.x0, z0: t.z0 }));
     const only = <T extends { tiles: string[] }>(l: T): T => ({ ...l, tiles: l.tiles.filter((t) => round.some((o) => o.id === t)) });
-    q.drives = { base, world: { houses: only(houses), roads: only(roads), tileSize, tiles: round, even: on.even, ownPaths: on.ownPaths }, tile: { id, x0, z0 } };
+    q.drives = { base, world: { houses: only(houses), roads: only(roads), tileSize, tiles: round, even: on.even, ownPaths: on.ownPaths, land: !!on.land }, tile: { id, x0, z0 } };
   }
   return q;
 }
@@ -60,12 +60,12 @@ export async function mendedStreets(q: Pick<PlanRequest, 'url' | 'reasons'>, sig
   return q.reasons ? streetsOf(q.reasons, read(`${q.url}/data.json`, signal).then((r) => r.json() as Promise<TileData>), signal) : null;
 }
 
-async function streetsOf({ x0, z0, streets, crossings, known }: NonNullable<PlanRequest['reasons']>, data: Promise<TileData>, signal?: AbortSignal): Promise<StreetFiles | null> {
+async function streetsOf({ x0, z0, streets, crossings, known, land }: NonNullable<PlanRequest['reasons']>, data: Promise<TileData>, signal?: AbortSignal): Promise<StreetFiles | null> {
   if (!streets) return null;
   const beside = (name: string): Promise<Response> => read(streets.replace(/[^/]*$/, name), signal);
-  const [d, file, edges, hide] = await Promise.all([data, read(streets, signal).then((r) => r.arrayBuffer()), beside('edges.json').then((r) => r.json() as Promise<StreetEdges>), beside('terrain_hide.bin').then((r) => r.arrayBuffer())]);
+  const [d, file, edges, hide, own] = await Promise.all([data, read(streets, signal).then((r) => r.arrayBuffer()), beside('edges.json').then((r) => r.json() as Promise<StreetEdges>), beside('terrain_hide.bin').then((r) => r.arrayBuffer()), land ? landOf(x0, z0) : undefined]);
   await turn(signal);
-  return mended({ file, hide: new Uint8Array(hide) }, edges.kerbs, d.buildings ?? [], { x0, z0, size: TILE }, { roads: d.roads ?? [], areas: d.areas ?? [], buildings: d.buildings ?? [], pois: d.pois }, crossings, known);
+  return mended({ file, hide: new Uint8Array(hide) }, edges.kerbs, d.buildings ?? [], { x0, z0, size: TILE }, { roads: d.roads ?? [], areas: d.areas ?? [], buildings: d.buildings ?? [], pois: d.pois }, own, crossings, known);
 }
 
 async function reasonsOf({ x0, z0, decks, land }: NonNullable<PlanRequest['reasons']>, data: Promise<TileData>, streets: Promise<StreetFiles | null>, laid: readonly GroundPaint[] = [], signal?: AbortSignal): Promise<Reasons> {
