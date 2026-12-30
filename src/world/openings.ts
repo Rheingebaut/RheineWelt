@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import type { HeightTile } from './heightgrid';
 import { Squares } from './lines';
+import type { Pit } from './levels';
 import type { Carve } from './passages';
 import { RaisedGround } from './raised';
 import type { Triangles } from './tiles/solids';
@@ -238,6 +239,8 @@ export function openTerrain(t: HeightTile, outlines: readonly Outline[]): { fiel
 /** All openings of a world, and the floors that lie below its ground. */
 export class Openings {
   readonly floors = new RaisedGround(0.003);
+  /** Pits of the old ground beside openings, which levels.ts fills. */
+  pits: readonly Pit[] = [];
 
   /**
    * `clear`: railings and decks of bridges are cut away there, at every height. `gone`: outlines (x, z in turn) of buildings
