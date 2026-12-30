@@ -102,9 +102,23 @@ float paneNoise(vec3 p) {
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
-        if (litWall && vPane.y > 0. && uNight > 0. && uFloodNow.x > .5) {
+        if (litWall && uNight > 0. && uFloodNow.x > .5) {
           vec3 spot = cameraPosition - vViewPosition * mat3(viewMatrix);
-          if (spot.y < uFloodNow.y) lamp *= uFloodTint * floodAt(spot, normalize(normal * mat3(viewMatrix))) / vPane.y;
+          if (spot.y < uFloodNow.y) {
+            diffuseColor.rgb *= 1. - uFloodNow.w * uNight;
+            if (vPane.y > 0.) {
+              float steep, flood = floodAt(spot, normalize(normal * mat3(viewMatrix)), steep), off = length(vViewPosition);
+              if (vPane.x > 7.1) { // stone after photos: relief as long as it is wider than a pixel
+                float near = 1. - smoothstep(9., 30., off);
+                flood *= floodStone(spot, steep, near);
+                if (near > 0.) { // pores and bumps of the plaster, lit from below
+                  vec3 p = vec3(mod(spot.x, 64.), spot.y, mod(spot.z, 64.));
+                  flood *= 1. + near * steep * clamp((paneNoise(p * 13.) - paneNoise((p - vec3(0., .035, 0.)) * 13.)) * 1.1 + (paneNoise(p * 3.1) - paneNoise((p - vec3(0., .12, 0.)) * 3.1)) * .8, -.45, .45);
+                }
+              }
+              lamp *= uFloodTint * (flood + uFloodNow.z) / vPane.y;
+            }
+          }
         }
         totalEmissiveRadiance += lamp * uNight * 1.5 * (litWall ? 1. : mix(.55 + .7 * smoothstep(.1, .8, vPane.y), .55, drape));`,
       )

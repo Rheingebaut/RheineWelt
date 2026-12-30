@@ -10,7 +10,9 @@ describe('floodlights', () => {
     for (const [name, f] of named) {
       expect(lampsOf(f).length, name).toBeLessThanOrEqual(MOST.lamps);
       expect(f.ledges.length, name).toBeLessThanOrEqual(MOST.ledges);
-      for (const [, out] of f.ledges) expect(out, name).toBeGreaterThan(0);
+      expect(f.courses?.length ?? 0, name).toBeLessThanOrEqual(MOST.courses);
+      for (const [, out] of [...f.ledges, ...(f.courses ?? [])]) expect(out, name).toBeGreaterThan(0);
+      for (const r of f.lamps) expect(r.cone[0], name).toBeLessThan(r.cone[1]);
     }
   });
   it('leave a landmark without lamps, and every landmark with the switch off, as it was', () => {
@@ -22,6 +24,15 @@ describe('floodlights', () => {
     expect(floodlightsOf('schlossturm')).toBeNull();
     expect(floodUniforms('schlossturm').uFloodNow!.value.x).toBe(0);
     expect(pavingLamps()).toHaveLength(0);
+  });
+  it('aim at the tower and up', () => {
+    setSwitch('floodlightFromBelow', true);
+    for (const l of lampsOf(floodlightsOf('schlossturm')!)) {
+      expect(l.aim.length()).toBeCloseTo(1);
+      expect(l.aim.y).toBeGreaterThan(0.3);
+      expect(l.aim.x * (-6628.1 - l.at.x) + l.aim.z * (-8473.05 - l.at.z)).toBeGreaterThan(0);
+    }
+    setSwitch('floodlightFromBelow', false);
   });
   it('stand clear of the wall they light', () => {
     setSwitch('floodlightFromBelow', true);
