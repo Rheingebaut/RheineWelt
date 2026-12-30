@@ -67,6 +67,7 @@ export function addIndicators(path: string, scene: THREE.Object3D): void {
 
 /** `up`: metres by which the car stands higher in its file than the player's. */
 export function cutLamps(scene: THREE.Object3D, up = 0): void {
+  if (scene.userData['ownLamps']) return; // a body of our own (own-bodies/) has them whole
   const old = new Map<string, THREE.Mesh>();
   scene.updateMatrixWorld(true);
   scene.traverse((o) => {
