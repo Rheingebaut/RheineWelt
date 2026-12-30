@@ -150,7 +150,7 @@ export interface WeatherWorld extends Pick<WorldApi, 'groundAt' | 'gripAt'> {
   readonly vegetation: Vegetation | null;
   surfaceAt(x: number, z: number, y?: number): number;
   standAt?(x: number, z: number): number | null;
-  /** Above 0 on a carriageway. */
+  /** Above 0 where streets and pavements are laid over the terrain. */
   roadLiftAt?(x: number, z: number): number;
 }
 export interface WeatherPlayer {

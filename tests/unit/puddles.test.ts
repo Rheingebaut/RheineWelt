@@ -2,7 +2,7 @@
 import { appendFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { spotsAt, stopsOf } from '../../src/people/waiting';
+import { Waiting, spotsAt, stopsOf } from '../../src/people/waiting';
 import { FIXED_DT } from '../../src/player/physics';
 import { LINES, THROW, soaks, throwOf, type Burst } from '../../src/vehicles/puddles/rules';
 import { PuddleSpray, THROWS_MOST } from '../../src/vehicles/puddles';
@@ -100,11 +100,29 @@ describe.skipIf(!!noTown)('past the stop at the Orangerie', () => {
     expect(found.filter((d) => d < 0.6).length / found.length).toBeGreaterThan(0.9);
   });
 
+  it('somebody waits there when one drives up to it', async () => {
+    const t = populate(town, { x: 252, z: -790 });
+    t.me.heading = Math.PI;
+    const waiting = new Waiting({ standAt: town.standAt, nearestRoad: town.net.nearestRoad.bind(town.net), mapTiles: town.data, isSolid: () => true } as never);
+    const ms: number[] = [];
+    for (let i = 0; i < 60 * 15.7; i++) {
+      t.me.z += 50 / 3.6 / 60;
+      const from = performance.now();
+      waiting.update(1 / 60, t.me, t.walkers);
+      ms.push(performance.now() - from);
+      t.tick();
+    }
+    const there = t.walkers.list.filter((w) => w.post && Math.hypot(w.x - 243.5, w.z + 548.5) < 15).length;
+    note('waiting when 25 m away', { there, z: t.me.z, worstMs: Math.max(...ms) });
+    expect(there).toBeGreaterThan(1);
+    t.end();
+  });
+
   it.each([20, 50, 80])('at %i km/h', async (kmh) => {
     const stop = stopsOf(town.data).sort((a, b) => Math.hypot(a.x - 243, a.z + 546) - Math.hypot(b.x - 243, b.z + 546))[0]!;
     expect(Math.hypot(stop.x - 243, stop.z + 546)).toBeLessThan(20);
     const road = town.net.nearestRoad(stop.x, stop.z, { for: 'car', maxDistance: 16 })!;
-    const ground = { standAt: town.standAt, nearestRoad: town.net.nearestRoad.bind(town.net), roadLiftAt: (x: number, z: number) => (town.kindAt(x, z) === 'asphalt' ? 0.025 : 0) };
+    const ground = { standAt: town.standAt, nearestRoad: town.net.nearestRoad.bind(town.net) };
     const spots = spotsAt(ground as never, (x, z, y) => town.free(x, z, y), stop);
     expect(spots.length).toBeGreaterThan(1);
     const t = populate(town, { x: road.x, z: road.z });
