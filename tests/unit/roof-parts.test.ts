@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { buildParts, readParts, takeColours, under, windowsIn, type Pane, type RoofPart } from '../../src/world/roof-parts';
+import { buildParts, readParts, takeColours, tightRows, under, windowsIn, type Pane, type RoofPart } from '../../src/world/roof-parts';
 
 const DIR = 'regions/de-0211-duesseldorf/content/roof-parts';
 const files = readdirSync(DIR).filter((f) => f.endsWith('.bin'));
@@ -59,6 +59,14 @@ describe('parts on the roofs', () => {
       ray.set(new THREE.Vector3(100 + x, 50, 200 + z), new THREE.Vector3(0, 1, 0));
       expect(ray.intersectObjects(near.filter((o) => o instanceof THREE.Mesh)).length, `${x} m from the middle, ${z} m before the front`).toBeGreaterThan(0);
     }
+  });
+
+  it('knows rows whose lids would touch', () => {
+    const row = (gap: number): RoofPart[] => [dormer(), dormer({ x: 101.6 + gap })];
+    expect([...tightRows(row(0.3))]).toEqual([0.2]);
+    expect(tightRows(row(0.6)).size).toBe(0);
+    expect(tightRows([dormer(), dormer({ x: 101.7, own: 0.9 })]).size).toBe(0); // the house next door
+    expect(tightRows([dormer(), dormer({ z: 195 })]).size).toBe(0); // one above the other
   });
 
   it('turns with its roof', () => {

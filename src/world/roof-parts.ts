@@ -4,6 +4,7 @@
 // photo of `photoRoofs` lies on it as on the roof round it.
 import * as THREE from 'three';
 import { LAYER_DETAIL } from './look';
+import { fit, lookOf, openings, paintOf, piecesIn, plantOf, type Fitted, type Kit } from './roof-kit';
 
 const FILES = import.meta.glob<string>('@region/content/roof-parts/*.bin', { eager: true, query: '?url', import: 'default' });
 const URLS = new Map(Object.entries(FILES).map(([path, url]) => [path.slice(path.lastIndexOf('/') + 1, -4), url]));
@@ -103,6 +104,13 @@ export class Sheet {
     for (let i = 2; i < corners.length; i++) this.index.push(first, ...(turned ? [first + i, first + i - 1] : [first + i - 1, first + i]));
   }
 
+  /** Triangles of the kit, made relative to the same origin. */
+  add(f: Fitted): void {
+    const first = this.position.length / 3;
+    for (const [to, from] of [[this.position, f.position], [this.normal, f.normal], [this.colour, f.colour], [this.uv, f.uv]] as const) for (const v of from) to.push(v);
+    for (const i of f.index) this.index.push(first + i);
+  }
+
   /** `far`: for the material of the simple houses, which looks for its windows in attributes of its own. */
   mesh(material: THREE.Material | undefined, far = false): THREE.Mesh | null {
     if (!this.index.length || !material) return null;
@@ -163,7 +171,33 @@ const placer = (p: RoofPart): { at: (r: number, u: number, o: number) => P3; way
   return { way, at: (r, u, o) => { const d = way(r, u, o); return [p.x + d[0], p.y + d[1], p.z + d[2]]; } };
 };
 
-function dormer(p: RoofPart, s: Sheets, at: P3): void {
+/** Near: a unit or a head of the kit. Far: the simple box. */
+function plantFromKit(p: RoofPart, s: Sheets, at: P3, kit: Kit): void {
+  const look = plantOf(p.kind as 'unit', p, p.own), cover = { trim: '', top: 'bitumen', clad: 'slate', brick: 'brick', wall: 'render' };
+  for (const f of fit(kit.get(look)!, { ...p, rise: 0 }, piecesIn(look, p.w), paintOf(look, p.colour, p.own), at)) {
+    const name = cover[f.surface];
+    (name ? (s.tops.get(name) ?? s.tops.set(name, new Sheet(at)).get(name)!) : s.body).add(f);
+  }
+  plant(p, { body: new Sheet(at), tops: new Map(), panes: [], far: s.far }, at);
+}
+
+/** Near: a dormer of the kit (roof-kit.ts). Far: the simple one. */
+function fromKit(p: RoofPart, s: Sheets, at: P3, kit: Kit, tight: boolean): void {
+  const chosen = lookOf(p.kind as 'gable', p, p.colour, p.own), look = tight && chosen === 'flat-c' ? 'flat-b' : chosen, paint = paintOf(look, p.colour, p.own), n = windowsIn(p.w);
+  const sheet = (cover: string): Sheet => s.tops.get(cover) ?? s.tops.set(cover, new Sheet(at)).get(cover)!;
+  for (const f of fit(kit.get(look)!, p, n, paint, at)) {
+    (f.surface === 'trim' ? s.body : sheet(f.surface === 'clad' ? 'slate' : p.kind === 'flat' ? 'bitumen' : p.roof)).add(f);
+  }
+  const P = placer(p).at;
+  openings(p, n).forEach((o, i) => s.panes.push({
+    part: o.w > 1.9 ? 'win3' : o.w > 1.15 ? 'win2' : 'win1', at: P(o.x, o.y, 0), yaw: p.yaw, w: o.w, h: o.h, wall: look.endsWith('-a') ? paint.side : look === 'gable-c' || look === 'shed-c' ? paint.edge : paint.front, frame: paint.frame,
+    own: (p.own * 7.3 + i * 0.37 + Math.abs(p.x) * 0.13) % 1,
+  }));
+  dormer(p, { body: new Sheet(at), tops: new Map(), panes: [], far: s.far }, at);
+}
+
+function dormer(p: RoofPart, s: Sheets, at: P3, kit?: Kit, tight = false): void {
+  if (kit) return fromKit(p, s, at, kit, tight);
   const { at: P, way } = placer(p);
   const l = p.w / 2, gable = p.kind === 'gable', lean = p.kind === 'shed' ? p.more : 0;
   const back = p.h / Math.max(p.rise - lean, 0.1); // where its eaves meet the roof
@@ -256,17 +290,29 @@ function plant(p: RoofPart, s: Sheets, at: P3): void {
 /** Metres from the eye beyond which they are not drawn: a dormer of 1.4 m is then under three pixels high in a picture of 1080 lines. */
 export const LAST = 450;
 
+/** Flat dormers side by side with less than 45 cm between them: wide lids would touch. Gives the numbers (`own`) of their houses, so a row stays alike. */
+export function tightRows(parts: readonly RoofPart[]): Set<number> {
+  const flat = parts.filter((p) => p.kind === 'flat');
+  return new Set(flat.filter((p) => flat.some((q) => {
+    if (q === p || q.own !== p.own || Math.cos(q.yaw - p.yaw) < 0.9) return false;
+    const [dx, dz, s, c] = [q.x - p.x, q.z - p.z, Math.sin(p.yaw), Math.cos(p.yaw)];
+    return Math.abs(c * dx - s * dz) - (p.w + q.w) / 2 < 0.45 && Math.abs(s * dx + c * dz) < Math.max(p.deep, q.deep);
+  })).map((p) => p.own));
+}
+
 export interface Made {
   near: THREE.Object3D[];
   far: THREE.Mesh | null;
 }
 
 /** The meshes of one chunk. `windows` makes instances of the houses' own kit. `light`: the simple level only. */
-export function buildParts(parts: readonly RoofPart[], mats: Readonly<Record<string, THREE.Material>>, windows: (part: string, panes: readonly Pane[]) => THREE.Object3D, light = false): Made {
+export function buildParts(parts: readonly RoofPart[], mats: Readonly<Record<string, THREE.Material>>, windows: (part: string, panes: readonly Pane[]) => THREE.Object3D, light = false, kit?: Kit): Made {
   const p0 = parts[0]!;
   const at: P3 = [Math.round(p0.x), Math.round(p0.y), Math.round(p0.z)];
   const s: Sheets = { body: new Sheet(at), tops: new Map(), far: new Sheet(at), panes: [] };
-  for (const p of parts) (p.kind === 'unit' || p.kind === 'head' ? plant : dormer)(p, s, at);
+  const tight = kit && !light ? tightRows(parts) : null;
+  for (const p of parts) if (p.kind === 'unit' || p.kind === 'head') (kit && !light ? plantFromKit : plant)(p, s, at, kit!);
+  else dormer(p, s, at, light ? undefined : kit, tight?.has(p.own));
   const far = s.far.mesh(mats.far, true);
   if (far) {
     far.name = 'roof parts far';

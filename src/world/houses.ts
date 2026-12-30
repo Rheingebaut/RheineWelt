@@ -25,6 +25,7 @@ import { farCaster, meshesOf, wallMaterial, type WallLook } from './meshes';
 import type { Passages } from './passages';
 import { lightBook } from './streets';
 import { ROOF_PARS, WORLD_NORMAL, photoUniforms, remember, showPhoto, type RoofPhoto } from './photo-roofs';
+import { loadRoofKit, type Kit as RoofKit } from './roof-kit';
 import { LAST, buildParts, fetchParts, takeColours, under, type Pane, type RoofPart } from './roof-parts';
 import { surfaceClock } from './surfaces';
 import { LEFT_BEHIND, follow, readModel, resting } from './give-up';
@@ -352,7 +353,9 @@ export class Houses {
     this.group.add(this.casters);
   }
 
+  private roofKit?: RoofKit;
   async loadKit(): Promise<void> {
+    if (isOn('roofParts') && isOn('roofKit')) this.roofKit = await loadRoofKit().catch((e: unknown) => (console.warn('houses: simple dormers', e), undefined));
     const [gltf, signs, finer] = await Promise.all([this.loader.loadAsync(`${this.base}/kit/kit.glb`), new THREE.TextureLoader().loadAsync(`${this.base}/kit/signs.webp`), finerDoorThings()]);
     signs.anisotropy = 8;
     this.kitMat = kitMaterial(this.night, signs);
@@ -471,7 +474,7 @@ export class Houses {
       if (!parts.length) continue;
       await breathe();
       takeColours(parts, (light ? chunk.far : chunk.near).children.filter((o) => light || ROOFS.has(o.name.split('_')[1]!)) as THREE.Mesh[]);
-      const { near, far } = buildParts(parts, this.mats, (part, panes) => this.panes(part, panes, chunk.box), light);
+      const { near, far } = buildParts(parts, this.mats, (part, panes) => this.panes(part, panes, chunk.box), light, this.roofKit);
       if (far) chunk.far.add((chunk.parts = far));
       // roof windows and solar panels were placed by rule: none under a dormer
       for (const o of chunk.near.children as THREE.InstancedMesh[]) if (o.name === 'roofwin' || o.name === 'solar') {
