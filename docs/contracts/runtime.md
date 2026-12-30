@@ -146,7 +146,11 @@ footways, paths, steps, cycleways and pedestrian areas; tracks are allowed but e
 Three switches (`src/core/switches.ts`); a player has `overview` and `fullWorld`, tests have none of them:
 
 - `overview`: simple tiles of the whole area (`public/overview`, a link) stand round the detailed ones. A tile is
-  drawn from one source only. `rules.ts` holds distances and the limits per quality level. Display only, no collision.
+  drawn from one source only, but for a tile whose detailed ground is laid ahead (switch `groundFirst`): the far
+  houses stand on it until the whole tile shows, the far trees until its detailed trees do (they are planted and drawn
+  ahead of the houses). `farParts` in `rules.ts` says which parts show, and
+  `TileStream.tellFar` alone tells the far view. In the air far trees stand up to the end of the far view, on the
+  ground up to `trees` of the quality level. `rules.ts` holds distances and the limits per quality level. Display only, no collision.
 - `tileLoading`: `TileStream` loads and drops detailed tiles by distance; brings the far view along.
 - `fullWorld`: reads `public/world-full` instead of `public/world`, always with loading by distance. Without
   it the game falls back to the four tiles. `pnpm world:get` makes these links (`tools/world/README.md`).
@@ -156,11 +160,33 @@ With loading by distance:
 - Heights, solid triangles, street map and ground classes of ALL tiles are in memory from the start. `groundAt`,
   `standAt`, `surfaceAt` and `route` answer for the whole world, loaded or not. `World.isLoaded(x, z)` says whether
   the tile there is drawn and solid.
+- A tile in the picture is **light** or **full** (switch `lightTiles`, `src/world/tiles/level.ts`). Light: baked streets, simple
+  houses, plants, fences and all their solids; no kerbstones, street kit, parked cars or fronts of houses. `isLoaded` and
+  `solidIn` are true for both, and the far view steps back for both. `World.isFull(x, z)` says whether the details are there:
+  ask it before reading `houses.chunks` for windows and doors. When a light tile is raised, `onSolid` is called again,
+  because parked cars and posts came. `stats().light` lists the light ones, `coming` also names a tile being raised.
 - The terrain is solid everywhere. Walls, decks, kerbs, posts and trees come with the tile.
   `World.secure(x, z)` makes them at once where they are missing; Player calls it in every physics step and before
   he puts anybody anywhere. Whoever moves a body of his own far from the player calls it too.
+- The order (`tiles/rules.ts`): up to 90 km/h by distance and the next 8 s. Faster, the course counts: the tiles he
+  drives through in the order he gets there, those beside it after them; from 130 km/h only a strip of 150 m to
+  each side is built. A tile he has mostly crossed before it could stand waits for the next one; its ground comes all the
+  same, 6 s before he gets there, unless he leaves the tile before the ground could lie. In the air the course is the straight line ahead.
+- What he has passed is given up (switch `giveUp`; `givenUp` and `passed` in `tiles/rules.ts`). Every try to bring in a tile has an
+  `AbortSignal` with the reason `LEFT_BEHIND` (`src/world/give-up.ts`). A loader that works for one tile hands the signal to `fetch` and
+  `readModel`, pauses with `resting(breathe, signal)` and leaves the cleaning to `TileStream.clear`. It is no failure: no warning, no longer
+  wait before the next try. A worker job is ended by its ticket (`Cancel` in `src/world/files.ts`) and answers all the same.
+- A step of more than 750 m is a jump (`jumped` in `tiles/rules.ts`; switch `giveUp`). Until the tile he came down on is in the picture, or waits for
+  nothing but the plan of its street kit, it is built alone: of the rest only what it needs of its eight neighbours is read. What was begun elsewhere is given up, however little is left. The old tiles leave
+  the picture at once and are taken apart later; if he comes back before that, they are shown again.
+- What he has left standing (his car) wants tiles only while he is within 1000 m, and they go when he is farther than 1500 m (`LEFT`). The
+  tile it stands on stays as it is, and solid.
+- A picture gives 5 ms to loading, 12 ms when somebody fast reaches a tile within 9 s that is not whole, 18 ms when he
+  reaches one without ground within 4 s. Taking dropped tiles apart has 0.5 ms of its own (`await tidy()`), more when several wait.
 - Loaders called while the game runs pause with `await breathe()` (`tiles/pace.ts`) between steps. Without
   streaming it does nothing.
+  Long pure work is a generator that yields every few milliseconds (`Steps`): `await paced(steps)` runs it with
+  pauses, `atOnce(steps)` in one go, with the same result.
 - Materials made for one tile carry `userData.perTile = true`: they are freed with it.
 - **Street kit, traffic signs and parked cars** (`streetKit`, `signs`, `parkedCars`): `DressingPlanner` has a worker
   (`dressing/worker.ts`) plan one tile at a time, the tiles near the player first and always ahead of the loader;

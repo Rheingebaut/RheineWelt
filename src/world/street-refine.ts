@@ -61,6 +61,7 @@ export async function refine(g: THREE.BufferGeometry, { shift, near }: Moving, r
   const far: number[] = [];
   let tris: number[] = [];
   for (let k = 0; k < index.count; k += 3) {
+    if (k % 9000 === 8997) await rest();
     const [a, b, c] = [index.getX(k), index.getX(k + 1), index.getX(k + 2)];
     const close = near(Math.min(X[a]!, X[b]!, X[c]!), Math.min(Z[a]!, Z[b]!, Z[c]!), Math.max(X[a]!, X[b]!, X[c]!), Math.max(Z[a]!, Z[b]!, Z[c]!));
     (close ? tris : far).push(a, b, c);
@@ -87,15 +88,18 @@ export async function refine(g: THREE.BufferGeometry, { shift, near }: Moving, r
     tris = next;
   }
   if (X.length === count) return;
-  names.forEach((name, n) => {
+  for (const [n, name] of names.entries()) {
+    await rest();
     const old = read[n]!;
     const Kind = old.array.constructor as new (size: number) => typeof old.array;
     const loose = (old as unknown as { isInterleavedBufferAttribute?: boolean }).isInterleavedBufferAttribute;
     const array = loose ? new Float32Array(X.length * old.itemSize) : new Kind(X.length * old.itemSize);
     const now = new THREE.BufferAttribute(array, old.itemSize, loose ? false : old.normalized);
-    for (let k = 0; k < X.length; k++) for (let c = 0; c < old.itemSize; c++) now.setComponent(k, c, value(n, k, c));
+    if (loose) for (let k = 0; k < count; k++) for (let c = 0; c < old.itemSize; c++) now.setComponent(k, c, old.getComponent(k, c));
+    else array.set(old.array.subarray(0, count * old.itemSize) as Float32Array);
+    for (let k = count; k < X.length; k++) for (let c = 0; c < old.itemSize; c++) now.setComponent(k, c, value(n, k, c));
     g.setAttribute(name, now);
-  });
+  }
   for (const k of tris) far.push(k);
   g.setIndex(far);
 }

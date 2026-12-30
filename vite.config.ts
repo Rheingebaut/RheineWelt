@@ -47,12 +47,12 @@ const withoutPrivateRadio = {
   },
 };
 
-/** The names of a world's bundles carry a sum of their content, so the browser may keep them for good (docs/contracts/world.md). */
+/** The names of a world's bundles and ground plans carry a sum of their content, so the browser may keep them for good (docs/contracts/world.md). */
 const keptBundles = {
   name: 'kept-bundles',
   configurePreviewServer(server: { middlewares: { use(f: (req: { url?: string }, res: { setHeader(k: string, v: string): void }, next: () => void) => void): void } }) {
     server.middlewares.use((req, res, next) => {
-      if (/\/world[^/]*\/bundle\//.test(req.url ?? '')) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      if (/\/world[^/]*\/(bundle|plan)\//.test(req.url ?? '')) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
       next();
     });
   },

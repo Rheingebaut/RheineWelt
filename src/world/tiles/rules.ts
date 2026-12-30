@@ -1,5 +1,7 @@
 // Which detailed tiles are loaded and dropped, and in which order. Pure functions, tested in
 // tests/unit/tile-loading.test.ts; stream.ts applies the result.
+import { SLOWING, brakingWay, speedBefore } from '../../vendor/ruhrside/loading/course';
+import { STEP, type Way } from './way';
 
 export interface Reach {
   /** A tile this near (metres to its edge) is loaded … */
@@ -20,6 +22,53 @@ const AHEAD_REACH = 200;
 const FAST = 20;
 const BEHIND = 1000;
 
+/**
+ * For somebody whose `way` is known: from `from` m/s (90 km/h) on it counts, not the distance: what he drives through comes first, in the order he gets
+ * there. From `narrow` m/s (130 km/h) on nothing else is built but a strip `wide` metres to each side of the way.
+ * `on`: so near the way goes through a square. `s`: seconds of the way ahead on top of the reach that are loaded.
+ */
+export const COURSE = { from: 25, narrow: 36, wide: 150, on: 30, s: 8, most: 75 };
+/** Squares beside the course come after those on it, behind him last. */
+const ASIDE = 2000;
+/** On the course, but he has driven most of it (`MOST`) before it could stand: after those he still sees, the farthest of them first. */
+const TOO_LATE = 1000;
+const MOST = 0.7;
+
+const speedOf = (a: Anchor): number => Math.hypot(a.vx, a.vz);
+/** Metres ahead that are loaded for somebody fast. */
+export const lookAhead = (v: number, reach: Reach): number => reach.load + Math.min(v, COURSE.most) * COURSE.s;
+
+/** Somebody fast whose way is known. */
+const rides = (a: Anchor): a is Anchor & { way: Way } => a.way !== undefined && speedOf(a) > COURSE.from;
+const isBehind = (t: TileSpot, a: Anchor, size: number): boolean => (t.x0 + size / 2 - a.x) * a.vx + (t.z0 + size / 2 - a.z) * a.vz < 0;
+
+/** Metres along his way to where it comes this near to a tile, and to where it leaves it again; null = not within `far`. */
+export function onWay(t: TileSpot, a: Anchor & { way: Way }, beside: number, far: number, size = 500): { from: number; to: number } | null {
+  if (gap(t, a.x, a.z, size) > far + beside) return null;
+  let from = -1;
+  for (let n = 0; n < a.way.length; n++) {
+    const p = a.way[n]!;
+    const near = gap(t, p.x, p.z, size) <= beside;
+    if (from < 0 && n * STEP >= far) return null;
+    if (near && from < 0) from = n * STEP;
+    else if (!near && from >= 0) return { from, to: n * STEP };
+  }
+  return from < 0 ? null : { from, to: Infinity };
+}
+
+/** The rank of a tile for somebody fast; `takes`: seconds until a tile begun now stands. */
+function onCourse(t: TileSpot, a: Anchor & { way: Way }, reach: Reach, size: number, takes: number): number {
+  const v = speedOf(a);
+  const far = lookAhead(v, reach);
+  const on = onWay(t, a, COURSE.on, far, size);
+  if (on) return takes > 0 && on.from + (Math.min(on.to, on.from + 2 * size) - on.from) * MOST < v * takes ? TOO_LATE + (1 - on.from / far) * 500 : on.from;
+  const strip = onWay(t, a, COURSE.wide, far, size);
+  if (strip) return ASIDE + strip.from;
+  const d = gap(t, a.x, a.z, size);
+  if (v > COURSE.narrow || d >= reach.load) return Infinity;
+  return ASIDE + d + (isBehind(t, a, size) ? BEHIND : 0);
+}
+
 export interface TileSpot {
   id: string;
   x0: number;
@@ -32,6 +81,8 @@ export interface Anchor {
   z: number;
   vx: number;
   vz: number;
+  /** Where he will drive (way.ts), for somebody fast; without it only distance and heading count. */
+  way?: Way;
 }
 
 /** Metres on the map from a point to the tile; 0 inside. */
@@ -49,11 +100,15 @@ export function ranked<T>(list: readonly T[], rank: (t: T) => number): T[] {
 }
 
 /** Seconds-weighted urgency of a tile; Infinity = not wanted. */
-export function urgency(t: TileSpot, anchors: readonly Anchor[], reach: Reach, size: number): number {
+export function urgency(t: TileSpot, anchors: readonly Anchor[], reach: Reach, size: number, takes = 0): number {
   let best = Infinity;
   for (const a of anchors) {
+    if (rides(a)) {
+      best = Math.min(best, onCourse(t, a, reach, size, takes));
+      continue;
+    }
     // not the tile under him, however he goes
-    const behind = Math.hypot(a.vx, a.vz) > FAST && gap(t, a.x, a.z, size) > 0 && (t.x0 + size / 2 - a.x) * a.vx + (t.z0 + size / 2 - a.z) * a.vz < 0 ? BEHIND : 0;
+    const behind = speedOf(a) > FAST && gap(t, a.x, a.z, size) > 0 && isBehind(t, a, size) ? BEHIND : 0;
     for (const s of AHEAD) {
       const d = gap(t, a.x + a.vx * s, a.z + a.vz * s, size);
       if (d < (s === 0 ? reach.load : Math.min(AHEAD_REACH, reach.load))) best = Math.min(best, d + s * 40 + behind);
@@ -98,6 +153,41 @@ const PRESSING = { seconds: 4, metres: 60 };
 export const needed = (t: TileSpot, anchors: readonly Anchor[], size = 500): boolean =>
   anchors.some((a) => [0, PRESSING.seconds / 2, PRESSING.seconds].some((s) => gap(t, a.x + a.vx * s, a.z + a.vz * s, size) < PRESSING.metres));
 
+/** So far ahead a gap is looked for. */
+const SECONDS = 10;
+
+/** Seconds until somebody fast is where the detailed ground is not `there`; Infinity = nowhere on what is loaded ahead. */
+export function untilGap<T extends TileSpot>(tiles: readonly T[], anchors: readonly Anchor[], there: (t: T) => boolean, size = 500): number {
+  let least = Infinity;
+  for (const a of anchors) {
+    if (!rides(a)) continue;
+    const v = speedOf(a);
+    for (const t of tiles) {
+      const on = onWay(t, a, COURSE.on, v * SECONDS, size);
+      if (on && on.from / v < least && !there(t)) least = on.from / v;
+    }
+  }
+  return least;
+}
+
+/** The speed (m/s) somebody may have towards the first place on his way where the ground is not `ready`; Infinity = all is well. */
+export function speedTowards(a: Anchor & { way: Way }, ready: (x: number, z: number) => boolean): number {
+  const v = speedOf(a);
+  if (v <= SLOWING.crawl) return Infinity;
+  // the way is some moments old: what he has driven of it since is behind him
+  const driven = Math.hypot(a.x - a.way[0]!.x, a.z - a.way[0]!.z);
+  const far = driven + brakingWay(v) + STEP;
+  for (let n = Math.floor(driven / STEP); n < a.way.length && n * STEP < far; n++) if (!ready(a.way[n]!.x, a.way[n]!.z)) return speedBefore((n - 1) * STEP - driven);
+  return Infinity;
+}
+
+/** Ground laid ahead stays while it is near (farther than it is laid, or it would come and go at the limit) or still before him, also when the course swings away from it in a bend. */
+export const floorStays = (t: TileSpot, anchors: readonly Anchor[], reach: Reach, size = 500): boolean =>
+  anchors.some((a) => {
+    const d = gap(t, a.x, a.z, size);
+    return d < (reach.load + reach.drop) / 2 || (rides(a) && d < lookAhead(speedOf(a), reach) && !isBehind(t, a, size));
+  });
+
 /** Metres round somebody within which a tile has to stand before the game is shown (switch `quickStart`). */
 const UNDERFOOT = 120;
 
@@ -105,9 +195,77 @@ const UNDERFOOT = 120;
 export const underFoot = <T extends TileSpot>(tiles: readonly T[], anchors: readonly Anchor[], size = 500): T[] =>
   tiles.filter((t) => anchors.some((a) => gap(t, a.x, a.z, size) < UNDERFOOT));
 
-/** Tiles to load, the most urgent first. */
-export function toLoad<T extends TileSpot>(tiles: readonly T[], anchors: readonly Anchor[], loaded: ReadonlySet<string>, reach: Reach, size = 500): T[] {
-  return ranked(tiles, (t) => (loaded.has(t.id) ? Infinity : urgency(t, anchors, reach, size)));
+/** Of the tiles to load, most urgent first, so many may have their ground laid ahead of being built. */
+const LAID_AHEAD = 4;
+
+/** Whose ground is laid next (switch `groundFirst`): the most urgent that has none and is not being built. */
+export const nextToLay = <T extends { floor: unknown }>(load: readonly T[], coming: T | null): T | null =>
+  load.slice(0, LAID_AHEAD + 1).find((t) => t !== coming && !t.floor) ?? null;
+
+/** Tiles to load, the most urgent first. `takes`: seconds until a tile begun now stands; one that somebody fast has left by then waits. */
+export function toLoad<T extends TileSpot>(tiles: readonly T[], anchors: readonly Anchor[], loaded: ReadonlySet<string>, reach: Reach, size = 500, takes = 0): T[] {
+  return ranked(tiles, (t) => (loaded.has(t.id) ? Infinity : urgency(t, anchors, reach, size, takes)));
+}
+
+/** Ground is laid so many seconds and metres before he gets there, no sooner: it takes a second or two (`takes`), and the road may turn off. */
+const LAID = { s: 6, m: 150, takes: 2.5 };
+
+/** Tiles whose ground may be laid ahead, in the order he gets there. From 130 km/h on only those he soon drives through: each takes time from the one being built. One he leaves before its ground could lie is left out. */
+export function toLay<T extends TileSpot>(tiles: readonly T[], anchors: readonly Anchor[], reach: Reach, size = 500): T[] {
+  const narrow = anchors.length > 0 && anchors.every((a) => rides(a) && speedOf(a) > COURSE.narrow);
+  const soon = Math.max(0, ...anchors.map(speedOf)) * LAID.s + LAID.m;
+  return ranked(tiles, (t) => {
+    const u = urgency(t, anchors, reach, size, narrow ? LAID.takes : 0);
+    return narrow && u >= soon ? Infinity : u;
+  });
+}
+
+/** Has everybody passed the tile, all of them fast? */
+const leftBehind = (t: TileSpot, anchors: readonly Anchor[], reach: Reach, size: number): boolean =>
+  anchors.length > 0 && anchors.every((a) => rides(a) && gap(t, a.x, a.z, size) > 0 && isBehind(t, a, size)) && urgency(t, anchors, reach, size) >= ASIDE;
+
+/** Is the tile being built left behind by somebody fast, while one on his course waits? Then it is given up. */
+export const overtaken = (t: TileSpot, waiting: readonly TileSpot[], anchors: readonly Anchor[], reach: Reach, size = 500): boolean =>
+  leftBehind(t, anchors, reach, size) && waiting.some((o) => urgency(o, anchors, reach, size) < ASIDE);
+
+/** Metres in one step from which on it is a jump and no way: a tile and a half. */
+export const JUMP = 750;
+export const jumped = (was: { x: number; z: number } | null, now: { x: number; z: number }): boolean => was !== null && Math.hypot(now.x - was.x, now.z - was.z) > JUMP;
+
+/**
+ * Whatever he has left standing (his car) wants the tiles round it only while he is this near. Farther away nothing is
+ * loaded for it, and from `drop` on its tiles go; the ground it stands on stays solid.
+ */
+export const LEFT = { load: 1000, drop: 1500 };
+export const notLeft = (him: Anchor, anchors: readonly Anchor[], metres: number): Anchor[] => anchors.filter((a) => Math.hypot(a.x - him.x, a.z - him.z) <= metres);
+
+/** Will nobody get to this tile as they go now? Passed by somebody fast, or farther away than what comes in: he turned off, or jumped to another place. */
+export const passed = (t: TileSpot, anchors: readonly Anchor[], reach: Reach, size = 500): boolean =>
+  leftBehind(t, anchors, reach, size) || outOfReach(t, anchors, reach, size);
+
+/** Some way beyond the limit of loading, so that nothing is begun and ended again by turn there. */
+const outOfReach = (t: TileSpot, anchors: readonly Anchor[], reach: Reach, size: number): boolean =>
+  anchors.length > 0 && urgency(t, anchors, reach, size) === Infinity && anchors.every((a) => gap(t, a.x, a.z, size) > (reach.load + reach.drop) / 2);
+
+export interface Begun {
+  /** Little is left to do: it is finished, unless it would be dropped at once. */
+  nearly: boolean;
+  /** It was given up a moment ago already: whoever circles gets it the second time. */
+  again: boolean;
+  /** He flies so high that nothing waits for him; then what lies behind him is given up all the same. */
+  high: boolean;
+  /** He has jumped, and the tile he came down on does not stand yet: it goes before everything else. The first of the anchors is he. */
+  jumped?: boolean;
+}
+
+/** Is a tile that was begun given up? */
+export function givenUp(t: TileSpot, waiting: readonly TileSpot[], anchors: readonly Anchor[], reach: Reach, { nearly, again, high, jumped = false }: Begun, size = 500): boolean {
+  // what was nearly done at the old place, or given up there before, is no use here
+  if (jumped && anchors[0]) return gap(t, anchors[0].x, anchors[0].z, size) > 0 && (!nearly || outOfReach(t, anchors, reach, size));
+  const beyond = (metres: number): boolean => anchors.length > 0 && anchors.every((a) => gap(t, a.x, a.z, size) > metres);
+  if (again && !beyond(2 * reach.drop)) return false;
+  if (outOfReach(t, anchors, reach, size)) return !nearly || beyond(reach.drop);
+  return !nearly && (overtaken(t, waiting, anchors, reach, size) || (high && leftBehind(t, anchors, reach, size)));
 }
 
 /** Loaded tiles to drop, the farthest first. Nothing goes that would be wanted again at once. */

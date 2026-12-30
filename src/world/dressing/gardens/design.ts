@@ -3,6 +3,7 @@
 // whichever square is planned first. Pure; the looks are in look.ts and ground.ts.
 import type { BarrierRun } from '../../barriers/plan';
 import type { Slab } from '../../drives/plan';
+import { HOUSES } from '../../house-models/plan';
 import { Squares } from '../../lines';
 import type { Placed } from '../catalogue';
 import { along, face, pointToSegment, rectSamples, rectsTouch, type Rect } from '../geometry';
@@ -71,6 +72,9 @@ export interface GardenInput {
   /** A home with a garage has the paving of its drive everywhere. */
   onePaving?: boolean;
   streetFronts?: boolean;
+  shopRows?: boolean;
+  /** Houses with a model of their own bring the bushes of their front garden (src/world/house-models/). */
+  houseModels?: boolean;
   /** Drives: part of the ground already, nothing is painted over them. */
   slabs?: readonly Slab[];
 }
@@ -127,6 +131,7 @@ export function designGardens(input: GardenInput): GardenPart {
   const runs: BarrierRun[] = [];
   const hedges: GardenPart['hedges'] = [];
   const plants: GardenPlant[] = [];
+  if (input.houseModels) for (const h of HOUSES) for (const s of h.shrubs) if (s.x >= own.x0 && s.x < own.x1 && s.z >= own.z0 && s.z < own.z1) plants.push({ species: 'shrub_laurel', ...s });
   const painter = new Painter();
   /** Every plant once, also where two cells ask for it. */
   const planted = new Set<number>();

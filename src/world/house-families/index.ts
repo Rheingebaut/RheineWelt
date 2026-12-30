@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import type { RoadLine } from '../../core/types';
 import own from '@region/content/house-families.json';
 import { RingIndex, grow, noBounds } from '../lines';
-import { breathe } from '../tiles/pace';
+import { breathe as pause, type Rest } from '../tiles/pace';
 import { BRICK, FLAT, PLASTER, ROOF, dressRows, hsv, pull, rgb, type Dress, type House, type Range, type Rgb } from './rules';
 
 interface ChunkLike {
@@ -78,6 +78,23 @@ export function repaint(c: Rgb, kind: string, up: boolean, house: Baked | null):
   return linear(calm(srgb(c), hsv(srgb(c))[2] > 0.55 ? 0.2 : 0.4));
 }
 
+/** Simple houses without their detailed ones, which alone say what each house wears: loud colours lose their strength, no more. */
+export async function calmFar(meshes: readonly THREE.Mesh[], breathe: Rest = pause): Promise<void> {
+  const made = new Map<number, Rgb>();
+  for (const { geometry } of meshes) {
+    const [C, N] = [geometry.getAttribute('color') as THREE.BufferAttribute, geometry.getAttribute('normal')];
+    for (let i = 0; i < C.count; i++) {
+      if (i % 3000 === 2999) await breathe();
+      const [c, up]: [Rgb, boolean] = [[C.getX(i), C.getY(i), C.getZ(i)], N.getY(i) > UP];
+      const key = keyOf(c, -1, '', up);
+      let now = made.get(key);
+      if (!now) made.set(key, (now = repaint(c, '', up, null)));
+      C.setXYZ(i, ...now);
+    }
+    C.needsUpdate = true;
+  }
+}
+
 /** Models that stand in an ordinary street: red cladding becomes the red of bricks. */
 export const calmsLandmark = (name: string): boolean => own.landmarks.includes(name);
 export function calmLandmark(geometry: THREE.BufferGeometry, material: string): void {
@@ -100,7 +117,7 @@ export interface Around {
   roads: readonly RoadLine[];
 }
 
-export async function calmHouses(chunks: readonly ChunkLike[], map: Around): Promise<void> {
+export async function calmHouses(chunks: readonly ChunkLike[], map: Around, breathe: Rest = pause): Promise<void> {
   if (!map.own.length) return;
   const index = new RingIndex(map.own.map((b) => b.ring));
   /** Number of the building at a point; roofs reach a little over their walls. */
