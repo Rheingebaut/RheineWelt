@@ -48,4 +48,6 @@ one square takes the tool about ten seconds.
 - **The colour of the roof is taken while loading** (`takeColours`): `houseFamilies` repaints rows of houses, so the colour in the file is only for the case
   that no roof is found.
 - Roof windows and solar panels that the bake placed by rule go where a dormer stands.
+- **Seen from below:** the houses' materials draw the front of a face only. A top that reaches out needs an underside over its whole width, or the sky
+  shows through from the street. Pictures from 30 m do not show that; the test looks up from below.
 - The shapes are for now. A modelled kit can take the places as they are: a part is a kind, a place, a turn and three sizes.

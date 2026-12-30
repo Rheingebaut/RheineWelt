@@ -49,6 +49,17 @@ describe('parts on the roofs', () => {
     expect(far!.geometry.getAttribute('_win')).toBeTruthy();
   });
 
+  it.each(['gable', 'shed', 'flat'] as const)('%s: from below no sky shows through the edge of its top', (kind) => {
+    const { near } = buildParts([dormer({ kind, more: kind === 'flat' ? 0 : 0.3 })], mats, boxes);
+    const ray = new THREE.Raycaster();
+    ray.layers.enableAll();
+    for (const o of near) o.updateMatrixWorld(true);
+    for (const x of [-0.79, -0.4, -0.01, 0.01, 0.4, 0.79]) {
+      ray.set(new THREE.Vector3(100 + x, 50, 200.06), new THREE.Vector3(0, 1, 0));
+      expect(ray.intersectObjects(near.filter((o) => o instanceof THREE.Mesh)).length, `${x} m from the middle`).toBeGreaterThan(0);
+    }
+  });
+
   it('turns with its roof', () => {
     const { near } = buildParts([dormer({ yaw: Math.PI / 2, kind: 'gable', more: 0.6 })], mats, boxes);
     const xs = triangles(near[1] as THREE.Mesh).flatMap((t) => [t.a.x, t.b.x, t.c.x]);

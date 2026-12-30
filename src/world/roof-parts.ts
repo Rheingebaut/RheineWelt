@@ -173,7 +173,7 @@ function dormer(p: RoofPart, s: Sheets, at: P3): void {
   const cheek = gable || p.own > 0.5 ? mix(p.colour, SLATE, 0.45) : mix(front, ZINC, 0.4);
   const edge = gable ? front : mix(ZINC, SLATE, 0.3);
   const frame: Rgb = p.own > 0.7 && !gable ? [0.12, 0.125, 0.13] : [0.8, 0.8, 0.78];
-  const top = gable ? p.colour : mix(p.colour, ZINC, 0.6);
+  const top = gable ? p.colour : mix(p.colour, ZINC, 0.3);
   const cover = gable ? p.roof : 'bitumen';
   const tops = s.tops.get(cover) ?? s.tops.set(cover, new Sheet(at)).get(cover)!;
   const [out, right, up] = [way(0, 0, 1), way(1, 0, 0), [0, 1, 0] as P3];
@@ -208,7 +208,9 @@ function dormer(p: RoofPart, s: Sheets, at: P3): void {
       s.far.face(slope, up, top);
       s.body.face([P(k * wide, low - THICK, LIP), P(0, high - THICK, LIP), P(0, high, LIP), P(k * wide, low, LIP)], out, edge);
       s.body.face([P(k * wide, low - THICK, LIP), P(k * wide, low, LIP), P(k * wide, low, -low / p.rise), P(k * wide, low - THICK, -(low - THICK) / p.rise)], way(k, 0, 0), edge);
-      s.body.face([P(k * l, p.h, LIP), P(k * wide, low - THICK, LIP), P(k * wide, low - THICK, -back), P(k * l, p.h, -back)], [0, -1, 0], edge);
+      // from below: the whole slope before the front, beside the cheek only what reaches out
+      s.body.face([P(k * wide, low - THICK, LIP), P(0, ridge, LIP), P(0, ridge, 0), P(k * wide, low - THICK, 0)], [0, -1, 0], edge);
+      s.body.face([P(k * l, p.h, 0), P(k * wide, low - THICK, 0), P(k * wide, low - THICK, -back), P(k * l, p.h, -back)], [0, -1, 0], edge);
     }
     return;
   }
