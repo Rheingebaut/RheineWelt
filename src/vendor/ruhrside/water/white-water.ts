@@ -198,7 +198,7 @@ export class Splashes {
 
   /** Crown, drops and mist alone, with numbers of one's own: a wheel in a puddle (src/vehicles/puddles/). No column, no rings. */
   burst(at: { x: number; y: number; z: number }, c: { r: number; up: number; out: number; drops: number; mist: number; seconds: number }, goes: { x: number; z: number }): void {
-    this.put([at.x, at.y, at.z, this.now, c.r, c.up, c.out, Math.random(), 0, 0, c.drops, c.mist, 0.35, -1.5, 0, 0, goes.x, goes.z, 0, 0], c.seconds + 0.7);
+    this.put([at.x, at.y, at.z, this.now, c.r, c.up, c.out, Math.random(), 0, 0, c.drops, c.mist, 1, -1.5, 0, 0, goes.x, goes.z, 0, 0], c.seconds + 0.7);
   }
 
   private put(numbers: number[], seconds: number): void {

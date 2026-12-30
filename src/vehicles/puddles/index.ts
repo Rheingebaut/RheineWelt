@@ -11,7 +11,7 @@ import { THROW, throwOf, type Burst } from './rules';
 
 /** So many throws are in the air at once; the oldest makes room. Enough for both sides at any speed: none is cut off before it has come down. */
 export const THROWS_MOST = 22;
-const DROPS = { low: 260, high: 800 };
+const DROPS = { low: 400, high: 1200 };
 /** Seconds between two sounds. */
 const QUIET = 0.16;
 
@@ -35,7 +35,7 @@ export class PuddleSpray {
   /** Metres of water under each wheel now. */
   readonly depth = [0, 0, 0, 0];
   readonly counts = { throws: 0, wet: 0 };
-  private splashes = new Splashes({ most: THROWS_MOST, drops: DROPS.high, mist: 10, name: 'puddle spray' });
+  private splashes = new Splashes({ most: THROWS_MOST, drops: DROPS.high, mist: 16, name: 'puddle spray' });
   private since = [9, 9, 9, 9];
   private quiet = 0;
   private car: Car | null = null;
@@ -107,7 +107,7 @@ export class PuddleSpray {
   private throwUp(b: Burst): void {
     this.lands[this.counts.throws++ % THROWS_MOST] = this.now + b.seconds;
     const drift = 0.3 * b.speed;
-    this.splashes.burst(b, { r: 0.16, up: b.up, out: b.out, drops: b.much * (this.o.low() ? DROPS.low / DROPS.high : 1), mist: 0.35 + 0.65 * b.much, seconds: b.seconds }, { x: b.ox * b.aside + b.fx * drift, z: b.oz * b.aside + b.fz * drift });
+    this.splashes.burst(b, { r: 0.28, up: b.up, out: b.out, drops: b.much * (this.o.low() ? DROPS.low / DROPS.high : 1), mist: 0.35 + 0.65 * b.much, seconds: b.seconds }, { x: b.ox * b.aside + b.fx * drift, z: b.oz * b.aside + b.fz * drift });
   }
 
   state(): { depth: number[]; throws: number; wet: number; alive: number; seen: boolean } {
