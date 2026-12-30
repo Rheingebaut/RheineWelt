@@ -49,6 +49,7 @@ import { FIXED_DT, G_BUILDING, Physics, initPhysics, type SolidMesh } from './ph
 import { PROFILES, type CarProfile } from './profiles';
 import { Walker } from './walker';
 import { InTheWater } from '../water';
+import { slowed } from '../vendor/ruhrside/loading/course';
 import type { Lit } from '../world/night/headlight';
 
 export interface PlayerOptions {
@@ -67,6 +68,8 @@ export interface PlayerOptions {
   roadLiftAt?: (x: number, z: number) => number;
   /** Makes sure that the world is solid round a point (tiles that load by distance). */
   secure?: (x: number, z: number) => void;
+  /** The speed (m/s) a vehicle may have towards ground that is not there yet (switch `waitForGround`). */
+  speedFor?: (at: { x: number; z: number; vx: number; vz: number }) => number;
   /** Are the walls and floors there in the physics? */
   isSolid?: (x: number, z: number) => boolean;
   /** Is there a square of the world at this place, loaded or not? */
@@ -164,6 +167,7 @@ export class Player implements PlayerApi {
   private weatherAt: PlayerOptions['weatherAt'];
   private roadLiftAt: PlayerOptions['roadLiftAt'];
   private secure: PlayerOptions['secure'];
+  private speedFor: PlayerOptions['speedFor'];
   private builtAt: PlayerOptions['builtAt'];
   /** Aircraft that stand ready, and their pilot's remarks (src/vehicles/air/). */
   private newAir: () => Flying | null;
@@ -270,6 +274,7 @@ export class Player implements PlayerApi {
     this.weatherAt = o.weatherAt;
     this.roadLiftAt = o.roadLiftAt;
     this.secure = o.secure;
+    this.speedFor = o.speedFor;
     this.fleet = new Fleet((x, z) => this.roadLiftAt?.(x, z) ?? 0, o.isSolid, (car) => {
       const [s, p] = [car.safe, car.position()];
       const floor = s.y ?? this.groundAt(s.x, s.z);
@@ -781,6 +786,7 @@ export class Player implements PlayerApi {
       const wish: CarControls = this.wet.drowned(car) ? { throttle: 0, steer: 0, handbrake: false } : still ? { throttle: 0, steer: 0, handbrake: true } : { throttle: c.forward, steer: -c.right, handbrake: c.handbrake, extra: c.run, rise: c.rise, ...(c.stick && { stick: true }) };
       car.fixedUpdate(this.watcher?.controls(car, wish) ?? wish, dt);
       this.wet.after(car, dt, true);
+      this.holdBack(car, dt);
     }
     this.astride?.step(dt);
     this.fleet.before(dt, this.wet);
@@ -810,6 +816,15 @@ export class Player implements PlayerApi {
     }
     this.saveTimer += dt;
     if (this.saveTimer > 5) this.writeSave();
+  }
+
+  /** Slows a car gently where the ground ahead of it is still being laid. */
+  private holdBack(car: Car, dt: number): void {
+    if (!this.speedFor || car instanceof Aircraft || this.kind.group === 'boat') return;
+    const { x: vx, y, z: vz } = car.body.linvel();
+    const { x, z } = car.position();
+    const k = slowed(Math.hypot(vx, vz), this.speedFor({ x, z, vx, vz }), dt);
+    if (k < 1) car.body.setLinvel({ x: vx * k, y, z: vz * k }, true);
   }
 
   private rollOn(t: { left: number; vx: number; vz: number }, walker: Walker, dt: number): void {

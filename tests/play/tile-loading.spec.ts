@@ -101,6 +101,44 @@ test('all four tiles at the start, then tiles come and go and give their memory 
   expect(problems).toEqual([]);
 });
 
+test('a far tile comes in light, gets its details when he is near, and gives everything back', async ({ page }) => {
+  test.setTimeout(900_000);
+  const problems = await open(page, '?on=tileLoading,lightTiles,streetKit,parkedCars');
+  const kinds = () =>
+    page.evaluate(() => {
+      const w = (window as any).__game.world;
+      const t = w.stream.byId.get('1_-2');
+      const parts = (t.root?.children ?? []).map((o: any) => o.name).filter((n: string) => n.startsWith('tile '));
+      const chunks = w.houses.chunks.filter((c: any) => c.id.startsWith('1_-2'));
+      return { light: w.stream.stats().light as string[], full: w.isFull(600, -870) as boolean, loaded: w.isLoaded(600, -870) as boolean, parts, windows: chunks.reduce((n: number, c: any) => n + c.near.children.length, 0) as number, books: w.streets.tiles.map((o: any) => o.id).filter((id: string) => id.startsWith('1_-2')) as string[] };
+    });
+  const levels: { geometries: number; textures: number }[] = [];
+  for (let k = 0; k < 3; k++) {
+    await reach(page, SHORT);
+    await both(page, 130, -870);
+    await settle(page);
+    expect((await look(page)).loaded).toEqual(['0_-2']);
+    levels.push(await look(page));
+    // 370 m from him: wanted, but farther than its details are drawn
+    await reach(page, { load: 400, drop: 750 });
+    await settle(page);
+    expect(await kinds()).toMatchObject({ loaded: true, full: false, parts: ['tile 1_-2 light'], windows: 0, books: ['1_-2 light'] });
+    await both(page, 400, -870);
+    await page.waitForFunction(() => (window as any).__game.world.isFull(600, -870), null, { timeout: 120_000, polling: 200 });
+    await settle(page);
+    const now = await kinds();
+    expect(now).toMatchObject({ loaded: true, parts: ['tile 1_-2 full'], books: ['1_-2'] });
+    expect(now.windows).toBeGreaterThan(0);
+    await page.waitForTimeout(700);
+  }
+  console.log(JSON.stringify(levels.map(({ geometries, textures }) => ({ geometries, textures }))));
+  // the first round may still bring things that every later one shares
+  expect(Math.abs(levels[2]!.geometries - levels[1]!.geometries), 'geometries').toBeLessThanOrEqual(12);
+  expect(Math.abs(levels[2]!.textures - levels[1]!.textures), 'textures').toBeLessThanOrEqual(4);
+  expect((await look(page)).errors).toBe(0);
+  expect(problems).toEqual([]);
+});
+
 test('nobody falls through: teleport, placed car, 250 km/h across unloaded tiles', async ({ page }) => {
   test.setTimeout(600_000);
   const problems = await open(page, '?on=tileLoading');
