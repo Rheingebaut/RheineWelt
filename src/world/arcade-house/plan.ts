@@ -20,7 +20,7 @@ export const HOUSE = data as unknown as {
   fronts: FrontData[];
   entrance: { from: XZ; to: XZ; r: number };
   /** The way through the house: `strips` with four corners each (left, right at the start; right, left at the end), rooms with sides that are open. */
-  passage: { ceiling: number; tall: number; strips: XZ[][]; tallStrips: number; rooms: { ring: XZ[]; doors: number[]; tub?: XZ }[]; shops: string[] };
+  passage: { ceiling: number; tall: number; strips: XZ[][]; tallStrips: number; rooms: { ring: XZ[]; doors: number[]; tub?: XZ }[]; ends: { wall: [XZ, XZ]; way: Pair }[]; shops: string[] };
   /** Where the plain lining of the baked way goes, drawn and solid. */
   clear: XZ[][];
   colours: Record<'stone' | 'smooth' | 'shade' | 'panel' | 'visor' | 'pane' | 'cap', string>;
@@ -39,8 +39,10 @@ export const OUT = 1;
 
 const WAY_CLEAR = 0.9;
 /** No window may hang in the way through, nor stick out of its walls. */
-function inWay(x: number, z: number): boolean {
-  return HOUSE.clear.some((ring) => ring.every(([ax, az], i) => {
+function inWay(x: number, z: number, y: number): boolean {
+  const { tall, tallStrips, ceiling } = HOUSE.passage;
+  // one above the ceiling stays: without it its opening in the wall would stand empty
+  return HOUSE.clear.some((ring, n) => y < (n <= tallStrips ? tall : ceiling + 0.8) && ring.every(([ax, az], i) => {
     const [bx, bz] = ring[(i + 1) % ring.length]!;
     return (((bx - ax) * (z - az) - (bz - az) * (x - ax)) * turnOf(ring)) / Math.hypot(bx - ax, bz - az) > -WAY_CLEAR;
   }));
@@ -51,7 +53,7 @@ const turnOf = (ring: readonly XZ[]): number => Math.sign(ring.reduce((s, [x, z]
 export function hiddenByArcade(x: number, z: number, y = -Infinity): boolean {
   if (y > HOUSE.ground + 24) return false;
   if (Math.hypot(x - HOUSE.tower[0], z - HOUSE.tower[1]) < HOUSE.entrance.r + 1.2) return true;
-  if (y > -Infinity && y < HOUSE.ground + 4.5 && inWay(x, z)) return true;
+  if (y > -Infinity && inWay(x, z, y)) return true;
   return FRONTS.some(({ frame: f }) => {
     const [dx, dz] = [x - f.a[0], z - f.a[1]];
     const out = dx * f.n[0] + dz * f.n[1];

@@ -114,6 +114,19 @@ function tub(f: Form, [x, z]: XZ, y: number): void {
   }
 }
 
+/** Stone round a mouth of the way: a beam before the hollow over the ceiling, and piers where shops of the baked house stood half in the way. */
+function mouth(f: Form, { wall, way }: (typeof HOUSE.passage.ends)[number], ground: HeightAt, solids: BoxCollision[]): void {
+  const frame = new Frame(...wall);
+  const [foot, under, over] = [Math.min(ground(...wall[0]), ground(...wall[1])) - 0.2, HOUSE.passage.ceiling - 0.06, HOUSE.passage.ceiling + 0.62];
+  const part = (t0: number, t1: number, y0: number, y1: number): void => {
+    const p = frame.at((t0 + t1) / 2);
+    f.at(p.x, 0, p.z, frame.facing, () => f.box(0, y0, 0, t1 - t0, y1 - y0, 0.3, STONE));
+    solids.push({ x: p.x, z: p.z, y0, y1, hx: (t1 - t0) / 2, hz: 0.15, rotation: frame.facing });
+  };
+  part(0, frame.long, under, over);
+  for (const [t0, t1] of [[0, way[0]], [way[1], frame.long]] as const) if (t1 - t0 > 0.1) part(t0, t1, foot, under);
+}
+
 export function buildPassage(f: Form, ground: HeightAt): BoxCollision[] {
   const { ceiling, tall, strips, tallStrips, rooms } = HOUSE.passage;
   const solids: BoxCollision[] = [];
@@ -123,7 +136,8 @@ export function buildPassage(f: Form, ground: HeightAt): BoxCollision[] {
     stretch(f, s, top, ground);
     n = shops(f, s[0]!, s[3]!, top, ground, solids, n);
     n = shops(f, s[2]!, s[1]!, top, ground, solids, n);
-    if (i === tallStrips - 1) f.quad([s[3]![0], ceiling, s[3]![1]], [s[2]![0], ceiling, s[2]![1]], [s[2]![0], tall, s[2]![1]], [s[3]![0], tall, s[3]![1]], STONE);
+    const up = tall + 0.08; // the glass lies above the ceiling
+    if (i === tallStrips - 1) f.quad([s[3]![0], ceiling, s[3]![1]], [s[2]![0], ceiling, s[2]![1]], [s[2]![0], up, s[2]![1]], [s[3]![0], up, s[3]![1]], STONE);
   });
   for (const { ring, doors, tub: at } of rooms) {
     room(f, ring, ceiling, ground);
@@ -134,5 +148,6 @@ export function buildPassage(f: Form, ground: HeightAt): BoxCollision[] {
       solids.push({ x: at[0], z: at[1], y0: y - 0.5, y1: y + 0.62, hx: 1.2, hz: 1.2, rotation: 0 });
     }
   }
+  for (const end of HOUSE.passage.ends) mouth(f, end, ground, solids);
   return solids;
 }

@@ -3,6 +3,7 @@ import { buildArcade } from '../../../../src/world/arcade-house/build';
 import { buildPassage } from '../../../../src/world/arcade-house/passage';
 import { FRONTS, hiddenByArcade, HOUSE } from '../../../../src/world/arcade-house/plan';
 import { Form } from '../../../../src/world/boulevard/form';
+import { Frame } from '../../../../src/world/boulevard/plan';
 import { inside } from '../../../../src/world/openings';
 
 const finite = (f: Form): boolean => [...f.geometry().getAttribute('position').array].every(Number.isFinite);
@@ -23,6 +24,18 @@ describe('the arcades', () => {
     expect(hiddenByArcade(q.x, q.z, 45)).toBe(false);
     // a window hanging in the way through goes, one above it stays
     expect([38, 45].map((y) => hiddenByArcade(-5955, -8229.8, y))).toEqual([true, false]);
+  });
+  it('keep the windows over the mouths of the way, and close what the shops beside it leave open', () => {
+    // a window over the way to the north and one to the east; the shops below them go
+    for (const [x, z, sill] of [[-5923.3, -8284.6, 40.46], [-5856.7, -8198.2, 40.77]] as const) expect([36.3, sill].map((y) => hiddenByArcade(x, z, y))).toEqual([true, false]);
+    const solids = buildPassage(new Form([-5930, 36, -8220]), () => 36.5);
+    for (const [x, z] of [[-5919.9, -8285.9], [-5927.2, -8283.1], [-5856, -8200.8]] as const) expect(solids.some((s) => Math.hypot(s.x - x, s.z - z) < 0.9 && s.y0 < 37 && s.y1 > 39)).toBe(true);
+    // each mouth has its street in front of it
+    for (const { wall } of HOUSE.passage.ends) {
+      const f = new Frame(...wall);
+      const [p, q] = [f.at(f.long / 2, 3), f.at(f.long / 2, 0)];
+      expect(Math.hypot(p.x + 5905, p.z + 8215)).toBeGreaterThan(Math.hypot(q.x + 5905, q.z + 8215));
+    }
   });
   it('are built', () => {
     const f = new Form([HOUSE.tower[0], 36, HOUSE.tower[1]]);
@@ -46,6 +59,7 @@ describe('the arcades', () => {
     expect(finite(f)).toBe(true);
     expect(f.triangles).toBeLessThan(16000);
     const stands = (x: number, z: number, wide = 0.4): boolean => solids.some((s) => {
+      if (s.y0 > 36.5 + 2.2) return false; // a beam overhead
       const [dx, dz, c, q] = [x - s.x, z - s.z, Math.cos(s.rotation ?? 0), Math.sin(s.rotation ?? 0)];
       return Math.abs(dx * c - dz * q) <= s.hx + wide && Math.abs(dx * q + dz * c) <= s.hz + wide;
     });
