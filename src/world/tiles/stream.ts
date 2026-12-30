@@ -34,8 +34,8 @@ import { Bridges, leaveOut } from '../bridges';
 import { clearFronts, HOUSES } from '../house-models/plan';
 import { worldHas } from '../boulevard/covers';
 import { clearWalls, roofsGone } from '../boulevard/tile';
-import { editTile as editAvenue, fabricGone } from '../koenigsallee/tile';
-import { TILES as AVENUE } from '../koenigsallee/plan';
+import { STREET as CANAL } from '../canal-street/plan';
+import { editTile as editCanal, fabricGone } from '../canal-street/tile';
 import { bridgesGone, clearSlope, editTile, housesGone, plantsAt, streetEdit } from '../riverside/tile';
 import { Dressing, DressingPlanner, cutOutlines } from '../dressing';
 import { neighbourhood } from '../dressing/tile-plan';
@@ -71,6 +71,7 @@ import type { CollisionSink, WorldStats } from '../world';
 import { TileColours } from './colours';
 import { NearStore, readSolids, type NearFiles } from './near';
 import { Course, FAR_HOLD, type Kept } from './course';
+import { markLeft, marksToLoad, type Sight } from './near-marks';
 import { NEAR as FULL_WITHIN, givesUp, isFast, levelOf, loadsFirst, nextToRaise, type Seen } from './level';
 import { guardMesh, type SlideTile } from '../motorway/guard';
 import { Roadside } from '../motorway/roadside';
@@ -694,7 +695,7 @@ export class TileStream {
       yield;
     }
     if (isOn('levelStreets') && f.road && t.data && !streetEdit(t.id)) {
-      f.levels = yield* Levels.making({ x0: t.x0, z0: t.z0, size: m.tileSize, heights: f.heights.heights, roads: t.data.roads, kerbs: f.kerbs, still: host.openings?.all ?? [] });
+      f.levels = yield* Levels.making({ x0: t.x0, z0: t.z0, size: m.tileSize, heights: f.heights.heights, roads: t.data.roads, kerbs: f.kerbs, still: host.openings?.all ?? [], pits: host.openings?.pits });
       f.heights = { ...f.heights, heights: f.levels.heights };
       yield;
       f.road.solid = { ...f.road.solid, vertices: f.levels.lift(f.road.solid.vertices) };
@@ -713,7 +714,7 @@ export class TileStream {
     if (f.walls && rings.length) f.walls.indices = cutOutlines(f.walls.vertices, f.walls.indices, rings);
     editTile(t.id, f, t.t);
     clearWalls(t.id, f);
-    editAvenue(t.id, f, t.t);
+    editCanal(t.id, f, t.t);
     if (isOn('houseModels')) clearFronts(f);
     if (f.walls && host.openings) f.walls = host.openings.clearWalls(f.walls, t.x0, t.z0, m.tileSize);
     const land = level.now?.take(f.heights) ?? f.heights;
@@ -1130,7 +1131,7 @@ export class TileStream {
       t.stop.abort(LEFT_BEHIND);
     }
     const { marking } = this;
-    if (marking && this.awayFrom(marking.mark, anchors) > LANDMARK.drop) marking.stop.abort(LEFT_BEHIND);
+    if (marking && this.leftMark(marking.mark, anchors)) marking.stop.abort(LEFT_BEHIND);
   }
 
   /** The signal of the try that is under way with a tile, or that begins now. */
@@ -1303,11 +1304,39 @@ export class TileStream {
     return Math.min(...anchors.map((a) => Math.hypot(a.x - x, a.z - z)), ...this.courses.map((c) => c.distance(x, z)));
   }
 
+  /** Who sees landmarks in detail, now. */
+  private get sight(): Sight {
+    return { who: this.seen.who, y: this.air.y, fast: this.seen.fast, ways: this.courses };
+  }
+
+  /** One would be drawn in detail now and is not there yet: a photo waits for it. */
+  get markMissing(): boolean {
+    return isOn('landmarksBySight') && marksToLoad(this.landmarks, { ...this.sight, fast: true, ways: [] }).length > 0;
+  }
+
+  private leftMark(mark: Landmark, anchors: readonly Anchor[]): boolean {
+    return isOn('landmarksBySight') ? markLeft(mark, this.sight) : this.awayFrom(mark, anchors) > LANDMARK.drop;
+  }
+
+  /** The landmarks in the order in which they are looked at; asked anew after each, because one may take long. */
+  private *marksInTurn(): Generator<Landmark> {
+    if (!isOn('landmarksBySight')) return yield* this.landmarks;
+    const tried = new Set<Landmark>(); // one that failed waits for the next round
+    for (;;) {
+      yield* this.landmarks.filter((m) => m.detailed && markLeft(m, this.sight));
+      const next = marksToLoad(this.landmarks, this.sight).find((m) => !tried.has(m));
+      if (!next) return;
+      tried.add(next);
+      yield next;
+    }
+  }
+
   private async landmarkLevels(anchors: readonly Anchor[]): Promise<void> {
     this.markBusy = true;
-    for (const mark of this.landmarks) {
-      const d = this.awayFrom(mark, this.anchorsNow.length ? this.anchorsNow : anchors); // the one before may have taken long
-      if (!mark.detailed && d < LANDMARK.load) {
+    const bySight = isOn('landmarksBySight');
+    for (const mark of this.marksInTurn()) {
+      const now = this.anchorsNow.length ? this.anchorsNow : anchors; // the one before may have taken long
+      if (!mark.detailed && (bySight || this.awayFrom(mark, now) < LANDMARK.load)) {
         const before = mark.triangles;
         const stop = new AbortController();
         this.marking = { mark, stop };
@@ -1321,7 +1350,7 @@ export class TileStream {
         }
         this.marking = null;
         this.host.stats.buildingTriangles += mark.triangles - before;
-      } else if (mark.detailed && d > LANDMARK.drop) mark.unloadNear();
+      } else if (mark.detailed && this.leftMark(mark, now)) mark.unloadNear();
     }
     this.markBusy = false;
   }
@@ -1388,7 +1417,7 @@ export class TileStream {
   private planOf(t: Entry): Omit<PlanRequest, 'url'> {
     const on = { tidy: this.tidy, drives: isOn('garageDrives'), even: isOn('realPavements'), ownPaths: isOn('houseModels') ? HOUSES.map((h) => h.instead) : [] };
     const { url: _, ...q } = planRequest(new URL(this.base, location.href).href, this.manifest, t, on);
-    return isOn('koenigsallee') && AVENUE.includes(t.id) ? { ...q, pave: { x0: t.x0, z0: t.z0 } } : q;
+    return isOn('canalStreet') && CANAL.tiles.includes(t.id) ? { ...q, pave: { x0: t.x0, z0: t.z0 } } : q;
   }
 
   /** The join tool's ground plan of a tile, if it was made with what this game asks for. */

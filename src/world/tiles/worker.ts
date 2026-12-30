@@ -1,5 +1,6 @@
 // Pictures of a detailed tile, unpacked away from the main thread.
 import { limitFetch } from '../../core/fetch-limit';
+import type { TileData } from '../../core/types';
 import type { Field } from '../fields/data';
 import { mapFields } from '../fields/map';
 import { paintFields } from '../fields/paint';
@@ -10,7 +11,9 @@ import type { Drive } from '../drives/plan';
 import { painted } from '../ground-picture';
 import type { StreetFiles } from '../mend';
 import { CLASS_N, readClasses, readColours, type ReadPicture } from '../vegetation/ground-info';
-import { pave } from '../koenigsallee/ground';
+import { pave } from '../canal-street/ground';
+import { paveShops } from '../shop-rows/ground';
+import { inSquare } from '../shop-rows/plan';
 import { openPlan } from './baked';
 import { makePlan, mendedStreets, type Plan, type PlanRequest } from './plan';
 
@@ -87,6 +90,14 @@ async function classesOf(url: string, signal: AbortSignal): Promise<Uint8Array> 
   return classes;
 }
 
+/** A plan of the join tool may be older than the rows of shops in its square. */
+async function shopsPaved(p: Plan, { url, reasons }: PictureRequest, signal: AbortSignal): Promise<Plan> {
+  if (!reasons || !inSquare(reasons.x0, reasons.z0, TILE)) return p;
+  const d = (await (await read(`${url}/data.json`, signal)).json()) as TileData;
+  paveShops(p.ground, { roads: d.roads ?? [], areas: d.areas ?? [], buildings: d.buildings ?? [], pois: d.pois }, reasons.x0, reasons.z0, TILE / CLASS_N);
+  return p;
+}
+
 /** The plan of the join tool where there is one that fits, else made here. */
 function planOf(q: PictureRequest, signal: AbortSignal): Promise<Plan> {
   let entry = plans.get(q.url);
@@ -96,6 +107,7 @@ function planOf(q: PictureRequest, signal: AbortSignal): Promise<Plan> {
     const plan = q.baked
       ? read(q.baked, stop.signal)
           .then(openPlan)
+          .then((p) => shopsPaved(p, q, stop.signal))
           .catch((e: unknown) => {
             stop.signal.throwIfAborted();
             console.warn(`world: baked ground plan of ${q.url} not used: ${e instanceof Error ? e.message : String(e)}`);

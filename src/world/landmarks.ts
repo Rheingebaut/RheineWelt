@@ -150,6 +150,8 @@ export class Landmark {
   /** Building parts (main house, wing, orangery …): each switches level by its own distance. */
   private parts = new Map<string, { near: THREE.Mesh[]; far: THREE.Mesh[]; box: THREE.Box3 }>();
   private loader = new GLTFLoader();
+  /** Part of `farDistance` within which the detailed level was drawn in the last picture (quality setting). */
+  share = 1;
   /** Another model stands in its place (a station's own building, src/world/stations/): nothing of this one shows. */
   replaced = false;
   private glass: THREE.Material;
@@ -184,6 +186,11 @@ export class Landmark {
   /** Seen over the town: stays in the picture when its tile is not there in detail. */
   get skyline(): boolean {
     return this.info?.skyline === true;
+  }
+
+  /** Where its building parts stand, in the world. */
+  get boxes(): THREE.Box3[] {
+    return [...this.parts.values()].map((p) => p.box);
   }
 
   /** `ours`: the files lie with the game, not with the world. */
@@ -290,6 +297,7 @@ export class Landmark {
    * (quality setting). Parts that exist only in detail (the tubs) show within `farDistance`.
    */
   update(eye: THREE.Vector3, share = 1): void {
+    this.share = share;
     if (this.replaced) this.group.visible = false;
     for (const [key, p] of this.parts) {
       const off = (key.startsWith('winter_') && this.season !== 'winter') || (key.startsWith('summer_') && this.season !== 'summer');

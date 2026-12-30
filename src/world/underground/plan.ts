@@ -1,8 +1,11 @@
 // The underground: which rooms the stations have and where their walls stand (content/underground/ of the region, made by
 // tools/traffic/underground.py). The picture and the solids are made from the same faces. Pure, no pictures in here.
+import shut from '@region/content/underground/entrances.json';
 import data from '@region/content/underground/stations.json';
 import { isOn } from '../../core/switches';
 import type { BoxCollision } from '../../core/types';
+import { inside } from '../openings';
+import { filled, type Pit } from '../levels';
 import type { Solid } from '../stations/plan';
 
 /** A height that changes evenly: at the origin, per metre along the platforms, per metre across. */
@@ -98,6 +101,13 @@ export interface Station {
   shops?: [number, number, number, number, string][];
 }
 export const STATIONS = (data as unknown as { stations: Station[] }).stations;
+/** Stairs to stops whose hall the game does not have: one flight down to a landing with a closed shutter. No levels, one stair each. */
+export const ENTRANCES = (shut as unknown as { entrances: (Station & { id: string })[] }).entrances;
+/** What the survey has of the real pits round all stairs to the street (levels.ts fills them). */
+export const PITS = (shut as unknown as { pits: Pit[] }).pits;
+let all: readonly Station[] | null = null;
+/** All there is to walk down into; without the switch `stairHeads` only the stations. Asked once. */
+export const places = (): readonly Station[] => (all ??= isOn('stairHeads') ? [...STATIONS, ...ENTRANCES] : STATIONS);
 
 /** t, height, u */
 export type P3 = [number, number, number];
@@ -289,7 +299,7 @@ interface Box {
 const WELL = 16;
 /** Is that in the opening of a stair to the street, on its parapet, or where a lift stands? Nobody of the town walks or drives there. */
 export function atWell(x: number, z: number, margin = 0): boolean {
-  if (!wells.size) for (const s of STATIONS) {
+  if (!wells.size) for (const s of places()) {
     const street = s.stairs.filter((f) => f.street);
     for (const r of [...street.map((f): Box['r'] => {
       const [a, b] = [Math.min(f.a, f.b) - THICK, Math.max(f.a, f.b)];
@@ -309,6 +319,40 @@ export function atWell(x: number, z: number, margin = 0): boolean {
     return t > r[0] - margin && t < r[1] + margin && u > r[2] - margin && u < r[3] + margin;
   });
 }
+
+/** Metres of the way in before the head of a stair, and how far it is wider than the stair on each side. */
+const FORE = { long: 2.5, more: 0.45 };
+/** Before the heads of the stairs to the street: corners x, z in turn. Nothing of the map stands there. */
+export const forecourts = (s: Station): [number, number][][] => s.stairs.filter((f) => f.street && !f.trains).map((f) => {
+  const [a, b] = [f.b, f.b + Math.sign(f.b - f.a) * FORE.long];
+  const [m0, m1] = [f.m0 - FORE.more, f.m1 + FORE.more];
+  return ([[a, m0], [b, m0], [b, m1], [a, m1]] as const).map(([v, m]) => {
+    const { x, z } = f.axis === 't' ? worldOf(s, v, m) : worldOf(s, m, v);
+    return [x, z];
+  });
+});
+let courts: [number, number][][] | null = null;
+/** Would a wall or a fence of the map stand on the parapet of a stair, or in the way to it? The parapets stand for those. */
+export function inStairsWay(x: number, z: number): boolean {
+  if (!isOn('stairHeads') || !isOn('underground')) return false;
+  if (atWell(x, z, 0.6)) return true;
+  courts ??= places().flatMap(forecourts);
+  return courts.some((o) => Math.abs(o[0]![0] - x) < 15 && Math.abs(o[0]![1] - z) < 15 && inside(o, x, z));
+}
+/** Across the head of every stair to the street, two points each: a car stops there, somebody on foot does not. */
+export const carStops = (s: Station): [number, number][][] => s.stairs.filter((f) => f.street && !f.trains).map((f) => {
+  const v = f.b - Math.sign(f.b - f.a) * 0.3;
+  return [f.m0, f.m1].map((m) => {
+    const { x, z } = f.axis === 't' ? worldOf(s, v, m) : worldOf(s, m, v);
+    return [x, z];
+  });
+});
+
+/** The street at the heads of its stairs, by the nearest: what stands there needs no ground that is loaded. */
+export const headAt = (s: Station) => (x: number, z: number): number | null => {
+  const heads = carStops(s).map(([a, b]) => Math.hypot((a![0] + b![0]) / 2 - x, (a![1] + b![1]) / 2 - z));
+  return s.stairs.filter((f) => f.street && !f.trains)[heads.indexOf(Math.min(...heads))]?.high ?? null;
+};
 
 /** Height of a parapet over the ground beside it, and its thickness. */
 export const PARAPET = 1.05;
@@ -354,6 +398,9 @@ export function parapets(s: Station): { p: P3[]; top: boolean }[] {
     // the middle of the opening tells which side is the inner one
     const all = e.rims.flatMap((r) => Array.from({ length: r.length / 3 }, (_, i) => [r[i * 3]!, r[i * 3 + 1]!] as const));
     const [ct, cu] = [0, 1].map((k) => (Math.min(...all.map((q) => q[k]!)) + Math.max(...all.map((q) => q[k]!))) / 2) as [number, number];
+    // where the pit of the survey is filled the outer side ends in the street; deeper it would hang into the room at the foot
+    const { x, z } = worldOf(s, ct, cu);
+    const deep = isOn('stairHeads') && PITS.some((q) => filled(q, x, z, -1e3) > 0) ? e.base : e.deep;
     for (const r of e.rims) for (let i = 0; i + 5 < r.length; i += 3) {
       const [t0, u0, g0, t1, u1, g1] = r.slice(i, i + 6) as [number, number, number, number, number, number];
       const long = Math.hypot(t1 - t0, u1 - u0);
@@ -370,7 +417,7 @@ export function parapets(s: Station): { p: P3[]; top: boolean }[] {
         out.push({ p: n[0] * to[0] + n[1] * to[1] + n[2] * to[2] < 0 ? [...p].reverse() : p, top: to[1] > 0 });
       };
       quad([inner(t0, u0, e.base), inner(t1, u1, e.base), inner(t1, u1, y1), inner(t0, u0, y0)], [nt, 0, nu]);
-      quad([outer(t0, u0, Math.min(e.deep, g0 - 0.4)), outer(t1, u1, Math.min(e.deep, g1 - 0.4)), outer(t1, u1, y1), outer(t0, u0, y0)], [-nt, 0, -nu]);
+      quad([outer(t0, u0, Math.min(deep, g0 - 0.4)), outer(t1, u1, Math.min(deep, g1 - 0.4)), outer(t1, u1, y1), outer(t0, u0, y0)], [-nt, 0, -nu]);
       quad([inner(t0, u0, y0), inner(t1, u1, y1), outer(t1, u1, y1), outer(t0, u0, y0)], [0, 1, 0]);
       if (i === 0) quad([outer(t0, u0, e.base), inner(t0, u0, e.base), inner(t0, u0, y0), outer(t0, u0, y0)], [-lt, 0, -lu]);
       if (i + 8 >= r.length) quad([inner(t1, u1, e.base), outer(t1, u1, e.base), outer(t1, u1, y1), inner(t1, u1, y1)], [lt, 0, lu]);

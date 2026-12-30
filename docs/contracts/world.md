@@ -711,7 +711,14 @@ A world may repeat many of its small files in a few: `"bundles"` in the manifest
   the files one after the other. Paths are relative to the world folder, `from` counts from the end of the header.
 - A tile's bundle holds its files of the kinds in `holds` (`tiles/height.bin` = `tiles/<id>/height.bin`,
   `barriers.json` = `barriers/<id>.json`): what says what is there and what holds a wheel. Pictures and models
-  stay single files. The start pack holds every file of the nine tiles round the start, the landmarks and the house kit.
+  stay single files.
+- The start pack holds what the start needs of the nine tiles round it, the landmarks and the house kit, up to a **limit of
+  28 MB packed** (`START_LIMIT`, `--start-limit=<MB>`): Google App Engine, which serves the game online, refuses every answer
+  above 32 MB, so a larger pack never arrives. In this order: the tile of the start; the simple form of every landmark and the
+  house kit; the other tiles from near to far; the detailed form of the landmarks within 1200 m, from near to far. What does not fit is left
+  out, and a smaller file further down may still go in. The small files of a tile (`holds`) go in all together or not at all.
+  Never in it: `ground_far.webp` and `buildings.glb` of a tile with detailed houses, which the game does not read there.
+  The tool prints what it left out.
 - The game answers a request from a bundle and asks for the file itself when the bundle does not hold it, is
   missing or cannot be read. The single files stay in the world: older builds and reads that cannot wait use them.
 - After a change to a file of the world, run the tool again, or the game keeps reading the old one from the bundle.
