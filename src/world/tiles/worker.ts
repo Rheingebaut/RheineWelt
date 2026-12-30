@@ -1,18 +1,28 @@
 // Pictures of a detailed tile, unpacked away from the main thread.
+import { limitFetch } from '../../core/fetch-limit';
+import type { TileData } from '../../core/types';
 import type { Field } from '../fields/data';
 import { mapFields } from '../fields/map';
 import { paintFields } from '../fields/paint';
 import { read, serve } from '../files';
-import type { Manifest, StreetEdges, TileData } from '../../core/types';
+import { turn, until } from '../give-up';
+import { useBundles, type BundleSpec } from '../bundles';
 import type { Drive } from '../drives/plan';
-import { drivesOfTile, slabsIn, type DrivesWorld } from '../drives/tile';
-import { groundPlan, painted } from '../ground-picture';
-import type { Reasons } from '../ground-reason';
-import { mended, type StreetFiles } from '../mend';
+import { painted } from '../ground-picture';
+import type { StreetFiles } from '../mend';
 import { CLASS_N, readClasses, readColours, type ReadPicture } from '../vegetation/ground-info';
+import { pave } from '../canal-street/ground';
+import { paveShops } from '../shop-rows/ground';
+import { inSquare } from '../shop-rows/plan';
+import { openPlan } from './baked';
+import { makePlan, mendedStreets, type Plan, type PlanRequest } from './plan';
 
-export interface PictureRequest {
+limitFetch();
+
+export interface PictureRequest extends Omit<PlanRequest, 'url'> {
   ticket: number;
+  /** The bundles of the world, if it has any (src/world/bundles.ts). */
+  bundles?: { base: string; spec: BundleSpec };
   /** Folder of the tile. */
   url: string;
   surface: boolean;
@@ -22,12 +32,10 @@ export interface PictureRequest {
   half?: boolean;
   /** Farm fields that reach into it, and where it lies (switch `fields`). */
   farm?: { fields: Field[]; x0: number; z0: number; size: number; paint: boolean };
-  /** Outlines of laid ground put straight (src/world/ground-plan.ts); `surface` then carries their distance and the direction of the stones too. */
-  tidy?: boolean;
-  /** With `tidy`: corner and streets of the tile, by which laid ground has to give its reason (src/world/ground-reason.ts). */
-  reasons?: { x0: number; z0: number; streets: string | null };
-  /** Drives of garages are laid into the ground (switch `garageDrives`). */
-  drives?: { base: string; world: DrivesWorld; tile: Pick<Manifest['tiles'][number], 'id' | 'x0' | 'z0'> };
+  /** The file of the tile's ground plan from the join tool (baked.ts). With `tidy`, `surface` carries distances and directions too. */
+  baked?: string;
+  /** Only the mended streets, which a baked plan leaves to be made when they are needed. */
+  streetsOnly?: boolean;
 }
 
 export interface PictureAnswer {
@@ -36,6 +44,8 @@ export interface PictureAnswer {
   laid?: { classes: Uint8Array; angle: Uint8Array };
   /** With the pictures: the streets with their pavements mended (src/world/mend/). */
   streets?: StreetFiles;
+  /** With the pictures of a baked plan: the tile has streets that are still to be mended (`streetsOnly`). */
+  unmended?: boolean;
   ticket: number;
   error?: string;
   classes?: Uint8Array;
@@ -50,6 +60,8 @@ export interface PictureAnswer {
 }
 
 const STRIPS = 8;
+/** Metres of a tile. */
+const TILE = 500;
 const plain = { colorSpaceConversion: 'none', premultiplyAlpha: 'none' } as const;
 
 const canvas = new OffscreenCanvas(CLASS_N, CLASS_N);
@@ -63,68 +75,85 @@ const pixels: ReadPicture = (source, n) => {
 /** The ground picture while fields are painted into it. */
 let field: OffscreenCanvasRenderingContext2D | null = null;
 
-const TILE = 500;
-const blob = async (url: string): Promise<Blob> => (await read(url)).blob();
+const blob = async (url: string, signal?: AbortSignal): Promise<Blob> => (await read(url, signal)).blob();
 
-interface Plan {
-  ground: ReturnType<typeof groundPlan>;
-  drives: Drive[];
-  streets: StreetFiles | null;
-}
-/** A tile is asked for twice, first its classes and then its pictures: the plan of the last few is kept. */
-const plans = new Map<string, Promise<Plan>>();
-const KEPT = 6;
+/** A tile is asked for twice, first its classes and then its pictures: the plan of the last few is kept. One whose askers have all given up is ended. */
+const plans = new Map<string, { plan: Promise<Plan>; users: number; stop: AbortController }>();
+/** More than the nine tiles of the start, whose classes are all asked for before their pictures. */
+const KEPT = 12;
 
-async function streetsOf({ x0, z0, streets }: NonNullable<PictureRequest['reasons']>, data: Promise<TileData>): Promise<StreetFiles | null> {
-  if (!streets) return null;
-  const beside = (name: string): Promise<Response> => read(streets.replace(/[^/]*$/, name));
-  const [d, file, edges, hide] = await Promise.all([data, read(streets).then((r) => r.arrayBuffer()), beside('edges.json').then((r) => r.json() as Promise<StreetEdges>), beside('terrain_hide.bin').then((r) => r.arrayBuffer())]);
-  return mended({ file, hide: new Uint8Array(hide) }, edges.kerbs, d.buildings ?? [], { x0, z0, size: TILE }, { roads: d.roads ?? [], areas: d.areas ?? [], buildings: d.buildings ?? [], pois: d.pois });
+/** The classes of `surface.png`. */
+async function classesOf(url: string, signal: AbortSignal): Promise<Uint8Array> {
+  const upright = await createImageBitmap(await blob(`${url}/surface.png`, signal), plain);
+  const classes = readClasses(pixels, upright);
+  upright.close();
+  return classes;
 }
 
-async function reasonsOf({ x0, z0 }: NonNullable<PictureRequest['reasons']>, data: Promise<TileData>, streets: Promise<StreetFiles | null>): Promise<Reasons> {
-  const [d, made] = await Promise.all([data, streets]);
-  return { x0, z0, streets: made?.file ?? null, areas: d.areas ?? [], buildings: d.buildings ?? [], roads: d.roads ?? [], pois: d.pois };
+/** A plan of the join tool may be older than the rows of shops in its square. */
+async function shopsPaved(p: Plan, { url, reasons }: PictureRequest, signal: AbortSignal): Promise<Plan> {
+  if (!reasons || !inSquare(reasons.x0, reasons.z0, TILE)) return p;
+  const d = (await (await read(`${url}/data.json`, signal)).json()) as TileData;
+  paveShops(p.ground, { roads: d.roads ?? [], areas: d.areas ?? [], buildings: d.buildings ?? [], pois: d.pois }, reasons.x0, reasons.z0, TILE / CLASS_N);
+  return p;
 }
 
-function planOf(q: PictureRequest): Promise<Plan> {
-  const there = plans.get(q.url);
-  if (there) return there;
-  const made = (async (): Promise<Plan> => {
-    const data = q.reasons ? read(`${q.url}/data.json`).then((r) => r.json() as Promise<TileData>) : null;
-    const mend = q.reasons ? streetsOf(q.reasons, data!) : Promise.resolve(null);
-    mend.catch(() => undefined); // told with the reasons
-    const [file, reasons, drives, streets] = await Promise.all([
-      blob(`${q.url}/surface.png`),
-      q.reasons ? reasonsOf(q.reasons, data!, mend).catch((e: unknown) => (console.warn(`world: laid ground of ${q.url} not judged`, e), null)) : null,
-      q.drives ? drivesOfTile(q.drives.base, q.drives.world, q.drives.tile).catch((e: unknown) => (console.warn(`world: no garage drives in ${q.url}`, e), [])) : [],
-      mend.catch(() => null),
-    ]);
-    const upright = await createImageBitmap(file, plain);
-    const classes = readClasses(pixels, upright);
-    upright.close();
-    const slabs = q.drives ? slabsIn(drives, q.drives.tile.x0, q.drives.tile.z0) : [];
-    return { ground: groundPlan(classes, CLASS_N, TILE / CLASS_N, slabs, !!q.tidy, reasons), drives, streets };
-  })();
-  plans.set(q.url, made);
-  made.catch(() => plans.delete(q.url)); // may be tried again
-  if (plans.size > KEPT) plans.delete(plans.keys().next().value!);
-  return made;
+/** The plan of the join tool where there is one that fits, else made here. */
+function planOf(q: PictureRequest, signal: AbortSignal): Promise<Plan> {
+  let entry = plans.get(q.url);
+  if (!entry) {
+    const stop = new AbortController();
+    const here = (): Promise<Plan> => makePlan(q, () => classesOf(q.url, stop.signal), stop.signal);
+    const plan = q.baked
+      ? read(q.baked, stop.signal)
+          .then(openPlan)
+          .then((p) => shopsPaved(p, q, stop.signal))
+          .catch((e: unknown) => {
+            stop.signal.throwIfAborted();
+            console.warn(`world: baked ground plan of ${q.url} not used: ${e instanceof Error ? e.message : String(e)}`);
+            return here();
+          })
+      : here();
+    const { pave: at } = q;
+    const laid = at ? plan.then((p) => (pave(p.ground, at.x0, at.z0, TILE / CLASS_N), p)) : plan;
+    const made = (entry = { plan: laid, users: 0, stop });
+    plans.set(q.url, made);
+    laid.then(() => (made.users = Infinity), () => plans.get(q.url) === made && plans.delete(q.url)); // may be tried again
+    if (plans.size > KEPT) plans.delete(plans.keys().next().value!);
+  }
+  const mine = entry;
+  mine.users++;
+  return until(mine.plan, signal).catch((e: unknown) => {
+    if (signal.aborted && --mine.users === 0) {
+      mine.stop.abort(e);
+      if (plans.get(q.url) === mine) plans.delete(q.url);
+    }
+    throw e;
+  });
 }
 
-async function work(q: PictureRequest): Promise<PictureAnswer> {
-  const planned = q.surface && (q.tidy || q.drives) ? planOf(q) : null;
-  const [surfaceFile, photoFile] = await Promise.all([q.surface && !planned ? blob(`${q.url}/surface.png`) : null, q.classesOnly ? null : blob(`${q.url}/ground.webp`)]);
+async function work(q: PictureRequest, signal: AbortSignal): Promise<PictureAnswer> {
+  if (q.bundles) useBundles(q.bundles.base, q.bundles.spec);
+  if (q.streetsOnly) {
+    const made = await mendedStreets(q, signal);
+    return { ticket: q.ticket, ...(made && { streets: made }) };
+  }
+  const planned = q.surface && (q.tidy || q.drives) ? planOf(q, signal) : null;
+  planned?.catch(() => undefined); // told where it is awaited
+  const [surfaceFile, photoFile] = await Promise.all([q.surface && !planned ? blob(`${q.url}/surface.png`, signal) : null, q.classesOnly ? null : blob(`${q.url}/ground.webp`, signal)]);
   const upright = surfaceFile && (await createImageBitmap(surfaceFile, plain));
-  const { ground: plan, drives, streets } = (await planned) ?? { ground: null, drives: [], streets: null };
+  const { ground: plan, drives, streets, baked } = (await planned) ?? { ground: null, drives: [], streets: null, baked: undefined };
+  const unmended = !!baked && !!q.reasons?.streets;
   const classes = plan?.classes ?? readClasses(pixels, upright);
   upright?.close();
   // what is handed over is gone here: the plan keeps its own
   if (!photoFile) return { ticket: q.ticket, classes: plan ? classes.slice() : classes, ...(q.drives && { drives }) };
+  await turn(signal);
   const flat = await createImageBitmap(photoFile, plain);
   const colours = readColours(pixels, flat, classes);
   const { width, height } = flat;
   flat.close();
+  await turn(signal);
   // the graphics card wants the southern row first
   const whole = await createImageBitmap(photoFile, { ...plain, imageOrientation: 'flipY', ...(q.half && { resizeWidth: width >> 1, resizeHeight: height >> 1, resizeQuality: 'high' as const }) });
   const { farm } = q;
@@ -141,9 +170,9 @@ async function work(q: PictureRequest): Promise<PictureAnswer> {
   for (let y = 0; y < whole.height; y += rows) photo.push(await createImageBitmap(source, 0, y, whole.width, Math.min(rows, whole.height - y), plain));
   whole.close();
   const laid = plan?.angle && { classes: (plan.drawn ?? classes).slice(), angle: plan.angle.slice() };
-  if (fieldMap) return { ticket: q.ticket, colours, photo, fieldMap, painted: farm!.paint, ...(q.drives && { drives }), ...(laid && { laid }), ...(streets && { streets: { file: streets.file.slice(0), hide: streets.hide.slice() } }) };
+  if (fieldMap) return { ticket: q.ticket, colours, photo, fieldMap, painted: farm!.paint, ...(q.drives && { drives }), ...(laid && { laid }), ...(streets && { streets: { file: streets.file.slice(0), hide: streets.hide.slice() } }), ...(unmended && { unmended }) };
   const surface = plan ? await createImageBitmap(painted(plan, CLASS_N), { ...plain, imageOrientation: 'flipY' }) : surfaceFile ? await createImageBitmap(surfaceFile, { ...plain, imageOrientation: 'flipY' }) : undefined;
-  return { ticket: q.ticket, colours, photo, ...(q.drives && { drives }), ...(surface && { surface }), ...(laid && { laid }), ...(streets && { streets: { file: streets.file.slice(0), hide: streets.hide.slice() } }) };
+  return { ticket: q.ticket, colours, photo, ...(q.drives && { drives }), ...(surface && { surface }), ...(laid && { laid }), ...(streets && { streets: { file: streets.file.slice(0), hide: streets.hide.slice() } }), ...(unmended && { unmended }) };
 }
 
 serve(work, (a) => [...(a.photo ?? []), a.surface, a.classes, a.colours, a.fieldMap, a.laid?.classes, a.laid?.angle, a.streets?.file, a.streets?.hide]);

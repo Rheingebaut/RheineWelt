@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import DEF from '@region/content/feasts/fair.json';
 import MARCHES from '@region/content/feasts/marches.json';
+import { worded } from '../../../avatar/words';
 import { KEY_LABELS, prompt } from '../../../core/actions';
 import { compassToHeading } from '../../../core/coords';
 import type { PersonModel } from '../../../core/models';
@@ -359,7 +360,7 @@ export class Fair implements EventPart {
     this.s = Math.min(this.stop, this.s + this.v * dt);
     if (this.ride && this.stop - this.s < 0.05) {
       this.ride.out();
-      this.c.events.emit('toast', { text: this.waved > 5 ? 'Ganz Benrath hat dich gesehen. Hoch lebe der König!' : 'Am Schloss angekommen. Hoch lebe der König!', seconds: 5 });
+      this.c.events.emit('toast', { text: worded(`${this.waved > 5 ? 'Ganz Benrath hat dich gesehen.' : 'Am Schloss angekommen.'} Hoch lebe {die Königin|der König|die Majestät}!`), seconds: 5 });
     }
   }
 
@@ -423,7 +424,7 @@ export class Fair implements EventPart {
       return;
     }
     c.openList({
-      id: 'fair-king', title: 'Du bist Schützenkönig', verb: 'machen', back: 'später', note: 'Vor dem Umzug wartet die offene Kutsche. Zwei Pferde, eine Königin, ganz Benrath am Straßenrand.',
+      id: 'fair-king', title: worded('Du bist {Schützenkönigin|Schützenkönig|die Schützenmajestät}'), verb: 'machen', back: 'später', note: 'Vor dem Umzug wartet die offene Kutsche. Zwei Pferde, der ganze Hofstaat, ganz Benrath am Straßenrand.',
       rows: () => [{ id: 'fair-coach', label: 'In die Kutsche steigen', detail: 'Der Umzug fährt durch das Viertel bis vor das Schloss', enabled: true, run: () => (c.closeList(), this.board(true)) }],
     });
   }

@@ -7,7 +7,7 @@ Every tile, its houses and its streets come from `--around`, except the tiles th
 those, their bridges, and the centre's landmarks and fences, come from `--centre` (the world with the
 bridges, landmarks and corrections made by hand); bridges of the other tiles and landmarks that only
 `--around` has come from there. Both worlds must be baked in the same format; the script
-stops if they are not. `--link-as` is the path the links name for the centre, when the folder read
+stops if they are not. `--bridge-edits` writes `bridges/edits.json` (docs/contracts/world.md). `--link-as` is the path the links name for the centre, when the folder read
 now is moved afterwards (tools/stable.sh). Nothing is copied. An `--out` that this script made before is
 deleted first; any other folder that is not empty stops it (tools/own_folder.py).
 
@@ -30,6 +30,7 @@ ap.add_argument("--centre", type=Path, required=True)
 ap.add_argument("--around", type=Path, required=True)
 ap.add_argument("--out", type=Path, required=True)
 ap.add_argument("--link-as", type=Path, default=None)
+ap.add_argument("--bridge-edits", action="store_true", help="write bridges/edits.json, the edit.json of all tiles in one file (for a world that is served, not changed)")
 a = ap.parse_args()
 centre_link = (a.link_as or a.centre).resolve() if a.link_as is None else a.link_as
 c = json.loads((a.centre / "manifest.json").read_text())
@@ -132,6 +133,15 @@ m.pop("bridges", None)
 if cb or fb:
     tiles = [t for t in (fb or {}).get("tiles", []) if t["id"] not in mine] + (cb or {}).get("tiles", [])
     m["bridges"] = dict(fb or cb) | {"path": "bridges", "tiles": tiles, "bytes": (fb or {}).get("bytes", 0) + (cb or {}).get("bytes", 0)}
+    m["bridges"].pop("edits", None)  # a source's file knows its own tiles only
+    if a.bridge_edits:  # one request at the start of the game instead of one per tile
+        edits = {}
+        for t in tiles:  # read from the source, not through the link: with --link-as that one leads nowhere yet
+            w, b = (a.centre, cb) if t["id"] in mine else (a.around, fb)
+            f_edit = w / b["path"] / t["id"] / "edit.json"
+            edits[t["id"]] = json.loads(f_edit.read_text()) if f_edit.exists() else None
+        (a.out / "bridges" / "edits.json").write_text(json.dumps({"version": 1, "tiles": edits}, ensure_ascii=False, separators=(",", ":")))
+        m["bridges"]["edits"] = "edits.json"
 m.pop("far", None)  # belongs to the tiles of one source: run tools/far.mjs on the joined world
 m.pop("landmarks", None)
 if cl or more:

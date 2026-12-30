@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import type { KerbLine } from '../core/types';
 import { STONE } from './kerbstones';
 import { pushTo } from './lines';
+import { atOnce, type Steps } from './tiles/pace';
 
 /** A straight stretch of kerb; the paving lies to its right, rows are counted from the back of the kerbstones. */
 export interface Course {
@@ -138,8 +139,16 @@ export class Courses {
 
   /** New directions for one surface; triangles between two fields are split. The geometry is changed in place. */
   lay(g: THREE.BufferGeometry): void {
+    atOnce(this.laying(g));
+  }
+
+  *laying(g: THREE.BufferGeometry): Steps<void> {
     const [P, N, U, M, I] = [g.getAttribute('position'), g.getAttribute('normal'), g.getAttribute('uv'), g.getAttribute('uv1'), g.index!];
-    const field = Int32Array.from({ length: P.count }, (_, v) => this.at(P.getX(v), P.getZ(v)));
+    const field = new Int32Array(P.count);
+    for (let v = 0; v < P.count; v++) {
+      if (v % 2000 === 1999) yield;
+      field[v] = this.at(P.getX(v), P.getZ(v));
+    }
     /** Fields that begin between two corners; the same for both triangles at that side, so their cuts meet. */
     const sides = new Map<number, number[]>();
     const between = (a: number, b: number): number[] => {
@@ -173,6 +182,7 @@ export class Courses {
     /** A corner as shares of the three corners of its triangle. */
     type Spot = [number, number, number];
     for (let t = 0; t < I.count; t += 3) {
+      if (t % 1500 === 1497) yield;
       const v = [I.getX(t), I.getX(t + 1), I.getX(t + 2)] as const;
       const fields = [...new Set([...v.map((k) => field[k]!), ...between(v[0], v[1]), ...between(v[1], v[2]), ...between(v[2], v[0])])].filter((n) => n >= 0);
       if (fields.length < 2) {

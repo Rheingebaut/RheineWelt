@@ -1,4 +1,6 @@
 // Interface: start screen, on-screen display, dialogue box, map, pause menu. All HTML, German.
+import { AVATAR_CSS } from '../avatar/page';
+import type { Avatar } from '../avatar/choice';
 import type { Cheats } from '../cheats';
 import type { Events } from '../core/events';
 import { isOn } from '../core/switches';
@@ -37,6 +39,8 @@ export interface UiContext {
   calendar(): Calendar | null;
   /** Asked for once the game runs; the cheats are made after the interface. */
   cheats(): Cheats;
+  /** Loads the bodies the player can choose from (src/avatar/). */
+  fetchFigures(): void;
 }
 
 /** For the debug hook. */
@@ -49,7 +53,7 @@ export interface Ui {
 export function createUi(ctx: UiContext): Ui {
   const { root, events } = ctx;
   const style = document.createElement('style');
-  style.textContent = FACE_CSS + CSS + HUD_CSS + SPEED_STYLE + SCREENS_CSS + LOADING_CSS;
+  style.textContent = FACE_CSS + CSS + HUD_CSS + SPEED_STYLE + SCREENS_CSS + LOADING_CSS + AVATAR_CSS;
   document.head.append(style);
   loadFace().catch(() => {}); // without it the next face of the list serves
 
@@ -69,7 +73,7 @@ export function createUi(ctx: UiContext): Ui {
   const controls = controlsPage(events, prompts, KEYS, () => remap.open(padId), refocus);
   const shared = sharedPages(root, events, prompts, () => over(controls.open), () => over(() => remap.open(padId)));
   events.on('quality.changed', (q) => shared.showQuality(q.level, q.auto));
-  const start = startScreen(ctx.save.hasSave(), (fresh) => events.emit('game.start', { fresh }), prompts, shared, ctx.intro);
+  const start = startScreen(ctx.save.hasSave(), (fresh, who) => (who && events.emit('avatar.set', { who }), events.emit('game.start', { fresh })), prompts, shared, ctx.intro, ctx.fetchFigures);
 
   // ---- what the pages of the pause menu ask for
   let me: { x: number; z: number } | null = null;
@@ -104,6 +108,7 @@ export function createUi(ctx: UiContext): Ui {
       resume: () => setPaused(false),
       photo: () => (setPaused(false), events.emit('photo.open', {})),
       busy: () => dialogueOpen || miniGame,
+      play: (who: Avatar) => events.emit('avatar.set', { who }),
       say: (text) => pause.shell.say(text),
     },
     () => (dialogueOpen || miniGame ? pause.shell.say('Gerade nicht. Erst fertig machen.') : mapFromPause()),
