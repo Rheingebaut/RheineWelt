@@ -66,6 +66,7 @@ import { addRailMasts } from '../rail-wires/look';
 import { withTramMasts } from '../tram-wires/mast-model';
 import { addMasts, warmTramWires, wireMesh } from '../tram-wires/look';
 import { finerBinShapes, finerLook, withFinerBins } from '../finer/bins';
+import { statueLayer } from '../statues';
 
 const STREET = dataUrl('/models/street');
 const CARS = dataUrl('/models/vehicles');
@@ -635,6 +636,8 @@ export class Dressing {
     if (on.tramWires || on.railWires) warmTramWires();
     if (isOn('finerProps')) for (const [name, g] of kitMeshes) if (isPost(name)) markPost(g);
     if (on.reasons) buildCase(kitMeshes, kitLook.glass);
+    const statues = await statueLayer(kitLook);
+    if (statues) this.addLayer(statues);
     const bins = carLook && isOn('mouldedBins') ? await binModels(carLook.opaque) : null;
     // without `signals` nobody lights the lamps of the modelled ones: the kit's have theirs painted on
     const lights = carLook && isOn('mouldedSignals') ? await mouldedModels('signals.glb', carLook.opaque, SIGNAL_LEVELS, 3.8) : null;
