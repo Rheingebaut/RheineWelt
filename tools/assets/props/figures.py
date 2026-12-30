@@ -388,7 +388,9 @@ def weathered(green=None, old=None, mouth=None, eyes=()):
     """White paint after the photos of 2012: grey where rain stands, dark in the creases, fine dark runs below knees, elbows and breast;
     `green` = (place, reach) where orange lichen sits; `old(p)` = 0..1, how far a place has lost its paint, as the wreath; `mouth` = the line between the lips, which stays dark."""
     line = np.array(mouth) if mouth else None
-    bare = np.array([*mouth, *(q[0] for q in eyes)]) if mouth else None          # no lichen here
+    if mouth:                                                                 # no lichen on mouth, eyes and nose
+        between = np.mean([q[0] for q in eyes], 0)
+        bare = np.array([*mouth, *(q[0] for q in eyes), between, between * 0.45 + np.array(mouth[2]) * 0.55])
     paint, tint, dirt = np.array((0.80, 0.780, 0.715)), np.array((0.40, 0.375, 0.325)), np.array((0.10, 0.095, 0.075))
 
     def at(p, n, free):
@@ -417,8 +419,12 @@ def weathered(green=None, old=None, mouth=None, eyes=()):
             t = np.clip(((np.array(p) - a) * d).sum(1) / (d * d).sum(1), 0, 1)
             c = c + (dirt * 1.6 - c) * 0.60 * np.clip((0.0065 - np.linalg.norm(a + d * t[:, None] - p, axis=1).min()) / 0.004, 0, 1)
         c = c + (dirt - c) * min(0.90, 0.88 * hollow) * (1 - 0.75 * mild)
+        for o, out, _, up in (q[:4] for q in eyes):                            # the ball lies in the upper lid's shade, whatever the light
+            d = np.array(p) - o
+            if np.linalg.norm(d) < 0.0262 * (eyes[0][4] if len(eyes[0]) > 4 else 1) and d @ out > 0:
+                c = c * (1 - 0.62 * np.clip((d @ up / 0.025 - 0.20) / 0.34, 0, 1))
         if green:
-            near = np.clip(1.4 - math.dist(p, green[0]) / green[1], 0, 1) * max(0, n[1] + 0.2) * max(0, rough(p, 26, 5) + 0.05) * (1 if line is None else np.clip(np.linalg.norm(bare - p, axis=1).min() / 0.026 - 1, 0, 1))
+            near = np.clip(1.4 - math.dist(p, green[0]) / green[1], 0, 1) * max(0, n[1] + 0.2) * max(0, rough(p, 26, 5) + 0.05) * (1 if line is None else np.clip(np.linalg.norm(bare - p, axis=1).min() / 0.034 - 1, 0, 1))
             c = c + (np.array((0.44, 0.27, 0.05)) - c) * min(0.75, 3.2 * near)
         return (*c, 0.9)
     return at
@@ -453,7 +459,7 @@ def small_eyes(places, fine):
 FIGURES = {  # clay, face, parts with a number of triangles of their own: (middle, reach, number), and the number for the rest
     'pan': (pan, (-0.085, 2.135, 0.055),
             (((-0.060, 2.020, 0.030), 0.075, 480), ((-0.078, 2.125, 0.060), 0.118, 1750), ((0.0, 2.20, -0.06), 0.26, 2000), ((-0.48, 0.84, -0.03), 0.24, 1250), ((-0.255, 1.82, 0.03), 0.16, 800),
-             ((-0.50, 1.02, -0.19), 0.14, 350), ((0.055, 0.42, 0.40), 0.15, 520), ((0.26, 0.30, -0.18), 0.16, 420), ((-0.19, 0.48, 0.02), 0.24, 500), ((0, 0.20, 0.40), 0.34, 650)), 3130),
+             ((-0.50, 1.02, -0.19), 0.14, 350), ((0.055, 0.42, 0.40), 0.15, 520), ((0.26, 0.30, -0.18), 0.16, 420), ((-0.19, 0.48, 0.02), 0.24, 500), ((0, 0.20, 0.40), 0.34, 560), ((0.315, 1.80, -0.15), 0.155, 480)), 2790),
 }
 
 
