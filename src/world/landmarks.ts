@@ -12,8 +12,8 @@ import { dataUrl } from '../core/base';
 import { measureBounds } from '../core/bounds';
 import { isOn } from '../core/switches';
 import { FLOOD_PARS, floodUniforms } from './floodlights';
-import { cutOut, finishInUse, keepDry, recolour, type Finish } from './landmark-finish';
-import { LAMPS } from './light-clock';
+import { cutOut, finishInUse, keepDry, recolour, turnHand, type Finish } from './landmark-finish';
+import { LAMPS, minuteOfDay } from './light-clock';
 import { LAYER_DETAIL } from './look';
 import { farCaster, meshesOf, trianglesOf } from './meshes';
 import { calmLandmark, calmsLandmark } from './house-families';
@@ -183,7 +183,10 @@ export class Landmark {
   private casterMat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
   private info: LandmarkInfo | null = null;
   /** Corrections of the region, where their switch is on. */
-  private finish: Finish | null;
+  private finish: Omit<Finish, 'switch'> | null;
+  /** The hands of the tower's clock, their places in the file, and the minute they show. */
+  private hands: { hand: THREE.Mesh; file: THREE.Matrix4 }[] = [];
+  private minute = -1;
 
   constructor(
     private base: string,
@@ -253,6 +256,11 @@ export class Landmark {
         if (detail) {
           // full detail throws shadows in the nearest band only (see look.ts)
           o.userData.shadow = wet ? 'receive' : 'both';
+          if (ours && this.finish?.clock && o.name.startsWith('clock_')) {
+            o.userData.shadow = 'none';
+            this.hands.push({ hand: o, file: o.matrix.clone() });
+            this.minute = -1;
+          }
           o.layers.set(LAYER_DETAIL);
           this.triangles += trianglesOf(o.geometry);
         } else {
@@ -317,6 +325,7 @@ export class Landmark {
       for (const m of p.far) m.visible = true;
     }
     this.near.clear();
+    this.hands = [];
   }
 
   /**
@@ -326,6 +335,10 @@ export class Landmark {
   update(eye: THREE.Vector3, share = 1): void {
     this.share = share;
     if (this.replaced) this.group.visible = false;
+    if (this.hands.length && this.minute !== minuteOfDay()) {
+      this.minute = minuteOfDay();
+      for (const { hand, file } of this.hands) turnHand(hand, file, this.finish!.clock!, this.minute);
+    }
     for (const [key, p] of this.parts) {
       const off = (key.startsWith('winter_') && this.season !== 'winter') || (key.startsWith('summer_') && this.season !== 'summer');
       const d = p.box.distanceToPoint(eye);

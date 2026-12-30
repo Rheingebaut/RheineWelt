@@ -1,6 +1,6 @@
 // Corrections laid over a published landmark model when it is loaded: other colours for single materials, parts cut out, and
 // small extra models beside it or in the place of what was cut, or a newer model instead of it. The world folder stays as it is. What to correct is content of the region: content/landmarks/finish.json.
-// Every landmark's corrections have a switch of their own (`palaceLook`, `janWellem`, `castleTower`); `palaceTones` adds the block `tones`. No material and no shader of its own: only what the corners carry and the triangles change.
+// Every landmark's corrections have a switch of their own (`palaceLook`, `castleTower`; the town hall has two, `janWellem` and `townHall`); `palaceTones` adds the block `tones`. No material and no shader of its own: only what the corners carry and the triangles change.
 import * as THREE from 'three';
 import data from '@region/content/landmarks/finish.json';
 import { isOn, type SwitchName } from '../core/switches';
@@ -38,6 +38,9 @@ export interface Finish {
   near?: { file: string; switch: SwitchName }[];
   /** The same, detailed: loaded with the detailed level; a part of the same name in `extra` stands in for it far away. */
   extraNear?: string[];
+  /** A clock with hands of its own, in the frame of the landmark: its middle and the way it looks. The parts `clock_hour` and
+   *  `clock_minute` of the extra models point to twelve and are turned to the game's time. */
+  clock?: { at: Three; out: Three };
   /** The rules colour the steps: landmarks.ts leaves them alone. */
   keepSteps?: boolean;
   /** Files in public/models/landmarks/ that take the place of the world's own two levels. Same anchor and materials. */
@@ -74,11 +77,11 @@ export interface TurnedSolid {
 const HUE = 0.035;
 const FULL = 0.996;
 
-export function finishOf(name: string): Finish | null {
-  const f = (data as unknown as Record<string, Finish | undefined>)[name];
-  if (!f) return null;
-  return f.tones && isOn('palaceTones') ? { ...f, colours: [...f.tones.colours, ...f.colours], dry: f.tones.dry } : f;
-}
+const all = data as unknown as Record<string, Finish | Finish[] | undefined>;
+/** Every set of corrections of a landmark, switched on or not. */
+export const finishesOf = (name: string): Finish[] => [all[name] ?? []].flat().map((f) => (f.tones && isOn('palaceTones') ? { ...f, colours: [...f.tones.colours, ...f.colours], dry: f.tones.dry } : f));
+/** The first of them. */
+export const finishOf = (name: string): Finish | null => finishesOf(name)[0] ?? null;
 
 /** No rain streaks: the colour's alpha is metres below the eaves / 20, and full means far below any. */
 export function keepDry(geometry: THREE.BufferGeometry): void {
@@ -88,10 +91,25 @@ export function keepDry(geometry: THREE.BufferGeometry): void {
   c.needsUpdate = true;
 }
 
-/** The corrections that are switched on. */
-export function finishInUse(name: string): Finish | null {
-  const f = finishOf(name);
-  return f && isOn(f.switch) ? f : null;
+/** The corrections that are switched on, as one; null = the landmark stays as published. */
+export function finishInUse(name: string): Omit<Finish, 'switch'> | null {
+  const on = finishesOf(name).filter((f) => isOn(f.switch));
+  if (!on.length) return null;
+  const join = <T>(pick: (f: Finish) => T[] | undefined): T[] => on.flatMap((f) => pick(f) ?? []);
+  return {
+    cut: join((f) => f.cut), extra: join((f) => f.extra), extraNear: join((f) => f.extraNear), near: join((f) => f.near), colours: join((f) => f.colours), dry: join((f) => f.dry),
+    keepSteps: on.some((f) => f.keepSteps), clock: on.find((f) => f.clock)?.clock, files: on.find((f) => f.files)?.files, solids: on.find((f) => f.solids)?.solids,
+  };
+}
+/** Turns a hand that points to twelve in its file (`file` = its matrix there) to the minute of the day. */
+export function turnHand(hand: THREE.Object3D, file: THREE.Matrix4, clock: NonNullable<Finish['clock']>, minute: number): void {
+  const round = hand.name.startsWith('clock_hour') ? 720 : 60;
+  const [at, out] = [new THREE.Vector3(...clock.at), new THREE.Vector3(...clock.out).normalize()];
+  hand.matrixAutoUpdate = false;
+  // clockwise for whoever stands before it
+  hand.matrix.makeTranslation(at).multiply(new THREE.Matrix4().makeRotationAxis(out, (-2 * Math.PI * (minute % round)) / round));
+  hand.matrix.multiply(new THREE.Matrix4().makeTranslation(at.negate())).multiply(file);
+  hand.updateMatrixWorld(true);
 }
 
 /** Takes out the triangles that lie inside a box; `matrix` = place of the mesh in the landmark's frame. Returns how many went. */
