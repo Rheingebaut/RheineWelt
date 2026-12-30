@@ -29,7 +29,7 @@ for id, s in common['species'].items():
         old = v['impostor']['row']
         if ('old', old) not in rows: rows.append(('old', old))
         kept[v['id']] = rows.index(('old', old))
-for s in own['species'].values():
+for s in sorted(own['species'].values(), key=lambda s: s['kind'] != 'conifer'):
     for v in s['variants']:
         if not (WORK / 'far' / f"{v['id']}_bare_c.npy").exists(): sys.exit(f"{v['id']}: no far picture")
         v['impostor']['row'] = len(rows); rows.append(('new', v['id']))
@@ -52,15 +52,20 @@ for season in ('bare', 'leaf'):
                 n = n[..., :3] / np.maximum(n[..., 3:], 0.02)
                 if solid.any(): j = nd.distance_transform_edt(~solid, return_distances=False, return_indices=True); n = n[j[0], j[1]]
             a = c[..., 3]
-            if kind == 'new' and season == 'bare': a = np.clip(a + 1.1 * (a - nd.gaussian_filter(a, 1.3)), 0, 1) * (a > 0.012); c = np.dstack([c[..., :3] * (a / np.maximum(c[..., 3], 0.004))[..., None], a])  # twigs, not haze
+            if kind == 'new' and season == 'bare': a = np.clip(a + 0.25 * (a - nd.gaussian_filter(a, 1.3)), 0, 1) * (a > 0.012); c = np.dstack([c[..., :3] * (a / np.maximum(c[..., 3], 0.004))[..., None], a])  # lines in the haze
             rgb = srgb(np.clip(c[..., :3] / np.maximum(a[..., None], 0.004), 0, 1)); solid = a > 0.04
             # the colour spreads inside its own cell, or neighbours show in the small levels
             if solid.any(): j = nd.distance_transform_edt(~solid, return_distances=False, return_indices=True); rgb = rgb[j[0], j[1]]
             a = a.copy(); a[:, [0, -1]] = 0; a[0] = 0
             y, x = (i % R) * CELL, (i // R * VIEWS + view) * CELL
             C[y:y + CELL, x:x + CELL] = np.dstack([rgb, np.clip(a, 0, 1)]); N[y // K:(y + CELL) // K, x // K:(x + CELL) // K] = n
-    Image.fromarray((C * 255 + 0.5).astype('uint8'), 'RGBA').save(VEG / f'trees/textures/far_{season}.webp', quality=74 if season == 'bare' else 86, alpha_quality=30 if season == 'bare' else 50, exact=True, method=4)  # the cover is what weighs; coarser steps of it are not seen
+    Image.fromarray((C * 255 + 0.5).astype('uint8'), 'RGBA').save(VEG / f'trees/textures/far_{season}.webp', quality=64 if season == "bare" else 78, alpha_quality=26 if season == "bare" else 50, exact=True, method=4)  # the cover is what weighs; coarser steps of it are not seen
     Image.fromarray((np.clip(N, 0, 1) * 255 + 0.5).astype('uint8')).save(VEG / f'trees/textures/far_{season}_n.webp', quality=80, method=4)
     print(season, C.shape, len(rows), 'rows')
+# in leaf every kind is green, as near by: red stays clearly under green over the whole crown, wood and all
+im = np.asarray(Image.open(VEG / 'trees/textures/far_leaf.webp').convert('RGBA'), 'float32') / 255
+for i, (kind, what) in enumerate(rows):
+    y, x = (i % R) * CELL, (i // R * VIEWS) * CELL; q = im[y:y + CELL, x:x + VIEWS * CELL]; r, g, b = q[q[..., 3] > 0.6][:, :3].mean(0)
+    if r > 0.9 * g: sys.exit(f'{what}: the far picture in leaf is not green ({r:.2f} {g:.2f} {b:.2f})')
 own['far'] = dict(color='trees/textures/far_*.webp', normal='trees/textures/far_*_n.webp', views=VIEWS, rows=R, blocks=BLOCKS, kept=kept)
 (VEG / 'trees/manifest.json').write_text(json.dumps(own, indent=1))

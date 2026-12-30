@@ -2,6 +2,7 @@
 // Only the integrator edits this file (PLAN.md section 7, rule 9).
 import * as THREE from 'three';
 import { dataUrl } from './core/base';
+import { limitFetch } from './core/fetch-limit';
 import type { ActionName } from './core/actions';
 import { hush } from './audio/mixer';
 import { createRadio } from './audio/radio';
@@ -72,6 +73,7 @@ import { ParkedCars, hornOfModel } from './player/parked';
 import { DRESSING } from './world/dressing/switches';
 import { Player } from './player/player';
 import { createUi } from './ui';
+import { createAvatar, fetchFigures } from './avatar';
 import { Perf, perfPanel } from './perf';
 import { ENGINE_TITLE, GAME_TITLE } from './core/title';
 import { warmExamples, warmLater } from './core/warm';
@@ -93,6 +95,17 @@ import { Riverside } from './world/riverside';
 import { Campers, clearPitches } from './world/campers';
 import { keepFree as pitchGround } from './world/campers/rules';
 import { Boulevard, keepFree as boulevardGround } from './world/boulevard';
+import { ArcadeHouse } from './world/arcade-house';
+import { HOUSE as ARCADE } from './world/arcade-house/plan';
+import { CanalStreet } from './world/canal-street';
+import { clear as canalClear, STREET as CANAL } from './world/canal-street/plan';
+import { StreetFronts } from './world/street-fronts';
+import { ShopRows } from './world/shop-rows';
+import { keepFree as shopGround } from './world/shop-rows/plan';
+import { HouseModels } from './world/house-models';
+import { HOUSES as houseModelPlaces, keepFree as houseModelGround } from './world/house-models/plan';
+import { keepFree as streetFrontGround, skybridgeCarves } from './world/street-fronts/plan';
+import { Openings } from './world/openings';
 import { bedUnder } from './world/riverside/low-water';
 import { lowQuay } from './world/riverside/square';
 import { SquareBikes } from './world/square-bikes';
@@ -107,6 +120,7 @@ import { Lifts } from './world/underground/lifts';
 import { clearRoof, keepFree as mainStationGround, MainStation } from './world/main-station';
 import { clearHouses, keepFree as suttnerGround, SuttnerPlatz } from './world/suttner-platz';
 import { Ships } from './water/ships';
+import { Ladders } from './ladders';
 import { Wash } from './water/wash';
 import { keepFree as stationGround } from './world/stations/plan';
 import { openings } from './world/stations/ways';
@@ -229,13 +243,14 @@ async function boot(): Promise<void> {
 
   const models = new Models();
   await models.load();
+  if (isOn('chooseFigure')) createAvatar({ events, save, models });
   if (isOn('amphibian')) await loadAmphibian();
   if (isOn('jet')) await loadJet();
   if (isOn('riverLevel')) await loadRiverLevel();
   if (level.now && isOn('riverside')) Object.assign(level.now.river, { dug: lowQuay, built: bedUnder() });
   const world = new World(scene, events, renderer, models);
   models.figures.groundAt = world.standAt;
-  const player = await Player.create({ scene, camera, dom: canvas, events, save, content, groundAt: world.surfaceTop, floorAt: world.builtAt, gripAt: world.gripAt, weatherAt: (x, z, y) => weather.gripAt(x, z, y), clearOfWater: world.clearOfWater, roadLiftAt: world.roadLiftAt, secure: world.secure, isSolid: world.isSolid, builtAt: (x, z) => !world.stream || world.stream.tileAt(x, z) !== null, firmAt: (x, z) => !['water', 'unknown'].includes(SURFACE_CLASSES[world.surfaceAt(x, z)] ?? 'unknown'), waterShapes: () => world.mapTiles.flatMap((t) => t.water), models });
+  const player = await Player.create({ scene, camera, dom: canvas, events, save, content, groundAt: world.surfaceTop, floorAt: world.builtAt, gripAt: world.gripAt, weatherAt: (x, z, y) => weather.gripAt(x, z, y), clearOfWater: world.clearOfWater, roadLiftAt: world.roadLiftAt, secure: world.secure, speedFor: isOn('waitForGround') ? world.speedFor : undefined, isSolid: world.isSolid, builtAt: (x, z) => !world.stream || world.stream.tileAt(x, z) !== null, firmAt: (x, z) => !['water', 'unknown'].includes(SURFACE_CLASSES[world.surfaceAt(x, z)] ?? 'unknown'), waterShapes: () => world.mapTiles.flatMap((t) => t.water), models });
   world.solidTop = (x, z, below) => {
     const from = below ?? (world.groundAt(x, z) ?? 0) + 100;
     const down = player.physics.castRay(x, from, z, 0, -1, 0, 120, G_BUILDING);
@@ -255,6 +270,11 @@ async function boot(): Promise<void> {
     const date = game.street?.date();
     return { month: date?.month ?? 12, hour: date ? date.hour + date.minute / 60 : lampOn(0.5) ? 18 : 14, rain: ['rain', 'storm'].includes(weather.getWeather().state) };
   }) : null;
+  const canalStreet = isOn('canalStreet') ? new CanalStreet(scene, world, player.physics) : null;
+  const arcadeHouse = isOn('arcadeHouse') ? new ArcadeHouse(scene, world, player.physics) : null;
+  const houseModels = isOn('houseModels') ? new HouseModels(scene, world, player.physics, Math.min(8, renderer.capabilities.getMaxAnisotropy())) : null;
+  const streetFronts = isOn('streetFronts') ? new StreetFronts(scene, world, player.physics) : null;
+  const shopRows = isOn('shopRows') ? new ShopRows(scene, world, player.physics) : null;
   const stations = isOn('stations') ? new Stations(scene, world, player.physics) : null;
   const underground = isOn('underground') ? new Underground(scene, world, player.physics, 4, models.figures) : null;
   const mainStation = isOn('mainStation') && stations && underground ? new MainStation(scene, world, player.physics, 4, models.figures) : null;
@@ -267,7 +287,7 @@ async function boot(): Promise<void> {
   const jumps = isOn('parachute') ? new Jumps({ scene, events, player, land: { physics: player.physics, groundAt: world.surfaceTop, bounds: () => world.bounds, isWater: (x, z) => SURFACE_CLASSES[world.surfaceAt(x, z)] === 'water' } }) : null;
   player.jumps = jumps;
   const game = createGame({ scene, events, world, player, save, content, models, audio: () => ({ desk: radio.desk }), weather: () => weather.getWeather() });
-  const ui = createUi({ root: uiRoot, events, save, world, intro: () => content.config.intro ?? REGION.texts.intro, street: () => game.street?.overview() ?? null, career: () => game.street?.career ?? null, calendar: () => game.calendar, cheats: () => cheats });
+  const ui = createUi({ root: uiRoot, events, save, world, intro: () => content.config.intro ?? REGION.texts.intro, street: () => game.street?.overview() ?? null, career: () => game.street?.career ?? null, calendar: () => game.calendar, cheats: () => cheats, fetchFigures: () => fetchFigures(models) });
   const stunts = createStunts({ scene, events, root: uiRoot, world, player, save, street: game.street, prompts: ui.prompts, tellMarks: game.tellMarks });
   if (stunts) game.moreMarks.push(() => stunts.marks());
   const trail = createTrail({ scene, events, root: uiRoot, world, player, save, prompts: ui.prompts, weather, anisotropy: 8, streets: { close: (id, s) => closures.close(id, s), open: (id) => closures.open(id) }, busy: () => player.frozen || game.street?.racing === true, season: () => game.calendar?.season() ?? null });
@@ -363,6 +383,8 @@ async function boot(): Promise<void> {
     events.on('look.preset', ({ preset }) => traffic?.setNight(preset !== 'day'));
   }
   const ships = isOn('ships') ? new Ships({ scene, world, player, desk: () => radio.desk }) : null;
+  const ladders = isOn('ladders') ? new Ladders({ scene, events, player, groundAt: world.surfaceTop }) : null;
+  if (ladders) game.moreActions.push((key) => ladders.action(key));
   /** One step of the streets; the people go by the game's clock and the weather. */
   const stepOutside = (dt: number): void => {
     const date = game.street?.date();
@@ -484,6 +506,11 @@ async function boot(): Promise<void> {
     riverside?.update(dt, camera);
     campers?.update(dt, camera, look.quality === 'low' ? 0.6 : 1);
     boulevard?.update(dt, camera);
+    streetFronts?.update(camera.position);
+    canalStreet?.update(camera.position);
+    arcadeHouse?.update(camera.position);
+    shopRows?.update(camera.position);
+    houseModels?.update(camera.position);
     stations?.update(camera.position);
     underground?.update(camera.position, () => traffic?.tunnelRed() ?? null, dt);
     if (underground && !underground.trains && traffic) underground.trains = traffic.departures;
@@ -496,6 +523,7 @@ async function boot(): Promise<void> {
     trackside?.update(camera.position);
     trackside?.red(tram?.driven() ? tram.cab.redAhead() : []);
     ships?.update(camera);
+    ladders?.update();
     if (game.calendar) game.calendar.draw();
     else for (const p of Object.values(eventParts)) p.draw?.(); // shown by hand, for pictures
     const drawn = Object.values(eventParts).map((p) => p.picture?.(started && !paused && !held && !game.still ? dt : 0, camera));
@@ -608,6 +636,7 @@ async function boot(): Promise<void> {
       perf.watch('physics step', player.physics, 'step');
       perf.watch('game', game, 'update');
       perf.watch('sounds', sounds, 'update');
+      if (ladders) perf.watch('ladders', ladders, 'update');
       perf.watch('weather', weather, 'update', 'draw');
       perf.watch('tyre effects', tyres, 'update');
       perf.watch('rotor wind', rotorWind, 'update');
@@ -628,6 +657,7 @@ async function boot(): Promise<void> {
       perf.watch('people', models.figures, 'beforeDraw');
       perf.watch('shader warm-up', look, 'warmUp');
       perf.watch('world', world, 'update');
+      perf.watch('uploads', world.stream?.uploads, 'update');
       perf.watch('tile loading', world.stream, 'update');
       perf.watch('far view', world.overview, 'update');
       perf.watch('plants', world.vegetation, 'update');
@@ -638,6 +668,11 @@ async function boot(): Promise<void> {
       perf.watch('riverside', riverside, 'update');
       perf.watch('campers', campers, 'update');
       perf.watch('boulevard', boulevard, 'update');
+      perf.watch('street fronts', streetFronts, 'update');
+      perf.watch('canalStreet', canalStreet, 'update');
+      perf.watch('arcadeHouse', arcadeHouse, 'update');
+      perf.watch('shop rows', shopRows, 'update');
+      perf.watch('house models', houseModels, 'update');
       perf.watch('pubs', pubs, 'update', 'draw');
       perf.watch('history boards', history, 'update');
       perf.watch('stations', stations, 'update');
@@ -673,7 +708,7 @@ async function boot(): Promise<void> {
         hold: (on) => world.hold(on),
         loading: () => {
           const s = world.stream?.stats();
-          return (!!s && (!!s.coming || !!s.going)) || !!world.overview?.stats().pending;
+          return (!!s && (!!s.coming || !!s.going)) || !!world.stream?.markMissing || !!world.overview?.stats().pending;
         },
       })
     : null;
@@ -792,6 +827,16 @@ async function boot(): Promise<void> {
     campers,
     /** The avenue (switch `boulevard`): `state()`; or null. */
     boulevard,
+    /** House fronts designed one by one (switch `streetFronts`): `state()`; or null. */
+    streetFronts,
+    /** Banks and bridges of the canal street (switch `canalStreet`): `state()`; or null. */
+    canalStreet,
+    /** The shopping arcade (switch `arcadeHouse`): `state()`; or null. */
+    arcadeHouse,
+    /** Shops by rule along a street (switch `shopRows`): `state()`; or null. */
+    shopRows,
+    /** Single houses with a model of their own (switch `houseModels`): `state()`; or null. */
+    houseModels,
     /** Breweries and pub lanes (switch `pubs`), or null. */
     pubs,
     /** History boards (switch `historyBoards`), or null. */
@@ -810,6 +855,8 @@ async function boot(): Promise<void> {
     suttnerPlatz,
     /** Ships on the Rhine (switch `ships`), or null. */
     ships,
+    /** Quay ladders (switch `ladders`): `state()`; or null. */
+    ladders,
     /** Damage, the last blow and pushed cars (switch `crash`), or null. */
     crash: () => crash?.state() ?? null,
     /** Electronic signs over the motorways (src/world/motorway/displays.ts): `list()`, `set(id, limit | null | undefined, warning?)`. */
@@ -880,6 +927,7 @@ async function boot(): Promise<void> {
           birds?.update(FIXED_DT * 2);
           animals?.update(FIXED_DT * 2);
           jumps?.update(FIXED_DT * 2);
+          ladders?.update();
         }
       }
       player.render(1, FIXED_DT);
@@ -997,6 +1045,12 @@ async function boot(): Promise<void> {
   if (riverside) world.keepFree.push(...riverGround());
   if (campers) world.keepFree.push(...pitchGround());
   if (boulevard) world.keepFree.push(...boulevardGround());
+  if (streetFronts) world.keepFree.push(...streetFrontGround());
+  if (shopRows) world.keepFree.push(...shopGround());
+  if (houseModels) {
+    world.keepFree.push(...houseModelGround());
+    world.drawnElsewhere.push(...houseModelPlaces.map((h) => h.instead));
+  }
   if (stations) {
     world.keepFree.push(...stationGround());
     world.openings = openings();
@@ -1013,6 +1067,11 @@ async function boot(): Promise<void> {
       world.keepFree.push(...suttnerGround());
     }
   }
+  // the bridges over the Kasernenstraße: cut out of the baked walls, drawn and solid
+  if (streetFronts) (world.openings ??= new Openings([])).add([], [], skybridgeCarves());
+  // walls across the moat and what the world has of its two bridges
+  if (canalStreet) (world.openings ??= new Openings([])).add([], CANAL.gone, [], canalClear());
+  if (arcadeHouse) (world.openings ??= new Openings([])).add([], ARCADE.gone, [], ARCADE.clear);
   if (isOn('camping')) world.keepFree.push(...campGround());
   if (isOn('churchFire')) world.drawnElsewhere.push(firePlace.instead);
   if (isOn('skiRace')) world.keepFree.push(...skiGround());
@@ -1064,4 +1123,5 @@ async function boot(): Promise<void> {
   }
 }
 
+limitFetch();
 void boot();

@@ -3,9 +3,10 @@
 // happen to lie near the lowered kerb: those made fans with saw teeth. The kerb round the end of a lane gets none of its own, the
 // band from the street arrives there. Pure; `realPavements`.
 import type { KerbLine, RoadLine } from '../core/types';
-import { partInside } from './clip';
-import { cutGeometry, type Outline } from './openings';
+import { Sheet, partInside } from './clip';
+import { boxOf, cutGeometry, meet, type Outline } from './openings';
 import type { Surface } from './seams';
+import type { Rest } from './tiles/pace';
 
 /** Degrees that a kerb may turn along a lowered stretch: beyond it runs round the end of a lane. */
 const ROUND = 35;
@@ -58,21 +59,29 @@ export function driveways(kerbs: readonly KerbLine[], roads: readonly Pick<RoadL
   return out;
 }
 
-/** Lays the bands into pavements and verges, in place with rows along the street's kerb, one direction from end to end. */
-export function layDriveways(surfaces: readonly Surface[], bands: readonly Outline[]): Surface[] {
-  const ground = surfaces.filter((s) => /^(pave_|verge_|bank_paved)/.test(s.kind) && !s.kind.endsWith('_edge'));
+/** Lays the bands into pavements and verges, in place with rows along the street's kerb, one direction from end to end. `rest` lets a picture through in between, `into`: the kinds that give way. */
+export async function layDriveways(surfaces: readonly Surface[], bands: readonly Outline[], rest: Rest = () => undefined, into = /^(pave_|verge_|bank_paved)/): Promise<Surface[]> {
+  if (!bands.length) return [];
+  const ground: { sheet: Sheet; kind: string }[] = [];
+  for (const s of surfaces) {
+    if (!into.test(s.kind) || s.kind.endsWith('_edge')) continue;
+    ground.push({ sheet: new Sheet(s.geometry), kind: s.kind });
+    await rest();
+  }
   const made: Surface[] = [];
-  bands.forEach((o, i) => {
+  for (const [i, o] of bands.entries()) {
+    const box = boxOf(o);
+    const before = bands.slice(0, i).filter((b) => meet(boxOf(b), box));
     const [[ax, az], [bx, bz]] = [o[0]!, o[1]!];
     const l = Math.hypot(bx - ax, bz - az) || 1;
     const [ux, uz] = [(bx - ax) / l, (bz - az) / l];
-    for (const { geometry, kind } of ground) {
-      const part = partInside(geometry, o);
+    for (const { sheet, kind } of ground) {
+      const part = partInside(sheet, o);
       if (!part) continue;
       // where two bands meet the first one stays
-      cutGeometry(part, bands.slice(0, i));
+      cutGeometry(part, before);
       const s = { geometry: part, kind: 'pave_drive' };
-      if (kind.startsWith('verge_')) {
+      if (kind.startsWith('verge_') || kind === 'bank_grass') {
         const M = part.getAttribute('uv1');
         for (let k = 0; M && k < M.count; k++) M.setXY(k, 0.1, 1);
       }
@@ -83,7 +92,12 @@ export function layDriveways(surfaces: readonly Surface[], bands: readonly Outli
       }
       made.push(s);
     }
-  });
-  if (bands.length) for (const s of surfaces) if (/^(pave_|verge_|bank_paved)/.test(s.kind)) cutGeometry(s.geometry, bands);
+    await rest();
+  }
+  for (const s of surfaces) {
+    if (!into.test(s.kind)) continue;
+    cutGeometry(s.geometry, bands);
+    await rest();
+  }
   return made;
 }

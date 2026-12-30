@@ -33,6 +33,13 @@ export interface PlantTile {
   barriers: BarrierLine[];
   areas: AreaShape[];
   buildings: { ring: number[] }[];
+  water?: readonly Stream[];
+}
+
+export interface Stream {
+  line?: number[];
+  width?: number;
+  tunnel?: unknown;
 }
 
 export interface PlantedTile {
@@ -69,6 +76,7 @@ export function plantWorld(tiles: readonly PlantTile[], manifest: VegetationMani
   const parks = new RingIndex(areas.filter((a) => a.kind === 'park' || a.kind === 'garden').map((a) => a.rings[0]!));
   const woods = new RingIndex(areas.filter((a) => a.kind === 'forest').map((a) => a.rings[0]!));
   const byHouse = besideHouse(buildings);
+  const streams = tiles.flatMap((t) => t.water ?? []);
   const rowTrees = tiles.flatMap((t) => t.trees.filter((r) => r.flags & 1));
 
   const out = (only === undefined ? tiles : tiles.filter((t) => t.id === only)).map((tile): PlantedTile => {
@@ -94,19 +102,28 @@ export function plantWorld(tiles: readonly PlantTile[], manifest: VegetationMani
               ? 'street'
               : 'garden';
       const species = t.species ? tile.species[t.species - 1]?.name : undefined;
-      const p = pickTree(manifest, { id: `${t.x.toFixed(2)},${t.z.toFixed(2)},${t.seed}`, x: t.x, y: t.y, z: t.z, h: t.h, r: t.r, kind: t.kind === TREE_CONIFER ? 'conifer' : 'broadleaf', species }, setting, near, shapesFor(t, setting, byHouse(t.x, t.z), t.room < BESIDE));
+      const y = groundAt(t.x, t.z) ?? t.y; // a tree of an evened row stands beside its measured place
+      const p = pickTree(manifest, { id: `${t.x.toFixed(2)},${t.z.toFixed(2)},${t.seed}`, x: t.x, y, z: t.z, h: t.h, r: t.r, kind: t.kind === TREE_CONIFER ? 'conifer' : 'broadleaf', species }, setting, near, shapesFor(t, setting, byHouse(t.x, t.z), t.room < BESIDE, fall(groundAt, t.x, t.z, STEEP.reach) > STEEP.fall));
       p.leaf = leafCode(p.species, t.x, t.z, species, inRow || setting === 'street');
       if (setting === 'clipped') p.rotation = rowDirection(t, rowTrees) ?? p.rotation;
       const variant = manifest.species[p.species]!.variants[p.variant]!;
+      const wide = p.scale * (p.spread ?? 1);
+      const bole = Math.max(0, (variant.camera.trunkRadius ?? 0) - 0.25) * wide;
+      const off = offBank(t, Math.min(1.5, bole * 1.8 + 0.1), streams);
+      // never out of the tile it is planted with
+      if (off && Math.floor((t.x + off.x) / 500) === Math.floor(t.x / 500) && Math.floor((t.z + off.z) / 500) === Math.floor(t.z / 500)) {
+        [p.x, p.z] = [t.x + off.x, t.z + off.z];
+        p.y = groundAt(p.x, p.z) ?? p.y;
+      }
+      p.y -= sunk(fall(groundAt, p.x, p.z, bole * (variant.shape === 'old' ? ROOTS.old : ROOTS.reach)), p.scale);
       pruneForStreet(p, variant, t.h, t.room);
       placements.push(p);
       stats.trees++;
       stats.species[p.species] = (stats.species[p.species] ?? 0) + 1;
       const shape = variant.camera;
-      const wide = p.scale * (p.spread ?? 1);
       // the measured trunk of the model, without the extra 0.25 m the camera keeps from it
       const radius = Math.min(0.5, Math.max(0.2, ((shape.trunkRadius ?? 0) - 0.25) * wide));
-      made.posts.push({ x: t.x, z: t.z, y0: t.y - 0.5, y1: t.y + Math.min(4, t.h), radius, ...young(t.h, shape.trunkRadius, wide) });
+      made.posts.push({ x: p.x, z: p.z, y0: p.y - 0.5, y1: p.y + Math.min(4, t.h), radius, ...young(t.h, shape.trunkRadius, wide) });
       made.keepOut.push(crown(p, shape));
     }
 
@@ -200,6 +217,43 @@ export function plantGardens(plants: readonly GardenPlant[], manifest: Vegetatio
   return out;
 }
 
+/** The ground is steep where it falls so far within so many metres of a foot. */
+const STEEP = { reach: 2, fall: 0.5 };
+/** Roots of the models: how far they reach in trunk radii, and how deep under the foot they go at scale 1, less what has to stay covered. */
+const ROOTS = { reach: 2.4, old: 3.9, deep: 0.6, most: 0.7 };
+
+/** How far the ground falls from a foot to its lowest place round it, metres. */
+export function fall(groundAt: GroundAt, x: number, z: number, reach: number): number {
+  const y = groundAt(x, z);
+  if (y === null || reach < 0.3) return 0; // a young tree has no roots to show
+  let low = y;
+  for (let k = 0; k < 8; k++) low = Math.min(low, groundAt(x + Math.sin((k * Math.PI) / 4) * reach, z + Math.cos((k * Math.PI) / 4) * reach) ?? y);
+  return y - low;
+}
+/** How much lower a tree stands on a slope, so that no root hangs in the air on the lower side. */
+export const sunk = (falls: number, scale: number): number => Math.min(ROOTS.most, Math.max(0, falls - ROOTS.deep * scale));
+
+/** Wall or stones along a stream, metres. */
+const BANK = 0.4;
+
+/** How far a trunk stands back from a stream so that its roots do not look out of the bank wall. Null where it is far enough, or has no room behind it. */
+export function offBank(t: { x: number; z: number; room: number }, reach: number, streams: readonly Stream[]): { x: number; z: number } | null {
+  let [short, x, z] = [0.05, 0, 0];
+  for (const { line, width = 2, tunnel } of streams) {
+    if (!line || tunnel) continue;
+    for (let i = 0; i + 3 < line.length; i += 2) {
+      const [ax, az, dx, dz] = [line[i]!, line[i + 1]!, line[i + 2]! - line[i]!, line[i + 3]! - line[i + 1]!];
+      const f = Math.min(1, Math.max(0, ((t.x - ax) * dx + (t.z - az) * dz) / (dx * dx + dz * dz || 1)));
+      const [ox, oz] = [t.x - ax - f * dx, t.z - az - f * dz];
+      const d = Math.hypot(ox, oz);
+      const lacks = width / 2 + BANK + reach - d;
+      if (d > 0.1 && lacks > short) [short, x, z] = [lacks, ox / d, oz / d];
+    }
+  }
+  const step = Math.min(short, 2, Math.max(0, t.room - 1.3));
+  return (x || z) && step > 0.05 ? { x: x * step, z: z * step } : null;
+}
+
 /** A crown this near to a house front or a carriageway has no room there, metres. */
 const BESIDE = 8;
 const AROUND = [0, 1, 2, 3, 4, 5, 6, 7].flatMap((k) => [BESIDE / 2, BESIDE].map((d) => [Math.cos((k * Math.PI) / 4) * d, Math.sin((k * Math.PI) / 4) * d] as const));
@@ -218,7 +272,7 @@ const crossing = (ways: RoadIndex) => (x: number, z: number): boolean => {
 };
 
 /** Steeper than this no hedge is cut along the ground, metres per metre. */
-const STEEP = 0.8;
+const TOO_STEEP = 0.8;
 /**
  * How a hedge piece stands on the ground between its two ends. Neighbours share the height of their joint, so the top runs on without
  * steps and no gap opens under the foot.
@@ -227,7 +281,7 @@ export function onSlope(h: Pick<HedgePiece, 'x' | 'z' | 'length' | 'rotation'>, 
   const [dx, dz] = [(Math.cos(h.rotation) * h.length) / 2, (-Math.sin(h.rotation) * h.length) / 2];
   const [a, b] = [groundAt(h.x - dx, h.z - dz) ?? middle, groundAt(h.x + dx, h.z + dz) ?? middle];
   const rise = (b - a) / h.length;
-  return Math.abs(rise) > STEEP ? { y: Math.min(a, b, middle), rise: 0 } : { y: (a + b) / 2, rise };
+  return Math.abs(rise) > TOO_STEEP ? { y: Math.min(a, b, middle), rise: 0 } : { y: (a + b) / 2, rise };
 }
 type Grown = HedgePiece & { own: number };
 

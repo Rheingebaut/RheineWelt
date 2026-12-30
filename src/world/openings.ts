@@ -2,6 +2,8 @@
 // Pure, so that what is seen and what is solid is cut by the same lines.
 import * as THREE from 'three';
 import type { HeightTile } from './heightgrid';
+import { Squares } from './lines';
+import type { Pit } from './levels';
 import type { Carve } from './passages';
 import { RaisedGround } from './raised';
 import type { Triangles } from './tiles/solids';
@@ -35,6 +37,8 @@ export function boxOf(o: Outline): Box {
   }
   return b;
 }
+/** Whether two boxes have something in common. */
+export const meet = (a: Box, b: Box): boolean => a.x1 > b.x0 && a.x0 < b.x1 && a.z1 > b.z0 && a.z0 < b.z1;
 const beside = (t: readonly number[], b: Box): boolean => Math.max(t[0]!, t[2]!, t[4]!) <= b.x0 || Math.min(t[0]!, t[2]!, t[4]!) >= b.x1 || Math.max(t[1]!, t[3]!, t[5]!) <= b.z0 || Math.min(t[1]!, t[3]!, t[5]!) >= b.z1;
 
 /**
@@ -83,52 +87,101 @@ export function leftOf(t: readonly [number, number, number, number, number, numb
   return touched ? pieces.flatMap((p) => p.slice(2).map((_, i) => [p[0]!, p[i + 1]!, p[i + 2]!])) : null;
 }
 
+/** From so many outlines on, and for so many triangles, they are found by squares of so many metres; one that reaches over more squares than that is always looked at. */
+const MANY = 8;
+const TRIANGLES = 200;
+const SIDE = 16;
+const WIDE = 64;
+const NONE: readonly Outline[] = [];
+
+/** Gives the outlines whose box a triangle reaches into, in their order: with hundreds of them, asking each for every triangle takes longer than the cutting. */
+function outlinesAt(outlines: readonly Outline[], triangles: number): (ax: number, az: number, bx: number, bz: number, cx: number, cz: number) => readonly Outline[] {
+  const n = outlines.length;
+  const box = new Float64Array(n * 4);
+  const squares = n > MANY && triangles > TRIANGLES ? new Squares<number>(SIDE) : null;
+  const always: number[] = [];
+  outlines.forEach((o, i) => {
+    const { x0, x1, z0, z1 } = boxOf(o);
+    box.set([x0, x1, z0, z1], i * 4);
+    if (squares && (squares.of(x1) - squares.of(x0) + 1) * (squares.of(z1) - squares.of(z0) + 1) <= WIDE) squares.add(x0, x1, z0, z1, i);
+    else always.push(i);
+  });
+  const found: number[] = [];
+  return (ax, az, bx, bz, cx, cz) => {
+    const [x0, x1, z0, z1] = [Math.min(ax, bx, cx), Math.max(ax, bx, cx), Math.min(az, bz, cz), Math.max(az, bz, cz)];
+    found.length = 0;
+    const look = (i: number): void => {
+      if (x1 > box[i * 4]! && x0 < box[i * 4 + 1]! && z1 > box[i * 4 + 2]! && z0 < box[i * 4 + 3]! && !found.includes(i)) found.push(i);
+    };
+    for (const i of always) look(i);
+    if (squares) for (let p = squares.of(x0); p <= squares.of(x1); p++) for (let q = squares.of(z0); q <= squares.of(z1); q++) for (const i of squares.in(p, q)) look(i);
+    return found.length ? found.sort((a, b) => a - b).map((i) => outlines[i]!) : NONE;
+  };
+}
+
+type Attribute = THREE.BufferAttribute | THREE.InterleavedBufferAttribute;
+/** The numbers of an attribute corner by corner in a list of their own with room for `more` corners: the file may hold several lists in one. */
+function roomier(a: Attribute, more: number): THREE.BufferAttribute {
+  const n = a.itemSize;
+  const old = a.array;
+  const array = new (old.constructor as Float32ArrayConstructor)((a.count + more) * n);
+  if (a instanceof THREE.InterleavedBufferAttribute) {
+    const { stride } = a.data;
+    for (let i = 0; i < a.count; i++) for (let q = 0; q < n; q++) array[i * n + q] = old[i * stride + a.offset + q]!;
+  } else array.set(old.subarray(0, a.count * n) as Float32Array);
+  return new THREE.BufferAttribute(array, n, a.normalized);
+}
+
 /** Cuts a drawn mesh; `top`: only below this height. A triangle that is touched stays in its place as nothing, the rest of it comes at the end: others count the triangles. */
 export function cutGeometry(g: THREE.BufferGeometry, outlines: readonly Outline[], top?: number): void {
   if (!outlines.length || !g.index) return;
   const P = g.getAttribute('position');
   const old = g.index.array;
+  const at = outlinesAt(outlines, old.length / 3);
   const from: [number, number, number, Share][] = [];
-  const index = Array.from(old);
+  const gone: number[] = [];
+  const more: number[] = [];
   for (let k = 0; k < old.length; k += 3) {
     const [a, b, c] = [old[k]!, old[k + 1]!, old[k + 2]!];
-    const left = leftOf([P.getX(a), P.getZ(a), P.getX(b), P.getZ(b), P.getX(c), P.getZ(c)], outlines, top === undefined ? undefined : { y: [P.getY(a), P.getY(b), P.getY(c)], top });
+    const [ax, az, bx, bz, cx, cz] = [P.getX(a), P.getZ(a), P.getX(b), P.getZ(b), P.getX(c), P.getZ(c)];
+    const near = at(ax, az, bx, bz, cx, cz);
+    const left = near.length ? leftOf([ax, az, bx, bz, cx, cz], near, top === undefined ? undefined : { y: [P.getY(a), P.getY(b), P.getY(c)], top }) : null;
     if (!left) continue;
-    index[k + 1] = index[k + 2] = a;
-    for (const s of left.flat()) {
-      index.push(P.count + from.length);
+    gone.push(k);
+    for (const t of left) for (const s of t) {
+      more.push(P.count + from.length);
       from.push([a, b, c, s]);
     }
   }
-  if (index.length === old.length && !from.length) {
-    g.setIndex(new THREE.BufferAttribute(Uint32Array.from(index), 1));
-    return;
+  const index = new Uint32Array(old.length + more.length);
+  index.set(old);
+  index.set(more, old.length);
+  for (const k of gone) index[k + 1] = index[k + 2] = index[k]!;
+  if (from.length) {
+    for (const [name, attribute] of Object.entries(g.attributes) as [string, Attribute][]) {
+      const made = roomier(attribute, from.length);
+      const n = made.itemSize;
+      from.forEach(([a, b, c, s], i) => {
+        for (let q = 0; q < n; q++) made.setComponent(P.count + i, q, s[0] * attribute.getComponent(a, q) + s[1] * attribute.getComponent(b, q) + s[2] * attribute.getComponent(c, q));
+      });
+      g.setAttribute(name, made);
+    }
   }
-  for (const [name, attribute] of Object.entries(g.attributes)) {
-    const n = attribute.itemSize;
-    const flat = attribute as THREE.BufferAttribute;
-    const array = new (flat.array.constructor as Float32ArrayConstructor)((P.count + from.length) * n);
-    const made = new THREE.BufferAttribute(array, n, attribute.normalized);
-    // taken corner by corner: the file may hold several lists in one
-    for (let i = 0; i < P.count; i++) for (let q = 0; q < n; q++) made.setComponent(i, q, attribute.getComponent(i, q));
-    from.forEach(([a, b, c, s], i) => {
-      for (let q = 0; q < n; q++) made.setComponent(P.count + i, q, s[0] * attribute.getComponent(a, q) + s[1] * attribute.getComponent(b, q) + s[2] * attribute.getComponent(c, q));
-    });
-    g.setAttribute(name, made);
-  }
-  g.setIndex(new THREE.BufferAttribute(Uint32Array.from(index), 1));
+  g.setIndex(new THREE.BufferAttribute(index, 1));
 }
 
 /** The same for solid triangles; `top`: only below this height. */
 export function cutTriangles(t: Triangles, outlines: readonly Outline[], top?: number): Triangles {
   if (!outlines.length) return t;
   const v = t.vertices;
+  const at = outlinesAt(outlines, t.indices.length / 3);
   const more: number[] = [];
   const index: number[] = [];
   let cut = false;
   for (let k = 0; k < t.indices.length; k += 3) {
     const [a, b, c] = [t.indices[k]! * 3, t.indices[k + 1]! * 3, t.indices[k + 2]! * 3];
-    const left = leftOf([v[a]!, v[a + 2]!, v[b]!, v[b + 2]!, v[c]!, v[c + 2]!], outlines, top === undefined ? undefined : { y: [v[a + 1]!, v[b + 1]!, v[c + 1]!], top });
+    const near = at(v[a]!, v[a + 2]!, v[b]!, v[b + 2]!, v[c]!, v[c + 2]!);
+    const left = near.length ? leftOf([v[a]!, v[a + 2]!, v[b]!, v[b + 2]!, v[c]!, v[c + 2]!], near, top === undefined ? undefined : { y: [v[a + 1]!, v[b + 1]!, v[c + 1]!], top }) : null;
     if (!left) {
       index.push(a / 3, b / 3, c / 3);
       continue;
@@ -186,6 +239,8 @@ export function openTerrain(t: HeightTile, outlines: readonly Outline[]): { fiel
 /** All openings of a world, and the floors that lie below its ground. */
 export class Openings {
   readonly floors = new RaisedGround(0.003);
+  /** Pits of the old ground beside openings, which levels.ts fills. */
+  pits: readonly Pit[] = [];
 
   /**
    * `clear`: railings and decks of bridges are cut away there, at every height. `gone`: outlines (x, z in turn) of buildings
