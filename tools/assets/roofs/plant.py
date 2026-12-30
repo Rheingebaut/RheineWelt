@@ -183,7 +183,7 @@ def door(t, x=0.0):
 def head_a():
     """Stair head: rendered walls with a dirty foot, door with a step and a lamp, a grille, a flat lid and its downpipe."""
     t = Template('head-a', 'plant', Size('plant', 4, 2.7, 0, 0, 3))
-    w = t['wall']
+    w = t['trim']  # smooth: the trowel marks of the houses' render look like plywood on a box this small
     for lo, hi, a, b in (((0, -0.2), (0, 0.35), SOOT, DUST), ((0, 0.35), (1, -0.5), DUST, 1.0), ((1, -0.5), (1, -0.16), 1.0, 0.85)):
         box(w, (-0.5, 0), (0.5, 0), lo, hi, (-0.5, 0), (0.5, 0), 'front', 'flrb', a, b, runs=6)
     door(t, 0.15)
@@ -291,7 +291,7 @@ def chimney_b():
 def chimney_c():
     """Rendered and stained, with a steel flue put in later."""
     t = Template('chimney-c', 'plant', Size('plant', 0.55, 1.5, 0.9, 0, 0.55))
-    shaft(t, 'wall', 'front', (1, -0.45))
+    shaft(t, 'trim', 'front', (1, -0.45))
     s = t['trim']
     box(s, (-0.5, -0.06), (0.5, 0.06), (1, -0.45), (1, -0.38), (-0.5, -0.06), (0.5, 0.06), 'own', 'flrbtd', (0.2, 0.2, 0.18), (0.3, 0.31, 0.27))
     turned(s, (0, 0), (0, 0), [(0.1, 1, -0.38), (0.1, 1, 0.12), (0.075, 1, 0.12), (0.07, 1, 0.0)], 'own', 10, [(0.42, 0.42, 0.42), (0.5, 0.5, 0.5), (0.3, 0.3, 0.3), BLACK])

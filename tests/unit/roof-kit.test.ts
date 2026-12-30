@@ -29,9 +29,9 @@ describe('roof kit', () => {
   });
 
   it.each(LOOKS)('%s stays between its foot and the roof of the house at any size and pitch', (name) => {
-    for (const w of [1.2, 4]) for (const h of [0.95, 2.2]) for (const rise of [0.55, 1.2]) {
+    for (const w of [1, 1.2, 4, 8]) for (const h of [0.56, 0.95, 2.2, 3.4]) for (const rise of [0.45, 1.2, 2.4]) {
       const p = stand(name, { w, h, rise });
-      for (const [x, y, z] of points(name, p, w > 2 ? 2 : 1)) {
+      for (const [x, y, z] of points(name, p, Math.max(1, Math.round((w - 0.3) / 1.55)))) {
         expect(Math.abs(x)).toBeLessThan(w / 2 + 0.3);
         expect(z).toBeLessThan(0.45);
         // nothing hangs in the air behind the line where its top meets the roof, nothing goes far below
