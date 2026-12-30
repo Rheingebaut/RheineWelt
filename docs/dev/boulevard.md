@@ -6,6 +6,7 @@
 |---|---|
 | `plan.ts` | The fronts as frames (x along, y up, z out to the street), what is cut out of the old walls, things on the pavement. Pure |
 | `tile.ts` | What is left out of the baked tile (`gone` in `store.json`): a mapped wall before the south windows, the porch of a hotel on the square |
+| `plan.ts`: `worldHas` | A world with the landmark `carsch_haus` (`squareLandmark` in `store.json`) shows that model; our fronts of `square` stay away there |
 | `cut.ts` | The fountain's place and cuts. Pure |
 | `covers.ts` | What houses, landmarks and bridges ask while the world loads: carves, covered fittings, panes to leave out |
 | `form.ts` | Triangle builder on top of the riverside's `Shape`: frames, sculpted skins, `swing` and `round` for parts that move |

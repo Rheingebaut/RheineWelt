@@ -38,7 +38,7 @@ it('the edging stone lies on slabs that rise towards the kerb, in its full width
 });
 
 describe('a path that leads to a pavement', () => {
-  it('goes up to it at its end and nowhere else', () => {
+  it('goes up to it at its end and nowhere else', async () => {
     const sheet = (kind: string, x0: number, x1: number, y: number): { kind: string; geometry: THREE.BufferGeometry } => {
       const geometry = new THREE.BufferGeometry();
       geometry.setAttribute('position', new THREE.Float32BufferAttribute([x0, y, 0, x1, y, 0, x1, y, 3, x0, y, 3], 3));
@@ -46,7 +46,7 @@ describe('a path that leads to a pavement', () => {
       return { kind, geometry };
     };
     const [pavement, drive, deck] = [sheet('pave_slabs', 0, 2, 1.07), sheet('drive_sett', 2, 6, 1), sheet('path_asphalt', -3, 0, 2)];
-    expect(meetPavements([pavement, drive, deck])).toBe(2);
+    expect(await meetPavements([pavement, drive, deck])).toBe(2);
     const P = drive.geometry.getAttribute('position');
     expect([0, 1, 2, 3].map((k) => Math.round(P.getY(k) * 100))).toEqual([107, 100, 100, 107]);
     expect(deck.geometry.getAttribute('position').getY(1)).toBe(2);

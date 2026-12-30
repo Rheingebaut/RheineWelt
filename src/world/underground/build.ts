@@ -91,6 +91,8 @@ export function buildStation(st: Station): THREE.BufferGeometry {
     s.place(0, 0, 0);
   }
   for (const l of st.levels) drawPlatforms(s, st, l, light);
+  if (!st.levels.length) shutters(s, st);
+  if (isOn('stairHeads')) posts(s, st);
   // boards over the ways down
   for (const [t, u, word] of st.boards ?? []) hang(s, t, st.foyers.find(([a, b, c, d]) => t > a! && t < b! && u > c! && u < d!)?.[4] ?? lid, u, 'u', [word], 3.4);
   if (!isOn('mainStation')) for (const q of st.shops ?? []) shop(s, floor, q); // else src/world/main-station/ draws them
@@ -99,7 +101,8 @@ export function buildStation(st: Station): THREE.BufferGeometry {
   } else if (!f.street) {
     const p = levelAt(st, f.low)?.platforms.find((o) => o.u[0]! < (f.m0 + f.m1) / 2 && (f.m0 + f.m1) / 2 < o.u[1]!);
     if (f.axis === 't' && p) hang(s, f.b + (f.b > f.a ? 0.4 : -0.4), levelAt(st, f.high)?.lid ?? lid, (f.m0 + f.m1) / 2, 'u', p.names.map((n) => `Gleis ${n}`));
-  } else if (f.axis === 't') hang(s, f.a + (f.b > f.a ? -0.5 : 0.5), levelAt(st, f.low)?.lid ?? lid, (f.m0 + f.m1) / 2, 'u', ['Ausgang']);
+  } else if (!st.levels.length) continue; // before a shutter nothing points anywhere
+  else if (f.axis === 't') hang(s, f.a + (f.b > f.a ? -0.5 : 0.5), levelAt(st, f.low)?.lid ?? lid, (f.m0 + f.m1) / 2, 'u', ['Ausgang']);
   else if (!f.trains || !isOn('mainStation')) hang(s, (f.m0 + f.m1) / 2, lid, f.a + (f.b > f.a ? -0.5 : 0.5), 't', [f.trains ? 'Zu den Zügen' : 'Ausgang']);
   // lifts: what stands in the street, open where the doors are, and the frames of all doors
   for (const { t, u, top, doors, street } of st.lifts) {
@@ -182,6 +185,37 @@ function shop(s: Shape, floor: number, [t0, t1, u, way, sells]: NonNullable<Stat
     }
   }
   s.quad([mid - way * 1.25, floor + 2.06, u + way * 0.14], [mid + way * 1.25, floor + 2.06, u + way * 0.14], [mid + way * 1.25, floor + 2.5, u + way * 0.14], [mid - way * 1.25, floor + 2.5, u + way * 0.14], WHITE, 1.2, PICTURE.word(sells));
+}
+
+/** The end of a stair to a stop the game does not have: a roller shutter over the whole wall, and a board that says so. */
+function shutters(s: Shape, st: Station): void {
+  const { floor, lid } = st;
+  for (const [t0, , u0, u1] of st.foyers as [number, number, number, number][]) {
+    const [mid, wide, high] = [(u0 + u1) / 2, u1 - u0, lid - floor];
+    s.box(t0 + 0.1, lid - 0.17, mid, 0.2, 0.34, wide, DARK, 0.3);
+    const n = Math.floor((high - 0.34) / 0.11);
+    for (let i = 0; i < n; i++) s.box(t0 + 0.05, floor + (i + 0.5) * 0.11, mid, i % 2 ? 0.06 : 0.09, 0.11, wide - 0.1, STEEL, i % 2 ? 0.26 : 0.36);
+    s.place(t0 + 0.14, floor + 1.55, mid, Math.PI / 2);
+    s.box(0, 0, 0, 1.36, 0.4, 0.05, DARK, 0.2);
+    for (const side of [1, -1]) s.quad([-0.65 * side, -0.16, 0.03 * side], [0.65 * side, -0.16, 0.03 * side], [0.65 * side, 0.16, 0.03 * side], [-0.65 * side, 0.16, 0.03 * side], WHITE, 0.9, PICTURE.word('Zugang geschlossen'));
+    s.place(0, 0, 0);
+  }
+}
+
+/** Steel posts before the head of a wide stair: no car goes down there (`carStops`), somebody on foot walks between them. */
+function posts(s: Shape, st: Station): void {
+  for (const f of st.stairs) {
+    const wide = f.m1 - f.m0;
+    if (!f.street || f.trains || wide < 2.2) continue;
+    const v = f.b + Math.sign(f.b - f.a) * 0.35;
+    const n = Math.ceil(wide / 1.5) - 1;
+    for (let i = 1; i <= n; i++) {
+      const m = f.m0 + (wide * i) / (n + 1);
+      const [t, u] = f.axis === 't' ? [v, m] : [m, v];
+      s.box(t, f.high + 0.35, u, 0.09, 1.1, 0.09, OUT.steel);
+      s.box(t, f.high + 0.78, u, 0.1, 0.12, 0.1, OUT.white);
+    }
+  }
 }
 
 /** A board hanging from the ceiling, written on both sides; `along`: which way its face is wide. */

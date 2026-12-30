@@ -1,6 +1,7 @@
 // Who the named people are: person id → figure of the people pack.
+import { avatarFigure } from '../avatar/choice';
+
 export const CAST: Readonly<Record<string, string>> = {
-  player: 'teen_player',
   'herr-kappes': 'man_vest',
   'frau-sommerfeld': 'woman_senior',
   'frau-aydin': 'woman_cardigan',
@@ -14,4 +15,5 @@ export const CAST: Readonly<Record<string, string>> = {
 /** A named person nobody has cast yet still gets a body. */
 const ANYBODY = 'man_sweater';
 
-export const figureOf = (person: string): string => CAST[person] ?? ANYBODY;
+/** `player`: whoever the player has chosen to be (src/avatar/). */
+export const figureOf = (person: string): string => (person === 'player' ? avatarFigure() : (CAST[person] ?? ANYBODY));

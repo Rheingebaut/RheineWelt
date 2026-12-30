@@ -58,7 +58,7 @@ export interface Waterside {
 const NEW_KIND = 1000; // cents
 const EYE = 1.66;
 const LOST: Record<Lost, string[]> = {
-  early: ['Zu früh. Der hat dich gehört.', 'Der hat nur probiert. Geduld, Bruder.'],
+  early: ['Zu früh. Der hat dich gehört.', 'Der hat nur probiert. Geduld, Geduld.'],
   late: ['Weg. Du warst in Gedanken bei Nadine.', 'Zu spät. Der Wurm ist auch weg.'],
   broke: ['Schnur gerissen. Der erzählt das jetzt unten allen.', 'Knack. Zu doll gezogen.'],
   slack: ['Schnur zu locker. Er ist einfach gegangen.', 'Ausgehakt. Nicht mal tschüss gesagt.'],
