@@ -544,6 +544,9 @@ rumble rules). Reading the browser's gamepads: `src/player/gamepad.ts`. `main.ts
 save game. Write only through `writeSettings(patch)`, which keeps the other keys. `quality`:
 `low | medium | high`, missing = automatic. `controller`: `sensitivity` (factor), `invertY`,
 `rumble`, `labels` (`playstation | letters`), `aimAssist` (0..1), `mappings` (by the pad's name).
+`switches`: the parts the player turned on or off (`{ tramWires: false }`), only what differs from the default; read once at the start, under the address ([switches.md](../dev/switches.md)).
+A driven browser reads them only with `?as=player`. In a test: open the page with it, `localStorage.setItem('suedwaerts.settings.v1', JSON.stringify({ switches: { tramWires: false } }))`, reload;
+`__game.switches()` gives what is really on.
 
 ## Events (`src/core/events.ts`)
 
