@@ -1,5 +1,6 @@
 {
  "id": "bastion",
+ "mosaic": true,
  "paving": "setts",
  "parapet": "rail",
  "tile": "-14_-17",

@@ -171,6 +171,8 @@ const DEFAULTS = {
   campers: PLAYER,
   /** The avenue with its moat: shop fronts, the department store with its Christmas windows, the Triton fountain, the house on the square (src/world/boulevard/). */
   boulevard: PLAYER, // not approved yet
+  /** The wide steps at the castle square in long grey blocks, their side walls in broken tiles (src/world/riverside/build.ts). */
+  castleSteps: PLAYER,
   /** House fronts designed one by one for a street: storeys, windows, ground floors, lettering (src/world/street-fronts/). */
   streetFronts: PLAYER,
   /** A street with a canal down its middle: banks, bridges, rows of trees, paving (src/world/canal-street/). */
