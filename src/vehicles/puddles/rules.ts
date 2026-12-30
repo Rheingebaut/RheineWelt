@@ -16,7 +16,7 @@ export const THROW = {
   /** The rear wheels run through what the front ones have left. */
   rear: 0.65,
   /** Metres, and seconds of travel, between two throws of one wheel. */
-  gap: [0.9, 0.055],
+  gap: [0.9, 0.1],
 } as const;
 
 const G = 9.81;

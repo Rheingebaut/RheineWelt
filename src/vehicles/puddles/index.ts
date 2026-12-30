@@ -9,8 +9,8 @@ import { warmUp } from '../../world/night/dark';
 import { kindOf } from '../kinds';
 import { THROW, throwOf, type Burst } from './rules';
 
-/** So many throws are in the air at once; the oldest makes room. */
-export const THROWS_MOST = 14;
+/** So many throws are in the air at once; the oldest makes room. Enough for both sides at any speed: none is cut off before it has come down. */
+export const THROWS_MOST = 22;
 const DROPS = { low: 260, high: 800 };
 /** Seconds between two sounds. */
 const QUIET = 0.16;
@@ -39,6 +39,9 @@ export class PuddleSpray {
   private since = [9, 9, 9, 9];
   private quiet = 0;
   private car: Car | null = null;
+  private now = 0;
+  /** When each of the last throws is down again. */
+  private lands = new Float64Array(THROWS_MOST);
 
   constructor(private o: Options) {
     const { mesh } = this.splashes;
@@ -50,6 +53,7 @@ export class PuddleSpray {
 
   /** Once per picture, after the player moved. */
   update(dt: number): void {
+    this.now += dt;
     this.drive(dt);
     this.splashes.update(dt, pixelSize(this.o.camera.fov, this.o.renderer.getDrawingBufferSize(size).y));
   }
@@ -79,7 +83,9 @@ export class PuddleSpray {
       if (!c || !n || n.y < 0.996) continue; // it runs off a slope
       const depth = (this.depth[i] = this.o.poolAt(c.x, c.z, c.y));
       if (depth > THROW.least) this.counts.wet++;
-      if (this.since[i]! < Math.max(THROW.gap[0], THROW.gap[1] * speed)) continue;
+      const gap = Math.max(THROW.gap[0], THROW.gap[1] * speed);
+      // a rear wheel follows in what the front one has just thrown away: one curtain on each side, not two
+      if (this.since[i]! < gap || (i > 1 && this.since[i - 2]! < gap * 1.5)) continue;
       const t = throwOf(depth, speed, (i > 1 ? THROW.rear : 1) * (group === 'cycle' ? 0.35 : 1));
       if (!t) continue;
       this.since[i] = 0;
@@ -99,12 +105,12 @@ export class PuddleSpray {
   }
 
   private throwUp(b: Burst): void {
-    this.counts.throws++;
+    this.lands[this.counts.throws++ % THROWS_MOST] = this.now + b.seconds;
     const drift = 0.3 * b.speed;
     this.splashes.burst(b, { r: 0.16, up: b.up, out: b.out, drops: b.much * (this.o.low() ? DROPS.low / DROPS.high : 1), mist: 0.35 + 0.65 * b.much, seconds: b.seconds }, { x: b.ox * b.aside + b.fx * drift, z: b.oz * b.aside + b.fz * drift });
   }
 
-  state(): { depth: number[]; throws: number; wet: number; seen: boolean } {
-    return { depth: [...this.depth], ...this.counts, seen: this.splashes.mesh.visible };
+  state(): { depth: number[]; throws: number; wet: number; alive: number; seen: boolean } {
+    return { depth: [...this.depth], ...this.counts, alive: this.lands.filter((t) => t > this.now).length, seen: this.splashes.mesh.visible };
   }
 }

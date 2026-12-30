@@ -23,9 +23,15 @@ const OFF = 1.1;
 /** Stops and shelters, each once. */
 export function stopsOf(tiles: readonly TileData[]): Place[] {
   const out: Place[] = [];
+  const squares = new Map<string, Place[]>(); // a whole city has thousands
+  const key = (x: number, z: number): string => `${Math.floor(x / 18)},${Math.floor(z / 18)}`;
   for (const t of tiles) for (const p of t.points ?? []) {
     if (p.kind !== 'bus_stop' && !(p.kind === 'shelter' && p.type === 'public_transport')) continue;
-    if (!out.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < 18)) out.push({ id: `stop ${p.id}`, x: p.x, z: p.z });
+    const near = [-18, 0, 18].flatMap((dx) => [-18, 0, 18].flatMap((dz) => squares.get(key(p.x + dx, p.z + dz)) ?? []));
+    if (near.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < 18)) continue;
+    const place = { id: `stop ${p.id}`, x: p.x, z: p.z };
+    out.push(place);
+    squares.set(key(p.x, p.z), [...(squares.get(key(p.x, p.z)) ?? []), place]);
   }
   return out;
 }

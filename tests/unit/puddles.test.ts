@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { spotsAt, stopsOf } from '../../src/people/waiting';
 import { FIXED_DT } from '../../src/player/physics';
 import { LINES, THROW, soaks, throwOf, type Burst } from '../../src/vehicles/puddles/rules';
-import { PuddleSpray } from '../../src/vehicles/puddles';
+import { PuddleSpray, THROWS_MOST } from '../../src/vehicles/puddles';
 import { CELL_GLSL, POOL, cell, gutter, poolDepth, toKerb } from '../../src/world/weather/pools';
 import { rng } from './helpers';
 import { makeTown, noTown, populate, type Town } from './people-helper';
@@ -84,6 +84,22 @@ describe.skipIf(!!noTown)('past the stop at the Orangerie', () => {
     town = await makeTown();
   }, 60_000);
 
+  it('finds the real kerb there by its step', () => {
+    // from the middle of the road to the pavement: the first step up, and what is known just before it
+    const found: number[] = [];
+    for (let z = -560; z < -535; z += 0.5) {
+      for (let x = 249; x > 240; x -= 0.05) {
+        const step = town.standAt(x - 0.1, z)! - town.standAt(x, z)!;
+        if (step < 0.04) continue;
+        found.push(toKerb(x + 0.3, z, town.standAt));
+        break;
+      }
+    }
+    note('kerb at the stop: found of 50, known 0.3 m before it', [found.length, found.filter((d) => d < 0.6).length]);
+    expect(found.length).toBeGreaterThan(30);
+    expect(found.filter((d) => d < 0.6).length / found.length).toBeGreaterThan(0.9);
+  });
+
   it.each([20, 50, 80])('at %i km/h', async (kmh) => {
     const stop = stopsOf(town.data).sort((a, b) => Math.hypot(a.x - 243, a.z + 546) - Math.hypot(b.x - 243, b.z + 546))[0]!;
     expect(Math.hypot(stop.x - 243, stop.z + 546)).toBeLessThan(20);
@@ -111,6 +127,9 @@ describe.skipIf(!!noTown)('past the stop at the Orangerie', () => {
     const car = t.drive(start.x, start.z, heading);
     const sounds: number[] = [];
     let asked = 0;
+    let now = 0;
+    let alive = 0;
+    const flights: [number, number][] = [];
     let ms = 0;
     const spray = new PuddleSpray({
       scene: t.scene, camera: t.camera, renderer: { getDrawingBufferSize: (v: THREE.Vector2) => v.set(1600, 900) } as never,
@@ -124,7 +143,7 @@ describe.skipIf(!!noTown)('past the stop at the Orangerie', () => {
         asked++;
         return d;
       },
-      roadLiftAt: () => 0, low: () => false, hit: (b) => t.walkers.splash(b),
+      roadLiftAt: () => 0, low: () => false, hit: (b) => { flights.push([now, b.seconds]); t.walkers.splash(b); },
     });
     for (let i = 0; i < 40; i++) { car.fixedUpdate(null, FIXED_DT); town.physics.step(); car.afterStep(FIXED_DT); }
     let wetWheels = 0;
@@ -136,15 +155,27 @@ describe.skipIf(!!noTown)('past the stop at the Orangerie', () => {
         car.body.setRotation({ x: 0, y: Math.sin(heading / 2), z: 0, w: Math.cos(heading / 2) }, true); // on rails: the road bends here
       }
       for (let k = 0; k < Math.round(1 / 60 / FIXED_DT); k++) { car.fixedUpdate(null, FIXED_DT); town.physics.step(); car.afterStep(FIXED_DT); }
+      now += 1 / 60;
       spray.update(1 / 60);
+      alive = Math.max(alive, spray.state().alive);
       wetWheels += spray.depth.filter((d) => d > THROW.least).length;
       t.tick();
     }
     const c = t.walkers.counts;
-    note(`${kmh} km/h`, { waiting: spots.length, wetWheels, throws: spray.counts.throws, splashed: c.splashed, soaked: c.soaked, falls: c.falls, jumps: c.jumps, sounds: sounds.length, msPerWheel: ms / asked });
+    note(`${kmh} km/h`, { waiting: spots.length, wetWheels, throws: spray.counts.throws, splashed: c.splashed, soaked: c.soaked, falls: c.falls, jumps: c.jumps, sounds: sounds.length, alive, msPerWheel: ms / asked });
     expect(spray.counts.throws).toBeGreaterThan(0);
     expect(c.falls).toBe(0);
+    // no throw is taken away before it has come down
+    for (let i = THROWS_MOST; i < flights.length; i++) expect(flights[i]![0] - flights[i - THROWS_MOST]![0]).toBeGreaterThan(flights[i - THROWS_MOST]![1]);
     if (kmh >= 50) expect(c.splashed).toBeGreaterThan(0);
+    // then all go back to where they waited, and are still wet
+    for (let i = 0; i < 60 * 12; i++) t.tick();
+    for (const p of spots) {
+      const w = t.walkers.list.find((q) => q.post && Math.hypot(q.x - p.x, q.z - p.z) < 0.5);
+      expect(w?.mode).toBe('pause');
+      expect(w?.scolds).toBe(false);
+    }
+    if (c.soaked) expect(t.walkers.list.filter((w) => w.figure.isWet).length).toBe(c.soaked);
     t.end();
   }, 60_000);
 });
