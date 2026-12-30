@@ -75,6 +75,10 @@ here **before** the asset or library is used.
 | Bake: numpy, rasterio, lxml, mapbox-earcut, Pillow, pyproj | PyPI | BSD / MIT / ISC / HPND (see each package) |
 | Coarser street collision (`tools/bake/coarse_collision.mjs`): meshoptimizer by Arseny Kapoulkine | https://github.com/zeux/meshoptimizer | MIT |
 
+## Figures the driving is measured against (`tests/unit/driving/targets.ts`, not shipped)
+
+Single published figures were read, no texts and no pictures taken: ADAC, way to stop by kind of vehicle, https://www.adac.de/rund-ums-fahrzeug/autokatalog/autotest/bremswege-vergleich/; Auto Bild, brake test of 15 cars, https://www.autobild.de/artikel/15-autos-im-bremsentest-56709.html; Wheels, ring of 60 m, https://www.pressreader.com/australia/wheels-australia/20210913/282497186768522; friction of tyres, https://hpwizard.com/tire-friction-coefficient.html; roll of saloons (after Milliken), https://showcase.uhi.ac.uk; times and top speeds of compact cars of 2004, https://www.anwb.nl/auto and https://www.adac.de/rund-ums-fahrzeug/autokatalog.
+
 ## Textures
 
 | What | Source | Licence |
