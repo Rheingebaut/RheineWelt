@@ -18,7 +18,7 @@ export const STREET = street as unknown as {
   /** A place whose water has the height of the southern end. */
   southWater: XZ;
   crest: Record<Side, number>;
-  trees: { reach: number; z: XZ; species: string; tall: number; crown: number; r: XZ };
+  trees: { reach: number; z: XZ; species: string; tall: number; crown: number; r: XZ; bank: number };
   breaks: Record<Side, XZ[]>;
   gone: number[][];
   foot: { a: XZ; b: XZ; half: number; deck: number; water: number; over: number; pier: number; abutment: number };

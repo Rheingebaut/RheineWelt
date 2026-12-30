@@ -7,12 +7,18 @@ import { crest, inStreet, plainGone, promenade, ROAD, slabs, STREET } from './pl
 
 const mine = (tile: string): boolean => isOn('canalStreet') && STREET.tiles.includes(tile);
 
+/** The survey finds the crown, which leans out over the water; the foot stands no farther down than `bank` metres from the crest. */
+function upTheBank(x: number, z: number): { x: number } {
+  const [e, w, down] = [crest('east', z), crest('west', z), STREET.trees.bank];
+  return { x: x > (e + w) / 2 ? Math.max(x, e - down) : Math.min(x, w + down) };
+}
+
 /** Only the mapped rows of trees stay: the rest are humps of their crowns that the survey took for trees of their own, on the banks and in the water. */
 export function editTile(tile: string, f: NearFiles, entry: { treeSpecies?: { name: string }[] } = {}): void {
   if (!mine(tile)) return;
   const { species, tall, crown, r: [least, most] } = STREET.trees;
   const plane = (entry.treeSpecies ?? []).findIndex((s) => s.name.startsWith(species)) + 1;
-  f.trees = f.trees.filter((t) => t.species !== 0 || !inStreet(t.x, t.z)).map((t) => (plane && t.species === plane && t.h > tall && inStreet(t.x, t.z) ? { ...t, r: Math.min(most, Math.max(least, t.r * crown)) } : t));
+  f.trees = f.trees.filter((t) => t.species !== 0 || !inStreet(t.x, t.z)).map((t) => (plane && t.species === plane && t.h > tall && inStreet(t.x, t.z) ? { ...t, ...upTheBank(t.x, t.z), r: Math.min(most, Math.max(least, t.r * crown)), flags: t.flags | 1 } : t));
   // the railing by rule, where ours stands
   if (f.fences) f.fences = { ...f.fences, runs: f.fences.runs.filter((r) => !alongCrest(r.line)) };
   if (tile === tileOf(...ROAD.middle) && f.road) f.road.solid = join(f.road.solid, floors());
