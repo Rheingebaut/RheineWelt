@@ -19,11 +19,10 @@ export const HOUSE = data as unknown as {
   tower: XZ;
   fronts: FrontData[];
   entrance: { from: XZ; to: XZ; r: number };
-  /** Middle line of the way through the house, and how far to both sides no window may hang in it. */
-  way: { line: [XZ, XZ]; clear: number };
+  /** The way through the house: `strips` with four corners each (left, right at the start; right, left at the end), rooms with sides that are open. */
+  passage: { ceiling: number; tall: number; strips: XZ[][]; tallStrips: number; rooms: { ring: XZ[]; doors: number[]; tub?: XZ }[]; shops: string[] };
   /** Where the plain lining of the baked way goes, drawn and solid. */
   clear: XZ[][];
-  mall: Pair[][];
   colours: Record<'stone' | 'smooth' | 'shade' | 'panel' | 'visor' | 'pane' | 'cap', string>;
   /** Heights above the pavement: of the shop windows, the storeys, the beam over the pillars, the windows above it. */
   wing: { shop: number; first: Pair; second: Pair; beam: number; attic: Pair };
@@ -32,16 +31,21 @@ export const HOUSE = data as unknown as {
   gone: number[][];
 };
 export const FRONTS = HOUSE.fronts.map((f) => ({ ...f, frame: new Frame(f.a, f.b) }));
+/** Names over the shops along the way. */
+export const shopNames = (): string[] => HOUSE.passage.shops.map((invented) => businessName({ type: 'shop', invented }));
 export const houseName = (): string => businessName({ type: 'mall', ...HOUSE.name });
 /** How far the pillars stand out before the baked wall. */
 export const OUT = 1;
 
+const WAY_CLEAR = 0.9;
+/** No window may hang in the way through, nor stick out of its walls. */
 function inWay(x: number, z: number): boolean {
-  const [[ax, az], [bx, bz]] = HOUSE.way.line;
-  const l = Math.hypot(bx - ax, bz - az);
-  const [t, off] = [((x - ax) * (bx - ax) + (z - az) * (bz - az)) / l, ((x - ax) * (bz - az) - (z - az) * (bx - ax)) / l];
-  return t > 0 && t < l + 2 && Math.abs(off) < HOUSE.way.clear;
+  return HOUSE.clear.some((ring) => ring.every(([ax, az], i) => {
+    const [bx, bz] = ring[(i + 1) % ring.length]!;
+    return (((bx - ax) * (z - az) - (bz - az) * (x - ax)) * turnOf(ring)) / Math.hypot(bx - ax, bz - az) > -WAY_CLEAR;
+  }));
 }
+const turnOf = (ring: readonly XZ[]): number => Math.sign(ring.reduce((s, [x, z], i) => s + x * ring[(i + 1) % ring.length]![1] - ring[(i + 1) % ring.length]![0] * z, 0));
 
 /** Is a fitting of the baked house (window, door, sign, stain) covered by a front, in the round of the entrance or in the way through? */
 export function hiddenByArcade(x: number, z: number, y = -Infinity): boolean {

@@ -15,6 +15,7 @@ Everything is laid over the world while it is read; no file of the world changes
 
 - **What goes:** walls that the city model has across the canal go as outlines (`World.openings`, `gone`), decks and railings by `clear()`, plain concrete under the road bridge by kind (`plainGone`). What goes is gone drawn and solid; only `plainGone` is drawn only.
 - **Floors:** `slabs()` are added to the solid streets of the tile, so everybody who asks for the height gets them. Both bridges have to lie in one tile.
+- **Trees:** the foot of a mapped tree stands no farther down the bank than `trees.bank`. Roots on the slope and the shapes of a row are the tree part's business (`vegetation/plant.ts`, `pick-tree.ts`).
 - **Material:** that of the avenue (`boulevard/look.ts`), no program of its own.
 - `NearParts` (`src/world/near-parts.ts`) builds one part at most per picture, within 700 m and while its ground is there. `__game.canalStreet.state()` lists them with their triangles.
 

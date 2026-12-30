@@ -291,7 +291,7 @@ function pictures(): THREE.DataArrayTexture {
 }
 
 // ---------------------------------------------------------------- letters
-const SIGN = { w: 512, h: 64, across: 4, rows: 32 };
+const SIGN = { w: 512, h: 64, across: 4, rows: 40 };
 /** Plain lettering in a few common faces, never a house's own. */
 const FACES = ['400 40px Georgia, "Times New Roman", serif', '600 36px "Helvetica Neue", Arial, sans-serif', 'italic 400 42px Georgia, serif', '300 38px "Helvetica Neue", Arial, sans-serif', '700 38px "Palatino Linotype", Palatino, serif'];
 const words: string[] = [];

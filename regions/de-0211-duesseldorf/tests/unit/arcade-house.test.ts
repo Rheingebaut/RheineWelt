@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { buildArcade } from '../../../../src/world/arcade-house/build';
+import { buildPassage } from '../../../../src/world/arcade-house/passage';
 import { FRONTS, hiddenByArcade, HOUSE } from '../../../../src/world/arcade-house/plan';
 import { Form } from '../../../../src/world/boulevard/form';
+import { inside } from '../../../../src/world/openings';
 
 const finite = (f: Form): boolean => [...f.geometry().getAttribute('position').array].every(Number.isFinite);
 
@@ -37,5 +39,38 @@ describe('the arcades', () => {
     for (let t = 0; t < 40; t += 0.2) expect(stands(-5999 + 0.929 * t, -8246.5 + 0.369 * t)).toBe(false);
     expect(finite(f)).toBe(true);
     expect(f.triangles).toBeLessThan(40000);
+  });
+  it('have a way through from the square to all three streets behind, between shops nobody walks into', () => {
+    const f = new Form([-5930, 36, -8220]);
+    const solids = buildPassage(f, () => 36.5);
+    expect(finite(f)).toBe(true);
+    expect(f.triangles).toBeLessThan(16000);
+    const stands = (x: number, z: number, wide = 0.4): boolean => solids.some((s) => {
+      const [dx, dz, c, q] = [x - s.x, z - s.z, Math.cos(s.rotation ?? 0), Math.sin(s.rotation ?? 0)];
+      return Math.abs(dx * c - dz * q) <= s.hx + wide && Math.abs(dx * q + dz * c) <= s.hz + wide;
+    });
+    const { strips, rooms } = HOUSE.passage;
+    const half = (a: readonly [number, number], b: readonly [number, number]): [number, number] => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    const free = (a: [number, number], b: [number, number]): void => {
+      const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.3);
+      for (let i = 0; i <= n; i++) expect(stands(a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n), `${a} to ${b}`).toBe(false);
+    };
+    for (const s of strips) free(half(s[0]!, s[1]!), half(s[2]!, s[3]!));
+    // through the doors of the rooms, round the tub
+    for (const { ring, doors, tub } of rooms) for (const d of doors) {
+      const [a, b] = [ring[d]!, ring[(d + 1) % ring.length]!];
+      const door = half(a, b);
+      const to = tub ?? half(ring[0]!, ring[4]!);
+      const l = Math.hypot(to[0] - door[0], to[1] - door[1]);
+      const by = (m: number): [number, number] => [door[0] + ((to[0] - door[0]) * m) / l, door[1] + ((to[1] - door[1]) * m) / l];
+      free(door, by(tub ? l - 2.5 : 3));
+    }
+    for (const s of strips) for (const [a, b] of [[s[0]!, s[3]!], [s[1]!, s[2]!]] as const) expect(stands(...half(a, b), 0)).toBe(true);
+  });
+  it('leave nothing of the plain lining standing, before the entrance neither', () => {
+    const cut = (x: number, z: number): boolean => HOUSE.clear.some((o) => inside(o, x, z));
+    // both ends of the lining in the world stand out before the entrance
+    for (const [x, z] of [[-5995.8, -8241.8], [-5993.9, -8246.9]] as const) expect(cut(x, z)).toBe(true);
+    for (const o of [...HOUSE.passage.strips, ...HOUSE.passage.rooms.map((r) => r.ring)]) for (const [x, z] of o) expect(cut(x, z)).toBe(true);
   });
 });

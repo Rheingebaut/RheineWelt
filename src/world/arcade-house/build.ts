@@ -48,7 +48,7 @@ function wing(f: Form, w: number, bays: number, high: number, seed: number): voi
     const n = seed + i * 11;
     // shop window, panel, window of the first floor, panel, window of the second floor
     flat(f, a, b, 0, 0.45, back + 0.06, SHADE);
-    f.quad([a, 0.45, back], [b, 0.45, back], [b, shop, back], [a, shop, back], paint(i % 3 === 1 ? 'shelves' : 'scenes', '#e8dcc6'), 0.35, quarter(n % 4));
+    f.quad([a, 0.45, back], [b, 0.45, back], [b, shop, back], [a, shop, back], paint(i % 3 === 1 ? 'books' : 'shelves', '#cfc8bc'), 0.35, quarter(n % 4));
     glassBars(f, a, b, 0.45, shop, back);
     flat(f, a, b, shop, first[0], back + 0.05, DARK);
     glass(f, a + 0.1, b - 0.1, ...first, back, n + 1, 1, 0.3);
@@ -157,7 +157,7 @@ function entrance(f: Form, from: number, to: number, r: number): void {
     if (!open) {
       // shop windows to both sides of the way in
       f.quad(at(a, 0), at(b, 0), at(b, 0.4), at(a, 0.4), DARK);
-      f.quad(at(a, 0.4), at(b, 0.4), at(b, 3.5), at(a, 3.5), paint('scenes', '#efe2c8'), 0.45, quarter(k % 4));
+      f.quad(at(a, 0.4), at(b, 0.4), at(b, 3.5), at(a, 3.5), paint('shelves', '#d8cfbe'), 0.45, quarter(k % 4));
       f.quad(at(a, 3.5), at(b, 3.5), at(b, low), at(a, low), DARK);
       f.rod(at(a, 0, 0.05), at(a, low, 0.05), 0.05, METAL, 4);
     }
@@ -181,35 +181,6 @@ function entrance(f: Form, from: number, to: number, r: number): void {
   });
 }
 
-/** The first metres of the mall behind the way in, before the plain walls of the city model's passage; x and z from the tower's axis. */
-function mall(f: Form): void {
-  const high = 4.35;
-  const rows = HOUSE.mall as [(readonly [number, number])[], (readonly [number, number])[]];
-  for (const [side, row] of rows.entries()) for (let i = 0; i < 2; i++) {
-    const [a, b] = [row[i]!, row[i + 1]!];
-    const n = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 2.6));
-    for (let k = 0; k < n; k++) {
-      const at = (t: number, y: number): V => [a[0] + ((b[0] - a[0]) * t) / n, y, a[1] + ((b[1] - a[1]) * t) / n];
-      f.quad(at(k, 0), at(k + 1, 0), at(k + 1, 0.3), at(k, 0.3), DARK);
-      f.quad(at(k, 0.3), at(k + 1, 0.3), at(k + 1, 3.1), at(k, 3.1), paint('scenes', '#efe2c8'), 0.5, quarter((k + side + i) % 4));
-      f.quad(at(k, 3.1), at(k + 1, 3.1), at(k + 1, high), at(k, high), paint('plain', '#d9d2c4'));
-      f.rod(at(k, 0), at(k, high), 0.09, METAL, 6);
-    }
-  }
-  // ceiling with a band of light along its middle
-  const [north, south] = rows;
-  for (let i = 0; i < 2; i++) {
-    const p = (row: typeof north | typeof south, e: number, share: number): V => {
-      const [a, b] = [north[i + e]!, south[i + e]!];
-      const s = row === north ? share : 1 - share;
-      return [a[0] + (b[0] - a[0]) * s, high, a[1] + (b[1] - a[1]) * s];
-    };
-    f.quad(p(north, 0, 0), p(north, 1, 0), p(north, 1, 0.46), p(north, 0, 0.46), paint('plain', '#e6e0d4'));
-    f.quad(p(south, 0, 0), p(south, 1, 0), p(south, 1, 0.46), p(south, 0, 0.46), paint('plain', '#e6e0d4'));
-    f.quad(p(north, 0, 0.46), p(north, 1, 0.46), p(south, 1, 0.46), p(south, 0, 0.46), paint('plain', '#fff1d2'), 0.9);
-  }
-}
-
 export function buildArcade(f: Form): BoxCollision[] {
   const solids: BoxCollision[] = [];
   const { ground, tower: [cx, cz], entrance: e } = HOUSE;
@@ -227,7 +198,6 @@ export function buildArcade(f: Form): BoxCollision[] {
   const angle = (p: readonly [number, number]): number => Math.atan2(p[0] - cx, p[1] - cz);
   f.at(cx, ground, cz, 0, () => {
     tower(f);
-    mall(f);
     // round the back of the notch, away from the street
     const [a, b] = [angle(e.from), angle(e.to)];
     const [lo, hi] = [Math.min(a, b), Math.max(a, b)];
