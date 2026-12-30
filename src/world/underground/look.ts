@@ -413,6 +413,9 @@ function paint(): HTMLCanvasElement {
     const [x, y, w, h] = glyphAt(g);
     p.font = '700 44px "Arial Narrow", Arial, sans-serif';
     p.save();
+    p.beginPath(); // the dots of Ä, Ö and Ü would stand on the word above
+    p.rect(x, y, w, h);
+    p.clip();
     p.translate(x + w / 2, y + h / 2 + 2);
     const wide = p.measureText(g).width;
     if (wide > w - 5) p.scale((w - 5) / wide, 1);

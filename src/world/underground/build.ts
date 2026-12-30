@@ -101,7 +101,8 @@ export function buildStation(st: Station): THREE.BufferGeometry {
   } else if (!f.street) {
     const p = levelAt(st, f.low)?.platforms.find((o) => o.u[0]! < (f.m0 + f.m1) / 2 && (f.m0 + f.m1) / 2 < o.u[1]!);
     if (f.axis === 't' && p) hang(s, f.b + (f.b > f.a ? 0.4 : -0.4), levelAt(st, f.high)?.lid ?? lid, (f.m0 + f.m1) / 2, 'u', p.names.map((n) => `Gleis ${n}`));
-  } else if (f.axis === 't') hang(s, f.a + (f.b > f.a ? -0.5 : 0.5), levelAt(st, f.low)?.lid ?? lid, (f.m0 + f.m1) / 2, 'u', ['Ausgang']);
+  } else if (!st.levels.length) continue; // before a shutter nothing points anywhere
+  else if (f.axis === 't') hang(s, f.a + (f.b > f.a ? -0.5 : 0.5), levelAt(st, f.low)?.lid ?? lid, (f.m0 + f.m1) / 2, 'u', ['Ausgang']);
   else if (!f.trains || !isOn('mainStation')) hang(s, (f.m0 + f.m1) / 2, lid, f.a + (f.b > f.a ? -0.5 : 0.5), 't', [f.trains ? 'Zu den Zügen' : 'Ausgang']);
   // lifts: what stands in the street, open where the doors are, and the frames of all doors
   for (const { t, u, top, doors, street } of st.lifts) {
