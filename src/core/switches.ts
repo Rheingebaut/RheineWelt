@@ -352,6 +352,8 @@ const DEFAULTS = {
   knownPaving: false,
   /** Paving and ground stand firm up to a railing beside water, on a wall, instead of sagging with the 2 m grid of the survey (src/world/railed-edge.ts). Needs `realPavements` and `oneRailing`. */
   railedEdges: false,
+  /** Cycle paths in pavements as a band of dull red stones or asphalt, and the line of cycle lanes on the carriageway, where the map has them (src/world/cycle-paths/). Needs `realPavements`. */
+  cyclePaths: false,
   /** The ground of streets laid even: small bumps of the survey go, pavements fall evenly to the kerb (src/world/levels.ts). Moves the solid ground too. */
   levelStreets: PLAYER,
   /** A paved drive from every garage and carport to the road (src/world/drives/); needs streetKit for what is kept off it. */
