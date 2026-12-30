@@ -29,6 +29,15 @@ Code: `src/world/tram-wires/`. Tests: `tests/unit/tram-wires.test.ts` (the last 
 
 The U cars run in the open and in the tubes, whose lids lie below the wire. Their collector is a shape of its own (`collectorArms` in `src/traffic/stock/lightrail.ts`), and `reachAt` in `stock/parts.ts` says how high it is: at the wire in the open, 4.35 m from 12 m before a tunnel on, with 24 m to come up again. The trams never go below the ground, so theirs stay part of the body.
 
+## Sparks in the rain (switch `tramSparks`)
+
+`src/traffic/rails/sparks/`: `rules.ts` is the chance and the course of one spark, `index.ts` its picture. Tests: `tests/unit/tram-sparks.test.ts`.
+
+- **When:** only while rain falls (`wxAir.x`), not on a road that is still wet. In full rain one in 50 s on the way, more in a curve, about one in 3 s while a tram gathers speed, and often while the collector passes a place where another track joins or crosses. None below the ground, none with the collector down, none beyond 260 m.
+- **What:** 0.07 to 0.17 s: bright at once, a dip, a second weaker strike. A glowing point, a wide weak glow that falls on roof and wire, a pool of light on the road and, in the wet, a streak towards the eye where a mirror would show the spark. By day the pool is left out.
+- **No light of three.js,** and not the shared light of `src/world/night/fire-light.ts` either: that one has a single owner at a time (a camp fire, a burning roof) and is warm.
+- **For a picture:** `__game.traffic().spark(0.13, 0.03)` puts one at the collector nearest to the eye and holds it 0.03 s after it began.
+
 ## Cost
 
 Masts are copies in the lists of the street kit: its material, its near and far level, its shadow. The wires of a tile are one mesh and one draw call. The strips turn to the camera and keep half a pixel of width in the shader (`stripMaterial` in `src/world/power.ts`); beyond 260 m it folds them up. Nothing runs per picture in script.
