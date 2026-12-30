@@ -1,22 +1,31 @@
-// The avenue itself (switch `koenigsallee`, docs/dev/koenigsallee.md): where the moat ends, where its banks have their crest,
-// what stands across it and what is paved. Numbers in the region's content/koenigsallee/. Pure, no three.js; the picture
-// worker reads it too.
-import street from '@region/content/koenigsallee/street.json';
+// A street with a canal down its middle (switch `canalStreet`, docs/dev/canal-street.md): where the water ends, where its banks
+// have their crest, what stands across it and what is paved. It runs from north to south, so a place along it is a z.
+// Numbers in the region's content/canal-street/. Pure, no three.js; the picture worker reads it too.
+import street from '@region/content/canal-street/street.json';
 
 export type XZ = readonly [number, number];
 export type Side = 'east' | 'west';
 export const STREET = street as unknown as {
+  /** Tiles of the canal. */
+  tiles: string[];
+  /** Height of the street where the ground is not known yet. */
+  ground: number;
+  /** Ends of the pieces the banks are built in. */
+  stretches: number[];
+  /** Where the railing by rule gives way to ours. */
+  railing: XZ;
   east: XZ[]; west: XZ[]; south: XZ[]; plaza: XZ[];
+  /** A place whose water has the height of the southern end. */
+  southWater: XZ;
   crest: Record<Side, number>;
-  trees: { reach: number; z: XZ; crown: number };
+  trees: { reach: number; z: XZ; species: string; tall: number; crown: number; r: XZ; bank: number };
   breaks: Record<Side, XZ[]>;
   gone: number[][];
-  foot: { a: XZ; b: XZ; half: number; deck: number; water: number; over: number };
-  road: { a: XZ; b: XZ; north: number; south: number; seam: number; deck: number; water: number; arch: number; columns: number };
+  foot: { a: XZ; b: XZ; half: number; deck: number; water: number; over: number; pier: number; abutment: number };
+  road: { a: XZ; b: XZ; north: number; south: number; seam: number; deck: number; water: number; arch: number; columns: number; northEdge: XZ };
+  /** `wide`: metres from the crest to the far kerb of the parked cars; `round`: the bank goes round the water from there; `off`: roads across. */
+  paving: { z: XZ; wide: Record<Side, number>; bridge: number; round: { from: number; crest: number }; square: number; north: number; off: XZ[]; extra: XZ[][] };
 };
-
-/** Tiles of the avenue's moat. */
-export const TILES: readonly string[] = ['-13_-17', '-13_-16'];
 
 /** The water's edge of a side at `z`; past its ends as at the end. */
 export function edge(side: Side, z: number): number {
@@ -54,29 +63,30 @@ export function insidePlaza(x: number, z: number): boolean {
   return is;
 }
 
-/** Metres from the crest to the far kerb of the parked cars. */
-const WIDE: Record<Side, number> = { east: 15.5, west: 12.5 };
+const PAVING = STREET.paving;
+const WIDE = PAVING.wide;
 /** Is the ground paved there, if the picture from the air has it as grown? */
 export function paved(x: number, z: number): boolean {
-  if (z < -8229 || z > -7616) return false;
-  if (z > -7634) return insidePlaza(x, z);
+  if (onFootbridge(x, z)) return true; // or the grass of the bank grows through its ends
+  if (z < PAVING.z[0] || z > PAVING.z[1]) return false;
+  if (z > PAVING.square) return insidePlaza(x, z);
   const [e, w] = [x - crest('east', z), crest('west', z) - x];
   // at the southern end the bank goes round the water
-  if (z > -7646) return e > 4 && e < WIDE.east;
+  if (z > PAVING.round.from) return e > PAVING.round.crest && e < WIDE.east;
   return (e > 0 && e < WIDE.east) || (w > 0 && w < WIDE.west);
 }
 
 /** The promenade on the street's own meshes, which lie over the ground plan: four-sided pieces, their first side along the crest. */
 export function promenade(): XZ[][] {
-  // the pavement before the square at the southern end
-  const out: XZ[][] = [[[-6131, -7623], [-6107, -7622], [-6107, -7614.6], [-6131, -7615.7]]];
+  const out: XZ[][] = [...PAVING.extra];
+  const { north, square, round, off, bridge } = PAVING;
   for (const side of ['east', 'west'] as const) {
     const s = side === 'east' ? 1 : -1;
-    const heights = [-8226, ...STREET[side].map((p) => p[1]).filter((z) => z > -8226 && z < -7646), ...STREET.breaks[side].flat().filter((z) => z > -8226), -7634].sort((a, b) => a - b);
+    const heights = [north, ...STREET[side].map((p) => p[1]).filter((z) => z > north && z < round.from), ...STREET.breaks[side].flat().filter((z) => z > north), square].sort((a, b) => a - b);
     for (let i = 0; i + 1 < heights.length; i++) {
       const [a, b] = [heights[i]!, heights[i + 1]!];
       const mid = (a + b) / 2;
-      if (b - a < 0.5 || Math.abs(mid - ROAD.middle[1]) < 19 || (mid > -8134 && mid < -8109)) continue;
+      if (b - a < 0.5 || Math.abs(mid - ROAD.middle[1]) < bridge || off.some(([from, to]) => mid > from && mid < to)) continue;
       const at = (z: number, d: number): XZ => [crest(side, z) + s * d, z];
       out.push([at(a, -0.2), at(b, -0.2), at(b, WIDE[side]), at(a, WIDE[side])]);
     }
@@ -84,8 +94,8 @@ export function promenade(): XZ[][] {
   return out;
 }
 
-/** Does it belong to the avenue between its house fronts? */
-export function inAvenue(x: number, z: number): boolean {
+/** Does it lie in the street between its house fronts? */
+export function inStreet(x: number, z: number): boolean {
   const { reach, z: [z0, z1] } = STREET.trees;
   return z > z0 && z < z1 && x > edge('west', z) - reach && x < edge('east', z) + reach;
 }
@@ -116,6 +126,12 @@ export class Line {
 export const FOOT = new Line(STREET.foot.a, STREET.foot.b);
 export const ROAD = new Line(STREET.road.a, STREET.road.b);
 
+function onFootbridge(x: number, z: number): boolean {
+  const [m, [ux, uz], { over, half }] = [FOOT.middle, FOOT.u, STREET.foot];
+  const [dx, dz] = [x - m[0], z - m[1]];
+  return Math.abs(dx * ux + dz * uz) < FOOT.long / 2 + over && Math.abs(dz * ux - dx * uz) < half;
+}
+
 /** Floors of ours: the footbridge, and the southern pavement of the road bridge that the map does not have. */
 export function slabs(): { ring: XZ[]; y: number }[] {
   const { foot, road } = STREET;
@@ -130,8 +146,6 @@ export function clear(): XZ[][] {
   return [
     FOOT.ring(-FOOT.long / 2 - 4.5, FOOT.long / 2 + 8, -foot.half - 0.2, foot.half + 0.2),
     ROAD.ring(-ROAD.long / 2 - 1, ROAD.long / 2 + 1, road.seam, road.south + 0.3),
-    // plain lining of the way through the arcades, as far as arcades.ts lines it
-    [[-5997, -8249], [-5973, -8242], [-5973, -8231], [-5997, -8240.5]],
   ];
 }
 /** Kinds of the bridge files that are not drawn under the road bridge: its plain concrete and its thin railing. */

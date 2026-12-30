@@ -11,7 +11,7 @@ Part of the game: switch `boulevard`, [docs/dev/boulevard.md](../../../docs/dev/
 
 - **Left out on Theodor-Körner-Straße:** the mapped wall (way 915419852) belongs to a stair to the underground station that the game does not have. The porch at the entrance of the hotel on the south side is left out too: the hotel's house of today opened in 2008.
 
-- **Moat, bridges, promenade, arcades:** switch `koenigsallee`, [docs/dev/koenigsallee.md](../../../docs/dev/koenigsallee.md). Water's edge and bridges from the map, heights and house walls from the city model, paving and widths from the state's aerial photo. The southern pavement of the bridge at Benrather Straße is missing in the map's bridge and was added after the aerial photo.
+- **Moat, bridges, promenade, arcades:** switches `canalStreet` and `arcadeHouse`, [canal-street.md](../../../docs/dev/canal-street.md), [arcade-house.md](../../../docs/dev/arcade-house.md). Water's edge and bridges from the map, heights and house walls from the city model, paving and widths from the state's aerial photo. The southern pavement of the bridge at Benrather Straße is missing in the map's bridge and was added after the aerial photo.
 
 ## Invented
 

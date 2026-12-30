@@ -1,6 +1,6 @@
 // The pavement before rows of shops in a ground plan that was worked out before there were shops: the picture from the air
 // saw shade and crowns there and took them for a lawn. Runs in the picture worker (tiles/worker.ts). Pure.
-import { borders, GROWN, PAVED, type Layers } from '../koenigsallee/ground';
+import { borders, GROWN, PAVED, type Layers } from '../laid-ground';
 import { beforeShops, type TownMap } from '../town';
 import { ROWS } from './plan';
 
