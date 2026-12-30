@@ -77,11 +77,11 @@ import { Weeds } from '../motorway/weeds';
 import { LEFT_BEHIND, resting, until } from '../give-up';
 import type { Cancel } from '../files';
 import { Uploads } from '../uploads';
-import { atOnce, breathe, breathe as pause, hurry, nextPicture, picture, setStreaming, SOON, sliceBefore, tidy, tidyMore, type Steps } from './pace';
+import { atOnce, breathe, breathe as pause, hurry, nextPicture, picture, setStreaming, SOON, sliceBefore, tidy, tidyLater, tidyMore, type Steps } from './pace';
 import { inStrips, writeStrips } from './strips';
 import { Waiting } from './queue';
 import { wayAhead, type Way } from './way';
-import { lookAhead, REACH, REACHES, atStart, flightOf, footing, gap, givenUp, needed, passed, underFoot, retryAfter, toDrop, toLay, toLoad, floorStays, speedTowards, untilGap, urgency, COURSE, type Anchor, type Flight, type Reach, nextToLay } from './rules';
+import { lookAhead, REACH, REACHES, atStart, flightOf, footing, gap, givenUp, jumped, LEFT, needed, notLeft, passed, underFoot, retryAfter, toDrop, toLay, toLoad, floorStays, speedTowards, untilGap, urgency, COURSE, type Anchor, type Flight, type Reach, nextToLay } from './rules';
 import { Fields } from '../fields';
 import { fieldsShown } from '../fields/tiles';
 import { solidPieces } from './solids';
@@ -362,6 +362,8 @@ export class TileStream {
   /** The light tile that gets its details, and what decides whether that goes on. */
   private raising: Tile | null = null;
   private raisingStop: AbortController | null = null;
+  /** Little is left to do of it. */
+  private raisingNearly = false;
   /** Whose ground is laid ahead right now. */
   private laying: Tile | null = null;
   /** When a tile was given up last, by what was done with it. */
@@ -372,6 +374,14 @@ export class TileStream {
   private going: Tile | null = null;
   private running = false;
   private lastLook = 0;
+  /** Where he was in the last picture. */
+  private was: { x: number; z: number } | null = null;
+  /** He has jumped, and the tile under him does not stand yet: until then there is nothing but that tile. */
+  private arriving = false;
+  /** All that the tile being built still waits for is the plan of its street kit: the main thread is free for others. */
+  private forKit = false;
+  /** Tiles of the place he jumped away from: out of the picture already, taken apart when the new place stands. */
+  private remains: Tile[] = [];
   private begun = 0;
   private markBusy = false;
   private eye: Anchor = { x: 0, z: 0, vx: 0, vz: 0 };
@@ -942,11 +952,14 @@ export class TileStream {
     this.eye.x = eye.x;
     this.eye.z = eye.z;
     const now = performance.now();
-    if (now - this.lastLook < 250) return;
+    const at = this.sink.anchors()[0];
+    const jump = isOn('giveUp') && !!at && jumped(this.was, at);
+    this.was = at ? { x: at.x, z: at.z } : null;
+    if (now - this.lastLook < 250 && !jump) return;
     this.lastLook = now;
     this.look(eye, now);
     this.fillColours();
-    if (this.fields && !this.painting) {
+    if (this.fields && !this.painting && !this.arriving && !jump) {
       const old = this.tiles.filter((t) => t.state === 'in' && t.painted !== null && t.painted !== fieldsShown()).sort((a, b) => gap(a, eye.x, eye.z, this.size) - gap(b, eye.x, eye.z, this.size))[0];
       if (old) void this.repaint(old);
     }
@@ -960,8 +973,13 @@ export class TileStream {
     this.way = this.course && v > WAY_FROM ? wayAhead(his, lookAhead(v, this.reach) + this.size, flight === 'ground' ? this.roadNear : undefined) : null;
     // a passenger on a train stands still on his feet and is as fast as the picture he sees
     const carried = his === air && v > COURSE.from && who[0] && Math.hypot(who[0].x - eye.x, who[0].z - eye.z) < BESIDE_HIM && Math.hypot(who[0].vx, who[0].vz) < 1;
-    const anchors: Anchor[] = [...(carried ? [{ ...who[0]!, vx: air.vx, vz: air.vz }, ...who.slice(1)] : who), this.eye].map((a) => (this.way && Math.hypot(a.x - his.x, a.z - his.z) < BESIDE_HIM && Math.hypot(a.vx, a.vz) > WAY_FROM ? { ...a, way: this.way } : a));
+    const all: Anchor[] = [...(carried ? [{ ...who[0]!, vx: air.vx, vz: air.vz }, ...who.slice(1)] : who), this.eye].map((a) => (this.way && Math.hypot(a.x - his.x, a.z - his.z) < BESIDE_HIM && Math.hypot(a.vx, a.vz) > WAY_FROM ? { ...a, way: this.way } : a));
+    this.arriving ||= jump;
+    const anchors = this.counting(all, LEFT.load);
+    const staying = this.counting(all, LEFT.drop);
     this.anchorsNow = anchors;
+    if (jump) this.leaveBehind(all, staying);
+    this.takeBack();
     const up = flight === 'ground' ? [] : footing(this.tiles, air, this.size).filter((t) => t.retryAt <= now);
     const afoot = flight === 'low' ? up.find((t) => !t.solid && t.state === 'out') : undefined;
     if (afoot && !this.footed) void this.foot(afoot);
@@ -977,68 +995,121 @@ export class TileStream {
     const looking = flight === 'high' ? bound.filter((a) => Math.hypot(a.x - air.x, a.z - air.z) > WITH_HIM) : bound;
     const first = [...this.held].map((id) => this.byId.get(id)!).filter((t) => t.state === 'out');
     const load = [...new Set([...first, ...toLoad(this.tiles, looking, loaded, this.reach, this.size, this.takes)])].filter((t) => t.retryAt <= now);
+    // after a jump the tile he stands on comes first, and alone
+    const home = this.at(all[0]!.x, all[0]!.z);
+    this.arriving &&= flight === 'ground' && !!home && ((home === this.coming && !this.forKit) || home.state === 'going' || load.includes(home));
+    const { arriving } = this;
+    if (arriving && load.includes(home!)) load.unshift(...load.splice(load.indexOf(home!), 1));
+    tidyLater(arriving && home!.state !== 'going');
     this.missing = load.length + (this.coming ? 1 : 0);
     const wanted = new Set(load.map((t) => t.id));
     for (const id of this.askedAt.keys()) if (!wanted.has(id)) this.askedAt.delete(id);
     for (const id of wanted) if (!this.askedAt.has(id)) this.askedAt.set(id, now);
     this.see(anchors, load);
-    if (isOn('giveUp')) this.giveUp([...load, ...up], anchors, now);
+    if (isOn('giveUp')) this.giveUp([...load, ...up], staying, now);
     const raise = this.toRaise(now);
     if (!this.coming && !this.raising && !afoot && !this.footed) {
       // in the air the solids below go first
       if (raise && !loadsFirst(load, this.seen, this.held, this.size)) void this.raise(raise);
-      else if (load[0]) void this.load(load[0]);
+      else if (load[0] && (!arriving || load[0] === home)) void this.load(load[0]);
     }
     const pressing = !!load[0] && needed(load[0], anchors, this.size);
-    // just after a quick start, while nobody is under way yet, the surroundings come in with most of each picture
-    const settling = isOn('quickStart') && !!load[0] && now - this.begun < SETTLING && anchors.every((a) => Math.hypot(a.vx, a.vz) < 3);
+    // just after a quick start or a jump, while nobody is under way yet, the surroundings come in with most of each picture
+    const settling = ((isOn('quickStart') && !!load[0] && now - this.begun < SETTLING) || arriving) && anchors.every((a) => Math.hypot(a.vx, a.vz) < 3);
     // houses that are missing are worth less of a picture than ground that is missing
     const driving = flight === 'ground' ? looking : []; // from above the far view fills a gap
     const whole = untilGap(this.tiles, driving, (t) => t.state === 'in' || t.retryAt > now, this.size);
     const ground = pressing ? 0 : untilGap(this.tiles, driving, (t) => t.state === 'in' || !!t.floor || t.retryAt > now, this.size);
     hurry(true, settling ? SETTLE : Math.max(sliceBefore(whole, SOON), sliceBefore(ground)));
     // the ground in the order he gets there, also of a square he leaves before all of it could stand
-    if (isOn('groundFirst') && this.running && !afoot && !this.footed) this.layAhead(first.length || !this.course ? load : toLay(load, looking, this.reach, this.size), looking);
-    const next = load.filter((t) => t !== this.coming).slice(0, 1); // the one after it is on its way meanwhile
-    const read = new Set([this.coming, this.raising, ...load.slice(0, NEXT)].flatMap((t) => (t ? [t.id] : [])));
+    if (isOn('groundFirst') && this.running && !afoot && !this.footed && !arriving) this.layAhead(first.length || !this.course ? load : toLay(load, looking, this.reach, this.size), looking);
+    const next = arriving ? [] : load.filter((t) => t !== this.coming).slice(0, 1); // the one after it is on its way meanwhile
+    const read = new Set([this.coming, this.raising, ...(arriving ? [] : load.slice(0, NEXT))].flatMap((t) => (t ? [t.id] : [])));
     this.houses?.keepAhead(read);
     this.bridges?.keepAhead(read);
     for (const t of next) this.ahead(t);
-    const away = quiet && !rolls ? [] : toDrop(this.tiles, anchors, new Set(this.tiles.filter((t) => t.state === 'in' && t !== this.raising && !this.held.has(t.id)).map((t) => t.id)), this.reach, this.size);
-    this.leaving = away.length + (this.going ? 1 : 0);
-    tidyMore(this.going && this.wanted(this.going) ? HE_IS_BACK : Math.min(4, this.leaving));
-    if (!this.going && (!quiet || rolls)) {
+    const away = quiet && !rolls ? [] : toDrop(this.tiles, staying, new Set(this.tiles.filter((t) => t.state === 'in' && t !== this.raising && !this.held.has(t.id) && !this.bears(t, all)).map((t) => t.id)), this.reach, this.size);
+    this.leaving = away.length + this.remains.length + (this.going ? 1 : 0);
+    tidyMore((this.going && this.wanted(this.going)) || (arriving && home!.state === 'going') ? HE_IS_BACK : Math.min(4, this.leaving));
+    if (!this.going && !arriving && (!quiet || rolls)) {
       const drop = away[0];
-      if (drop) void this.drop(drop);
+      const left = this.remains.shift();
+      if (left) void this.takeApart(left);
+      else if (drop) void this.drop(drop);
       // solids made in a hurry for somebody who has left again
-      else for (const t of this.tiles) if (t.state === 'out' && t.solid && !this.held.has(t.id) && !this.awaited(t.id) && anchors.every((a) => gap(t, a.x, a.z, this.size) > this.reach.drop)) void this.dissolve(t);
+      else for (const t of this.tiles) if (t.state === 'out' && t.solid && !this.held.has(t.id) && !this.awaited(t.id) && all.every((a) => gap(t, a.x, a.z, this.size) > this.reach.drop)) void this.dissolve(t);
     }
     // a ring of tiles ahead of the loading (at speed what lies on the way) is read and planned; what lies far behind is forgotten
     const { load: near, drop } = this.reach;
     const beside = new Set([...this.held].flatMap((id) => neighbourhood(this.tiles, this.byId.get(id)!, this.size).map((t) => t.id)));
     const ring = [...new Set([...this.held, ...toLoad(this.tiles, looking, NOTHING, { load: this.way ? near : near + this.size, drop }, this.size).map((t) => t.id), ...beside])];
     // a square on its way asks its neighbours for their heights to the end, also when he has jumped away meanwhile
-    const busy = new Set([this.coming, this.raising, this.footed, this.laying].flatMap((t) => (t ? neighbourhood(this.tiles, t, this.size).map((o) => o.id) : [])));
+    const busy = new Set([this.coming, this.raising, this.footed, this.laying].flatMap((t) => (t && !t.stop?.signal.aborted ? neighbourhood(this.tiles, t, this.size).map((o) => o.id) : [])));
     const within = (more: number) => (id: string): boolean => {
       const t = this.byId.get(id)!;
-      return t.state !== 'out' || t.solid || reading.has(id) || busy.has(id) || this.awaited(id) || anchors.some((a) => gap(t, a.x, a.z, this.size) < drop + more);
+      return t.state !== 'out' || t.solid || reading.has(id) || busy.has(id) || this.awaited(id) || all.some((a) => gap(t, a.x, a.z, this.size) < drop + more);
     };
     // what is built next needs its neighbours too: at speed the ring is a strip, and they may lie beside it
-    const soon = load.slice(0, 3);
-    const reading = new Set([...soon.flatMap((t) => [t, ...neighbourhood(this.tiles, t, this.size)]).map((t) => t.id), ...ring]);
+    const soon = arriving ? [home!] : load.slice(0, 3);
+    const reading = new Set([...soon.flatMap((t) => [t, ...neighbourhood(this.tiles, t, this.size)]).map((t) => t.id), ...(arriving ? [] : ring)]);
     if (isOn('giveUp')) {
-      const left = (id: string): boolean => !reading.has(id) && !busy.has(id) && !this.awaited(id) && !this.isAgain(`read ${id}`, now) && passed(this.byId.get(id)!, anchors, { load: drop, drop: drop + 2 * this.size }, this.size);
+      const left = (id: string): boolean => !reading.has(id) && !busy.has(id) && !this.awaited(id) && (arriving || !this.isAgain(`read ${id}`, now)) && passed(this.byId.get(id)!, anchors, { load: drop, drop: drop + 2 * this.size }, this.size);
       this.dressing?.leave(left);
       this.near.giveUp((id) => left(id) && !!this.leftAt.set(`read ${id}`, now));
     }
     for (const id of reading) void this.near.load(id);
     // at speed tiles come in light, and most of them are never raised: their street kit is planned once he is slow again
-    this.dressing?.want(this.seen.fast && isOn('lightTiles') ? [...this.held] : [...new Set([...soon.map((t) => t.id), ...ring])]);
+    this.dressing?.want(this.seen.fast && isOn('lightTiles') ? [...this.held] : [...new Set([...soon.map((t) => t.id), ...(arriving ? [] : ring)])]);
     if (!quiet || rolls) {
       this.near.keep(within(this.size));
       this.dressing?.keep(within(2 * this.size));
     }
-    if (!settled && !this.markBusy && now - this.begun > 800) void this.landmarkLevels(anchors);
+    if (!settled && !arriving && !this.markBusy && now - this.begun > 800) void this.landmarkLevels(anchors);
+  }
+
+  /** Those whose surroundings count: he, the camera, and what he left standing while he is near it; right after a jump not even that. */
+  private counting(all: readonly Anchor[], metres: number): readonly Anchor[] {
+    if (!isOn('giveUp')) return all;
+    const [him, eye] = [all[0]!, all[all.length - 1]!];
+    return [him, ...notLeft(him, all.slice(1, -1), this.arriving ? this.size : metres), eye];
+  }
+
+  /** Does something he left stand on this tile? Then it stays as it is, or its walls would be made anew at once. */
+  private bears(t: Tile, all: readonly Anchor[]): boolean {
+    return all.slice(1, -1).some((a) => gap(t, a.x, a.z, this.size) < MARGIN);
+  }
+
+  /** He has jumped: the tiles of the old place leave the picture at once; taking them apart waits. */
+  private leaveBehind(all: readonly Anchor[], staying: readonly Anchor[]): void {
+    const { raising } = this;
+    if (raising && this.nobodyAt(raising, staying)) this.raisingStop?.abort(LEFT_BEHIND);
+    const old = this.tiles.filter((t) => t.state === 'in' && t !== this.going && t !== raising && !this.held.has(t.id) && !this.awaited(t.id) && !this.bears(t, all) && this.nobodyAt(t, staying));
+    if (!old.length) return;
+    for (const t of old) {
+      t.state = 'going';
+      this.shown.delete(t.id);
+      t.root!.visible = false;
+    }
+    this.remains.push(...old);
+    this.changed();
+  }
+
+  private nobodyAt(t: Tile, anchors: readonly Anchor[]): boolean {
+    return toDrop([t], anchors, new Set([t.id]), this.reach, this.size).length > 0;
+  }
+
+  /** He came back before they were taken apart: they are shown again as they were. */
+  private takeBack(): void {
+    const who = this.counting([...this.sink.anchors(), this.eye], LEFT.drop);
+    const back = this.remains.filter((t) => this.held.has(t.id) || !this.nobodyAt(t, who));
+    if (!back.length) return;
+    this.remains = this.remains.filter((t) => !back.includes(t));
+    for (const t of back) {
+      t.state = 'in';
+      this.shown.add(t.id);
+      t.root!.visible = true;
+    }
+    this.changed();
   }
 
   private isAgain(what: string, now: number): boolean {
@@ -1050,7 +1121,7 @@ export class TileStream {
     for (const [what, at] of this.leftAt) if (now - at > AGAIN) this.leftAt.delete(what);
     for (const t of new Set([this.coming, this.laying, this.footed])) {
       if (!t?.stop || t.stop.signal.aborted || this.held.has(t.id) || this.awaited(t.id)) continue;
-      if (!givenUp(t, waiting.filter((o) => o !== t), anchors, this.reach, { nearly: t.nearly, again: this.isAgain(t.id, now), high: this.flight === 'high' }, this.size)) continue;
+      if (!givenUp(t, waiting.filter((o) => o !== t), anchors, this.reach, { nearly: t.nearly, again: this.isAgain(t.id, now), high: this.flight === 'high', jumped: this.arriving }, this.size)) continue;
       this.leftAt.set(t.id, now);
       t.stop.abort(LEFT_BEHIND);
     }
@@ -1070,7 +1141,7 @@ export class TileStream {
     const speed = Math.max(Math.hypot(him.vx, him.vz), Math.hypot(air.vx, air.vz));
     this.seen = { near: seen.near, fast: isFast(speed, seen.fast), who: [him, { x: this.eye.x, z: this.eye.z, vx: air.vx, vz: air.vz }] };
     // details are built only as long as he is slow and near
-    if (this.raising && givesUp(this.raising, load, this.seen, this.held, this.size)) this.raisingStop?.abort(LEFT_BEHIND);
+    if (this.raising && !this.raisingNearly && givesUp(this.raising, load, this.seen, this.held, this.size)) this.raisingStop?.abort(LEFT_BEHIND);
   }
 
   /** Light tiles that may be raised. */
@@ -1163,8 +1234,12 @@ export class TileStream {
       await this.makeSolid(t, signal);
       this.sink.refreshQueries();
     } catch (e) {
-      if (signal.aborted) await this.clear(t);
-      else this.missed(t, 'has no solids', e);
+      if (signal.aborted) {
+        this.footed = null; // the next one need not wait until this one is taken apart
+        this.lastLook = 0;
+        return this.clear(t);
+      }
+      this.missed(t, 'has no solids', e);
     }
     this.footed = null;
     this.lastLook = Math.min(this.lastLook, performance.now() - 250); // the next one at once
@@ -1601,7 +1676,9 @@ export class TileStream {
       host.stats.buildingTriangles += b.triangles;
     }
     await breathe();
-    if ((await planned) && houses) await this.cutCarports(t, houses, signal);
+    this.forKit = true;
+    const kit = await Promise.resolve(planned).finally(() => (this.forKit = false));
+    if (kit && houses) await this.cutCarports(t, houses, signal);
     step('houses');
     void this.uploads?.send([root]);
     const yards = this.yardsOf(light ? null : t);
@@ -1710,9 +1787,10 @@ export class TileStream {
     if (this.times.push(times) > 100) this.times.shift();
     const stop = (this.raisingStop = new AbortController());
     const { signal } = stop;
+    this.raisingNearly = false;
     const step = (name: string): void => {
       times.steps.push([name, performance.now()]);
-      if (name === 'kit drawn') this.raisingStop = null; // from there on the rest is quickly done
+      if (name === 'kit drawn') this.raisingNearly = true; // from there on the rest is quickly done, and only a jump ends it
       signal.throwIfAborted();
     };
     const full = this.partOf(t.root!, 'full');
@@ -1747,8 +1825,9 @@ export class TileStream {
       step('fences');
       if (await planned) await this.dressing!.bring(t.id, this.lift);
       step('kit drawn');
-      await this.warm(full, this.dressing?.group);
+      await until(this.warm(full, this.dressing?.group), signal);
       step('sent');
+      this.raisingStop = null;
       // nobody runs into what he does not see yet: the posts are made solid last
       if (await planned) await this.dress(t).catch((e: unknown) => console.warn(`world: no street kit in ${t.id}`, e));
       await nextPicture();
@@ -1982,7 +2061,7 @@ export class TileStream {
 
   // ── one tile out ───────────────────────────────────────────────────────────────────
   private wanted(t: Tile): boolean {
-    return this.quiet || this.held.has(t.id) || toDrop([t], [...this.sink.anchors(), this.eye], new Set([t.id]), this.reach, this.size).length === 0;
+    return this.quiet || this.held.has(t.id) || !this.nobodyAt(t, this.counting([...this.sink.anchors(), this.eye], LEFT.drop));
   }
 
   private async drop(t: Tile): Promise<void> {
@@ -2002,6 +2081,12 @@ export class TileStream {
     this.shown.delete(t.id);
     t.root!.visible = false;
     this.changed();
+    await this.takeApart(t);
+  }
+
+  /** What is out of the picture already. */
+  private async takeApart(t: Tile): Promise<void> {
+    this.going = t;
     this.riverGround?.gone(t.id);
     await this.free(t);
     await this.dissolve(t);
