@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { RingIndex } from '../lines';
 import { LAYER_DETAIL } from '../look';
-import { breathe } from '../tiles/pace';
+import { breathe as pause, type Rest } from '../tiles/pace';
 import { areaOf, cutHoles, insideHole, type Cut, type Hole } from './holes';
 import { GARAGES, WINDOW_BACK } from './parts';
 import { dice, linear, looksOf, mix, srgb, type Era, type Facts, type Look, type Rgb } from './rules';
@@ -148,7 +148,7 @@ function storeysOf(seats: readonly Seat[]): { first: number; high: number; w: nu
 }
 
 /** `asBaked`: houses that keep the front they have, because the front is built by hand somewhere else. */
-export async function deepenFronts(chunks: readonly ChunkLike[], buildings: readonly Building[], kit: Kit, asBaked: (b: Building) => boolean = () => false, families = false): Promise<void> {
+export async function deepenFronts(chunks: readonly ChunkLike[], buildings: readonly Building[], kit: Kit, asBaked: (b: Building) => boolean = () => false, families = false, breathe: Rest = pause): Promise<void> {
   const index = new RingIndex(buildings.map((b) => b.ring));
   const homes = new Map<string, Home>();
   const kept: boolean[] = [];

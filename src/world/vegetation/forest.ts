@@ -137,6 +137,7 @@ export class Forest extends THREE.Group {
   /** Fill the lists anew with the next picture (a setting changed). */
   refresh(): void {
     this.last.set(1e9, 0, 0);
+    for (const k of this.kinds) k.levels[0]?.meshes.forEach(trim);
   }
 
   /** Trees that lose their leaves within `r` metres of a point, and how wide their crowns are, metres. */
@@ -247,7 +248,7 @@ export class Forest extends THREE.Group {
     this.cells = this.plant(plants, (i) => i);
 
     const quad = new THREE.PlaneGeometry(1, 1, 1, 2).translate(0, 0.5, 0);
-    this.far = new THREE.InstancedMesh(quad, farMaterial(atlas), 0);
+    this.far = new THREE.InstancedMesh(quad, farMaterial(atlas, false, varied() || modelled()), 0);
     this.far.name = 'far cards';
     this.farRoom(ROOM);
     this.far.frustumCulled = false;
@@ -316,6 +317,7 @@ export class Forest extends THREE.Group {
       m.geometry.dispose();
       m.geometry = p.geometry.clone();
       m.material = p.material;
+      trim(m);
     };
     k.levels.forEach((b, level) => b.meshes.forEach((m, i) => (put(m, v.lods[level]![i]!), order(m, level), lists(m, b.matrix, b.tree, b.stem))));
     k.levels.forEach((b) => (b.soft = b.meshes.some(isSoft)));
@@ -370,7 +372,11 @@ export class Forest extends THREE.Group {
     return row < 32 && ((this.evergreen >> row) & 1) === 1;
   }
 
-  /** Moves the bare trees' far cards out of the common list, farthest first. Returns how many are left in it. */
+  /**
+   * Hands the far cards to the blended mesh, farthest first. Bare trees leave the common list. Crowns in leaf are in both: the cut
+   * card is the closed part of the crown with its depth, the blended one lies over it and gives the outline soft edges.
+   * Returns how many are left in the common list.
+   */
   private parted(n: number): number {
     const soft = this.farSoft;
     if (!soft) return n;
@@ -381,14 +387,12 @@ export class Forest extends THREE.Group {
       for (let e = 0; e < size; e++) b[k * size + e] = a[i * size + e]!;
     };
     let gone = 0;
-    if (this.bare)
-      for (let i = n - 1; i >= 0; i--) {
-        if (this.stays(from[0]![i * 4]!)) continue;
-        lists.forEach(([, size], l) => move(from[l]!, to[l]!, i, gone, size));
-        move(this.far.instanceMatrix.array, soft.instanceMatrix.array, i, gone++, 16);
-      }
-    let left = gone ? 0 : n;
-    if (gone)
+    for (let i = n - 1; i >= 0; i--) {
+      lists.forEach(([, size], l) => move(from[l]!, to[l]!, i, gone, size));
+      move(this.far.instanceMatrix.array, soft.instanceMatrix.array, i, gone++, 16);
+    }
+    let left = this.bare && gone ? 0 : n;
+    if (this.bare && gone)
       for (let i = 0; i < n; i++) {
         if (!this.stays(from[0]![i * 4]!)) continue;
         lists.forEach(([, size], l) => move(from[l]!, from[l]!, i, left, size));
@@ -517,6 +521,7 @@ export class Forest extends THREE.Group {
       mesh.frustumCulled = false;
       mesh.visible = false;
       order(mesh, level);
+      trim(mesh);
       mesh.userData.shadow = 'receive';
       this.add(mesh);
       return mesh;
@@ -539,7 +544,8 @@ export class Forest extends THREE.Group {
       mesh.customDepthMaterial = depthMaterial(p.material.userData.foliage ? p.material.map : null, p.material.userData.shadowCut);
       // there for the shadow maps, empty for the picture itself
       mesh.onBeforeShadow = (_r, _o, _c, _s, _g, depth) => {
-        mesh.count = caster.n;
+        // twigs as thin as a match cast no shadow from up there: the branches do
+        mesh.count = (mesh.material as THREE.Material).userData.shadowless ? 0 : caster.n;
         // three.js has just laid the drawn material's picture and cut over the shadow's own; the shelter picture of the rain calls this without a material
         const own = (mesh.material as THREE.Material).userData;
         if (depth && own.shadowMap) Object.assign(depth, { map: own.shadowMap, alphaTest: own.shadowCut });
@@ -748,6 +754,12 @@ const isSoft = (m: THREE.InstancedMesh): boolean => !!(m.material as THREE.Mater
 /** Solid levels from near to far, so that near ones hide the rest; blended ones the other way round. */
 const order = (m: THREE.InstancedMesh, level: number): void => void (m.renderOrder = isSoft(m) ? SOFT_ORDER + 0.1 * (3 - level) : level + 1);
 
+/** A near tree has other parts below high quality than at high quality (model-trees.ts, `medium`). */
+const trim = (m: THREE.InstancedMesh): void => {
+  const parts = m.geometry.userData['parts'] as [number, number][] | undefined;
+  if (parts) m.geometry.setDrawRange(...parts[LEVELS.detail < 1 ? 0 : 1]!);
+};
+
 /** Turns the lists of one level round: they were filled from near to far. */
 function farFirst(b: Batch): void {
   for (const list of [b.matrix, b.tree, b.stem]) {
@@ -798,12 +810,15 @@ function upload(a: THREE.BufferAttribute, n: number): void {
   a.needsUpdate = true;
 }
 
-/** Card turned to the camera about the upright axis; blends the two nearest of the baked views. */
-function farMaterial(atlas: Atlas, soft = false): THREE.MeshLambertMaterial {
-  const m = new THREE.MeshLambertMaterial(soft ? { map: atlas.color, transparent: true, depthWrite: false, forceSinglePass: true, side: THREE.DoubleSide } : { map: atlas.color, alphaTest: 0.38, alphaToCoverage: true, side: THREE.DoubleSide })
+/**
+ * Card turned to the camera about the upright axis; blends the two nearest of the baked views. `core`: only the closed part of the
+ * crown, without small holes and islands; the soft card over it draws the rest.
+ */
+function farMaterial(atlas: Atlas, soft = false, core = false): THREE.MeshLambertMaterial {
+  const m = new THREE.MeshLambertMaterial(soft ? { map: atlas.color, transparent: true, depthWrite: false, forceSinglePass: true, side: THREE.DoubleSide } : { map: atlas.color, alphaTest: core ? 0.8 : 0.38, alphaToCoverage: true, side: THREE.DoubleSide })
   keepCanvasOpaque(m)
   if (soft) [m.blendSrc, m.blendDst] = [THREE.SrcAlphaFactor, THREE.OneMinusSrcAlphaFactor]
-  m.customProgramCacheKey = () => `far-cards${soft ? '-soft' : ''}`
+  m.customProgramCacheKey = () => `far-cards${soft ? '-soft' : core ? '-core' : ''}`
   const normals = (m.userData.normals = { value: atlas.normal })
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, vegetationUniforms, { uNormals: normals, uEvergreen: { value: atlas.evergreen }, uGrid: { value: new THREE.Vector3(atlas.views, atlas.rows, atlas.blocks ?? 1) } })
@@ -828,15 +843,16 @@ function farMaterial(atlas: Atlas, soft = false): THREE.MeshLambertMaterial {
       vFade = aFar.w; vTint = aTint.rgb; vRot = aFar.z;`)
     s.fragmentShader = s.fragmentShader.replace('#include <common>', /* glsl */ `#include <common>
       uniform sampler2D uNormals; uniform vec3 uSunDir; uniform vec3 uSunColor; uniform vec3 uLeafFill; uniform float uWinter; uniform vec3 uYear; varying float vTurns; varying vec2 vLeaf; ${LEAF_YEAR} varying vec4 vUv2; varying float vBlend; varying float vFade; varying vec3 vTint; varying float vRot;`)
-      .replace('#include <alphatest_fragment>', soft ? 'diffuseColor.a = min(diffuseColor.a * min(abs(vFade), 1.0), 1.0); if (diffuseColor.a < 0.012) discard;' : `#include <alphatest_fragment>\n${thinOut('vUv2.xy * vec2(textureSize(map, 0)) / 4.0', 'vTint', 'min(2.0 * abs(vFade), 1.0) * (vTurns > 0.5 && uWinter < 0.5 ? leafHangs(vLeaf.x, uYear) : 1.0)')}`)
+      .replace('#include <alphatest_fragment>', soft ? 'diffuseColor.a = min(diffuseColor.a * min(abs(vFade), 1.0) * (vTurns > 0.5 && uWinter < 0.5 ? uYear.z : 1.0), 1.0); if (diffuseColor.a < 0.012) discard;' : `#include <alphatest_fragment>\n${thinOut('vUv2.xy * vec2(textureSize(map, 0)) / 4.0', 'vTint', 'min(2.0 * abs(vFade), 1.0) * (vTurns > 0.5 && uWinter < 0.5 ? leafHangs(vLeaf.x, uYear) : 1.0)')}`)
       .replace('#include <map_fragment>', /* glsl */ `
       float bl = smoothstep(0.3, 0.7, vBlend);
       vec4 texA = texture2D(map, vUv2.xy), texB = texture2D(map, vUv2.zw);
       vec4 tx = mix(texA, texB, bl); tx.rgb = mix(texA.rgb * texA.a, texB.rgb * texB.a, bl) / max(tx.a, 0.01);
       vec2 tl = vUv2.xy * vec2(textureSize(map, 0)); float lod = max(0.0, 0.5 * log2(max(dot(dFdx(tl), dFdx(tl)), dot(dFdy(tl), dFdy(tl)))));
+      ${core ? 'tx.a = mix(texture2D(map, vUv2.xy, 1.5).a, texture2D(map, vUv2.zw, 1.5).a, bl);' : ''}
       tx.a *= 1.0 + ${soft ? '0.0' : '0.08'} * lod;
       // a bare tree is not green: neither the tint of the leaves nor the light through them is for it
-      float leafy = uWinter < 0.5 ? 1.0 : smoothstep(0.0, 0.02, tx.g - tx.r);
+      float leafy = smoothstep(0.0, 0.02, tx.g - tx.r); // trunk and boughs are in the picture too: no leaf tint and no light through them
       diffuseColor *= vec4(tx.rgb * mix(vec3(0.85), vTint, leafy), tx.a);
       // trunk and boughs stand in the shade of their own leaves; trees this far away throw none
       if (uWinter < 0.5) diffuseColor.rgb *= mix(0.42, 1.0, smoothstep(0.0, 0.02, tx.g - tx.r));

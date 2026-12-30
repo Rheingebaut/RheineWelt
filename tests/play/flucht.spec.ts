@@ -58,7 +58,7 @@ test('the getaway from Meliesallee: in, wait, away, house, scrapyard', async ({ 
 
   await toPlace(page, 'flucht-meliesallee');
   const before = await game(page);
-  expect(before.hint).toContain('Fahrerjob');
+  expect(before.hint).toContain('Fahrjob');
   await press(page, 'interact');
   await picture(page, '1-angebot');
   await accept(page, 0.99); // no patrol comes past, else chance decides how this ends

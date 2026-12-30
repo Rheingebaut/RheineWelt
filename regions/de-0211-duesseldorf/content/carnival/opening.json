@@ -21,7 +21,7 @@
     "pot": "MOSTERT",
     "potSmall": "scharf wie am ersten Tag",
     "front": "3 × HOPPEDITZ HELAU!",
-    "steward": "Ordner: „Mit'm Auto? Hier stehen die Leute wie die Sardinen! Umdrehen, Jung. Zu Fuß is et eh schöner.“",
+    "steward": "Ordner: „Mit'm Auto? Hier stehen die Leute wie die Sardinen! Umdrehen, {Mädche|Jung|Kind}. Zu Fuß is et eh schöner.“",
     "watch": "nach vorn drängeln und dem Hoppeditz zuhören"
   },
   "up": 11.18,

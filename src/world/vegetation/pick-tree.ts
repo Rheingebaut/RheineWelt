@@ -107,9 +107,15 @@ const NARROW = 0.17;
 /**
  * Which shapes suit a place. `houses`: a house front stands within reach of the crown; `street`: so does a carriageway.
  * Between houses, or on the pavement, trees are slim and pruned up, unless the survey measured a broad crown: then it is the
- * straight tree, for nobody lets a leaning or low forked one stand there.
+ * straight tree, for nobody lets a leaning or low forked one stand there. `steep`: the ground falls away at its foot. An old
+ * tree spreads its roots flat over three metres, so it needs level ground; and in a planted row all are of one age, so a stout
+ * one stands there only under a crown as broad as an old tree's.
  */
-export function shapesFor(t: { h: number; r: number }, setting: Setting, houses: boolean, street: boolean): readonly Shape[] {
+export function shapesFor(t: { h: number; r: number }, setting: Setting, houses: boolean, street: boolean, steep = false): readonly Shape[] {
+  const shapes = room(t, setting, houses, street);
+  return steep || (setting === 'avenue' && t.r / t.h < BROAD) ? shapes.filter((s) => s !== 'old') : shapes;
+}
+function room(t: { h: number; r: number }, setting: Setting, houses: boolean, street: boolean): readonly Shape[] {
   if (setting === 'forest' || setting === 'park') return t.r / t.h < NARROW ? ['whole', 'slim'] : ROOMY;
   if (street && (houses || setting === 'street')) return t.r / t.h < BROAD ? ['slim'] : ['whole'];
   if (houses) return t.r / t.h < BROAD ? ['slim', 'whole'] : ['whole', 'twin'];
@@ -133,8 +139,8 @@ export function pickTree(manifest: VegetationManifest, t: RealTree, setting: Set
   near?.add(id, t.x, t.z, v.id);
   const scale = t.h / v.height;
   const spread = Math.min(1.2, Math.max(0.8, t.r / (v.crownRadius * scale)));
-  // lighter and darker, yellower and bluer trees
-  const [light, hue] = varied() ? [0.17, 0.24] : [0.1, 0.12];
+  // lighter and darker trees, and a little yellower and bluer: beside each other they are of one family of greens
+  const [light, hue] = varied() ? [0.15, 0.1] : [0.1, 0.12];
   const k = 1 - light + 2 * light * hash(`${t.id}k`);
   const w = hue * (hash(`${t.id}w`) - 0.5);
   return { species: id, variant, x: t.x, y: t.y, z: t.z, rotation: hash(`${t.id}a`) * 6.283, scale, spread, tint: [k * (1 + w), k, k * (1 - w)] };
