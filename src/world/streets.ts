@@ -54,6 +54,7 @@ import { warmUp } from './night/dark';
 import { nowhere } from './weather/warm';
 import { dressing, dressTracks, Fittings, growOn, sinkGround, TRACK_KINDS, trackGlsl, type Near } from './tracks';
 import { DELIGHT_FN, SURFACE_LOOK, detailTexture, loadStack, type GroundKit, type SurfaceClass } from './surfaces';
+import { knownBanks } from './mend/known-paving';
 
 export interface Look {
   /** Layer of the ground kit that gives the structure; null = plain colour. */
@@ -856,6 +857,7 @@ export class Streets {
     }
     t.signal?.throwIfAborted();
     const pieces = (roads.scene.children as THREE.Mesh[]).flatMap((o) => banks({ geometry: o.geometry, kind: String(o.userData.kind) }, t.laid?.grown));
+    if (real && isOn('knownPaving')) pieces.push(...knownBanks(pieces));
     if (real && t.stops) {
       const stands = standsOf(kerbs, t.stops.areas, t.stops.points, t.stops.buildings);
       await breathe();
