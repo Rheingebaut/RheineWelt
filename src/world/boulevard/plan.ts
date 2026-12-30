@@ -70,7 +70,7 @@ const make = (f: FrontData): Front => ({ ...f, frame: new Frame(f.a, f.b), shopH
 export const FRONTS: readonly Front[] = [...(frontsFile.fronts as unknown as FrontData[]), ...(frontsFile.square as unknown as FrontData[])].map(make);
 export const groundAt = (f: FrontData, t: number, long: number): number => f.ground[0] + ((f.ground[1] - f.ground[0]) * t) / long;
 
-export const STORE = storeFile as unknown as { landmark: string; names: Record<'store' | 'square', { invented: string; name: string }>; gone: { tile: string; walls: string[]; roofs: number[][] }; sill: number; head: number; glass: number; depth: number; fronts: { id: string; a: XZ; b: XZ; bays: Bay[] }[] };
+export const STORE = storeFile as unknown as { landmark: string; squareLandmark: string; names: Record<'store' | 'square', { invented: string; name: string }>; gone: { tile: string; walls: string[]; roofs: number[][] }; sill: number; head: number; glass: number; depth: number; fronts: { id: string; a: XZ; b: XZ; bays: Bay[] }[] };
 export const STORE_FRONTS = STORE.fronts.map((f) => ({ ...f, frame: new Frame(f.a, f.b) }));
 export const storeName = (which: 'store' | 'square'): string => businessName({ type: 'department_store', ...STORE.names[which] });
 
@@ -80,10 +80,17 @@ export const SKIN = 0.32;
 /** Middle of the letters on the store's roof, along its front to the avenue. */
 export const ROOF_NAME = { t: 27.5, y: 74, out: -10.7, h: 1.9, w: 24 };
 
+let modelled = false;
+/** Told before a world is read: does it have a model of its own for the house on the square? Then our fronts there stay away. */
+export function worldHas(landmarks: readonly { name: string }[]): void {
+  modelled = landmarks.some((l) => l.name === STORE.squareLandmark);
+}
+export const stands = (f: Pick<Front, 'side'>): boolean => !(modelled && f.side === 'square');
+
 /** What is not drawn of the walls that are there. */
 export function carves(): Carve[] {
   return [
-    ...FRONTS.map((f) => f.frame.box(`boulevard ${f.id}`, 0.3, f.frame.long - 0.3, -DEEP - 0.1, 0.25, Math.min(...f.ground) - 0.6, Math.min(...f.ground) + f.shopHigh - 0.15)),
+    ...FRONTS.filter(stands).map((f) => f.frame.box(`boulevard ${f.id}`, 0.3, f.frame.long - 0.3, -DEEP - 0.1, 0.25, Math.min(...f.ground) - 0.6, Math.min(...f.ground) + f.shopHigh - 0.15)),
     ...STORE_FRONTS.flatMap((f) => f.bays.map((b) => f.frame.box(`boulevard ${f.id}`, b.from, b.to, STORE.glass - STORE.depth - 0.05, STORE.glass + 0.01, STORE.sill + 0.02, STORE.head - 0.02))),
   ];
 }
@@ -91,6 +98,7 @@ export function carves(): Carve[] {
 /** Is a fitting of the old front (window, door, sign, awning, balcony) covered by one of ours? */
 export function covered(x: number, y: number, z: number): boolean {
   return FRONTS.some((f) => {
+    if (!stands(f)) return false;
     const [dx, dz] = [x - f.a[0], z - f.a[1]];
     const out = dx * f.frame.n[0] + dz * f.frame.n[1];
     if (out < -0.75 || out > 2.4) return false;

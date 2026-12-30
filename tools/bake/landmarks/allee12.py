@@ -14,7 +14,7 @@ OFFICE = [(-6243.5, -8457.8), (-6242.9, -8468.9), (-6242.3, -8480.2), (-6243.8, 
 STONE14 = [(-6244.0, -8447.5), (-6243.6, -8457.7), (-6269.1, -8457.6), (-6269.1, -8448.3)]
 BASE, LEVELS, ROOF = 34.8, (43.7, 50.75, 57.8), 61.3
 GRID, FRAME, GLASS_RAIL = lin("#C9CAC8"), lin("#5B6169"), lin("#8FA0AA")
-BROWN, TRAVERTINE, SLATE, DARK = lin("#7F6E5E"), lin("#C5B9AA"), lin("#3B3A3E"), lin("#2F2C2B")
+BROWN, TRAVERTINE, SLATE, DARK = lin("#7C7166"), lin("#C2B9AE"), lin("#3B3A3E"), lin("#2F2C2B")
 
 
 def grid(m, a, b, first, far, rng, low):
@@ -152,7 +152,7 @@ def build(far, ground, lod):
     office(cx, far, rng)
     m.group, m.eave = "narrow", 52.6
     narrow(cx, far, rng)
-    cx.replaced += ["DENW20AL0000ATTt", "DENW20AL00009SI0"]
+    cx.replaced += ["DENW20AL0000ATTt", "DENW20AL0000ATTs", "DENW20AL00009SI0"]
     return cx
 
 

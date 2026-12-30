@@ -10,8 +10,8 @@ ANCHOR = (-6243.0, 0.0, -8611.0)
 BANK = [(-6236.7, -8589.6), (-6236.0, -8617.0), (-6249.8, -8617.6), (-6250.5, -8590.3)]  # street front first, south to north
 HOUSE = [(-6235.6, -8617.0), (-6234.8, -8632.6), (-6247.8, -8633.2), (-6248.7, -8617.6)]
 STREET, BANK_TOP, HOUSE_TOP = 37.05, 56.9, 58.0
-SAND, DARK, IRON = lin("#A38B6C"), lin("#5C5650"), lin("#2B2E30")
-GREY, PLASTER, SLATE = lin("#978B7F"), lin("#DEDCCF"), lin("#77777A")
+SAND, DARK, IRON = lin("#998C7A"), lin("#5C5650"), lin("#2B2E30")
+GREY, PLASTER, SLATE = lin("#928E87"), lin("#DEDCCF"), lin("#77777A")
 PORTALS, AXES = (3.2, 24.2), (7.1, 10.4, 13.7, 17.0, 20.3)
 
 

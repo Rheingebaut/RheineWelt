@@ -14,7 +14,7 @@ ANCHOR = (-6298.7, 0.0, -8469.0)
 BLOCK = [(-6279.4, -8446.8), (-6280.3, -8491.0), (-6291.2, -8491.0), (-6291.2, -8487.5), (-6299.3, -8487.5), (-6299.3, -8490.4), (-6318.0, -8490.4), (-6317.0, -8446.8)]
 FRONT = (2, 3, 4)  # sides that belong to the entrance
 BASE, UNDER, BEVEL, TOP, ENTRY, LINTEL = 33.8, 39.1, 39.9, 48.9, 36.92, 51.1
-CONCRETE, BASALT, DARK, BRONZE = lin("#8A8781"), lin("#4B4A4A"), lin("#25282B"), lin("#3A342E")
+CONCRETE, BASALT, DARK, BRONZE = lin("#8E8B85"), lin("#6A6867"), lin("#25282B"), lin("#3A342E")
 GREEN, GRAVEL, MACHINE = lin("#BCD6C6"), lin("#8E8B86"), lin("#B4B6B6")
 
 

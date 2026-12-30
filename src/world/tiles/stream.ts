@@ -32,6 +32,7 @@ import type { SolidMesh } from '../../player/physics';
 import { loadBuildings } from '../buildings';
 import { Bridges, leaveOut } from '../bridges';
 import { clearFronts, HOUSES } from '../house-models/plan';
+import { worldHas } from '../boulevard/covers';
 import { clearWalls, roofsGone } from '../boulevard/tile';
 import { editTile as editAvenue, fabricGone } from '../koenigsallee/tile';
 import { TILES as AVENUE } from '../koenigsallee/plan';
@@ -440,6 +441,7 @@ export class TileStream {
     useBundles(base, m.bundles);
     // asked for first: what the whole city needs is large, and the rest can load meanwhile
     const survey = Far.read(base, m, get);
+    worldHas(m.landmarks ?? []);
     const bridging = m.bridges ? Bridges.create(`${base}/${m.bridges.path}`, m.bridges, dataUrl('/textures/buildings'), this.anisotropy, host.openings?.doors) : null;
     for (const p of [survey, bridging]) p?.catch(() => undefined); // told where they are awaited
     const [kit, models] = await Promise.all([
