@@ -1,20 +1,19 @@
 // The overhead line of the trams: where masts may stand, that neighbouring tiles agree, and that no wire goes through anything.
 import * as THREE from 'three';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import type { InventedFurniture, Manifest, RailLine, StreetEdges, TileData } from '../../src/core/types';
-import type { CarCatalogue, StreetCatalogue } from '../../src/world/dressing/catalogue';
+import type { RailLine } from '../../src/core/types';
+import type { StreetCatalogue } from '../../src/world/dressing/catalogue';
 import { shelterOutlines } from '../../src/world/dressing/place-kit';
 import { Site, readDecks, type SiteTile } from '../../src/world/dressing/site';
 import { Surface, SurfaceMap } from '../../src/world/dressing/surface-map';
-import { TilePlanner, hasTunnel, type Crossings, type TileFiles, type TilePart } from '../../src/world/dressing/tile-plan';
-import { parseShrubs, parseTrees } from '../../src/world/layers';
-import { Beams, beamsIn } from '../../src/world/tram-wires/beams';
+import type { TilePart } from '../../src/world/dressing/tile-plan';
+import { Beams } from '../../src/world/tram-wires/beams';
 import { CONTACT, planTramWires, together } from '../../src/world/tram-wires/plan';
 import { MAST_HIGH, isMast, withTramMasts } from '../../src/world/tram-wires/mast-model';
 import { addMasts, wireMesh } from '../../src/world/tram-wires/look';
 import { Tracks, missing, placeAt, runsOf } from '../../src/world/tram-wires/tracks';
+import { full, wireTiles } from './wire-tiles';
 
 const rail = (id: string, line: number[], more: Partial<RailLine> = {}): RailLine => ({ id, class: 'tram', width: 3, electrified: 'contact_line', line, ...more });
 const site = (tile: Partial<SiteTile>): { site: Site; tiles: SiteTile[] } => {
@@ -153,34 +152,8 @@ describe('its shapes', () => {
 });
 
 // Real tiles: Benrath by default; WIRES=<ids> looks at others. Needs the whole city.
-const dir = join(import.meta.dirname, '../../public/world-full');
-const full = existsSync(join(dir, 'manifest.json'));
 describe.skipIf(!full)('the overhead line of real tiles', () => {
-  const m = (full ? JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8')) : { tiles: [] }) as Manifest;
-  const file = (p: string): ArrayBuffer => new Uint8Array(readFileSync(join(dir, p))).buffer as ArrayBuffer;
-  const json = <T>(p: string): T => JSON.parse(readFileSync(join(dir, p), 'utf8')) as T;
-  const book = <T>(p: string): T => JSON.parse(readFileSync(join(import.meta.dirname, '../../public/models', p), 'utf8')) as T;
-  const layers = new Map<string, SiteTile>();
-  const layer = (t: Manifest['tiles'][number]): SiteTile => {
-    const d = json<TileData>(`tiles/${t.id}/data.json`);
-    const has = (n: string): boolean => existsSync(join(dir, 'tiles', t.id, n));
-    const made: SiteTile = { id: t.id, points: (d.points ?? []).filter((p) => !p.modelled), invented: has('furniture.json') ? json<InventedFurniture>(`tiles/${t.id}/furniture.json`).points : [], barriers: d.barriers ?? [], roads: d.roads ?? [], buildings: d.buildings ?? [], areas: d.areas ?? [], rails: d.rails ?? [], trees: has('trees.bin') ? parseTrees(file(`tiles/${t.id}/trees.bin`), t.x0, t.z0) : [], shrubs: has('shrubs.bin') ? parseShrubs(file(`tiles/${t.id}/shrubs.bin`), t.x0, t.z0) : [] };
-    layers.set(t.id, made);
-    return made;
-  };
-  const crossings = full && existsSync(join(dir, 'bridges/crossings.json')) ? json<Crossings>('bridges/crossings.json') : null;
-  const surfaces = new Map<string, SurfaceMap>();
-  const planner = new TilePlanner(m, async (t): Promise<TileFiles> => {
-    const roads = m.roads?.tiles.includes(t.id);
-    const streets = [`roads/${t.id}/roads.glb`, `bridges/${t.id}/bridges.glb`].filter((p) => existsSync(join(dir, p))).map(file);
-    const s = new SurfaceMap(m.bounds);
-    for (const g of streets) s.add(g);
-    surfaces.set(t.id, s);
-    const map = layer(t);
-    // over a road tunnel the street lies on a lid, as in the game's worker
-    const lids = hasTunnel(map) && existsSync(join(dir, `tiles/${t.id}/buildings_col.bin`)) ? file(`tiles/${t.id}/buildings_col.bin`) : null;
-    return { layer: map, lids, heights: file(`tiles/${t.id}/height.bin`), solid: roads ? file(`roads/${t.id}/collision.bin`) : null, edges: roads ? json<StreetEdges>(`roads/${t.id}/edges.json`) : null, streets };
-  }, Promise.resolve(crossings), Promise.resolve({ keepFree: [], kit: withTramMasts(book<StreetCatalogue>('street/street.json'), true), cars: book<CarCatalogue>('vehicles/parked.json'), signs: null, on: { plots: true, wear: true, parked: true, tracks: true, tramWires: true } }));
+  const { m, layers, crossings, surfaces, planner, bridges } = wireTiles({ tramWires: true });
 
   it('meets at the border, and stands and hangs clear', async () => {
     const ids = (process.env.WIRES ?? '0_-3 0_-2').split(' ');
@@ -190,12 +163,12 @@ describe.skipIf(!full)('the overhead line of real tiles', () => {
       const { part, ms } = await planner.plan(id);
       parts.set(id, part);
       const masts = part.objects.filter((o) => isMast(o.model));
-      report[id] = { ms: Math.round(ms), masts: masts.length, lamps: masts.filter((o) => o.model.endsWith('lamp')).length, pieces: (part.tramWires?.length ?? 0) / 7 };
+      report[id] = { ms: Math.round(ms), masts: masts.length, lamps: masts.filter((o) => o.model.endsWith('lamp')).length, pieces: (part.wires?.length ?? 0) / 7 };
     }
     const all = [...layers.values()];
     const s = new Site(all, [], new SurfaceMap(m.bounds), () => 0, [], new Set(shelterOutlines(all).values()), crossings ? readDecks(crossings, all.flatMap((t) => t.roads)) : []);
     const tracks = new Tracks(all.flatMap((t) => runsOf(t.id, t.rails ?? [])));
-    const beams = new Beams([...layers.keys()].map((id) => `bridges/${id}/bridges.glb`).filter((p) => existsSync(join(dir, p))).map((p) => beamsIn([file(p)], /./))); // every kind, whatever the plan takes for a bridge
+    const beams = bridges();
     const surface = (x: number, z: number): Surface => surfaces.get(`${Math.floor(x / 500)}_${Math.floor(z / 500)}`)?.at(x, z) ?? Surface.none;
     const wrong: string[] = [];
     const masts = [...parts.values()].flatMap((p) => p.objects.filter((o) => isMast(o.model)));
@@ -210,7 +183,7 @@ describe.skipIf(!full)('the overhead line of real tiles', () => {
     }
     const ends = new Map<string, number[]>();
     for (const [id, p] of parts) {
-      const w = p.tramWires ?? new Float32Array();
+      const w = p.wires ?? new Float32Array();
       for (let i = 0; i < w.length; i += 7) {
         const [ax, ay, az, bx, by, bz, half] = w.slice(i, i + 7) as unknown as [number, number, number, number, number, number, number];
         if (![ax, ay, az, bx, by, bz].every(Number.isFinite)) wrong.push(`no number in ${id}`);
