@@ -117,7 +117,9 @@ export function stepsOnGround(file: DataView, parts: readonly PartRange[], groun
   const under: ((x: number, z: number, half: number) => boolean)[] = [];
   const copy = (part: string, at: number): DataView => {
     const one = new Uint8Array(file.buffer, file.byteOffset + at, RECORD).slice();
-    made.set(part, [...(made.get(part) ?? []), one]);
+    const list = made.get(part);
+    if (list) list.push(one);
+    else made.set(part, [one]);
     return new DataView(one.buffer);
   };
   for (const d of inway) {
@@ -133,23 +135,20 @@ export function stepsOnGround(file: DataView, parts: readonly PartRange[], groun
     let high = Math.max(near, rise(flight(near, wide, 1, room)[0]?.deep ?? TOP));
     if (Number.isNaN(high) || high > MOST) continue;
     if (old) baked.delete(old);
-    const taken = (side: 1 | -1): number => inway.filter((o) => {
-      const along = ((o.x - d.x) * nz - (o.z - d.z) * nx) * side;
-      return along > 0.1 && along - o.w / 2 < wide / 2 + (high / RISER) * TREAD && Math.abs((o.x - d.x) * nx + (o.z - d.z) * nz) < 1;
-    }).length;
-    /** Metres along the wall to the next one that stands out from it, as far as a flight goes. */
-    const long = wide / 2 + (Math.ceil(high / RISER) - 1) * TREAD;
-    const free = (side: 1 | -1): number => {
-      let u = wide / 2;
-      while (u < long && !isWall(d.x + nz * (u + 0.1) * side + nx * CLEAR, d.z - nx * (u + 0.1) * side + nz * CLEAR)) u += 0.1;
-      return Math.min(u, long);
-    };
-    const [right, left] = [free(1), free(-1)];
-    const [laidRight, laidLeft] = [1, -1].map((s) => (s > 0 ? right : left) >= long && isLaid(d.x + nz * (long + ONWARD) * s + nx * 0.8 * LANDING, d.z - nx * (long + ONWARD) * s + nz * 0.8 * LANDING));
-    const side = laidRight !== laidLeft ? (laidRight ? 1 : -1) : right === left ? (taken(1) <= taken(-1) ? 1 : -1) : right > left ? 1 : -1;
-    let boxes = flight(high, wide, side, room);
-    const reach = Math.max(right, left);
+    let boxes = flight(high, wide, 1, room);
+    // most doors end here: the ground beside them is looked at only for a flight that finds no room before its door
     if (boxes.some((b) => b.along)) {
+      const taken = (side: 1 | -1): number => inway.filter((o) => {
+        const along = ((o.x - d.x) * nz - (o.z - d.z) * nx) * side;
+        return along > 0.1 && along - o.w / 2 < wide / 2 + (high / RISER) * TREAD && Math.abs((o.x - d.x) * nx + (o.z - d.z) * nz) < 1;
+      }).length;
+      /** Metres along the wall to the next one that stands out from it, as far as a flight goes. */
+      const long = wide / 2 + (Math.ceil(high / RISER) - 1) * TREAD;
+      const free = (side: 1 | -1): number => {
+        let u = wide / 2;
+        while (u < long && !isWall(d.x + nz * (u + 0.1) * side + nx * CLEAR, d.z - nx * (u + 0.1) * side + nz * CLEAR)) u += 0.1;
+        return Math.min(u, long);
+      };
       const deeper = Math.max(near, rise(straight(near, wide)[0]?.deep ?? TOP));
       const far = deeper <= MOST ? straight(deeper, wide) : [];
       const end = far[0]?.deep ?? 0;
@@ -157,15 +156,23 @@ export function stepsOnGround(file: DataView, parts: readonly PartRange[], groun
         const [x, z] = [d.x + nx * off + nz * u, d.z + nz * off - nx * u];
         return !isPublic(x, z) && !isWall(x, z) && !isRoad(x, z);
       });
-      let off = CLEAR;
+      const foot = [d.x + nx * (end + ONWARD), d.z + nz * (end + ONWARD)] as const;
+      let off = end && isLaid(...foot) && !isPublic(...foot) ? CLEAR : Infinity;
       while (off < end && open(off)) off += 0.1;
-      if (end && off >= end && !isPublic(d.x + nx * (end + ONWARD), d.z + nz * (end + ONWARD)) && isLaid(d.x + nx * (end + ONWARD), d.z + nz * (end + ONWARD))) [boxes, high] = [far, deeper];
-    }
-    // in a niche: straight out if the plot has room for it, else along the wall with narrower treads
-    if (boxes.some((b) => b.along) && reach < long) {
-      const ahead = straight(high, wide);
-      const less = (reach - wide / 2) / (long - wide / 2);
-      boxes = ahead[0]!.deep <= room ? ahead : boxes.map((b) => ({ ...b, along: b.along * less, wide: wide + (b.wide - wide) * less }));
+      if (off >= end && off < Infinity) [boxes, high] = [far, deeper];
+      else {
+        const [right, left] = [free(1), free(-1)];
+        const [laidRight, laidLeft] = [1, -1].map((s) => (s > 0 ? right : left) >= long && isLaid(d.x + nz * (long + ONWARD) * s + nx * 0.8 * LANDING, d.z - nx * (long + ONWARD) * s + nz * 0.8 * LANDING));
+        const side = laidRight !== laidLeft ? (laidRight ? 1 : -1) : right === left ? (taken(1) <= taken(-1) ? 1 : -1) : right > left ? 1 : -1;
+        boxes = flight(high, wide, side, room);
+        const reach = Math.max(right, left);
+        // in a niche: straight out if the plot has room for it, else along the wall with narrower treads
+        if (reach < long) {
+          const ahead = straight(high, wide);
+          const less = (reach - wide / 2) / (long - wide / 2);
+          boxes = ahead[0]!.deep <= room ? ahead : boxes.map((b) => ({ ...b, along: b.along * less, wide: wide + (b.wide - wide) * less }));
+        }
+      }
     }
     let low = d.y - high;
     for (const box of boxes) {

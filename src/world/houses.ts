@@ -6,7 +6,7 @@
 import { isOn } from '../core/switches';
 import { covered, NONE } from './boulevard/covers';
 import { onGround, onRoad, stepsOnGround } from './door-steps';
-import { insideRing } from './lines';
+import { boundsOf, insideRing } from './lines';
 import { behindArcade, hiddenByArcade } from './arcade-house/plan';
 import { behindFront, covered as behindFrontHere } from './street-fronts/plan';
 import { covered as behindShop } from './shop-rows/plan';
@@ -404,13 +404,14 @@ export class Houses {
       if (bin) {
         const file = new DataView(bin);
         const ground = isOn('doorSteps') && this.ground;
-        const walls = ground && buildings ? buildings.map((b) => b.ring).filter((r) => r.some((x, i) => i % 2 === 0 && x > lo.x - 20 && x < hi.x + 20 && r[i + 1]! > lo.z - 20 && r[i + 1]! < hi.z + 20)) : [];
+        const walls = ground && buildings ? buildings.map((b) => ({ ring: b.ring, ...boundsOf(b.ring) })).filter((w) => w.x1 > lo.x - 20 && w.x0 < hi.x + 20 && w.z1 > lo.z - 20 && w.z0 < hi.z + 20) : [];
+        const isWall = (x: number, z: number): boolean => walls.some((w) => x >= w.x0 && x <= w.x1 && z >= w.z0 && z <= w.z1 && insideRing(x, z, w.ring));
         for (const [part, start, count] of info.parts) {
           if (ground && onGround(part)) continue;
           await breathe();
           ch.near.add(this.instances(part, file, start, count, index.recordBytes, box));
         }
-        if (ground) for (const s of stepsOnGround(file, info.parts, ground, this.isPublic, (x, z) => walls.some((r) => insideRing(x, z, r)), this.isLaid, isRoad)) ch.near.add(this.instances(s.part, s.file, 0, s.count, index.recordBytes, box));
+        if (ground) for (const s of stepsOnGround(file, info.parts, ground, this.isPublic, isWall, this.isLaid, isRoad)) ch.near.add(this.instances(s.part, s.file, 0, s.count, index.recordBytes, box));
       }
       map.set(c, ch);
       this.chunks.push(ch);
