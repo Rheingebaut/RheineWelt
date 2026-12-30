@@ -50,7 +50,8 @@ import { Levels } from '../levels';
 import type { KeepFree } from '../dressing/site';
 import { buildGroundGeometry, buildWater, chunkGround, painted } from '../ground';
 import { Far, near as touching, sheltersOf, surveyWorld } from '../far';
-import { HeightField } from '../heightgrid';
+import { HeightField, sampleTile } from '../heightgrid';
+import { FirmEdge, keepEdge, sinkAtEdges } from '../railed-edge';
 import { Houses, loadHouseMaterials } from '../houses';
 import { Landmark } from '../landmarks';
 import { Power } from '../power';
@@ -723,6 +724,16 @@ export class TileStream {
   private come(t: Tile, f: NearFiles): void {
     const { host, sink, manifest: m } = this;
     if (!f.ready) atOnce(this.levelled(t, f));
+    if (isOn('railedEdges')) {
+      const was = { ...f.heights, heights: f.heights.heights.slice() };
+      const edge = new FirmEdge({ x0: t.x0, z0: t.z0, size: m.tileSize }, (x, z) => sampleTile(was, x, z));
+      keepEdge(t.id, edge);
+      if (!edge.empty) {
+        f.firm = edge;
+        edge.raise(f.heights);
+        if (f.road) edge.lift(f.road.solid.vertices);
+      }
+    }
     // bus shelters have a model of their own: their building goes, also as a solid
     const rings = this.goneIn(t);
     if (f.walls && rings.length) f.walls.indices = cutOutlines(f.walls.vertices, f.walls.indices, rings);
@@ -750,6 +761,7 @@ export class TileStream {
   private gone(t: Tile): void {
     const { host, sink } = this;
     host.field.remove(t.x0, t.z0);
+    keepEdge(t.id, null);
     level.now?.drop(t);
     host.raised.remove(t.id);
     this.obstacles.removeTile(t.x0, t.z0, this.size);
@@ -1549,6 +1561,7 @@ export class TileStream {
     const { host } = this;
     const round = neighbourhood(this.tiles, t, this.size);
     const ground = new THREE.Mesh(buildGroundGeometry(this.near.now(t.id).heights, level.now ? (x, z) => level.now!.groundAt(x, z) ?? host.field.exactAt(x, z) : host.field.exactAt, round.flatMap((o) => o.data?.water ?? []), round.flatMap((o) => o.data?.barriers ?? [])), material);
+    if (isOn('railedEdges')) sinkAtEdges(t.id, ground.geometry.getAttribute('position').array as Float32Array);
     ground.name = 'ground';
     ground.userData.shadow = 'receive';
     ground.matrixAutoUpdate = false;
@@ -1819,7 +1832,7 @@ export class TileStream {
     const openings = host.openings?.of(t.x0, t.z0, m.tileSize) ?? [];
     streets.into = into;
     const bare = bareIn(t.id, t.data?.areas ?? []);
-    await streets.loadTile({ id: t.id, light, signal, x0: t.x0, z0: t.z0, size: m.tileSize, photo: t.photo!, ground, hide: showBare(mended?.hide ?? files.road!.hide, { x0: t.x0, z0: t.z0, size: m.tileSize }, bare), file: mended?.file, bare, openings, rails: t.data?.rails ?? [], groundAt: this.roughAt, roads: t.data?.roads, levels: files.levels, even: files.even, drives: p.drives, laid: p.laid && laidIn(p.laid, t.x0, t.z0, m.tileSize), stops: { roads: t.data?.roads ?? [], areas: t.data?.areas ?? [], points: t.data?.points ?? [], trees: files.trees, buildings: t.data?.buildings ?? [], pois: t.data?.pois } }, shore ? [{ geometry: shore, kind: 'path_gravel_edge' }] : [], leaveOut(bridges?.edit(t.id) ?? null, streetEdit(t.id)), host.field.groundAt);
+    await streets.loadTile({ id: t.id, light, signal, x0: t.x0, z0: t.z0, size: m.tileSize, photo: t.photo!, ground, hide: showBare(mended?.hide ?? files.road!.hide, { x0: t.x0, z0: t.z0, size: m.tileSize }, bare), file: mended?.file, bare, openings, rails: t.data?.rails ?? [], groundAt: this.roughAt, roads: t.data?.roads, levels: files.levels, firm: files.firm, even: files.even, drives: p.drives, laid: p.laid && laidIn(p.laid, t.x0, t.z0, m.tileSize), stops: { roads: t.data?.roads ?? [], areas: t.data?.areas ?? [], points: t.data?.points ?? [], trees: files.trees, buildings: t.data?.buildings ?? [], pois: t.data?.pois } }, shore ? [{ geometry: shore, kind: 'path_gravel_edge' }] : [], leaveOut(bridges?.edit(t.id) ?? null, streetEdit(t.id)), host.field.groundAt);
     streets.into = null;
   }
 

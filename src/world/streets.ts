@@ -55,6 +55,7 @@ import { nowhere } from './weather/warm';
 import { dressing, dressTracks, Fittings, growOn, sinkGround, TRACK_KINDS, trackGlsl, type Near } from './tracks';
 import { DELIGHT_FN, SURFACE_LOOK, detailTexture, loadStack, type GroundKit, type SurfaceClass } from './surfaces';
 import { knownBanks } from './mend/known-paving';
+import type { FirmEdge } from './railed-edge';
 
 export interface Look {
   /** Layer of the ground kit that gives the structure; null = plain colour. */
@@ -593,6 +594,8 @@ export interface StreetTileInput {
   even?: EvenKerbs;
   /** How the ground was laid even: the streets go up and down with it. */
   levels?: Levels;
+  /** Ground raised behind railings beside water: the paving goes up with it and on to the posts. */
+  firm?: FirmEdge;
   /** Drives of garages: the kerb is lowered there. */
   drives?: readonly Drive[];
   /** Where the ground beside the streets is paved. */
@@ -847,6 +850,7 @@ export class Streets {
           P.needsUpdate = true;
         }
         settle(o.geometry);
+        t.firm?.liftGeometry(o.geometry);
         if (t.openings?.length) cutGeometry(o.geometry, t.openings);
         await breathe();
         // before the pavements look for the edges of paths
@@ -858,6 +862,12 @@ export class Streets {
     t.signal?.throwIfAborted();
     const pieces = (roads.scene.children as THREE.Mesh[]).flatMap((o) => banks({ geometry: o.geometry, kind: String(o.userData.kind) }, t.laid?.grown));
     if (real && isOn('knownPaving')) pieces.push(...knownBanks(pieces));
+    if (real && t.firm) {
+      for (const s of t.firm.paving(pieces)) {
+        courses?.lay(s.geometry);
+        pieces.push(s);
+      }
+    }
     if (real && t.stops) {
       const stands = standsOf(kerbs, t.stops.areas, t.stops.points, t.stops.buildings);
       await breathe();
