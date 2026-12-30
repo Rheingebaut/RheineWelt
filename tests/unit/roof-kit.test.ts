@@ -103,6 +103,21 @@ describe('roof kit', () => {
     expect(open).toEqual([]);
   });
 
+  // A course of bricks or slates is level, whatever the pitch and the turn of the house.
+  it.each([...LOOKS, ...PLANT])('%s: courses on upright faces are level and in metres', (name) => {
+    for (const f of fit(kit.get(name)!, stand(name, { yaw: 0.7, deep: 1.4 }), 1, paint, [0, 0, 0])) {
+      if (f.surface === 'trim' || f.surface === 'top') continue;
+      for (let i = 0; i < f.index.length; i += 3) for (const [a, b] of [[f.index[i]!, f.index[i + 1]!], [f.index[i + 1]!, f.index[i + 2]!]] as const) {
+        const [m, n] = [a, b].map((q) => [0, 1, 2].map((k) => f.normal[q * 3 + k]!)) as [P3, P3];
+        // upright, and one flat face: where a top runs into the roof some triangles have no size
+        if (Math.abs(m[1]) > 0.02 || m[0] * n[0] + m[1] * n[1] + m[2] * n[2] < 0.999) continue;
+        const d = (k: number): number => f.position[a * 3 + k]! - f.position[b * 3 + k]!;
+        expect((f.uv[a * 2 + 1]! - f.uv[b * 2 + 1]!) / 256).toBeCloseTo(d(1), 1);
+        expect(Math.abs(f.uv[a * 2]! - f.uv[b * 2]!) / 256).toBeCloseTo(Math.hypot(d(0), d(2)), 1);
+      }
+    }
+  });
+
   it('gives whole numbers for every point and faces that look out', () => {
     for (const name of [...LOOKS, ...PLANT]) for (const f of fit(kit.get(name)!, stand(name, { yaw: 0.7 }), 1, paint, [0, 0, 0])) {
       for (const a of [f.position, f.normal, f.colour, f.uv]) expect(a.every(Number.isFinite)).toBe(true);

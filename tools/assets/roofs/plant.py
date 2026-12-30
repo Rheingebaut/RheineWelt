@@ -1,5 +1,6 @@
 """What stands on roofs besides dormers: cooling units, stair heads, domes, chimneys, pipes, dishes, masts, hatches, snow guards.
-Goes into the same file as the dormers: dormers.py calls it. Original work, drawn after freely licensed photographs.
+Goes into the same file as the dormers: dormers.py calls it. Original work: the usual build and sizes of such parts; the dish
+was compared with a freely licensed photograph, the units and heads only with far views of roofs.
 x along the front, y up, z out of the front, from the middle of the foot; every bound is (share of the size, metres).
 """
 import math
