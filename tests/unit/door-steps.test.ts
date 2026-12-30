@@ -82,9 +82,14 @@ describe('steps before house doors', () => {
       const low = read(stepsOnGround(file, parts, () => 68.9, () => true, (x) => (x - 5) * side > 1.25)[0]!)[0]!;
       expect(Math.sign(low.x - 5)).toBe(-side);
     }
+    // walls on both sides: straight out over the plot, but not onto the pavement
     const { file, parts } = chunk(door(70));
-    const niche = read(stepsOnGround(file, parts, () => 68.9, () => true, (x) => Math.abs(x - 5) > 1.25)[0]!);
-    expect(niche.every((s) => Math.abs(s.x - 5) < 0.01)).toBe(true);
+    const niche = (isPublic: boolean) => read(stepsOnGround(file, parts, () => 69.1, () => isPublic, (x) => Math.abs(x - 5) > 1.25)[0]!);
+    expect(niche(false).every((s) => Math.abs(s.x - 5) < 0.01)).toBe(true);
+    for (const s of niche(true)) {
+      expect(s.d).toBeLessThanOrEqual(0.45);
+      expect(Math.abs(s.x - 5) + s.w / 2).toBeLessThanOrEqual(1.3);
+    }
   });
 
   it('puts bins and plant tubs on the ground', () => {

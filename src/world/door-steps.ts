@@ -80,7 +80,7 @@ export interface Steps {
 /**
  * The steps of one chunk made anew, and its bins and plant tubs on the ground; the other fittings stay as they are. `ground`: the open ground as it is drawn;
  * where it is not known a door keeps its baked steps, and so do steps that lead to no door. `isPublic`: is a place on the
- * pavement of the street? No flight goes farther onto it than `NARROW`, unless walls stand on both sides of the door.
+ * pavement of the street? No flight goes farther onto it than `NARROW`.
  * `isWall`: does a building stand there? No flight goes down into one.
  */
 export function stepsOnGround(file: DataView, parts: readonly PartRange[], ground: (x: number, z: number) => number | null, isPublic: Where = () => false, isWall: Where = () => false): Steps[] {
@@ -116,15 +116,21 @@ export function stepsOnGround(file: DataView, parts: readonly PartRange[], groun
     const long = wide / 2 + (Math.ceil(high / RISER) - 1) * TREAD;
     const free = (side: 1 | -1): number => {
       let u = wide / 2;
-      while (u < long && !isWall(d.x + nz * u * side + nx * CLEAR, d.z - nx * u * side + nz * CLEAR)) u += 0.1;
+      while (u < long && !isWall(d.x + nz * (u + 0.1) * side + nx * CLEAR, d.z - nx * (u + 0.1) * side + nz * CLEAR)) u += 0.1;
       return Math.min(u, long);
     };
     const [right, left] = [free(1), free(-1)];
     const side = right === left ? (taken(1) <= taken(-1) ? 1 : -1) : right > left ? 1 : -1;
-    // in a niche there is only one way out
-    const niche = Math.max(right, left) < long;
+    let boxes = flight(high, wide, side, room);
+    const reach = Math.max(right, left);
+    // in a niche: straight out if the plot has room for it, else along the wall with narrower treads
+    if (boxes.some((b) => b.along) && reach < long) {
+      const ahead = straight(high, wide);
+      const less = (reach - wide / 2) / (long - wide / 2);
+      boxes = ahead[0]!.deep <= room ? ahead : boxes.map((b) => ({ ...b, along: b.along * less, wide: wide + (b.wide - wide) * less }));
+    }
     let low = d.y - high;
-    for (const box of niche ? straight(high, wide) : flight(high, wide, side, room)) {
+    for (const box of boxes) {
       // each one begins on the one below it
       const top = d.y - high + box.high;
       const one = copy('step1', old?.at ?? d.at);
