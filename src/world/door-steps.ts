@@ -14,6 +14,8 @@ const TREAD = 0.28;
 /** A flight that would reach farther from the wall goes down along it instead, from a landing this deep. */
 const REACH = 1.65;
 const LANDING = 1;
+/** So much of a public pavement a step may take where the house stands right on it, metres: less than the baked ones took. */
+const NARROW = 0.45;
 /** Higher than this is no flight of steps: a door over a yard or a ditch keeps what was baked. */
 const MOST = 2.2;
 /** How much wider than its door a flight is, metres. */
@@ -28,15 +30,19 @@ export interface Box {
   deep: number;
 }
 
-/** The steps for a sill `rise` metres above the ground, the lowest first. `side`: to which hand a long flight goes down. */
-export function flight(rise: number, wide: number, side: 1 | -1 = 1): Box[] {
+/**
+ * The steps for a sill `rise` metres above the ground, the lowest first. `side`: to which hand a flight goes down that finds no
+ * room before the door. `room`: metres from the wall to the public pavement.
+ */
+export function flight(rise: number, wide: number, side: 1 | -1 = 1, room = Infinity): Box[] {
   if (rise < FLUSH) return [];
   const n = Math.ceil(rise / RISER - 1e-6);
-  const straight = TOP + (n - 1) * TREAD <= REACH;
+  const most = Math.max(NARROW, Math.min(REACH, room));
+  const straight = n === 1 || TOP + (n - 1) * TREAD <= most;
   return Array.from({ length: n }, (_, i) => {
     const below = (n - 1 - i) * TREAD;
     const high = (rise * (i + 1)) / n;
-    return straight ? { along: 0, wide, high, deep: TOP + below } : { along: (side * below) / 2, wide: wide + below, high, deep: LANDING };
+    return straight ? { along: 0, wide, high, deep: Math.min(TOP + below, most) } : { along: (side * below) / 2, wide: wide + below, high, deep: Math.min(LANDING, most) };
   });
 }
 
@@ -68,9 +74,10 @@ export interface Steps {
 
 /**
  * The steps of one chunk made anew, and its bins and plant tubs on the ground; the other fittings stay as they are. `ground`: the open ground as it is drawn; where it is
- * not known a door keeps its baked steps, and so do steps that lead to no door.
+ * not known a door keeps its baked steps, and so do steps that lead to no door. `isPublic`: is a place on the pavement of the street?
+ * No flight goes farther onto it than `NARROW`.
  */
-export function stepsOnGround(file: DataView, parts: readonly PartRange[], ground: (x: number, z: number) => number | null): Steps[] {
+export function stepsOnGround(file: DataView, parts: readonly PartRange[], ground: (x: number, z: number) => number | null, isPublic: (x: number, z: number) => boolean = () => false): Steps[] {
   const read = (what: RegExp): Fitting[] => parts.filter(([part]) => what.test(part)).flatMap(([part, start, count]) => Array.from({ length: count }, (_, i): Fitting => {
     const at = (start + i) * RECORD;
     return { part, at, x: file.getFloat32(at, true), y: file.getFloat32(at + 4, true), z: file.getFloat32(at + 8, true), yaw: file.getInt16(at + 12, true) / 1e4, w: file.getUint16(at + 16, true) / 1000 };
@@ -90,7 +97,9 @@ export function stepsOnGround(file: DataView, parts: readonly PartRange[], groun
     const rise = (off: number): number => d.y - (ground(d.x + nx * off, d.z + nz * off) ?? NaN);
     // the ground may fall away under the flight
     const near = rise(TOP);
-    const high = Math.max(near, rise(flight(near, wide)[0]?.deep ?? TOP));
+    let room = 0.3;
+    while (room < REACH && !isPublic(d.x + nx * room, d.z + nz * room)) room += 0.1;
+    const high = Math.max(near, rise(flight(near, wide, 1, room)[0]?.deep ?? TOP));
     if (Number.isNaN(high) || high > MOST) continue;
     if (old) baked.delete(old);
     const taken = (side: 1 | -1): number => inway.filter((o) => {
@@ -98,7 +107,7 @@ export function stepsOnGround(file: DataView, parts: readonly PartRange[], groun
       return along > 0.1 && along - o.w / 2 < wide / 2 + (high / RISER) * TREAD && Math.abs((o.x - d.x) * nx + (o.z - d.z) * nz) < 1;
     }).length;
     let low = d.y - high;
-    for (const box of flight(high, wide, taken(1) <= taken(-1) ? 1 : -1)) {
+    for (const box of flight(high, wide, taken(1) <= taken(-1) ? 1 : -1, room)) {
       // each one begins on the one below it
       const top = d.y - high + box.high;
       const one = copy('step1', old?.at ?? d.at);

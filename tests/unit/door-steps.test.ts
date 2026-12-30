@@ -66,6 +66,15 @@ describe('steps before house doors', () => {
     }
   });
 
+  it('keeps off the public pavement: along the wall where the plot is shallow, a hand less than before where there is none', () => {
+    const { file, parts } = chunk(door(70));
+    for (const [from, most] of [[0, 0.45], [0.8, 0.9], [3, 1.65]] as const) {
+      const steps = read(stepsOnGround(file, parts, () => 69.1, (_, z) => z > from)[0]!);
+      expect(Math.max(...steps.map((s) => s.d)), `pavement from ${from} m`).toBeLessThanOrEqual(most + 1e-6);
+      expect(steps).toHaveLength(5);
+    }
+  });
+
   it('puts bins and plant tubs on the ground', () => {
     const { file, parts } = chunk([{ part: 'bin', x: 8, y: 70 }, { part: 'planter', x: 6, y: 70 }]);
     const on = (y: number | null) => stepsOnGround(file, parts, () => y).map((s) => [s.part, +read(s)[0]!.y.toFixed(2)]);

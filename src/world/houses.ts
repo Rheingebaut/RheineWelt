@@ -317,6 +317,8 @@ export class Houses {
   into: THREE.Group | null = null;
   /** The open ground as it is drawn, for the steps before the doors (door-steps.ts); without it they stay as they were baked. */
   ground: ((x: number, z: number) => number | null) | null = null;
+  /** Is a place on the pavement of the street? Steps keep off it. */
+  isPublic: (x: number, z: number) => boolean = () => false;
   /** Simple copies of every house, drawn only into the far shadow bands (always "visible"). */
   private casters = new THREE.Group();
   private casterMat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
@@ -403,7 +405,7 @@ export class Houses {
           await breathe();
           ch.near.add(this.instances(part, file, start, count, index.recordBytes, box));
         }
-        if (ground) for (const s of stepsOnGround(file, info.parts, ground)) ch.near.add(this.instances(s.part, s.file, 0, s.count, index.recordBytes, box));
+        if (ground) for (const s of stepsOnGround(file, info.parts, ground, this.isPublic)) ch.near.add(this.instances(s.part, s.file, 0, s.count, index.recordBytes, box));
       }
       map.set(c, ch);
       this.chunks.push(ch);
