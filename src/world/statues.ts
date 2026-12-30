@@ -22,7 +22,7 @@ export interface Statue {
   scale?: number;
 }
 
-const FILES: Record<string, string> = { lion: 'lion.glb', 'garland-plinth': 'garland-plinth.glb', pan: 'figure-pan.glb' };
+const FILES: Record<string, string> = { lion: 'lion.glb', 'garland-plinth': 'garland-plinth.glb', pan: 'figure-pan.glb', flora: 'figure-flora.glb' };
 /** Metres up to which each level is drawn. The last one is seen across the pond. */
 export const STATUE_LEVELS = { near: 12, mid: 45, far: 700 } as const;
 

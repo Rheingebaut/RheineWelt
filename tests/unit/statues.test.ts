@@ -27,7 +27,7 @@ test('looks where the compass says, stands once each, and the lions are two pair
 });
 
 test('every model is there in three levels, each lighter', () => {
-  for (const [file, name] of [['lion', 'lion'], ['figure-pan', 'pan'], ['garland-plinth', 'garland-plinth']] as const) {
+  for (const [file, name] of [['lion', 'lion'], ['figure-pan', 'pan'], ['figure-flora', 'flora'], ['garland-plinth', 'garland-plinth']] as const) {
     const glb = readFileSync(`public/models/props/${file}.glb`);
     const json = JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)).toString('utf8')) as { meshes: { name: string; primitives: { indices: number }[] }[]; accessors: { count: number }[] };
     const [near, mid, far] = ['near', 'mid', 'far'].map((l) => json.accessors[json.meshes.find((m) => m.name === `${name}.${l}`)!.primitives[0]!.indices]!.count / 3);

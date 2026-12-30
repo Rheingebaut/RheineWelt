@@ -317,42 +317,272 @@ def pan_hair(b, on):
     b.bend([lay((0.045, -0.06, -0.15), 0.004), on(0.050, -0.135, -0.125), on(0.075, -0.190, -0.115)], [0.018, 0.020, 0.008], 0.008)
 
 
-def head(b, eyes, yaw, pitch):
-    """`eyes` = the place between the eyes, on the skin."""
+def head(b, eyes, yaw, pitch, roll=0, woman=False):
+    """`eyes` = the place between the eyes, on the skin; `roll` leans the head towards its left ear."""
     a, p = math.radians(yaw), math.radians(pitch)
     f = np.array((math.sin(a) * math.cos(p), math.sin(p), math.cos(a) * math.cos(p)))
     side = unit(np.cross((0, 1, 0), f))
     up = np.cross(f, side)
+    q = math.radians(roll)
+    side, up = side * math.cos(q) - up * math.sin(q), up * math.cos(q) + side * math.sin(q)
     turn, c = (side, up, f), b.c
     H = np.array(eyes, float) - f * 0.100
     on = lambda s, u, d: H + side * s + up * u + f * d  # noqa: E731
     b.ball(on(0, 0.045, -0.030), (0.116, 0.140, 0.142), 0.02, turn=turn)                    # skull
-    b.ball(on(0, -0.050, 0.030), (0.085, 0.112, 0.078), 0.04, turn=turn)                    # face
-    b.ball(on(0, -0.140, 0.062), (0.046, 0.031, 0.035), 0.030, turn=turn)                    # chin
+    if woman:                                                                 # an oval, a small chin, a straight thin nose
+        b.ball(on(0, -0.045, 0.028), (0.082, 0.110, 0.080), 0.04, turn=turn)
+        b.ball(on(0, -0.136, 0.060), (0.032, 0.026, 0.032), 0.032, turn=turn)
+        for s in (-1, 1):
+            b.ball(on(0.050 * s, -0.056, 0.054), (0.036, 0.042, 0.036), 0.045, turn=turn)
+            b.limb([on(0.082 * s, -0.040, -0.015), on(0.052 * s, -0.102, 0.022), on(0.018 * s, -0.134, 0.056)], [0.026, 0.024, 0.022], 0.035)
+        b.ball(on(0, -0.090, 0.066), (0.044, 0.036, 0.034), 0.030, turn=turn)   # an even ground for the mouth
+        b.limb([on(0, 0.030, 0.100), on(0, -0.012, 0.117), on(0, -0.045, 0.134)], [0.009, 0.0100, 0.0120], 0.010)
+    else:
+        b.ball(on(0, -0.050, 0.030), (0.085, 0.112, 0.078), 0.04, turn=turn)                    # face
+        b.ball(on(0, -0.140, 0.062), (0.046, 0.031, 0.035), 0.030, turn=turn)                    # chin
+        for s in (-1, 1):
+            b.ball(on(0.062 * s, -0.052, 0.050), (0.040, 0.042, 0.036), 0.040, turn=turn)        # cheeks, raised by the smile
+            b.limb([on(0.088 * s, -0.045, -0.020), on(0.060 * s, -0.106, 0.020), on(0.026 * s, -0.138, 0.056)], [0.028, 0.027, 0.024], 0.035)  # jaw
+        b.limb([on(0, 0.026, 0.100), on(0, -0.012, 0.118), on(0, -0.044, 0.138)], [0.011, 0.0125, 0.0150], 0.010)  # nose
     for s in (-1, 1):
-        b.ball(on(0.062 * s, -0.052, 0.050), (0.040, 0.042, 0.036), 0.040, turn=turn)        # cheeks, raised by the smile
-        b.limb([on(0.088 * s, -0.045, -0.020), on(0.060 * s, -0.106, 0.020), on(0.026 * s, -0.138, 0.056)], [0.028, 0.027, 0.024], 0.035)  # jaw
-    b.limb([on(0, 0.026, 0.100), on(0, -0.012, 0.118), on(0, -0.044, 0.138)], [0.011, 0.0125, 0.0150], 0.010)  # nose
-    for s in (-1, 1):
-        b.ball(on(0.017 * s, -0.050, 0.118), (0.0115, 0.0100, 0.0150), 0.005, turn=turn)
+        b.ball(on((0.013 if woman else 0.017) * s, -0.050, 0.118), (0.0090, 0.0085, 0.0130) if woman else (0.0115, 0.0100, 0.0150), 0.005, turn=turn)
         c.ball(on(0.010 * s, -0.062, 0.126), (0.006, 0.006, 0.009), 0.004, turn=turn, cut=True)
-        b.limb([on(0.018 * s, 0.030, 0.104), on(0.052 * s, 0.047, 0.096), on(0.094 * s, 0.026, 0.056)], [0.012, 0.0155, 0.011], 0.010)  # brow
+        if woman:
+            b.limb([on(0.016 * s, 0.036, 0.098), on(0.052 * s, 0.051, 0.090), on(0.092 * s, 0.032, 0.054)], [0.009, 0.0125, 0.010], 0.016)
+        else:
+            b.limb([on(0.018 * s, 0.030, 0.104), on(0.052 * s, 0.047, 0.096), on(0.094 * s, 0.026, 0.056)], [0.012, 0.0155, 0.011], 0.010)  # brow
         e = c.onto(on(0.054 * s, 0.0, 0), f, True)
         out = unit(f + side * 0.28 * s)
         c.ball(e + f * 0.005, (0.035, 0.026, 0.021), 0.010, turn=turn, cut=True)
         c.ball(e - out * 0.021, 0.0235, 0.004)
         b.eyes.append((e - out * 0.0232, out, unit(np.cross(up, out)), up))
     skin = lambda s, u, o=0.0: c.onto(on(s, u, 0.02), f, True) + f * o  # noqa: E731
-    lips = [skin(q, v) for q, v in ((-0.043, -0.079), (-0.023, -0.088), (0, -0.092), (0.023, -0.088), (0.043, -0.079))]
+    lips = [skin(q, v) for q, v in (((-0.034, -0.088), (-0.018, -0.089), (0, -0.091), (0.018, -0.089), (0.034, -0.088)) if woman else ((-0.043, -0.079), (-0.023, -0.088), (0, -0.092), (0.023, -0.088), (0.043, -0.079)))]
+    if woman:                                                                 # both sides alike, on an even bow
+        lips = [lips[2] + side * q + up * v - f * (0.011 * (q / 0.034) ** 2) for q, v in ((-0.034, 0.003), (-0.018, 0.002), (0, 0), (0.018, 0.002), (0.034, 0.003))]
     c.limb([q + up * 0.0065 for q in lips], [0.0025, 0.0086, 0.0088, 0.0086, 0.0025], 0.004)
     c.limb([q - up * h for q, h in zip(lips, (0.001, 0.0095, 0.0125, 0.0095, 0.001))], [0.0025, 0.0098, 0.0122, 0.0098, 0.0025], 0.004)
     c.limb([skin(-0.030, -0.119, 0.004), skin(0, -0.124, 0.005), skin(0.030, -0.119, 0.004)], [0.003, 0.0050, 0.003], 0.012, cut=True)  # the hollow over the chin
     for s in (-1, 1):                                                         # the corners go in, drawn up
-        c.ball(lips[0 if s < 0 else 4] + f * 0.003 + up * 0.002, 0.0035, 0.006, cut=True)
+        c.ball(lips[0 if s < 0 else 4] + f * (0.005 if woman else 0.003) + up * 0.002, 0.0035, 0.006, cut=True)
     b.mouth = [q - up * 0.002 + f * 0.004 for q in lips]                      # a little open
-    c.limb(b.mouth, [0.002, 0.0048, 0.0060, 0.0048, 0.002], 0.002, cut=True)
+    c.limb(b.mouth, [0.002, 0.0030, 0.0036, 0.0030, 0.002] if woman else [0.002, 0.0048, 0.0060, 0.0048, 0.002], 0.002, cut=True)
     b.small.append((lips[2] - up * 0.003, 0.058, 850))
     return on
+
+
+def bosom(b, hips, waist, chest, left, right, neck):
+    """A woman's trunk, `left`, `right` = the shoulders."""
+    H, W, C, L, R, N = (np.array(q, float) for q in (hips, waist, chest, left, right, neck))
+    across = unit(L - R)
+    spine = unit(C - W)
+    out = unit(np.cross(across, spine))
+    turn = (across, np.cross(out, across), out)
+    b.ball(H, (0.240, 0.190, 0.215), 0.06)
+    b.ball((H + W) / 2, (0.205, 0.180, 0.175), 0.10, turn=turn)
+    b.ball(W, (0.195, 0.200, 0.180), 0.10, turn=turn)
+    b.ball(C, (0.225, 0.225, 0.190), 0.10, turn=turn)
+    top = (L + R) / 2
+    b.limb([R + across * 0.03, top - out * 0.01, L - across * 0.03], [0.078, 0.092, 0.078], 0.08)
+    for s in (-1, 1):
+        b.limb([N - spine * 0.02, top + across * 0.17 * s + spine * 0.035 - out * 0.02], [0.080, 0.066], 0.07)
+        b.ball(C + across * (0.128 * s) + spine * 0.022 + out * 0.170, (0.098, 0.096, 0.094), 0.035, turn=turn)
+        b.ball(C + across * (0.146 * s) + spine * 0.022 + out * 0.264, 0.0115, 0.010)
+    b.limb([C - out * 0.195 + spine * 0.18, W - out * 0.185], [0.014, 0.016], 0.03, cut=True)
+    b.ball(W + out * 0.182 - spine * 0.05, 0.010, 0.012, cut=True)
+    return across, spine, out
+
+
+def blossom(b, at, way, size, petals=5, open=0.55):
+    """A flower: petals round a button. `way` = where it looks, `open` 0 = a bud, 1 = flat."""
+    n = unit(way)
+    e = unit(np.cross(n, (0.31, 0.9, 0.2)))
+    g, m = np.cross(n, e), np.array(at, float)
+    b.ball(m, (size * 0.62, size * 0.62, size * 0.45), size * 0.08, turn=(e, g, n))
+    for i in range(petals):
+        a = math.tau * i / petals
+        d = e * math.cos(a) + g * math.sin(a)
+        lie = unit(d * open + n * (1 - open))
+        side = unit(np.cross(d, n))
+        b.ball(m + d * size * 0.52 + n * size * 0.10, (size * 0.36, size * 0.48, size * 0.15), size * 0.03, turn=(side, lie, unit(np.cross(side, lie))))
+    b.ball(m + n * size * 0.42, size * 0.20, size * 0.02)
+
+
+def rose(b, at, way, size):
+    """A rose: petals that wrap round each other, open in the middle."""
+    n = unit(way)
+    e = unit(np.cross(n, (0.31, 0.9, 0.2)))
+    g, m = np.cross(n, e), np.array(at, float)
+    b.ball(m, size * 0.80, size * 0.08)
+    for ring, (many, r, up, big) in enumerate(((5, 0.74, -0.05, 0.52), (4, 0.52, 0.34, 0.42), (3, 0.28, 0.58, 0.30))):
+        for i in range(many):
+            a = math.tau * (i / many) + ring * 0.7
+            d = e * math.cos(a) + g * math.sin(a)
+            side = unit(np.cross(d, n))
+            lie = unit(n * 0.9 + d * (0.35 - 0.2 * ring))
+            b.ball(m + (d * r + n * up) * size, (size * big, size * big, size * 0.13), size * 0.03, turn=(side, lie, unit(np.cross(side, lie))))
+    b.c.ball(m + n * size * 0.92, size * 0.20, size * 0.05, cut=True)
+
+
+def leaf_on(b, root, tip, out, wide=0.022):
+    root, tip = np.array(root, float), np.array(tip, float)
+    n = unit(out)
+    b.limb([root, root * 0.55 + tip * 0.45 + n * 0.006, tip], [wide * 0.55, wide, wide * 0.18], 0.003, flat=(n, 0.40))
+    b.c.limb([root + n * 0.010, root * 0.3 + tip * 0.7 + n * 0.010], [0.0028, 0.0022], 0.003, cut=True)
+
+
+class Larger:
+    """The same clay with everything `k` times as large about a point: for a head whose recipe is written in one size."""
+    def __init__(self, b, k, about):
+        self.b, self.k, self.o, self.small, self.eyes, self.c = b, k, np.array(about, float), [], [], self
+
+    def out(self, p):
+        return self.o + (np.array(p, float) - self.o) * self.k
+
+    def ball(self, m, size, k=0.0, **o):
+        self.b.c.ball(self.out(m), tuple(np.array(size, float) * self.k) if np.ndim(size) else size * self.k, k * self.k, **o)
+
+    def limb(self, pts, radii, k=0.0, **o):
+        self.b.c.limb([tuple(self.out(p)) for p in pts], [q * self.k for q in radii] if np.ndim(radii) else radii * self.k, k * self.k, **o)
+
+    def bend(self, pts, radii, k=0.03, steps=14, **o):
+        self.b.bend([tuple(self.out(p)) for p in pts], [q * self.k for q in radii], k * self.k, steps, **o)
+
+    def onto(self, m, way, last=False):
+        return self.o + (self.b.c.onto(self.out(m), way, last) - self.o) / self.k
+
+    def done(self):
+        self.b.small += [(self.out(m), reach * self.k, n) for m, reach, n in self.small]
+        self.b.eyes += [(self.out(o), out, a, up, self.k) for o, out, a, up in self.eyes]
+        self.b.mouth = [self.out(q) for q in self.mouth]
+        self.b.old = lambda p: self.old(self.o + (p - self.o) / self.k)
+
+
+def flora_hair(b, on):
+    """Full waves from the parting back over the ears to a knot at the nape, a rose with leaves over the brow on her left."""
+    c = b.c
+    zero = on(0, 0, 0)
+    way = lambda q: on(*q) - zero  # noqa: E731
+    turn = (way((1, 0, 0)), way((0, 1, 0)), way((0, 0, 1)))
+    b.ball(on(0, 0.074, -0.050), (0.132, 0.124, 0.140), 0.02, turn=turn)
+    for s in (-1, 1):
+        b.ball(on(0.116 * s, -0.004 - 0.014 * (s < 0), -0.050), (0.052, 0.084, 0.080), 0.04, turn=turn)       # it stands off over the ears
+        b.small.append((on(0.115 * s, 0.020, 0.010), 0.085, 560))
+        b.limb([on(0.094 * s, -0.030, 0.026), on(0.099 * s, -0.056, 0.030), on(0.092 * s, -0.080, 0.032)], [0.015, 0.013, 0.012], 0.005)  # the ear's lobe shows
+    centre = on(0, 0.020, -0.045)
+    lay = lambda q, o=0.0: (lambda w: c.onto(centre, w, True) + w * o)(unit(on(*q) - centre))  # noqa: E731
+    locks = []
+    for s in (-1, 1):
+        for i in range(9):                                                    # each from the parting along the face, over the ear and back
+            t = i / 8
+            way_ = np.array([(0.010 * s, 0.112 + 0.03 * t, 0.085 - 0.19 * t), (s * (0.056 + 0.02 * t), 0.098 + 0.022 * t, 0.076 - 0.15 * t), (s * (0.098 + 0.02 * t), 0.048 + 0.034 * t, 0.046 - 0.11 * t),
+                             (s * (0.126 + 0.008 * t), -0.012 + 0.040 * t, 0.006 - 0.08 * t), (s * (0.124 - 0.01 * t), -0.074 + 0.040 * t, -0.034 - 0.07 * t), (s * (0.080 - 0.02 * t), -0.100 + 0.030 * t, -0.105 - 0.03 * t)])
+            lock = []
+            for q in np.linspace(0, 5, 14):
+                x, y, z = (np.interp(q, range(6), way_[:, j]) for j in range(3))
+                bow = math.sin(3.3 * q + 0.22 * i + 0.9 * (s < 0)) * min(1, q)
+                lock.append(lay((x, y + 0.010 * bow, z + 0.006 * bow), 0.005 + 0.0060 * math.cos(3.3 * q + 0.22 * i)))
+            locks.append(lock)
+    for i, pts in enumerate(locks):                                           # raised locks, and between them grooves
+        if i % 9 % 2 == 0:
+            b.bend(pts, [0.009 + 0.0115 * math.sin(math.pi * min(1, 0.08 + 0.9 * k / 13)) for k in range(14)], 0.004, 3)
+    for i, pts in enumerate(locks):
+        if i % 9 % 2:
+            b.bend([np.array(q) + unit(np.array(q) - centre) * 0.003 for q in pts], [0.004 + 0.0065 * math.sin(math.pi * min(1, 0.08 + 0.9 * k / 13)) for k in range(14)], 0.005, 3, cut=True)
+    for s in (-1, 1):                                                         # seen from below: grooves run out from the face over the front of it
+        for j in range(6):
+            y = 0.040 - 0.026 * j
+            b.bend([lay((s * (0.086 + 0.015 * k), y - 0.006 * k + 0.006 * math.sin(2.2 * k + j), 0.052 - 0.020 * k), 0.005) for k in range(5)], [0.004, 0.0100, 0.0115, 0.0110, 0.004], 0.006, 4, cut=True)
+    b.ball(on(0.0, -0.070, -0.160), (0.080, 0.066, 0.058), 0.02)                 # the knot
+    for i in range(5):
+        a = math.tau * i / 5
+        b.bend([on(0.052 * math.cos(a + k), -0.070 + 0.046 * math.sin(a + k), -0.190 + 0.012 * abs(k - 1)) for k in (0, 0.8, 1.6, 2.4)], [0.010, 0.016, 0.016, 0.009], 0.003, 5)
+    rose(b, on(0.026, 0.186, 0.098), way((0.10, 0.36, 0.93)), 0.052)
+    for x, y, z, u, v, w_, wide in ((0.000, 0.176, 0.090, -0.072, 0.156, 0.092, 0.027), (-0.012, 0.196, 0.075, -0.098, 0.182, 0.050, 0.026), (-0.060, 0.166, 0.070, -0.124, 0.128, 0.040, 0.022), (0.016, 0.152, 0.106, -0.030, 0.114, 0.112, 0.022),
+                                    (0.034, 0.146, 0.106, 0.046, 0.092, 0.108, 0.023), (0.058, 0.156, 0.094, 0.098, 0.104, 0.078, 0.025), (0.072, 0.176, 0.076, 0.134, 0.136, 0.036, 0.025), (0.090, 0.130, 0.064, 0.130, 0.064, 0.044, 0.022),
+                                    (0.050, 0.216, 0.066, 0.078, 0.250, 0.030, 0.024), (0.004, 0.220, 0.066, -0.030, 0.240, 0.030, 0.024)):   # broad leaves along the brow, one over the other
+        leaf_on(b, on(x, y, z), on(u, v, w_), way((0.1, 0.40, 0.9)), wide)
+    m0, u0, f0 = on(0, 0.03, -0.03), way((0, 1, 0)), way((0, 0, 1))
+
+    def old(p):
+        d = p - m0
+        return 0.62 * float(np.clip(((d @ u0) * 0.55 - (d @ f0) + 0.022) / 0.03, 0, 1) * np.clip((0.26 - np.linalg.norm(d)) / 0.03, 0, 1) * np.clip((d @ u0 + 0.17) / 0.02, 0, 1))
+    b.old = old
+
+
+def flora(step=0.0085):
+    b = Body(step, (-0.64, -0.01, -0.62), (0.66, 2.66, 0.66))
+    ball, limb, bend, c = b.ball, b.limb, b.bend, b.c
+    # ---- the rock she sits on, and the flat step hewn for her left foot
+    limb([(0.02, 0.14, -0.14), (0.01, 0.55, -0.16), (0.02, 0.90, -0.17)], [0.310, 0.270, 0.260], 0.06)
+    for y, a, e, w, far in ((0.428, 0.105, 0.265, 0.040, 0.290), (0.350, 0.110, 0.270, 0.075, 0.262), (0.270, 0.100, 0.285, 0.085, 0.265), (0.205, 0.085, 0.305, 0.085, 0.285)):
+        b.sheet([[(a, y, -0.12), (a - 0.005, y, 0.10), (a + 0.010, y, far)], [(e + 0.06, y, -0.12), (e, y, 0.10), (e - 0.010, y, far)]], 7, (w, w, w), 0.035)
+    rng = np.random.default_rng(3)
+    for i in range(420):                                                      # chiselled pits
+        a, y = rng.uniform(-2.6, 1.9), rng.uniform(0.21, 0.76)
+        w = np.array((math.sin(a), 0, math.cos(a)))
+        c.ball(c.onto(np.array((0.12, y, 0.02)), w, True), (0.009, 0.012, 0.010), 0.004, cut=True)
+    # ---- the body: the breast turned to her right, the face to her left
+    bosom(b, (0.095, 1.160, -0.230), (0.075, 1.480, -0.215), (0.010, 1.770, -0.165), (0.175, 1.920, -0.065), (-0.255, 1.870, -0.150), (-0.065, 2.005, -0.075))
+    for s in (-1, 1):
+        ball((0.090 + 0.12 * s, 1.110, -0.270), (0.160, 0.160, 0.185), 0.05)
+    b.leg((0.165, 1.110, -0.130), (0.180, 1.105, 0.335), (0.125, 0.640, 0.075))
+    b.foot((0.125, 0.630, 0.075), (0.105, 0.550, 0.010), (0.135, 0.510, 0.335), (0.235, 0.506, 0.275))
+    b.leg((-0.050, 1.110, -0.130), (-0.350, 0.965, 0.225), (0.030, 0.385, 0.255))
+    b.foot((0.030, 0.360, 0.255), (0.095, 0.262, 0.245), (-0.290, 0.236, 0.425), (-0.270, 0.232, 0.315))
+    b.arm((0.180, 1.905, -0.045), (0.262, 1.575, 0.175), (-0.110, 1.630, 0.150))
+    b.arm((-0.265, 1.855, -0.140), (-0.350, 1.490, -0.070), (-0.310, 1.300, 0.045))
+    limb([(0.180, 1.900, -0.050), (0.250, 1.620, 0.140)], [0.094, 0.086], 0.03)        # hers are full arms
+    limb([(0.252, 1.590, 0.165), (0.080, 1.600, 0.185), (-0.080, 1.630, 0.160)], [0.078, 0.074, 0.053], 0.02)
+    limb([(-0.265, 1.850, -0.140), (-0.350, 1.520, -0.075)], [0.088, 0.074], 0.03)
+    b.hand((-0.165, 1.640, 0.130), (-0.90, 0.10, -0.38), (-0.38, 0.25, 0.88), 0.80, 1.42, 0.6)
+    b.hand((-0.305, 1.255, 0.075), (0.05, -0.50, 0.85), (-0.3, 0.8, 0.4), 0.35, 1.35)
+    limb([(-0.070, 1.950, -0.060), (-0.050, 2.150, 0.005)], [0.098, 0.090], 0.06)
+    # ---- her cloth: round the hips, smooth over the raised thigh and knee, swinging below it, and down behind to the ground
+    ball((0.085, 1.145, -0.205), (0.275, 0.175, 0.255), 0.04)
+    limb([(0.160, 1.115, -0.120), (0.178, 1.110, 0.150), (0.182, 1.105, 0.320)], [0.198, 0.184, 0.146], 0.03)
+    limb([(-0.040, 1.115, -0.120), (-0.180, 1.045, 0.040)], [0.186, 0.160], 0.02)
+    shin = lambda y: 0.420 - (1.100 - y) * 0.62  # noqa: E731
+    b.sheet([[(0.070, 1.110, 0.345), (0.045, 0.950, shin(0.95) - 0.030), (0.045, 0.800, shin(0.80) - 0.005)], [(0.180, 1.110, 0.410), (0.165, 0.950, shin(0.95) + 0.045), (0.130, 0.790, shin(0.79) + 0.050)],
+             [(0.275, 1.090, 0.320), (0.285, 0.950, 0.225), (0.245, 0.820, 0.140)], [(0.320, 1.080, 0.120), (0.335, 0.960, 0.060), (0.320, 0.880, -0.020)]], 19, (0.034, 0.034, 0.028), 0.045)
+    for i, (low, out, size) in enumerate(((0.930, 0.022, 0.022), (0.870, 0.044, 0.030), (0.805, 0.056, 0.034), (0.750, 0.036, 0.025))):  # deep folds swing from the lap under the knee to the hip
+        way = [(-0.075 - 0.045 * i, 1.235 - 0.018 * i, 0.010 + 0.040 * i), (-0.045 - 0.045 * i, 1.140 - 0.050 * i, 0.190 + 0.020 * i), (0.020 - 0.030 * i, low + 0.110, shin(low + 0.11) + out - 0.02), (0.110 + 0.010 * i, low, shin(low) + out + 0.012),
+               (0.225 + 0.024 * i, low + 0.045, 0.235 - 0.036 * i), (0.318 + 0.022 * i, 1.030 - 0.030 * i, 0.130 - 0.050 * i), (0.318 + 0.026 * i, 1.185 - 0.020 * i, 0.040 - 0.060 * i), (0.200 + 0.022 * i, 1.270 - 0.020 * i, -0.080 - 0.050 * i)]
+        bend(way, [0.010, size * 0.8, size, size, size * 1.15, size, size * 0.9, 0.004], 0.005, 8)
+        if i < 3:                                                             # and a groove under each
+            bend([(x - 0.012 * (k < 3) + 0.010 * (k > 3), y - 0.032, z + 0.014) for k, (x, y, z) in enumerate(way[:6])], [0.004, 0.011, 0.015, 0.016, 0.014, 0.004], 0.006, 8, cut=True)
+    for i in range(2):                                                        # the cloth clings to the knee and is drawn from it to the hip
+        bend([(0.215 + 0.040 * i, 1.215 - 0.045 * i, 0.330 - 0.02 * i), (0.268 + 0.030 * i, 1.120 - 0.060 * i, 0.300 - 0.03 * i), (0.285 + 0.020 * i, 1.000 - 0.040 * i, 0.215 - 0.02 * i)], [0.006, 0.019, 0.007], 0.008, 7, cut=True)
+    for x, w in ((0.120, 0.010), (0.085, 0.012)):                             # and creases run down from the knee
+        bend([c.onto(np.array((0.150, y, 0.10)), unit((x - 0.150 + 0.020 * k, 0, 0.30)), True) for k, y in enumerate((1.060, 0.990, 0.920, 0.860))], [0.004, w, w, 0.004], 0.007, 6, cut=True)
+    b.sheet([[(0.320, 1.150, 0.000), (0.335, 0.860, -0.070), (0.345, 0.600, -0.130), (0.360, 0.450, -0.180)], [(0.370, 1.180, -0.160), (0.400, 0.850, -0.220), (0.410, 0.500, -0.265), (0.420, 0.245, -0.275)],
+             [(0.340, 1.180, -0.310), (0.380, 0.800, -0.370), (0.400, 0.450, -0.390), (0.415, 0.240, -0.375)], [(0.230, 1.160, -0.410), (0.260, 0.800, -0.450), (0.290, 0.450, -0.455), (0.310, 0.240, -0.440)]], 21, (0.032, 0.036, 0.036, 0.028), 0.022)
+    for i in range(9):                                                        # its folds, deep and few, with grooves between
+        t, cut = i / 8, i % 2 == 1
+        w, o = math.sin(3 * t), 0.022 if cut else 0.0
+        bend([(0.330 + 0.045 * w + o, 1.150, -0.010 - 0.340 * t), (0.378 + 0.045 * w + o, 0.850, -0.075 - 0.330 * t), (0.393 + 0.045 * w + o, 0.560 - 0.100 * w, -0.140 - 0.285 * t), (0.408 + 0.040 * w + o, 0.450 - 0.200 * min(1, 2 * t), -0.185 - 0.235 * t)],
+             [0.006, 0.014, 0.020, 0.018] if cut else [0.014, 0.027, 0.036, 0.030], 0.006, 8, cut=cut)
+    ball((0.430, 0.238, -0.310), (0.080, 0.050, 0.110), 0.03)
+    b.sheet([[(-0.190, 0.920, -0.050), (-0.255, 0.620, -0.020), (-0.290, 0.330, 0.020)], [(-0.170, 0.920, -0.150), (-0.245, 0.620, -0.120), (-0.280, 0.340, -0.080)]], 7, (0.026, 0.030, 0.024), 0.014)  # the end behind her right calf
+    bend([(-0.110, 1.600, 0.100), (-0.060, 1.460, 0.000), (-0.060, 1.330, 0.000), (-0.120, 1.210, 0.060)], [0.030, 0.038, 0.046, 0.044], 0.012)   # stems and a ribbon from the hand to the lap, close to the belly
+    # ---- flowers
+    limb([(-0.130, 1.215, 0.120), (-0.240, 1.190, 0.160), (-0.350, 1.160, 0.175), (-0.370, 1.100, 0.230)], [0.045, 0.058, 0.055, 0.040], 0.02)   # they lie on a mound, none hangs loose
+    rose(b, (-0.345, 1.312, 0.120), (-0.15, 0.95, 0.30), 0.056)                  # a large bud
+    for i, (x, y, z, k) in enumerate(((-0.240, 1.275, 0.120, 0.056), (-0.170, 1.240, 0.165, 0.048), (-0.265, 1.235, 0.195, 0.056), (-0.350, 1.235, 0.180, 0.050), (-0.215, 1.200, 0.235, 0.044), (-0.305, 1.175, 0.250, 0.050), (-0.385, 1.165, 0.225, 0.046), (-0.355, 1.115, 0.270, 0.042))):
+        blossom(b, (x, y, z), (-0.25 + 0.25 * math.sin(2 * i), 0.75, 0.55 + 0.2 * math.cos(3 * i)), k)
+    rose(b, (-0.200, 1.722, 0.130), (-0.35, 0.65, 0.65), 0.036)                 # in her hand
+    leaf_on(b, (-0.250, 1.665, 0.120), (-0.300, 1.625, 0.110), (-0.5, 0.2, 0.8))
+    limb([(-0.360, 0.190, 0.290), (-0.240, 0.195, 0.220), (-0.060, 0.200, 0.120)], [0.040, 0.045, 0.060], 0.02)      # what lies beside the foot is one with the ground
+    for i, (x, z, k) in enumerate(((-0.315, 0.250, 0.046), (-0.240, 0.215, 0.044), (-0.375, 0.320, 0.040), (-0.170, 0.200, 0.040))):
+        blossom(b, (x, 0.245, z), (-0.4, 0.8, 0.3 * math.sin(i)), k)
+    eyes = (-0.016, 2.312, 0.158)
+    big = Larger(b, 1.10, eyes)
+    on = head(big, eyes, 25, 2, 9, True)
+    flora_hair(big, on)
+    big.done()
+    bend([on(0.01, -0.10, -0.17), (-0.070, 2.060, -0.170), (-0.030, 1.950, -0.235), (-0.050, 1.850, -0.225)], [0.034, 0.030, 0.026, 0.010], 0.008)   # a loose lock down her back
+    b.small += [((-0.300, 1.225, 0.185), 0.150, 1150), ((-0.200, 1.722, 0.130), 0.055, 200), ((0.046, 2.485, 0.180), 0.078, 520)]
+    return b
 
 
 def block(profile, step, seed=1):
@@ -443,8 +673,9 @@ def small_eyes(places, fine):
         base, n = len(pts), len(rows[0])
         pts.extend(q for r in rows for q in r)
         faces.extend((base + i * n + k, base + i * n + k + 1, base + (i + 1) * n + k + 1, base + (i + 1) * n + k) for i in range(len(rows) - 1) for k in range(n - 1))
-    for o, out, a, up in places:
-        on = lambda q, h, r: o + R * r * (out * math.cos(q) * math.cos(h) + a * math.sin(q) * math.cos(h) * 1.12 + up * math.sin(h))  # noqa: B023
+    for o, out, a, up, *k in places:
+        size = R * (k[0] if k else 1)
+        on = lambda q, h, r: o + size * r * (out * math.cos(q) * math.cos(h) + a * math.sin(q) * math.cos(h) * 1.12 + up * math.sin(h))  # noqa: B023
         xs = np.linspace(-1, 1, 13 if fine else 7)
         turn = [math.radians(62) * x for x in xs]
         top = [math.radians(42) * max(0, 1 - abs(x) ** 2.3) ** 0.8 for x in xs]
@@ -456,23 +687,26 @@ def small_eyes(places, fine):
     return np.array(pts), np.array(faces)
 
 
-FIGURES = {  # clay, face, parts with a number of triangles of their own: (middle, reach, number), and the number for the rest
+FIGURES = {  # clay, face, parts with a number of triangles of their own: (middle, reach, number), the number for the rest, half the slab's width if it is not 0.545
     'pan': (pan, (-0.085, 2.135, 0.055),
             (((-0.060, 2.020, 0.030), 0.075, 480), ((-0.078, 2.125, 0.060), 0.118, 1750), ((0.0, 2.20, -0.06), 0.26, 2000), ((-0.48, 0.84, -0.03), 0.24, 1250), ((-0.255, 1.82, 0.03), 0.16, 800),
              ((-0.50, 1.02, -0.19), 0.14, 350), ((0.055, 0.42, 0.40), 0.15, 520), ((0.26, 0.30, -0.18), 0.16, 420), ((-0.19, 0.48, 0.02), 0.24, 500), ((0, 0.20, 0.40), 0.34, 560), ((0.315, 1.80, -0.15), 0.155, 480)), 2790),
+    'flora': (flora, (-0.020, 2.250, 0.150),
+              (((-0.035, 2.140, 0.140), 0.075, 300), ((-0.020, 2.250, 0.140), 0.125, 1420), ((-0.05, 2.34, 0.03), 0.31, 1900), ((-0.215, 1.655, 0.115), 0.120, 650), ((-0.15, 0.26, 0.33), 0.23, 620), ((0.17, 0.52, 0.27), 0.16, 400)), 4560, 0.512),
 }
 
 
 def build(name):
-    clay, face, own, rest = FIGURES[name]
-    slab = lambda step: block(((0.545, SLAB), (0.560, SLAB - 0.025), (0.565, 0.0)), step, 5)  # noqa: E731
+    clay, face, own, rest, *half = FIGURES[name]
+    half = half[0] if half else 0.545
+    slab = lambda step: block(((half, SLAB), (half + 0.015, SLAB - 0.025), (half + 0.020, 0.0)), step, 5)  # noqa: E731
     whole = slab(0.05)
 
     def body(step):
         b = clay(step)
         skin = whole_only(*b.c.surface(True))
         top = skin[0][skin[1]]
-        gone = ((np.abs(top[..., 0]) < 0.53) & (np.abs(top[..., 2]) < 0.53) & (top[..., 1] < SLAB - 0.012)).all(1)
+        gone = ((np.abs(top[..., 0]) < half - 0.015) & (np.abs(top[..., 2]) < half - 0.015) & (top[..., 1] < SLAB - 0.012)).all(1)
         return skin, (skin[0], skin[1][~gone]), b
 
     (closed, fine, b), parts = body(0.0056), []
@@ -482,7 +716,7 @@ def build(name):
         if level == 'far':
             finish(part, None, 700, colour, closed, around=[whole], soft=0.022, lift=0.005)
         else:
-            finish(part, None, round(rest * share), colour, closed, around=[whole], soft=0.0050, lift=0.004, keep=lambda p: ~((np.abs(p[:, 0]) < 0.53) & (np.abs(p[:, 2]) < 0.53) & (p[:, 1] < SLAB - 0.012)), shares=[(ball_of(m, r), round(n * share)) for m, r, n in (*b.small, *own)])
+            finish(part, None, round(rest * share), colour, closed, around=[whole], soft=0.0050, lift=0.004, keep=lambda p: ~((np.abs(p[:, 0]) < half - 0.015) & (np.abs(p[:, 2]) < half - 0.015) & (p[:, 1] < SLAB - 0.012)), shares=[(ball_of(m, r), round(n * share)) for m, r, n in (*b.small, *own)])
             finish(part, None, 10 ** 9, colour, small_eyes(places, level == 'near'), around=[skin], sure=True)
         finish(part, None, 10 ** 9, colour, slab(step), around=[skin], sure=True, crisp=True)
         parts.append(part)

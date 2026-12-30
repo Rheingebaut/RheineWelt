@@ -68,7 +68,7 @@ instanced layer by `src/world/statues.ts`. The simple ones go by a box in `finis
 
 ## Figures of people: the garden of Schloss Benrath
 
-Switch `gardenFigures`, script `tools/assets/props/figures.py` (`blender -b -noaudio --python tools/assets/props/figures.py -- plinth pan`), all on one shared plinth model.
+Switch `gardenFigures`, script `tools/assets/props/figures.py` (`blender -b -noaudio --python tools/assets/props/figures.py -- plinth pan flora`), all on one shared plinth model.
 
 - **Solve all cameras at once.** Mark the same places (knees, heels, corners of the plinth) in four or five photographs, take the focal lengths from the pictures' own data and let least squares find
   cameras and places together; the square plinth gives the scale. For Pan the places agree within 3 to 7 pixels. Then check the size against the photographer's eye: at a wrong scale it comes out at 2.1 m.
@@ -90,3 +90,8 @@ Switch `gardenFigures`, script `tools/assets/props/figures.py` (`blender -b -noa
 - **Judge a face from where the player stands**, not only through the photographs' cameras: from the front and below, cut folds and dirt in them turned a smile into a grimace. In the face, hollows get a third of the dirt.
 - **A lower lid lies flat.** Built as thick as the upper one it hides the ball from everyone who looks up, and the eyes read as closed.
 - **Measure the mouth against the eyes** (Pan: about 0.4 of the way between the outer corners). A mouth too wide, cheeks set on as balls and a pointed jaw make a mask, whatever the dirt does.
+- **Shade under a lid belongs to the model**, not to the light: the ball darkens towards the upper lid in vertex colour, so eyes read as open at noon and in the evening. No lichen on eyes, nose and mouth.
+- **Cameras that jump mean a wrong point.** If the places move by 10 cm or more between two starts, or a picture's centre runs away, do not model on them: look at the corners marked in the photographs first. For Flora a stain
+  was taken for the plinth's edge. Her slab is also narrower than Pan's (0.51 against 0.55 m, half the width): what is taken from another figure is an assumption until measured.
+- **A groove narrower than two steps of the clay comes out as a saw.** Fewer and wider ones, and never cut where there is no stone.
+- **Search the clay for loose pieces.** Whatever touches nothing else (a flower on the slab, a blossom in the lap) is dropped as a crumb without a sound that anyone hears; put ground under it.

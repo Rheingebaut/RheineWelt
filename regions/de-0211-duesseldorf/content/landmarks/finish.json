@@ -25,7 +25,8 @@
     "what": "the garden figures with their plinths stand as models of their own (statues.json); the low walls between them stay",
     "switch": "gardenFigures",
     "cut": [
-      { "min": [3.72, 41.2, 54.42], "max": [5.28, 45.8, 55.98] }
+      { "min": [3.72, 41.2, 54.42], "max": [5.28, 45.8, 55.98] },
+      { "min": [-11.08, 41.2, 53.92], "max": [-9.52, 45.8, 55.48] }
     ],
     "colours": []
   }],
