@@ -198,8 +198,8 @@ def gable_top(t, out=0.24, side=0.2, thick=0.09, deep=0.13, edge='edge', gable=(
         both(R(0, 0, 0, 0), R(*x, 0, 0), R(*x, -deep, out), R(0, 0, -deep, out), dirt=SOOT)
         both(R(*x, -0.03, out), R(*x, -0.03, 0, 1), R(*x, thick, 0, 1), R(*x, thick, out), dirt=0.95)
         both(R(*x, 0, 0), R(0.5 * k, 0, 0, 0), R(0.5 * k, 0, 0, 0, 1), R(*x, 0, 0, 1))
-        both(R(0, 0.1 * k, thick + 0.008, out + 0.02), R(0, 0.1 * k, thick + 0.008, 0, 1), R(0, 0, thick + 0.045, 0, 1), R(0, 0, thick + 0.045, out + 0.02), role='roof', dirt=[SOOT, SOOT, DUST, DUST])
-        both(R(0, 0, thick, out + 0.02), R(0, 0.1 * k, thick, out + 0.02), R(0, 0.1 * k, thick + 0.008, out + 0.02), R(0, 0, thick + 0.045, out + 0.02), role='roof')
+        both(R(0, 0.1 * k, thick + 0.008, out), R(0, 0.1 * k, thick + 0.008, 0, 1), R(0, 0, thick + 0.045, 0, 1), R(0, 0, thick + 0.045, out), role='roof', dirt=[SOOT, SOOT, DUST, DUST])
+        both(R(0, 0, thick, out), R(0, 0.1 * k, thick, out), R(0, 0.1 * k, thick + 0.008, out), R(0, 0, thick + 0.045, out), role='roof')
         if valley:
             V = lambda ax, ox, oz: P(ox, 0.03, oz, ax, 0, 1, 3)  # noqa: E731
             both(V(*x, 0.16), V(*x, -0.02), V(0, 0, -0.2), V(0, 0, 0.0), role='metal', dirt=[MOSS, SOOT, 1.0, 1.0])
@@ -226,9 +226,9 @@ def hip_top(t, out=0.16, side=0.18, thick=0.09, edge='edge'):
         # caps: a flat ridge along each hip and along the ridge
         w = 0.09
         c0, c1 = E(thick + 0.05, out), A(thick + 0.05)
-        both(P(side * k - w * k, thick + 0.0, out + 0.02, 0.5 * k, 1, 0, 1), P(side * k + 0.02 * k, thick, out - w, 0.5 * k, 1, 0, 1), c0, role='roof', dirt=DUST)
+        both(P(side * k - w * k, thick + 0.0, out, 0.5 * k, 1, 0, 1), P(side * k + 0.02 * k, thick, out - w, 0.5 * k, 1, 0, 1), c0, role='roof', dirt=DUST)
         both(P(side * k + 0.02 * k, thick + 0.01, out - w, 0.5 * k, 1, 0, 1), P(0.09 * k, thick + 0.01, -HIP - 0.06, 0, 1, 0, 1), c1, c0, role='roof', dirt=[SOOT, SOOT, DUST, DUST])
-        both(P(0, thick + 0.01, 0.12 - HIP, 0, 1, 0, 1), P(side * k - w * k, thick + 0.01, out + 0.02, 0.5 * k, 1, 0, 1), c0, c1, role='roof', dirt=[SOOT, SOOT, DUST, DUST])
+        both(P(0, thick + 0.01, 0.12 - HIP, 0, 1, 0, 1), P(side * k - w * k, thick + 0.01, out, 0.5 * k, 1, 0, 1), c0, c1, role='roof', dirt=[SOOT, SOOT, DUST, DUST])
         both(P(0.1 * k, thick + 0.01, -HIP, 0, 1, 0, 1), P(0.1 * k, thick + 0.01, 0, 0, 1, 1, 1), P(0, thick + 0.05, 0, 0, 1, 1, 1), A(thick + 0.05), role='roof', dirt=[SOOT, SOOT, DUST, DUST])
 
 

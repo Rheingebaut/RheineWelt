@@ -80,7 +80,7 @@ class Piece:
         self.f.append([self.point(p, role, k) for p, k in zip((a, b, c), q)])
 
 
-MOSS, SOOT, DUST = (0.52, 0.56, 0.36), (0.55, 0.53, 0.5), (0.8, 0.78, 0.73)
+MOSS, SOOT, DUST = (0.55, 0.57, 0.47), (0.55, 0.53, 0.5), (0.8, 0.78, 0.73)
 
 
 class Template:

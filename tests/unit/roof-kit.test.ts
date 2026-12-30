@@ -6,6 +6,7 @@ const grey = [0.5, 0.5, 0.5] as const;
 const paint: Paint = { front: grey, side: grey, edge: grey, metal: grey, roof: grey, frame: grey, wall: grey };
 const LOOKS = ['gable-a', 'gable-b', 'gable-c', 'shed-a', 'shed-b', 'shed-c', 'flat-a', 'flat-b', 'flat-c'];
 const PLANT = ['unit-a', 'unit-b', 'unit-c', 'head-a', 'head-b', 'dome-a', 'chimney-a', 'chimney-b', 'chimney-c', 'pipe-a', 'dish-a', 'mast-a', 'hatch-a', 'snow-a'];
+type P3 = [number, number, number];
 let kit: Kit;
 beforeAll(async () => {
   const file = readFileSync('public/models/roofs/roof-kit.glb');
@@ -77,6 +78,29 @@ describe('roof kit', () => {
       // it reaches the roof: nothing floats
       expect(Math.min(...all.map(([, y, z]) => y + rise * z))).toBeLessThan(0.06);
     }
+  });
+
+  // The houses' materials draw the front of a face only: what reaches out needs a face that looks down, or sky shows through from the street.
+  it.each(LOOKS)('%s has an underside wherever it reaches out', (name) => {
+    const p = stand(name, { x: 0, y: 0, z: 0, yaw: 0 }), open: string[] = [], tri: P3[][] = [];
+    for (const f of fit(kit.get(name)!, p, 1, paint, [0, 0, 0])) {
+      const at = (i: number): [number, number, number] => [f.position[i * 3]!, f.position[i * 3 + 1]!, f.position[i * 3 + 2]!];
+      for (let i = 0; i < f.index.length; i += 3) tri.push([at(f.index[i]!), at(f.index[i + 1]!), at(f.index[i + 2]!)]);
+    }
+    for (let x = -p.w / 2 - 0.3; x < p.w / 2 + 0.3; x += 0.0173) for (let z = -0.4; z < 0.4; z += 0.0191) {
+      if (Math.abs(x) < p.w / 2 + 0.01 && z < 0.01) continue;
+      let up = 0, down = 0;
+      for (const [a, b, c] of tri as [P3, P3, P3][]) {
+        const side = (q: number[], r: number[]): number => (r[2]! - q[2]!) * (x - q[0]!) - (r[0]! - q[0]!) * (z - q[2]!);
+        const [i, j, k] = [side(a, b), side(b, c), side(c, a)];
+        const y = (j * a[1]! + k * b[1]! + i * c[1]!) / (i + j + k);
+        if (!(y > p.h * 0.6)) continue; // the lead on the roof
+        if (i > 0 && j > 0 && k > 0) up++;
+        if (i < 0 && j < 0 && k < 0) down++;
+      }
+      if (up && !down) open.push(`${x.toFixed(2)} ${z.toFixed(2)}`);
+    }
+    expect(open).toEqual([]);
   });
 
   it('gives whole numbers for every point and faces that look out', () => {
