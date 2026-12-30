@@ -15,7 +15,7 @@ export function cell(x: number, y: number): number {
   return ((h ^ (h >>> 16)) & 65535) / 65535;
 }
 
-function value(x: number, y: number): number {
+export function value(x: number, y: number): number {
   const [i, j] = [Math.floor(x), Math.floor(y)];
   let [a, b] = [x - i, y - j];
   a *= a * (3 - 2 * a);
@@ -48,10 +48,12 @@ export interface Spot {
   street: boolean;
   /** Puddles on level ground as well (switch `flatPuddles`). */
   flat: boolean;
+  /** Water on the street by its own rule (street-water.ts), 1 = `FULL_DEPTH`; then `gutter` does not count. Left out = without that rule. */
+  laid?: number;
 }
 
 /** The numbers of the shader's block; it reads them from here. */
-export const POOL = { hollow: 0.85, fine: 0.3, broad: 0.22, gutter: 0.42, line: [0.95, 0.24], sunk: [0.86, 0.61], ground: 0.025, scale: 0.19, shift: 3.7, ragged: 0.05 } as const;
+export const POOL = { hollow: 0.85, fine: 0.3, broad: 0.22, gutter: 0.42, line: [0.95, 0.24], sunk: [0.86, 0.61], ground: 0.025, scale: 0.19, shift: 3.7, ragged: 0.05, runsOff: 0.03, edge: 0.01, rarer: 0.05 } as const;
 /** Metres of water for each step over the edge of a puddle on level ground. */
 const DEEPER = 0.32;
 
@@ -60,9 +62,10 @@ export function poolDepth(s: Spot): number {
   if (s.full <= 0.01) return 0;
   const n1 = noise(s.x * 0.19, s.z * 0.19, 0) - 0.5;
   const mix = ([a, b]: readonly [number, number]): number => a + (b - a) * Math.min(1, s.full);
-  const deep = s.hollow * POOL.hollow + n1 * POOL.fine + (noise(s.x * 0.031, s.z * 0.031, 3) - 0.5) * POOL.broad + (s.street ? s.gutter * POOL.gutter : 0);
+  const deep = s.hollow * POOL.hollow + n1 * POOL.fine + (noise(s.x * 0.031, s.z * 0.031, 3) - 0.5) * POOL.broad + (s.street && s.laid === undefined ? s.gutter * POOL.gutter : 0);
   let over = ((deep - mix(POOL.line)) / POOL.hollow) * FULL_DEPTH;
-  if (s.flat) over = Math.max(over, (sunkAt(s.x * POOL.scale + POOL.shift, s.z * POOL.scale + POOL.shift) + n1 * POOL.ragged - mix(POOL.sunk) - (s.street ? 0 : POOL.ground)) * DEEPER);
+  if (s.flat) over = Math.max(over, (sunkAt(s.x * POOL.scale + POOL.shift, s.z * POOL.scale + POOL.shift) + n1 * POOL.ragged - mix(POOL.sunk) - (!s.street ? POOL.ground : s.laid === undefined ? 0 : POOL.rarer)) * DEEPER);
+  if (s.laid) over = Math.max(over, s.laid * FULL_DEPTH - POOL.runsOff * (1 - Math.min(1, s.full)) + n1 * POOL.edge);
   return Math.max(0, Math.min(FULL_DEPTH, over));
 }
 

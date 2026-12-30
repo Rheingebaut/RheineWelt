@@ -5,18 +5,18 @@ export const THROW = {
   /** Slower than this (m/s) a wheel only pushes the water away. */
   slowest: 2.5,
   /** Metres of water at which a wheel throws all it can. */
-  full: 0.012,
+  full: 0.026,
   /** Less than this is a wet film. */
   least: 0.002,
   /** m/s upwards: at least, for each m/s of travel, at most. */
-  up: [0.9, 0.24, 5],
+  up: [0.9, 0.28, 5.2],
   /** m/s outwards of the crown and of the whole, for each m/s of travel, and at most. */
   out: [0.14, 2.6],
-  aside: [0.3, 4.5],
+  aside: [0.28, 4.5],
   /** The rear wheels run through what the front ones have left. */
   rear: 0.65,
   /** Metres, and seconds of travel, between two throws of one wheel. */
-  gap: [0.9, 0.1],
+  gap: [0.8, 0.1],
 } as const;
 
 const G = 9.81;

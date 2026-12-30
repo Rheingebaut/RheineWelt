@@ -1,6 +1,7 @@
 // A few people wait at the bus stops near the player (switch `wetWalkers`): close to the kerb, looking at the road. They are
 // walkers who stand at a place of their own (`Walkers.stand`), count in the same budget and step aside for cars.
 import type { TileData, WorldApi } from '../core/types';
+import { busStops } from '../world/weather/street-water';
 
 interface Place {
   id: string;
@@ -20,20 +21,11 @@ const [COMES, GOES] = [215, 260];
 const ALONG = [-3.4, -1.1, 0.5, 2.9];
 const OFF = 1.1;
 
-/** Stops and shelters, each once. */
+/** The middle of each stop. */
 export function stopsOf(tiles: readonly TileData[]): Place[] {
-  const out: Place[] = [];
-  const squares = new Map<string, Place[]>(); // a whole city has thousands
-  const key = (x: number, z: number): string => `${Math.floor(x / 18)},${Math.floor(z / 18)}`;
-  for (const t of tiles) for (const p of t.points ?? []) {
-    if (p.kind !== 'bus_stop' && !(p.kind === 'shelter' && p.type === 'public_transport')) continue;
-    const near = [-18, 0, 18].flatMap((dx) => [-18, 0, 18].flatMap((dz) => squares.get(key(p.x + dx, p.z + dz)) ?? []));
-    if (near.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < 18)) continue;
-    const place = { id: `stop ${p.id}`, x: p.x, z: p.z };
-    out.push(place);
-    squares.set(key(p.x, p.z), [...(squares.get(key(p.x, p.z)) ?? []), place]);
-  }
-  return out;
+  return busStops({ areas: tiles.flatMap((t) => t.areas ?? []), points: tiles.flatMap((t) => t.points ?? []) }).map(({ id, corners }) => ({
+    id: `stop ${id}`, x: corners.reduce((n, c) => n + c.x, 0) / corners.length, z: corners.reduce((n, c) => n + c.z, 0) / corners.length,
+  }));
 }
 
 /** Their places on the pavement; none where the stop lies away from a road or its ground is not there yet. */

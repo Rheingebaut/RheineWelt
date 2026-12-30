@@ -1,5 +1,5 @@
 // Puddles that a car knows of: the same rule for the picture and the wheels, what is thrown, and who gets wet at a stop.
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { Waiting, spotsAt, stopsOf } from '../../src/people/waiting';
@@ -7,12 +7,18 @@ import { FIXED_DT } from '../../src/player/physics';
 import { LINES, THROW, soaks, throwOf, type Burst } from '../../src/vehicles/puddles/rules';
 import { PuddleSpray, THROWS_MOST } from '../../src/vehicles/puddles';
 import { CELL_GLSL, POOL, cell, gutter, poolDepth, toKerb } from '../../src/world/weather/pools';
-import { rng } from './helpers';
+import { join } from 'node:path';
+import { rng, worldDir } from './helpers';
+import { KerbIndex } from '../../src/world/dressing/geometry';
+import { FULL_DEPTH, Hollows } from '../../src/world/weather/hollows';
+import { streetWater, type StreetFacts } from '../../src/world/weather/street-water';
 import { makeTown, noTown, populate, type Town } from './people-helper';
 
 const note = (what: string, value: unknown): void => {
   if (process.env.PUDDLES_LOG) appendFileSync(process.env.PUDDLES_LOG, `${what}: ${JSON.stringify(value, (_, v) => (typeof v === 'number' ? +v.toFixed(3) : v))}\n`);
 };
+/** `wxGround.y` in steady rain, as the game gives it at this stop. */
+const RAIN = 0.81;
 const spot = { full: 1, hollow: 0, gutter: 0, street: true, flat: true };
 
 describe('where water stands', () => {
@@ -79,10 +85,34 @@ describe('what a wheel throws', () => {
 
 describe.skipIf(!!noTown)('past the stop at the Orangerie', () => {
   let town: Town;
+  let facts: StreetFacts;
+  let sheet: Hollows;
   beforeAll(async () => {
     vi.spyOn(Math, 'random').mockImplementation(rng(5));
     town = await makeTown();
+    const edges = town.manifest.tiles.map((t) => JSON.parse(readFileSync(join(worldDir(), 'roads', t.id, 'edges.json'), 'utf8')) as { kerbs: StreetFacts['kerbs'] });
+    facts = { kerbs: edges.flatMap((e) => e.kerbs), roads: town.data.flatMap((d) => d.roads ?? []), points: town.data.flatMap((d) => d.points ?? []), areas: town.data.flatMap((d) => d.areas ?? []) };
+    sheet = new Hollows(town.field.groundAt, { fill: (s) => streetWater(s, facts), known: () => facts });
+    sheet.update(243, -548, Infinity);
   }, 60_000);
+
+  it('stands along the kerbs, deepest where they are lowered, at drains and at the stop', () => {
+    const by = new Map<string, number[]>();
+    for (const run of new KerbIndex(facts.kerbs).runs) for (const [i, p] of run.entries()) {
+      if (Math.hypot(p.x - 243, p.z + 548) > 115) continue;
+      const d = Math.max(0, sheet.depthAt(p.x - p.nx * 0.3, p.z - p.nz * 0.3, true) * FULL_DEPTH - 0.03 * (1 - RAIN));
+      const kind = Math.hypot(p.x - 244.5, p.z + 552) < 6 ? 'stop' : p.drop ?? (i >= 9 && Math.round(p.at * 2) % 54 === 20 ? 'drain' : 'plain');
+      by.set(kind, [...(by.get(kind) ?? []), d]);
+    }
+    const mean = Object.fromEntries([...by].map(([k, v]) => [k, (v.reduce((a, b) => a + b, 0) / v.length) * 100]));
+    note('cm of water 30 cm from the kerb in steady rain', mean);
+    note('ms for the window', { all: sheet.ms, longest: sheet.longest });
+    expect(mean.stop!).toBeGreaterThan(2);
+    for (const k of ['crossing', 'driveway', 'drain']) if (mean[k] !== undefined) expect(mean[k]!).toBeGreaterThan(mean.plain! * 1.5);
+    let ruts = 0;
+    for (const p of facts.points.filter((q) => q.kind === 'bus_stop' || q.kind === 'traffic_signal')) if (Math.hypot(p.x - 243, p.z + 548) < 115) ruts++;
+    note('stops and lights in the window', ruts);
+  });
 
   it('finds the real kerb there by its step', () => {
     // from the middle of the road to the pavement: the first step up, and what is known just before it
@@ -156,7 +186,7 @@ describe.skipIf(!!noTown)('past the stop at the Orangerie', () => {
       poolAt: (x, z) => {
         const from = performance.now();
         const street = town.kindAt(x, z) === 'asphalt';
-        const d = poolDepth({ ...spot, x, z, street, gutter: street ? gutter(toKerb(x, z, town.standAt)) : 0 });
+        const d = poolDepth({ ...spot, x, z, street, gutter: 0, full: RAIN, hollow: sheet.depthAt(x, z), laid: street ? sheet.depthAt(x, z, true) : 0 });
         ms += performance.now() - from;
         asked++;
         return d;

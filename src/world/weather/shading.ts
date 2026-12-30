@@ -5,6 +5,7 @@
 //
 // In clear weather the block is one comparison per pixel.
 import * as THREE from 'three';
+import { FULL_DEPTH } from './hollows';
 import { CELL_GLSL, POOL } from './pools';
 import { isOn } from '../../core/switches';
 import { dropsShader } from './drops';
@@ -95,6 +96,11 @@ const HASH = isOn('puddleSpray') ? 'wxCell' : 'wxHash';
 const FLAT_PARS = /* glsl */ `${HASH === 'wxCell' ? CELL_GLSL : ''}
 float wxValue( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f *= f * ( 3.0 - 2.0 * f ); return mix( mix( ${HASH}( i ), ${HASH}( i + vec2( 1.0, 0.0 ) ), f.x ), mix( ${HASH}( i + vec2( 0.0, 1.0 ) ), ${HASH}( i + 1.0 ), f.x ), f.y ); }
 float wxSunk( vec2 p ) { return ( wxValue( p ) * 4.0 + wxValue( p * 2.13 + 7.7 ) * 2.0 + wxValue( p * 4.37 + 3.1 ) ) / 7.0; }`;
+/** Water at kerbs and in ruts, worked out for the car as well (switch `streetWater`, street-water.ts). It thins out to a film: a hard edge reads as a slot in the road. */
+const LAID = isOn('streetWater');
+const laidPool = (): string => /* glsl */ `
+      float laid = wxRoad * step( 0.004, there.g ) * ( there.g * ${f(FULL_DEPTH)} - ${f(POOL.runsOff)} * ( 1.0 - min( 1.0, wxGround.y ) ) + ( n1.r - 0.5 ) * ${f(POOL.edge)} );
+      wxPool = max( wxPool, smoothstep( 0.0, 0.014, laid ) * smoothstep( 0.965, 0.992, wxN.y ) * smoothstep( 0.25, 0.6, open ) * ( 1.0 - 0.6 * smoothstep( 25.0, 70.0, d ) ) );`;
 /** `less`: how much rarer they are; open ground lets water in. In steady rain a tenth of a level road is under water. */
 const flatPool = (less: number): string => /* glsl */ `
       float sunk = mix( ${f(POOL.sunk[0])}, ${f(POOL.sunk[1])}, wxGround.y ) + ${f(less)};
@@ -106,7 +112,7 @@ const FLAT_SHINE = 'reflectedLight.indirectSpecular *= 1.0 - 0.5 * wxPool;';
 
 const f = (n: number): string => n.toFixed(3);
 
-function block(k: Kind, standard: boolean, shine: string | null, street: boolean): string {
+function block(k: Kind, standard: boolean, shine: string | null, street: boolean, laid = false): string {
   return /* glsl */ `
   float wxFilm = 0.0, wxPool = 0.0, wxWet = 0.0;
   vec3 wxP = vec3( 0.0 );
@@ -133,11 +139,13 @@ function block(k: Kind, standard: boolean, shine: string | null, street: boolean
     if ( wxGround.y > 0.01 ) {
       float d = length( vViewPosition );
       vec2 hu = ( wxP.xz - wxHollowAt.xy ) * wxHollowAt.z;
-      float deep = all( greaterThan( hu, vec2( 0.0 ) ) ) && all( lessThan( hu, vec2( 1.0 ) ) ) ? texture2D( wxHollow, hu ).r : 0.0;
-      deep = deep * ${f(POOL.hollow)} + ( n1.r - 0.5 ) * ${f(POOL.fine)} + ( n2.a - 0.5 ) * ${f(POOL.broad)} ${street ? `+ vMask.x * ${f(POOL.gutter)}` : ''};
+      vec2 there = all( greaterThan( hu, vec2( 0.0 ) ) ) && all( lessThan( hu, vec2( 1.0 ) ) ) ? texture2D( wxHollow, hu ).rg : vec2( 0.0 );
+      float deep = there.r;
+      deep = deep * ${f(POOL.hollow)} + ( n1.r - 0.5 ) * ${f(POOL.fine)} + ( n2.a - 0.5 ) * ${f(POOL.broad)} ${street && !laid ? `+ vMask.x * ${f(POOL.gutter)}` : ''};
       float line = mix( ${f(POOL.line[0])}, ${f(POOL.line[1])}, wxGround.y );
       wxPool = smoothstep( line, line + 0.09, deep ) * smoothstep( 0.965, 0.992, wxN.y ) * ( 1.0 - 0.75 * veg ) * smoothstep( 0.25, 0.6, open );
-      ${FLAT ? flatPool(street ? 0 : 0.025) : ''}
+      ${FLAT ? flatPool(street ? (laid ? POOL.rarer : 0) : POOL.ground) : ''}
+      ${laid ? laidPool() : ''}
       diffuseColor.rgb *= 1.0 - 0.35 * wxPool;
       if ( wxPool > 0.02 || wxFilm > 0.5 ) {
         vec3 calm = wxV * vec3( 0.0, 1.0, 0.0 );
@@ -206,7 +214,7 @@ export function weatherShader(m: THREE.Material, skinned: boolean, shader: Shade
   if (mirror) s = s.replace(LAST_PICTURE, '');
   s = s
     .replace('#include <common>', `#include <common>\n${PARS}\n${mirror ? MIRROR_PARS + (FLAT ? FLAT_PARS : '') : ''}`)
-    .replace('#include <emissivemap_fragment>', `${block({ ...k, puddles: k.puddles && standard }, standard, shine, street)}\n#include <emissivemap_fragment>`);
+    .replace('#include <emissivemap_fragment>', `${block({ ...k, puddles: k.puddles && standard }, standard, shine, street, LAID && s.includes('float wxRoad'))}\n#include <emissivemap_fragment>`);
   if (standard) {
     // dusty surfaces have their mirror turned down; a film of water brings it back
     s = s.replace('#include <lights_fragment_begin>', `
