@@ -448,6 +448,10 @@ const DEFAULTS = {
   houseFronts: PLAYER,
   /** Schloss Benrath: pale rose plaster, light stone steps and figures, stone edges at the pond and the lawns (src/world/landmark-finish.ts). */
   palaceLook: PLAYER,
+  /** Schloss Benrath: steps without wall dirt, grey-brown slates, clean plaster, neutral stone. Needs `palaceLook`. */
+  palaceTones: PLAYER,
+  /** Schloss Benrath: the outside stairs near by as single worn stones (public/models/landmarks/schloss-steps.glb). Needs `palaceLook`. */
+  palaceSteps: PLAYER,
   /** Finer bodies, wheels and glass for the cars of the vehicle pack (src/vehicles/bodies/). */
   ruhrsideCars: PLAYER,
   /** Car bodies drawn for this game in the place of files of the pack, first the player's estate (src/vehicles/own-bodies/). Off until the owner has seen them. */
