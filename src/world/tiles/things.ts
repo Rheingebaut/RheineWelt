@@ -97,6 +97,7 @@ export function makeThings(id: string, round: readonly ThingsFrom[], o: ThingsRu
       buildings: (d?.buildings ?? []).filter((b) => mine || near(b.ring)),
       areas: (d?.areas ?? []).filter((a) => mine || (a.rings[0] && near(a.rings[0]))),
       trees: (mine ? (t.near?.trees ?? []) : (t.near?.trees ?? []).filter(inside)).filter((p) => !isCleared(p) && !isDriven(p.x, p.z, true)),
+      water: d?.water ?? [],
       barriers: mine ? (d?.barriers ?? []) : [],
       points: mine ? (d?.points ?? []).filter((p) => !p.modelled) : [],
       shrubs: mine ? (t.near?.shrubs ?? []).filter((p) => !isCleared(p) && !isDriven(p.x, p.z) && !town?.(p.x, p.z)) : [],

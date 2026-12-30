@@ -2,6 +2,7 @@
 // its material for good: only the numbers in its arrays change, and only when the level has moved by a step.
 import * as THREE from 'three';
 import type { TileCollision } from '../../core/types';
+import type { HeightTile } from '../../world/heightgrid';
 import type { RiverLevel } from './index';
 
 /** Metres the river may go up or down: the pieces of the ground are looked for that much higher and lower. */
@@ -9,8 +10,15 @@ const ROOM = 6;
 /** What the shader gets for deep water: with a small number the edge of the water on a steep bank lies at the water, not half way up. */
 const WET = 0.05;
 
+/** Points behind those of the grid, which the cuts round openings add: three corners of the grid for each, and their shares. */
+interface Added {
+  corners: Uint32Array;
+  shares: Float32Array;
+}
+
 interface Drawn {
   geometry: THREE.BufferGeometry;
+  added: Added;
   /** Up and down of the ground as surveyed. */
   slopes: Float32Array;
   /** Triangles that lie under streets and are not drawn: over them the water has to be. */
@@ -36,10 +44,11 @@ export class RiverGround {
     const s = this.level.shaped(id);
     if (!s) return;
     const g = ground.geometry;
-    const water = new THREE.BufferAttribute(new Float32Array(s.water.length), 1).setUsage(THREE.DynamicDrawUsage);
-    g.setAttribute('aWater', water);
-    (g.getAttribute('position') as THREE.BufferAttribute).setUsage(THREE.DynamicDrawUsage);
-    this.drawn.set(id, { geometry: g, slopes: (g.getAttribute('normal').array as Float32Array).slice(), under: null, cover: null });
+    const position = g.getAttribute('position') as THREE.BufferAttribute;
+    // one number for each point of the mesh, not of the grid: a tile with stairs has more of them, and with too few it is not drawn
+    g.setAttribute('aWater', new THREE.BufferAttribute(new Float32Array(position.count), 1).setUsage(THREE.DynamicDrawUsage));
+    position.setUsage(THREE.DynamicDrawUsage);
+    this.drawn.set(id, { geometry: g, added: addedPoints(position, s.now), slopes: (g.getAttribute('normal').array as Float32Array).slice(), under: null, cover: null });
   }
 
   /** The ground is in its pieces: what the streets took out is kept for the water. */
@@ -105,6 +114,16 @@ export class RiverGround {
         W.array[o] = Math.min(W.array[o]!, -Math.max(0.3, Math.abs(heights[o]! - heights[k]!)));
       }
     }
+    // the points round openings lie on triangles of the grid and go with their corners
+    const { corners, shares } = d.added;
+    for (let e = 0, k = heights.length; e < corners.length; e += 3, k++) {
+      for (const a of [P, N, W]) {
+        const n = a.itemSize;
+        for (let q = a === P ? 1 : 0; q < (a === P ? 2 : n); q++) {
+          a.array[k * n + q] = shares[e]! * a.array[corners[e]! * n + q]! + shares[e + 1]! * a.array[corners[e + 1]! * n + q]! + shares[e + 2]! * a.array[corners[e + 2]! * n + q]!;
+        }
+      }
+    }
     for (const a of [P, N, W]) a.needsUpdate = true;
     if (!d.cover || !d.under) return;
     const index = d.cover.geometry.index!;
@@ -120,6 +139,26 @@ export class RiverGround {
     d.cover.visible = n > 0;
     index.needsUpdate = true;
   }
+}
+
+/** Where the points behind the grid lie in it: `cutGeometry` puts them there, on triangles of `buildGroundGeometry`. */
+function addedPoints(position: THREE.BufferAttribute, t: HeightTile): Added {
+  const { samples } = t;
+  const n = samples - 1;
+  const from = samples * samples;
+  const corners = new Uint32Array((position.count - from) * 3);
+  const shares = new Float32Array(corners.length);
+  for (let k = from, e = 0; k < position.count; k++, e += 3) {
+    const [x, z] = [((position.getX(k) - t.x0) / t.size) * n, ((position.getZ(k) - t.z0) / t.size) * n];
+    const [i, j] = [x, z].map((v) => Math.min(n - 1, Math.max(0, Math.floor(v)))) as [number, number];
+    const [u, v] = [x - i, z - j];
+    const a = j * samples + i;
+    // the diagonal of a cell runs from its corner in the north-east to that in the south-west
+    const first = u + v <= 1;
+    corners.set(first ? [a, a + 1, a + samples] : [a + samples + 1, a + samples, a + 1], e);
+    shares.set(first ? [1 - u - v, u, v] : [u + v - 1, 1 - u, 1 - v], e);
+  }
+  return { corners, shares };
 }
 
 /** The triangles of a tile's full ground (`buildGroundGeometry`) that are not in this index. */

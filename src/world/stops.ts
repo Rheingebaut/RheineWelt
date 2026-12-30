@@ -21,6 +21,8 @@ export interface Stand {
   door: number;
   /** No pavement here: a bank of grass behind the kerb. */
   bank: boolean;
+  /** Laid as a chequerboard of dark and pale stones. */
+  check?: boolean;
 }
 
 /** Metres: how far a platform or post may stand from its kerb; how long a bus is where the map knows no platform; from the post to the front of the bus. */
@@ -105,8 +107,22 @@ function standOn(id: string, k: KerbLine, from: number, to: number, reach: numbe
   return { id, line, out, deep, door: Math.max(0, Math.min(n - 1, Math.round((front - GUIDE.door - a) / step))), bank: k.behind === 'bank' };
 }
 
+/** Does a house stand behind the stop, on its own side of the street? */
+function lived(s: Stand, buildings: readonly { ring: number[] }[]): boolean {
+  const q = Math.floor(s.line.length / 2);
+  const [[x, z], [nx, nz]] = [s.line[q]!, s.out[q]!];
+  return buildings.some(({ ring }) => {
+    for (let i = 0; i < ring.length; i += 2) {
+      const [dx, dz] = [ring[i]! - x, ring[i + 1]! - z];
+      const [deep, side] = [dx * nx + dz * nz, Math.abs(dx * nz - dz * nx)];
+      if (deep > 0 && deep < 30 && side < 20) return true;
+    }
+    return false;
+  });
+}
+
 /** The stands of a tile. Kerbs run with the paving to their right as traffic does, so the front of a bus is the end of the line. */
-export function standsOf(kerbs: readonly KerbLine[], areas: readonly AreaShape[], points: readonly PointObject[]): Stand[] {
+export function standsOf(kerbs: readonly KerbLine[], areas: readonly AreaShape[], points: readonly PointObject[], buildings: readonly { ring: number[] }[] = []): Stand[] {
   const shelters = points.filter((p) => p.kind === 'shelter' && p.type === 'public_transport');
   const beside = (x: number, z: number): { k: KerbLine; foot: Foot } | null => {
     let best: { k: KerbLine; foot: Foot } | null = null;
@@ -131,6 +147,8 @@ export function standsOf(kerbs: readonly KerbLine[], areas: readonly AreaShape[]
     const [from, to] = [Math.min(...feet.map((f) => f.s)), Math.max(...feet.map((f) => f.s))];
     const stand = standOn(a.id, at.k, from, to, Math.max(...feet.map((f) => Math.min(f.d, NEAR)), roof(at.k, from, to)));
     if (!stand) continue;
+    // a platform built and drawn as a place of its own, paved by its tag, with a shelter, where the town begins behind it
+    stand.check = /^(paving_stones|sett)$/.test(a.surface ?? '') && !stand.bank && shelters.some((p) => Math.abs(footOn([...ring, ring[0]!, ring[1]!], p.x, p.z).d) < 4) && lived(stand, buildings);
     out.push(stand);
     known.push(...corners);
   }
@@ -155,7 +173,8 @@ export const groundOf = (s: Stand): Outline[] => strips(s, () => 0, (q) => s.dee
 /** Turns the grass of the stands into slabs, in place: gives the new pieces, to be laid like the pavement. The whole stand is a kind of its own, without the trenches and patches of other pavements. `rest` lets a picture through in between. */
 export async function paveStands(surfaces: readonly Surface[], stands: readonly Stand[], trees: readonly { x: number; z: number }[], rest: Rest = () => undefined): Promise<Surface[]> {
   const verges = surfaces.filter((s) => /^(verge_|bank_grass|pave_slabs$)/.test(s.kind));
-  const all = stands.filter((s) => !s.bank).flatMap(groundOf);
+  const laid = stands.filter((s) => !s.bank).flatMap((s) => groundOf(s).map((o) => ({ o, as: s.check ? 'pave_check' : 'pave_stand' })));
+  const all = laid.map((l) => l.o);
   if (!verges.length || !all.length) return [];
   const pits = stands.flatMap(({ line: [first], out: [n] }) => {
     if (!first || !n) return [];
@@ -166,7 +185,7 @@ export async function paveStands(surfaces: readonly Surface[], stands: readonly 
   for (const { geometry, kind } of verges) {
     if (kind.endsWith('_edge')) continue;
     const sheet = new Sheet(geometry);
-    for (const o of all) {
+    for (const { o, as } of laid) {
       await rest();
       const part = partInside(sheet, o);
       if (!part) continue;
@@ -176,13 +195,13 @@ export async function paveStands(surfaces: readonly Surface[], stands: readonly 
         if (kept) made.push({ geometry: kept, kind });
       }
       if (kind === 'pave_slabs') {
-        made.push({ geometry: part, kind: 'pave_stand' });
+        made.push({ geometry: part, kind: as });
         continue;
       }
       cutGeometry(part, own);
       const M = part.getAttribute('uv1');
       for (let k = 0; M && k < M.count; k++) M.setXY(k, 0.1, 1);
-      made.push({ geometry: part, kind: 'pave_stand' });
+      made.push({ geometry: part, kind: as });
     }
   }
   for (const { geometry } of verges) {
@@ -230,7 +249,7 @@ export async function guideStones(surfaces: readonly Surface[], stands: readonly
   const holes: Outline[] = [];
   const slabs: Sheet[] = [];
   for (const s of surfaces) {
-    if (!/^(pave_slabs|pave_stand|pave_blocks|bank_paved)$/.test(s.kind)) continue;
+    if (!/^(pave_slabs|pave_stand|pave_check|pave_blocks|bank_paved)$/.test(s.kind)) continue;
     slabs.push(new Sheet(s.geometry));
     await rest();
   }

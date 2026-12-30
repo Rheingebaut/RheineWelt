@@ -1,6 +1,7 @@
 // The drives of a tile, read and planned, for the picture of the ground (tiles/worker.ts) and for the street kit's worker.
 import type { AreaShape, Manifest, RailLine, RoadLine, StreetEdges, WaterShape } from '../../core/types';
 import { doorsOf } from '../dressing/gardens/doors';
+import { insideRing } from '../lines';
 import { EvenKerbs, fixedBy } from '../kerb-line';
 import { townOf } from '../town';
 import { planDrives, slabsOf, type Drive, type DrivesInput, type Slab } from './plan';
@@ -12,6 +13,8 @@ export type DrivesWorld = Pick<Manifest, 'houses' | 'roads' | 'tileSize'> & {
   tiles: readonly Place[];
   /** Kerbs without their jags (kerb-line.ts): only where they are read here. */
   even?: boolean;
+  /** Outlines of houses that have a model with a path of its own: none is laid to their doors. */
+  ownPaths?: readonly (readonly number[])[];
 };
 
 interface MapPart {
@@ -51,7 +54,7 @@ async function readPart(base: string, m: DrivesWorld, t: Place): Promise<Part> {
   const doors = file && kit ? doorsOf(file, kit.parts) : [];
   return {
     doors: doors.filter((d) => d.garage).map((d) => ({ ...d, wide: d.wide || 2.4 })),
-    entries: m.even ? doors.filter((d) => !d.garage && !town?.(d.x + d.nx, d.z + d.nz)).map((d) => ({ ...d, wide: d.wide || 1.1 })) : [],
+    entries: m.even ? doors.filter((d) => !d.garage && !m.ownPaths?.some((r) => insideRing(d.x, d.z, r)) && !town?.(d.x + d.nx, d.z + d.nz)).map((d) => ({ ...d, wide: d.wide || 1.1 })) : [],
     buildings: map.buildings, roads: map.roads, bars: [...(map.rails ?? []), ...(map.water ?? [])],
     fences: (map.barriers ?? []).filter((b) => /hedge|fence|wall/.test(b.kind ?? '')),
     kerbs: !edges ? [] : m.even ? new EvenKerbs(edges.kerbs, edges.parking, map.buildings, { x0: t.x0, z0: t.z0, size: m.tileSize, fixed: fixedBy(map) }).kerbs : edges.kerbs,

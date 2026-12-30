@@ -1,0 +1,30 @@
+<!doctype html>
+<!-- Draws one figure of the people pack, standing, on nothing. Opened by portraits.mjs. -->
+<body style="margin:0;background:transparent"><canvas width="440" height="920"></canvas><script type="module">
+  import * as THREE from 'three';
+  import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+  import { dressMaterial } from '/src/people/cloth.ts';
+
+  window.draw = async (id) => {
+    const pack = await (await fetch('/models/people/manifest.json')).json();
+    const info = pack.figures.find((f) => f.id === id);
+    const loader = new GLTFLoader();
+    const [body, moves] = await Promise.all([info.lod.near.file, info.clips].map((f) => loader.loadAsync(`/models/people/${f}`)));
+    body.scene.traverse((o) => o.isMesh && ((o.material = dressMaterial(o.material, 0)), (o.frustumCulled = false)));
+    const scene = new THREE.Scene();
+    const sun = new THREE.DirectionalLight('#fff', 2.4);
+    sun.position.set(1.5, 3, -3);
+    scene.add(new THREE.HemisphereLight('#fff', '#887', 2.2), sun, body.scene);
+    const mixer = new THREE.AnimationMixer(body.scene);
+    mixer.clipAction(moves.animations.find((c) => c.name === 'idle')).play();
+    mixer.setTime(1);
+    // the same frame for all: who is smaller looks smaller
+    const camera = new THREE.PerspectiveCamera(20, 440 / 920, 0.1, 50);
+    camera.position.set(0.9, 1.35, -5.35);
+    camera.lookAt(0, 0.905, 0);
+    const renderer = new THREE.WebGLRenderer({ canvas: document.querySelector('canvas'), antialias: true, alpha: true, preserveDrawingBuffer: true });
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.render(scene, camera);
+    return renderer.domElement.toDataURL('image/webp', 0.9);
+  };
+</script></body>
