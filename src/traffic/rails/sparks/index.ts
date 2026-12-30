@@ -33,16 +33,20 @@ interface Spark {
   still?: boolean;
 }
 
-/** One patch; of its colour, red = how much brighter it makes what is there, green = how much light of its own it adds (a mirror needs no pale road). */
+/** One patch; of its colour, red = how much brighter it makes what is there, green = how much light of its own it adds (a mirror needs no pale road), blue = 1 for the streak in the wet. */
 function patches(): THREE.InstancedMesh {
   const m = new THREE.MeshBasicMaterial({ color: BLUE });
   brightens(m);
   m.name = 'spark on the road';
   m.onBeforeCompile = (s) => {
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vQ;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvQ = uv;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vQ;').replace('#include <opaque_fragment>', `
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vQ; varying vec2 vAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvQ = uv; vAt = ( instanceMatrix * vec4( position, 1.0 ) ).xz;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vQ; varying vec2 vAt;').replace('#include <opaque_fragment>', `
       vec2 q = clamp( vQ, 0.0, 1.0 ) * 2.0 - 1.0;
-      float lit = pow( max( 0.0, 1.0 - dot( q, q ) ), 2.0 );
+      float round = pow( max( 0.0, 1.0 - dot( q, q ) ), 2.0 );
+      // in the wet: narrow, brightest in the middle, and broken up by the grain of the road
+      float grain = fract( sin( dot( floor( vAt * vec2( 14.0, 14.0 ) ), vec2( 12.99, 78.23 ) ) ) * 43758.5 );
+      float streak = exp( - q.y * q.y * 9.0 ) * pow( max( 0.0, 1.0 - q.x * q.x ), 1.5 ) * smoothstep( 1.0, 0.8, abs( q.y ) ) * ( 0.25 + 1.1 * grain * grain );
+      float lit = mix( round, streak, vColor.b );
       float gain = vColor.r, own = vColor.g; // (the pixel's stage does not know USE_INSTANCING_COLOR, but has vColor)
       gl_FragColor = vec4( diffuse * own * lit, 1.0 + gain * lit );`);
   };
@@ -163,7 +167,7 @@ export class TramSparks {
       halo.add(at, BLUE.r * shine, BLUE.g * shine, BLUE.b * shine);
       const low = this.o.groundAt(at.x, at.z) ?? s.train.parts[s.body]!.y;
       this.foot.set(at.x, low, at.z);
-      this.patch(this.foot, this.x.set(1, 0, 0), POOL, POOL, 2.6 * power * night, 0.012 * power * night);
+      this.patch(this.foot, this.x.set(1, 0, 0), POOL, POOL, 2.6 * power * night, 0.012 * power * night, 0);
       if (wet <= 0.05) continue;
       // in the wet the road is a dull mirror: the streak lies where the light would be seen in it, drawn out towards the eye
       const [dx, dz] = [this.eye.x - at.x, this.eye.z - at.z];
@@ -176,7 +180,7 @@ export class TramSparks {
       const [mx, mz] = [at.x + ux * mirror, at.z + uz * mirror];
       this.x.set(ux * long, (this.o.groundAt(mx + ux * long * 0.4, mz + uz * long * 0.4) ?? low) - (this.o.groundAt(mx - ux * long * 0.4, mz - uz * long * 0.4) ?? low), uz * long).normalize();
       this.foot.set(mx, this.o.groundAt(mx, mz) ?? low, mz);
-      this.patch(this.foot, this.x, long, STREAK, 1.2 * power * wet * night, power * wet * (0.05 + 0.5 * night));
+      this.patch(this.foot, this.x, long, STREAK, 2 * power * wet * night, power * wet * (0.02 + 0.1 * night), 1);
     }
     core.end();
     halo.end();
@@ -185,14 +189,14 @@ export class TramSparks {
   }
 
   /** A patch on the ground, `long` metres along `way` and `wide` across. */
-  private patch(at: THREE.Vector3, way: THREE.Vector3, long: number, wide: number, gain: number, own: number): void {
+  private patch(at: THREE.Vector3, way: THREE.Vector3, long: number, wide: number, gain: number, own: number, streak: 0 | 1): void {
     const { road } = this;
     if (road.count >= MOST * 2) return;
     this.z.set(-way.z, 0, way.x).normalize();
     this.y.crossVectors(this.z, way);
     this.m.makeBasis(way, this.y, this.z).scale(this.size.set(long, 1, wide)).setPosition(at.x, at.y + 0.07, at.z);
     road.setMatrixAt(road.count, this.m);
-    road.setColorAt(road.count++, this.colour.setRGB(gain, own, 0));
+    road.setColorAt(road.count++, this.colour.setRGB(gain, own, streak));
   }
   private size = new THREE.Vector3();
 }
