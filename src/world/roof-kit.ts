@@ -148,3 +148,35 @@ export function openings(p: Stand, windows: number): { x: number; y: number; w: 
   const field = p.w / windows, y = Math.min(FRONT.sill, p.h - FRONT.lintel - 0.4);
   return Array.from({ length: windows }, (_, i) => ({ x: (i + 0.5) * field - p.w / 2, y, w: field - 2 * FRONT.post, h: p.h - FRONT.lintel - y }));
 }
+
+const mix = (a: Rgb, b: Rgb, k: number): Rgb => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+const SLATE: Rgb = [0.1, 0.105, 0.115];
+const ZINC: Rgb = [0.27, 0.29, 0.3];
+const WHITE: Rgb = [0.66, 0.66, 0.63];
+const RENDER: readonly Rgb[] = [WHITE, [0.6, 0.57, 0.5], [0.55, 0.52, 0.44], [0.5, 0.5, 0.48]];
+const WOOD: readonly Rgb[] = [[0.075, 0.05, 0.035], [0.13, 0.075, 0.045], [0.1, 0.1, 0.095]];
+/** Another number between 0 and 1 for the same house. */
+const again = (own: number, k: number): number => (own * k + 0.37) % 1;
+
+/** Which look a dormer gets: one for a whole house (`own`). Slate goes with dark roofs, small hipped ones are never wide. */
+export function lookOf(kind: 'gable' | 'shed' | 'flat', p: Stand, roof: Rgb, own: number): string {
+  const r = again(own, 13.7), dark = roof[0] < 0.15;
+  if (kind === 'gable') return p.w > 2.6 ? 'gable-b' : r < (dark ? 0.55 : 0.2) ? 'gable-a' : r < 0.75 || p.w > 2.1 ? 'gable-b' : 'gable-c';
+  if (kind === 'shed') return r < 0.45 ? 'shed-a' : r < 0.85 || p.w > 3 ? 'shed-b' : 'shed-c';
+  return r < 0.42 ? 'flat-a' : r < 0.65 ? 'flat-b' : 'flat-c';
+}
+
+/** Its paint: the roof in the colour of the house's roof, the rest as such dormers are painted. */
+export function paintOf(look: string, roof: Rgb, own: number): Paint {
+  const [a, b] = [again(own, 29.3), again(own, 7.9)];
+  const render = RENDER[Math.floor(a * RENDER.length)]!, wood = WOOD[Math.floor(b * WOOD.length)]!, metal = mix(ZINC, [0.2, 0.15, 0.12], b * 0.6);
+  // shingles in the colour of the tiles or in slate
+  const side = look === 'shed-a' && roof[0] > 0.15 ? mix(roof, [0.2, 0.08, 0.05], 0.35) : mix(SLATE, [0.2, 0.2, 0.19], a * 0.45);
+  const felt = mix(roof, [0.16, 0.165, 0.17], 0.75);
+  const base = { front: render, side, edge: wood, metal, roof, frame: b < 0.8 ? WHITE : ([0.6, 0.57, 0.5] as const) };
+  if (look === 'flat-b') return { ...base, front: metal, side: metal, roof: felt };
+  if (look.startsWith('flat')) return { ...base, front: look === 'flat-a' ? mix(wood, SLATE, 0.5) : render, roof: felt };
+  if (look === 'shed-b' || look === 'gable-b') return { ...base, edge: render };
+  if (look === 'gable-a') return { ...base, edge: a < 0.5 ? mix(wood, [0.16, 0.16, 0.14], 0.6) : WHITE };
+  return base;
+}
