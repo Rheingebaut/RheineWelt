@@ -8,9 +8,10 @@ import { isOn } from '../core/switches';
 import { DRIVE_KINDS, drivePattern, driveRows } from './drives/mesh';
 import type { Drive } from './drives/plan';
 import type { LaidAt } from './ground-picture';
+import { pushTo } from './lines';
 import { LyingOn } from './lying-on';
 import { geometryOf } from './meshes';
-import { breathe } from './tiles/pace';
+import { atOnce, breathe, paced, type Rest, type Steps } from './tiles/pace';
 
 /** What lies at a spot, as far as seams care. */
 const enum Lies {
@@ -57,10 +58,11 @@ class Cover {
     this.cells = new Uint8Array(this.n * this.n);
   }
 
-  paint(g: THREE.BufferGeometry, what: Lies): void {
+  *paint(g: THREE.BufferGeometry, what: Lies): Steps<void> {
     const [P, I] = [g.getAttribute('position'), g.index!];
     const { n, cells } = this;
     for (let k = 0; k < I.count; k += 3) {
+      if (k % 3000 === 2997) yield;
       const [a, b, c] = [I.getX(k), I.getX(k + 1), I.getX(k + 2)];
       const [ax, az, bx, bz, cx, cz] = [P.getX(a) - this.x0, P.getZ(a) - this.z0, P.getX(b) - this.x0, P.getZ(b) - this.z0, P.getX(c) - this.x0, P.getZ(c) - this.z0];
       const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
@@ -87,51 +89,84 @@ class Cover {
 }
 
 /** The outlines of surfaces: sides that belong to one triangle only, joined to lines. The surface lies to the left. */
-export function outlines(geometries: readonly THREE.BufferGeometry[]): Line[] {
-  const key = (p: Point): string => `${Math.round(p[0] * 50)}_${Math.round(p[2] * 50)}`;
-  const sides = new Map<string, { a: Point; b: Point; to: string }>();
+export const outlines = (geometries: readonly THREE.BufferGeometry[]): Line[] => atOnce(outlining(geometries));
+
+/** Corners are told apart by numbers: a tile has hundreds of thousands of sides, and a name for each was most of the work. */
+function* outlining(geometries: readonly THREE.BufferGeometry[]): Steps<Line[]> {
+  let triangles = 0;
+  for (const g of geometries) triangles += g.index!.count / 3;
+  /** The corners of all triangles in turn, each triangle one way round as seen from above: place and number. */
+  const [at, name] = [new Float64Array(triangles * 9), new Uint32Array(triangles * 3)];
+  const numbers = new Map<number, number>();
+  const numberOf = (x: number, z: number): number => {
+    const spot = Math.round(x * 50) * 0x4000000 + Math.round(z * 50);
+    let n = numbers.get(spot);
+    if (n === undefined) numbers.set(spot, (n = numbers.size));
+    return n;
+  };
+  const after = (c: number): number => (c % 3 === 2 ? c - 2 : c + 1);
+  /** From one corner to another → the place in `at` where that side begins. */
+  const sides = new Map<number, number>();
+  const sideOf = (from: number, to: number): number => from * 0x4000000 + to;
+  let t = 0;
   for (const g of geometries) {
     const [P, I] = [g.getAttribute('position'), g.index!];
-    for (let k = 0; k < I.count; k += 3) {
-      const t = [0, 1, 2].map((c): Point => [P.getX(I.getX(k + c)), P.getY(I.getX(k + c)), P.getZ(I.getX(k + c))]);
-      const area = (t[1]![0] - t[0]![0]) * (t[2]![2] - t[0]![2]) - (t[2]![0] - t[0]![0]) * (t[1]![2] - t[0]![2]);
-      if (area > 0) t.reverse(); // all one way round, seen from above
-      const names = t.map(key);
-      for (let c = 0; c < 3; c++) {
-        const [from, to] = [names[c]!, names[(c + 1) % 3]!];
-        if (from === to) continue;
-        if (!sides.delete(`${to} ${from}`)) sides.set(`${from} ${to}`, { a: t[c]!, b: t[(c + 1) % 3]!, to });
+    for (let k = 0; k < I.count; k += 3, t += 3) {
+      if (k % 3000 === 2997) yield;
+      const [a, b, c] = [I.getX(k), I.getX(k + 1), I.getX(k + 2)];
+      const area = (P.getX(b) - P.getX(a)) * (P.getZ(c) - P.getZ(a)) - (P.getX(c) - P.getX(a)) * (P.getZ(b) - P.getZ(a));
+      const turned = area > 0;
+      for (let q = 0; q < 3; q++) {
+        const v = q === 1 ? b : (q === 0) === turned ? c : a;
+        const o = (t + q) * 3;
+        at[o] = P.getX(v);
+        at[o + 1] = P.getY(v);
+        at[o + 2] = P.getZ(v);
+        name[t + q] = numberOf(at[o]!, at[o + 2]!);
+      }
+      for (let q = t; q < t + 3; q++) {
+        const [from, to] = [name[q]!, name[after(q)]!];
+        if (from !== to && !sides.delete(sideOf(to, from))) sides.set(sideOf(from, to), q);
       }
     }
+    yield;
   }
-  const next = new Map<string, string[]>();
-  for (const s of sides.keys()) {
-    const from = s.slice(0, s.indexOf(' '));
-    const l = next.get(from);
-    if (l) l.push(s);
-    else next.set(from, [s]);
+  const next = new Map<number, number[]>();
+  const ends = new Set<number>();
+  for (const [s, q] of sides) {
+    pushTo(next, name[q]!, s);
+    ends.add(name[after(q)]!);
   }
-  const ends = new Set([...sides.values()].map((s) => s.to));
+  yield;
+  const point = (q: number): Point => [at[q * 3]!, at[q * 3 + 1]!, at[q * 3 + 2]!];
   const out: Line[] = [];
-  const walk = (start: string): void => {
-    let s = sides.get(start);
-    if (!s) return;
-    const first = start.slice(0, start.indexOf(' '));
-    const points: Point[] = [s.a];
-    let name = start;
-    while (s) {
-      sides.delete(name);
-      points.push(s.b);
-      if (s.to === first) break;
-      name = next.get(s.to)?.find((n) => sides.has(n)) ?? '';
-      s = sides.get(name);
+  const walk = (start: number): void => {
+    let q = sides.get(start);
+    if (q === undefined) return;
+    const first = name[q]!;
+    const points: Point[] = [point(q)];
+    let s: number | undefined = start;
+    while (q !== undefined) {
+      sides.delete(s!);
+      const to = after(q);
+      points.push(point(to));
+      if (name[to] === first) break;
+      s = next.get(name[to]!)?.find((n) => sides.has(n));
+      q = s === undefined ? undefined : sides.get(s);
     }
-    const closed = key(points[0]!) === key(points[points.length - 1]!) && points.length > 3;
+    const [a, b] = [points[0]!, points[points.length - 1]!];
+    const closed = numberOf(a[0], a[2]) === numberOf(b[0], b[2]) && points.length > 3;
     if (closed) points.pop();
     out.push({ points, closed });
   };
-  for (const [from, list] of next) if (!ends.has(from)) for (const s of list) walk(s); // open lines from their start
-  for (const s of [...sides.keys()]) walk(s);
+  for (const [from, list] of next) {
+    if (!ends.has(from)) for (const s of list) walk(s); // open lines from their start
+    if (out.length % 50 === 49) yield;
+  }
+  for (const s of [...sides.keys()]) {
+    walk(s);
+    if (out.length % 50 === 49) yield;
+  }
   return out;
 }
 
@@ -185,10 +220,10 @@ export async function seams(surfaces: readonly Surface[], heightAt: HeightAt, ti
   const paving = new LyingOn();
   for (const { geometry, kind } of surfaces) {
     if (kind.endsWith('_edge')) continue;
-    cover.paint(geometry, lies(kind));
+    await paced(cover.paint(geometry, lies(kind)));
     if (HARD.test(kind)) {
       hard!.push(geometry);
-      paving.add(geometry);
+      await paced(paving.adding(geometry));
     }
     else if (kind === 'bank_grass') slopes!.push(geometry);
     else if (STREET.test(kind) && isOn('realPavements')) streets!.push(geometry);
@@ -199,7 +234,7 @@ export async function seams(surfaces: readonly Surface[], heightAt: HeightAt, ti
   const [strong, weak, reach] = isOn('realPavements') ? [0.5, 0.3, 0.14] : [1, 0.7, WORN];
   const yards = new Map<string, Band>();
   for (const [list, isHard] of [[hard!, true], [streets!, true], [slopes!, false]] as const) {
-    for (const line of outlines(list)) {
+    for (const line of await paced(outlining(list))) {
       await breathe();
       const points = even(line);
       const n = points.length;
@@ -208,6 +243,7 @@ export async function seams(surfaces: readonly Surface[], heightAt: HeightAt, ti
       let joined = false;
       let yardWay: number | Drive | null = null;
       for (let i = 0; i < n + (line.closed ? 1 : 0); i++) {
+        if (i % 100 === 99) await breathe();
         const p = points[i % n]!;
         const before = points[line.closed ? (i + n - 1) % n : Math.max(0, i - 1)]!;
         const after = points[line.closed ? (i + 1) % n : Math.min(n - 1, i + 1)]!;
@@ -280,23 +316,33 @@ export async function seams(surfaces: readonly Surface[], heightAt: HeightAt, ti
       }
     }
   }
-  return [...stone.done(), ...worn.done(), ...fringe.done(), ...[...yards.values()].flatMap((b) => b.done())];
+  const out: Surface[] = [];
+  for (const band of [stone, worn, fringe, ...yards.values()]) {
+    await breathe();
+    out.push(...band.done());
+  }
+  return out;
 }
 
 /** How near a corner of a path must lie to a pavement to belong to its edge, and the highest step it goes up, metres. */
 const MEETS = 0.16;
 const RISE = 0.2;
 
-/** Paths and drives are baked on the open ground, a few centimetres below the pavement they lead to; the lawn's slope came through the joint as a green zigzag. Their corners at a pavement go up to it, in place. */
-export function meetPavements(surfaces: readonly Surface[]): number {
+/** Paths and drives are baked on the open ground, a few centimetres below the pavement they lead to; the lawn's slope came through the joint as a green zigzag. Their corners at a pavement go up to it, in place. `rest` lets a picture through in between. */
+export async function meetPavements(surfaces: readonly Surface[], rest: Rest = () => undefined): Promise<number> {
   const pavement = new LyingOn();
-  for (const { geometry, kind } of surfaces) if (/^(pave_|guide_)/.test(kind) && !kind.endsWith('_edge')) pavement.add(geometry);
+  for (const { geometry, kind } of surfaces) {
+    if (!/^(pave_|guide_)/.test(kind) || kind.endsWith('_edge')) continue;
+    for (const _ of pavement.adding(geometry)) await rest();
+    await rest();
+  }
   const round = Array.from({ length: 8 }, (_, i) => [Math.cos((i * Math.PI) / 4) * MEETS, Math.sin((i * Math.PI) / 4) * MEETS] as const);
   let raised = 0;
   for (const { geometry, kind } of surfaces) {
     if (!/^(path_|drive_)/.test(kind)) continue;
     const P = geometry.getAttribute('position');
     for (let k = 0; k < P.count; k++) {
+      if (k % 1000 === 999) await rest();
       const [x, y, z] = [P.getX(k), P.getY(k), P.getZ(k)];
       let top = pavement.at(x, z);
       for (const [dx, dz] of round) top = Math.max(top, pavement.at(x + dx, z + dz));

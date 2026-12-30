@@ -386,23 +386,24 @@ export class Weeds {
   }
 
   /** Asks for a square's file ahead of its turn. */
-  fetch(id: string): Promise<WeedsTile> | null {
+  fetch(id: string, signal?: AbortSignal): Promise<WeedsTile> | null {
     if (!this.has(id)) return null;
     let p = this.files.get(id);
     if (!p) {
       const [ix, iz] = id.split('_').map(Number) as [number, number];
-      p = fetch(`${this.base}/${id}.bin`).then(async (r) => {
+      p = fetch(`${this.base}/${id}.bin`, signal && { signal }).then(async (r) => {
         if (!r.ok) throw new Error(`weeds ${id}: ${r.status}`);
         return readWeeds(await r.arrayBuffer(), ix * TILE, iz * TILE);
       });
-      p.catch(() => this.files.delete(id));
+      const mine = p;
+      p.catch(() => this.files.get(id) === mine && this.files.delete(id));
       this.files.set(id, p);
     }
     return p;
   }
 
-  async bring(id: string): Promise<void> {
-    const t = await this.fetch(id);
+  async bring(id: string, signal?: AbortSignal): Promise<void> {
+    const t = await this.fetch(id, signal);
     if (t && this.files.has(id)) this.there.set(id, t);
   }
 

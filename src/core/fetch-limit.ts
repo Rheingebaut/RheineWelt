@@ -11,18 +11,19 @@ export function limited(ask: typeof fetch, atOnce = OPEN_AT_ONCE, stall = STALL,
   let open = 0;
   const waiting: (() => void)[] = [];
   const once: typeof fetch = async (input, init) => {
-    const stop = init?.signal ? null : new AbortController();
-    const timer = stop && setTimeout(() => stop.abort(new Error(`no answer in ${stall / 1000} s`)), stall);
+    const stop = new AbortController();
+    const timer = setTimeout(() => stop.abort(new Error(`no answer in ${stall / 1000} s`)), stall);
     try {
-      return await ask(input, stop ? { ...init, signal: stop.signal } : init);
+      return await ask(input, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, stop.signal]) : stop.signal });
     } finally {
-      if (timer) clearTimeout(timer); // the body may take as long as it takes
+      clearTimeout(timer); // the body may take as long as it takes
     }
   };
   return async (input, init) => {
     if (open >= atOnce) await new Promise<void>((r) => waiting.push(r));
     else open++;
     try {
+      init?.signal?.throwIfAborted(); // given up while it waited
       try {
         return await once(input, init);
       } catch (e) {

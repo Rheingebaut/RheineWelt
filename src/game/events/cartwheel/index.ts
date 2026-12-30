@@ -265,7 +265,7 @@ export class CartwheelContest implements EventPart {
     const { player, events, models } = this.c;
     if (this.playing || !this.stage) return;
     const size = 1;
-    const figure = models.figures.make(figureOf(player.drawn().kind), { size });
+    const figure = models.figures.make(figureOf('player'), { size });
     if (!figure) return;
     events.emit('screen.dip', {});
     // his lane is the one at the wall; the child of that lane has a rest

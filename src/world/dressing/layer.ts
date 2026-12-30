@@ -30,6 +30,18 @@ export interface LayerItem {
   data?: readonly number[];
 }
 
+/** One copy of every part, as `InstanceLayer` draws it: for the warm-up (core/warm.ts), where the first copies only come with a tile. */
+export function examplesOf(models: Iterable<LayerModel>, extra: { name: string; size: number } | null = null): THREE.InstancedMesh[] {
+  return [...models].flatMap((m) => m.levels.flatMap((l) => l.parts.map(({ geometry, material, depth }) => {
+    const g = extra ? geometry.clone() : geometry;
+    if (extra) g.setAttribute(extra.name, new THREE.InstancedBufferAttribute(new Float32Array(extra.size), extra.size));
+    const mesh = new THREE.InstancedMesh(g, material, 1);
+    mesh.userData.shadow = material.transparent && l.shadow === 'both' ? 'none' : l.shadow;
+    if (depth) mesh.customDepthMaterial = depth;
+    return mesh;
+  })));
+}
+
 interface List {
   mesh: THREE.InstancedMesh;
   extra: THREE.InstancedBufferAttribute | null;

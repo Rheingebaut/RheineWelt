@@ -12,7 +12,8 @@ import numpy as np
 ARGS = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:]
 WORK = Path(ARGS[0]); WORK.mkdir(parents=True, exist_ok=True)
 FAR = '--no-far' not in ARGS
-ROOT = Path(__file__).parents[3]
+ROOT = Path(__file__).parents[3]; sys.path.insert(0, str(Path(__file__).parent))
+from crown import crown, HABIT
 TEX = ROOT / 'public/vegetation/trees/textures'
 UP = np.array([0, 1.0, 0])
 
@@ -24,13 +25,16 @@ UP = np.array([0, 1.0, 0])
 # ridges on the lower trunk, metres (large tree); flute: how far the trunk is from round; burr: chance of a burr
 S = dict
 SPECIES = {
-    'lime': S(latin='Tilia', h=(8, 14, 22), trunk=0.29, a2=50, hang=0.03, spray=1.25, twigs='fine', wood=(0.95, 0.9, 0.86), rep=1.5, way=13, kink=9, sweep=0.35, tip=-0.25, ridge=0.013, flute=0.045, burr=0.8),
+    'lime': S(latin='Tilia', h=(8, 14, 22), trunk=0.29, a2=50, hang=0.03, spray=1.25, twigs='fine', wood=(0.95, 0.9, 0.86), rep=1.5, way=13, kink=9, sweep=0.45, tip=0.3, ridge=0.013, flute=0.045, burr=0.8),
     'maple': S(latin='Acer platanoides', h=(7, 12, 18), trunk=0.27, a2=46, hang=0.0, spray=1.2, twigs='fine', wood=(0.95, 0.88, 0.8), rep=1.3, way=11, kink=9, sweep=0.5, tip=0.35, ridge=0.008, flute=0.035, burr=0.3),
     'plane': S(latin='Platanus x hispanica', h=(9, 15, 24), trunk=0.42, a2=54, hang=0.03, spray=1.4, twigs='strong', wood=(0.62, 0.55, 0.42), rep=1.2, way=27, kink=13, sweep=0.2, tip=-0.1, ridge=0.0, flute=0.05, burr=0.5),
     'oak': S(latin='Quercus robur', h=(8, 14, 21), trunk=0.42, a2=58, hang=0.0, spray=1.25, twigs='strong', wood=(0.85, 0.82, 0.76), rep=1.5, way=24, kink=25, sweep=0.1, tip=0.25, ridge=0.022, flute=0.05, burr=0.6),
     'chestnut': S(latin='Aesculus hippocastanum', h=(7, 13, 20), trunk=0.37, a2=52, hang=-0.09, spray=1.25, twigs='strong', wood=(0.9, 0.82, 0.74), rep=1.4, way=13, kink=10, sweep=0.35, tip=0.8, ridge=0.011, flute=0.05, burr=0.5),
     'birch': S(latin='Betula pendula', h=(7, 12, 19), trunk=0.17, a2=36, hang=0.2, spray=1.2, twigs='birch', wood=(0.2, 0.13, 0.11), rep=1.0, way=11, kink=7, sweep=0.4, tip=-0.9, ridge=0.014, flute=0.035, burr=0.15),
-    'beech': S(latin='Fagus sylvatica', h=(8, 15, 25), trunk=0.38, a2=48, hang=0.02, spray=1.3, twigs='fine', wood=(0.8, 0.74, 0.7), rep=1.6, way=12, kink=11, sweep=0.4, tip=-0.05, ridge=0.0, flute=0.05, burr=0.1),
+    'fruit': S(latin='Malus / Prunus (garden fruit tree)', h=(4.2, 5.8, 7.3), trunk=0.34, a2=50, hang=0.0, spray=1.0, twigs='fine', wood=(0.88, 0.8, 0.76), rep=1.0, way=20, kink=16, sweep=0.2, tip=0.4, ridge=0.006, flute=0.04, burr=0.3, bark='maple', leaves='beech'),
+    'pine': S(latin='Pinus sylvestris', h=(9, 15, 23), trunk=0.27, a2=52, hang=0.0, spray=1.15, twigs='pine', wood=(1.0, 0.8, 0.62), rep=1.3, way=16, kink=17, sweep=0.2, tip=0.5, ridge=0.012, flute=0.03, burr=0.1, needles=True),
+    'spruce': S(latin='Picea abies', h=(8, 15, 24), trunk=0.26, a2=50, hang=0.04, spray=1.15, twigs='spruce', wood=(0.85, 0.78, 0.7), rep=1.2, way=6, kink=4, sweep=0.3, tip=0.2, ridge=0.004, flute=0.03, burr=0.0, needles=True),
+    'beech': S(latin='Fagus sylvatica', h=(8, 15, 25), trunk=0.38, a2=48, hang=0.02, spray=1.3, twigs='fine', wood=(0.8, 0.74, 0.7), rep=1.6, way=14, kink=12, sweep=0.4, tip=0.2, ridge=0.0, flute=0.05, burr=0.1),
 }
 # near level: at most this many triangles for wood and cards per size; middle and far level for all sizes
 WOOD0, CARDS0 = (4200, 7100, 10100), (720, 1330, 1930)
@@ -38,24 +42,36 @@ WOOD1, WOOD2 = (1150, 1500, 1700), 270
 CARDS1, CARDS2 = (420, 560, 640), (120, 150, 165)
 # Five shapes, each from a picture of its own: four of trees with room, and the slender street tree with its crown pruned up.
 # Seeds 1-5 are the trees of the pictures, 6-10 the first variation of each, and so on: same character, other bends, forks and gaps.
-# tall: height against the straight tree; stub, hole, hollow: marks of its life
+# tall: height against the straight tree; stub: a broken bough; hollow: an old one, with burrs
 SHAPES = {
-    'whole': S(tall=1.0, stub=0, hole=1, hollow=0),
-    'twin': S(tall=0.97, stub=0, hole=0, hollow=0),
-    'leaning': S(tall=0.92, stub=1, hole=1, hollow=0),
-    'old': S(tall=0.93, stub=1, hole=0, hollow=1),
-    'slim': S(tall=0.98, stub=0, hole=0, hollow=0),
+    'whole': S(tall=1.0, stub=0, hollow=0),
+    'twin': S(tall=0.97, stub=0, hollow=0),
+    'leaning': S(tall=0.92, stub=1, hollow=0),
+    'old': S(tall=0.82, stub=1, hollow=1),
+    'slim': S(tall=0.98, stub=0, hollow=0),
 }
 # which of them are made in the three sizes: a young tree is not broad and old, and streets need more than one slender tree
 SEEDS = ((1, 2, 3, 5, 10), (1, 2, 3, 4, 5, 10), (1, 2, 3, 4, 5))
 # The slender ones, read off their pictures, in parts of the height: where the crown begins, where it is widest and how wide to one
 # side; degrees above level at which the lowest and the highest boughs leave; how far a bough turns up on its way (degrees)
-SLIM = dict(lime=(0.49, 0.63, 0.175, 34, 62, 22), plane=(0.47, 0.6, 0.19, 24, 60, 30), oak=(0.42, 0.57, 0.22, 14, 56, 30), maple=(0.45, 0.59, 0.17, 30, 64, 24),
-            birch=(0.42, 0.58, 0.155, 38, 64, -22), chestnut=(0.43, 0.54, 0.2, 6, 58, 34), beech=(0.41, 0.55, 0.185, 26, 62, 20))
+# cover of a near leaf tile with which a crown closes at its full size
+CLOSED = dict(lime=0.2, maple=0.175, oak=0.17, plane=0.24, chestnut=0.19, birch=0.095, beech=0.14)
+# conifers keep one shape and its variations
+CONIFERS = ((1, 6), (1, 6), (1, 6, 11))
+SLIM = dict(lime=(0.47, 0.57, 0.18, 24, 66, 18), plane=(0.47, 0.6, 0.19, 24, 60, 30), oak=(0.42, 0.57, 0.22, 14, 56, 30), maple=(0.45, 0.59, 0.17, 30, 64, 24),
+            birch=(0.42, 0.58, 0.155, 38, 64, -22), chestnut=(0.43, 0.54, 0.2, 6, 58, 34), beech=(0.41, 0.55, 0.185, 26, 62, 20), fruit=(0.36, 0.6, 0.2, 40, 66, 18), pine=(0.5, 0.68, 0.15, 6, 50, 18), spruce=(0.1, 0.14, 0.15, -20, 34, 20))
 SKELETONS = json.loads((Path(__file__).parent / 'skeletons.json').read_text())
 MANY = (120, 200, 300)  # branches of a tree of each size, before the triangles run out
+# grown by crown.py: branches in all, triangles of wood at the three levels, cards at the near level; a street tree has a smaller crown
+RULED = tuple(HABIT)
+MANY2, SLIM2 = (900, 2000, 3600), (800, 1700, 2600)
+WOODS2, NEAR2 = ((7000, 13500, 20000), (1300, 1650, 1800), (240, 290, 310)), (800, 1500, 2200)
+# below high quality no wood thinner than a pixel is drawn: whole branches are pictures there. Triangles in all, and such cards at each level
+WHOLE, MEDIUM2 = ((300, 520, 800), (430, 530, 580), (110, 130, 140)), 13900
+FINE = (420, 800, 1100)  # and so many of the fine sprays of high quality stay there
+
 # rings on the lower trunk of a large tree, metres above ground
-FOOT = (-0.25, 0.0, 0.07, 0.16, 0.28, 0.45, 0.68, 0.98, 1.32, 1.7, 2.15, 2.65, 3.2)
+FOOT = (-0.8, -0.12, 0.0, 0.07, 0.16, 0.28, 0.45, 0.68, 0.98, 1.32, 1.7, 2.15, 2.65, 3.2)
 
 
 def unit(v): return v / max(1e-9, float(np.linalg.norm(v)))
@@ -80,7 +96,7 @@ class Noise:
 
 
 class Branch:
-    __slots__ = ('p', 'order', 'parent', 'at', 'r', 'phase', 'kids', 'lead')
+    __slots__ = ('p', 'order', 'parent', 'at', 'r', 'phase', 'kids', 'lead', 'load')
     def __init__(self, p, order, parent, at, phase):
         self.p, self.order, self.parent, self.at, self.phase, self.kids, self.lead = p, order, parent, at, phase, [], False
         if parent: parent.kids.append(self)
@@ -98,7 +114,7 @@ class Tree:
         self.M = np.random.default_rng([sum(map(ord, name)), seed, size, 77])  # for the form of the trunk and its marks
         self.shape = list(SHAPES)[(seed - 1) % 5]; self.other = (seed - 1) // 5; h = self.habit = SHAPES[self.shape]
         self.H = s['h'][size] * h['tall'] * R.uniform(0.98, 1.02)
-        self.branches = []
+        self.branches = []; self.ruled = name in RULED
         self.grow(); self.form()
         self.woods = [self.wood(0), self.wood(1), self.wood(2)]; self.cards()
 
@@ -133,6 +149,7 @@ class Tree:
     def grow(self):
         """The skeleton of the picture gets its depth; what a picture from one side cannot show - boughs towards the eye and away
         from it - are boughs of the same tree turned about the trunk. Last come small side branches where the picture has too few."""
+        if self.ruled: return crown(self, Branch, SLIM[self.name], (SLIM2 if self.shape == 'slim' else MANY2)[self.size])
         if self.shape == 'slim': return self.slender()
         s, R, H = self.s, self.R, self.H; bones = SKELETONS[f'{self.name}_{self.shape}']; V = np.random.default_rng([sum(map(ord, self.name)), 31, self.other]) if self.other else None
         flip = -1 if V is not None and V.random() < 0.5 else 1
@@ -148,6 +165,7 @@ class Tree:
         size = lambda q: q * H * fit * (0.78, 0.9, 1.0)[self.size]  # young trees are slimmer
         trunk = Branch(np.array([middle(y) * H for y in ys]), 0, None, 0, 0.0); self.branches.append(trunk)
         trunk.r = np.maximum(size(np.interp(np.maximum(ys, 0.075), T[:, 1], T[:, 2])) * np.clip((ys[-1] - ys) / 0.12, 0.05, 1) ** 0.5, 0.006); trunk.r = np.minimum(np.minimum.accumulate(trunk.r), trunk.r[0] * np.clip(1.06 - 1.02 * (ys / ys[-1]) ** 0.85, 0.03, 1))  # among twigs the picture shows it too thick
+        trunk.r *= min(1.0, 1.3 * s['trunk'] * H / 22 / float(np.interp(1.3, trunk.p[:, 1], trunk.r)))  # an old one is stout, not a tower
         kids = {}
         for k, l in enumerate(bones['lines']): kids.setdefault(l[0], []).append(k)
         def place(k, parent, home, turn, order_):
@@ -257,20 +275,18 @@ class Tree:
         """Roots, flutes, burrs and marks: where they sit and how big they are. All levels read the same numbers."""
         s, M, h, size = self.s, self.M, self.habit, self.size
         root = self.branches[0]; self.girth = float(np.interp(1.3, root.p[:, 1], root.r)); self.low = self.base * 0.97
-        k = int(M.integers(5, 8)); at = (np.arange(k) + M.uniform(-0.32, 0.32, k)) / k * 2 * math.pi + M.uniform(0, 6)
-        self.roots = [(a, M.uniform(0.35, 1.15), M.uniform(0.17, 0.34)) for a in at]
+        k = int(M.integers(4, 6)); at = (np.arange(k) + M.uniform(-0.32, 0.32, k)) / k * 2 * math.pi + M.uniform(0, 6)
+        self.roots = [(a, M.uniform(0.6, 1.2), M.uniform(0.2, 0.34)) for a in at]
         self.flutes = [(n, M.uniform(0, 6.283), M.normal(0, 0.12), s['flute'] * w * M.uniform(0.7, 1.3)) for n, w in ((2, 0.8), (3, 0.7), (5, 0.55), (8, 0.3))]
         self.lumps = Noise(M, f=1.6); self.rough = Noise(M, n=14, f=9)
         self.burrs = []; old = (0.35, 0.7, 1.0)[size]
-        for _ in range(4):
-            if M.random() < s['burr'] * old * (1.2 if h['hollow'] else 0.3): self.burrs.append((M.uniform(0, 6.283), M.uniform(0.25, 0.85) * self.low, M.uniform(0.5, 0.95) * self.girth, M.uniform(0.22, 0.5) * self.girth))
+        for _ in range(16 if h['hollow'] else 4):  # an old one is covered with them
+            if M.random() < (max(0.75, s['burr']) if h['hollow'] else 0.3 * s['burr']) * old: self.burrs.append((M.uniform(0, 6.283), M.uniform(0.15, 0.85) * self.low, M.uniform(0.32, 0.6) * self.girth, M.uniform(0.2, 0.4) * self.girth))
         # where boughs were cut: healed over, or gone soft and hollow
         self.marks = []; z = 0.35 + 0.65 * min(1, self.girth / 0.3); turn = M.uniform(0, 6.283); most = self.low * 0.98
-        n = (5 if self.shape == 'slim' else (1, 2, 4)[size])  # a street tree lost its lower boughs to the saw
+        n = 1 if h['hollow'] and size else int(size == 2 and self.shape != 'slim' and M.random() < 0.25)  # rare, and never on young wood: many of them read as bullet holes
         for i in range(n): self.marks.append(('scar', turn + i * 2.3 + M.normal(0, 0.3), most * (0.36 + 0.6 * (i + M.uniform(0.1, 0.9)) / n), M.uniform(0.055, 0.1) * z, M.uniform(1.0, 1.5)))
-        if h['hole'] and size: self.marks.append(('hole', turn + 1.2, most * M.uniform(0.42, 0.75), M.uniform(0.05, 0.075) * z, M.uniform(1.1, 1.5)))
-        if h['hollow'] and size == 2 and self.name != 'birch': self.marks.append(('hole', turn + 4.0, M.uniform(1.5, 0.75 * most), M.uniform(0.1, 0.14) * z, M.uniform(1.7, 2.3)))
-        self.stubs = [(turn + 5.2, most * M.uniform(0.55, 0.92), M.uniform(0.03, 0.055) * z, M.uniform(0.22, 0.5) * z)] if h['stub'] and size else []
+        self.stubs = [(turn + 5.2, most * M.uniform(0.55, 0.92), M.uniform(0.03, 0.055) * z, M.uniform(0.22, 0.5) * z)] if h['stub'] and self.shape == 'old' and size else []
 
     def around(self, a, y, main=True):
         """Radius of the trunk in direction a (cos a, -sin a) at height y, without the ridges of its bark. Arrays go in and out."""
@@ -278,7 +294,9 @@ class Tree:
         f = 1 + sum(w * np.sin(n * a + p + t * y * 3) for n, p, t, w in self.flutes) * (0.4 + 0.6 * np.exp(-up / (9 * g)))
         if not main: return r * f
         away = lambda c: (a - c + math.pi) % (2 * math.pi) - math.pi
-        f = f + 0.2 * np.exp(-up / (3.6 * g)) + np.exp(-up / (1.35 * g)) * (0.12 + 0.8 * sum(q * np.exp(-((away(c + 0.25 * y) / w) ** 2)) for c, q, w in self.roots)) + np.where(y < 0, 0.12, 0.0)
+        # roots run out into the ground, and on under it: on a slope the lower side shows more of them
+        big = {'slim': 0.6, 'old': 1.3}.get(self.shape, 1.1); low = np.maximum(y, -0.7 * g)
+        f = f + (0.05 if self.shape == 'old' else 0.14) * np.exp(-up / (3.6 * g)) + np.exp(-low / ((0.6 if self.shape == 'old' else 1.1) * g)) * (0.05 + big * sum(q * np.exp(-((away(c + 0.25 * y) / w) ** 2)) for c, q, w in self.roots))
         r = r * f
         for c, h, R, much in self.burrs:
             d2 = ((away(c) * g) ** 2 + (y - h) ** 2 * 0.7) / R**2
@@ -301,11 +319,11 @@ class Tree:
     def stem(self, m, level, main=True):
         """The trunk as one skin: many columns at the foot, half as many further up, and half again."""
         s, size, H = self.s, self.size, self.H; top = (self.branches[0] if main else self.twin).p[-1, 1]; scale = (0.55, 0.8, 1.0)[size]
-        foot = np.array(FOOT) * scale; foot[0] = -0.25; g = self.girth; y1 = foot[-1]
-        many = ((24, 32, 32 if self.name == 'birch' else 48)[size], 14, 5)[level]
+        foot = np.array(FOOT) * scale; foot[0] = -0.8; g = self.girth; y1 = foot[-1]
+        many = ((24, 32, 32 if self.name == 'birch' else 48)[size], 20 if self.shape == 'old' else 14, 5)[level]
         if main and level == 0: parts = [(foot, many), (np.linspace(y1, 0.52 * H, 3 + 3 * size)[1:], many // 2), (np.linspace(0.52 * H, top, 5 + size)[1:], many // 4)]
-        elif main and level == 1: parts = [(np.array([-0.25, 0.05, 0.3, 0.8, 1.9]) * (1, scale)[1], many), (np.linspace(1.9 * scale, top, 8)[1:], many // 2)]
-        elif main: parts = [(np.array([-0.25, 0.5, 0.4 * H, 0.7 * H, top]), many)]
+        elif main and level == 1: parts = [(np.array([-0.8, 0.0, 0.25, 0.7, 1.2, 1.6, 2.0, 2.4, 2.8, 3.2] if self.shape == 'old' else [-0.8, 0.0, 0.25, 0.7, 1.9]) * scale, many), (np.linspace((3.2 if self.shape == 'old' else 1.9) * scale, top, 8)[1:], many // 2)]
+        elif main: parts = [(np.array([-0.7, 0.4, 0.4 * H, 0.7 * H, top]), many)]
         else: y0 = self.twin.p[0, 1]; parts = [(np.concatenate([[y0 - 0.3, y0 + 0.02 * H], np.linspace(y0 + 0.06 * H, 0.5 * H, 4 if level == 0 else 2)]), (12, 7, 3)[level]), (np.linspace(0.5 * H, top, (6, 4, 3)[level])[1:], (6, 7, 3)[level])]
         tiles = max(1, round(2 * math.pi * g / s['rep'])); metre = 2 * math.pi * g / tiles; slim = (0, 0.012, 0.012)[level]
         depth = s['ridge'] * (0.45 if self.name == 'birch' else 1.0) * min(1.25, max(0.0, (g - 0.05) / 0.24)) if level == 0 and main else 0.0; old = None; line = []
@@ -319,8 +337,9 @@ class Tree:
                 ridge = np.where(k % 2 == 0, 1.0, 0.0)[None] * (0.6 + 0.4 * np.sin(Y * 4.1 + k[None] * 2.4)) * chance[k][None]
                 out = out + depth * ridge * high; pit = (1 - np.where(k % 2 == 0, 1.0, 0.0)[None] * 0.9) * high * min(1, depth / 0.012)
             P = self.skin(A, Y, out, main)
+            if main and ys[0] < -0.5: P[0] = P[0] * (0.68, 1, 0.68)  # deep down the roots turn under: beside a wall or a stream none looks out
             along = np.gradient(P, axis=0); round_ = np.roll(P, -1, 1) - np.roll(P, 1, 1); N = np.cross(round_, along); N /= np.maximum(np.linalg.norm(N, axis=-1, keepdims=True), 1e-9)
-            shade = 0.74 + 0.26 * self.light(P.reshape(-1, 3)).reshape(A.shape); soil = 0.62 + 0.38 * smooth(-0.1, 0.9, Y) if main else 1.0
+            shade = 0.74 + 0.26 * self.light(P.reshape(-1, 3)).reshape(A.shape); soil = 0.5 + 0.5 * smooth(-0.05, 0.8, Y) if main else 1.0
             c = np.ones(3) * (shade * soil * (1 - 0.36 * pit))[..., None]
             if main:  # between two roots little light comes in
                 crest = sum(w * np.exp(-(((A - a0 - 0.25 * Y + math.pi) % (2 * math.pi) - math.pi) / wd) ** 2) for a0, w, wd in self.roots); c = c * (1 - 0.4 * np.clip(1 - crest * 1.6, 0, 1) * smooth(0.55, 0.0, Y))[..., None]
@@ -364,13 +383,11 @@ class Tree:
             old = ring
 
     def wounds(self, m, level):
-        cols = (12, 6)[level]; ridge = lambda y: self.s['ridge'] * float(smooth(3.4, 2.2, y)) if level == 0 else 0.0
+        cols = 12; ridge = lambda y: self.s['ridge'] * float(smooth(3.4, 2.2, y)) if level == 0 else 0.0
         for kind, a, y, R, tall in self.marks:
-            if level and (kind == 'scar' or R < 0.08): continue
-            if kind == 'hole': rings = [(0.62, 0.004, 0.02), (0.74, 0.02, 0.1), (0.92, 0.42 * R, 0.75), (1.2, 0.36 * R, 0.95), (1.6, -0.015, 0.8)]
-            else: rings = [(0.5, 0.006, 0.42), (0.68, 0.012, 0.3), (0.86, 0.36 * R, 0.95), (1.12, 0.3 * R, 1.0), (1.5, -0.015, 0.85)]
+            if level: continue
+            rings = [(0.4, 0.06 * R, 1.0), (0.62, 0.05 * R, 0.95), (0.86, 0.12 * R, 1.1), (1.12, 0.09 * R, 1.08), (1.5, -0.015, 0.95)]  # healed over: a shallow dish with a rim, in the colour of the bark
             if self.name in ('plane', 'birch'): rings = [(f, h, light * 0.72) for f, h, light in rings]  # callus is grey, not as pale as this bark
-            if level: rings = [rings[0], rings[2], rings[4]]
             self.patch(m, a, y, R, tall, rings, cols, ridge(y))
         for a, y, r, L in self.stubs: self.stub(m, a, y, r, L, 7 if level == 0 else 4, ridge(y))
         if self.name == 'birch' and level == 0:  # black marks like a moustache where each bough leaves the white bark
@@ -391,7 +408,7 @@ class Tree:
             if old:
                 for k in range(cols): m.tri(old[k], ring[k + 1], ring[k]); m.tri(old[k], old[k + 1], ring[k + 1])
             old, last = ring, p0 + np.outer(go * np.ones(len(i)), d) + e * r * w
-        end = self.shaded(m, np.vstack([last, p0 + d * L * 0.66]), np.repeat(d[None], len(last) + 1, 0), np.r_[np.arange(cols + 1) * 0.02, 0.1], np.zeros(cols + 2), np.vstack([np.ones((cols + 1, 3)) * 0.62, np.ones((1, 3)) * 0.12]))
+        end = self.shaded(m, np.vstack([last, p0 + d * L * 0.66]), np.repeat(d[None], len(last) + 1, 0), np.r_[np.arange(cols + 1) * 0.02, 0.1], np.zeros(cols + 2), np.vstack([np.ones((cols + 1, 3)) * 0.62, np.ones((1, 3)) * 0.5]))
         for k in range(cols): m.tri(end[k + 1], end[k], end[-1])
 
     # -- wood -----------------------------------------------------------------------------------------------------------
@@ -401,6 +418,7 @@ class Tree:
         self.lines = getattr(self, 'lines', []); lines = {}; self.lines.append(lines)  # each piece as it is drawn: places and radii
         lines[self.branches[0]] = self.stem(m, level)
         if level < 2: self.wounds(m, level)
+        if self.ruled: return self.net(m, level, lines, drawn)
         for b in sorted((b for b in self.branches if b.order), key=lambda b: (not b.lead, b.order, -b.r[0] * b.length ** 0.5) if level else (not b.lead, b.order - (b.order == 2 and b.length > 0.1 * self.H), -b.r[0] * b.length ** 0.5)):
             r = b.r[0]; thick = r > (0.05 if self.size == 2 else 0.035)
             if level == 0: sides, keep = (9 if r > 0.2 else 7, 12) if b.lead else {1: (6 if r > 0.13 else 5 if r > 0.075 else 4 if r > 0.04 else 3, 8 if r > 0.07 else 6 if b.length > 0.14 * self.H else 4), 2: (3, 4 if r > 0.016 else 3), 3: (3, 2 if r > 0.007 else 1)}[b.order]
@@ -414,14 +432,30 @@ class Tree:
             lines[b] = self.limb(m, b, sides, keep, level, lines[b.parent]); drawn.append(b)
         return m
 
+    def net(self, m, level, lines, drawn):
+        """The boughs and all they carry, thickest first: a lower quality draws the first part of the list only (`cuts`)."""
+        limit = WOODS2[level][self.size]; least = (0.0, 0.0072, 0.02)[level]; room = MEDIUM2 - 2 * (WHOLE[0][self.size] + FINE[self.size])
+        for b in sorted(self.branches[1:], key=lambda b: (not b.lead, -b.r[0])):
+            r, L = float(b.r[0]), b.length
+            if r < least and not b.lead or b.parent not in lines: continue
+            if level == 0: sides = 9 if r > 0.2 else 7 if r > 0.08 else 5 if r > 0.035 else 4 if r > 0.022 else 3; keep = 12 if b.lead else int(np.clip(round(L / (0.5 if r > 0.035 else 0.65)), 2, 11)) if r > 0.018 else 2 if L > 0.55 else 1
+            elif level == 1: sides = 5 if r > 0.13 else 3; keep = 6 if b.lead else int(np.clip(round(L / (1.1 if self.shape == 'old' else 1.5)), 2, 6 if self.shape == 'old' else 5)) if r > 0.07 else 2 if L > 0.8 else 1
+            else: sides = 3; keep = 4 if b.lead else 2 if L > 0.15 * self.H else 1
+            if m.triangles + sides * (2 * keep + (5 if level == 0 and r > 0.03 else 1 if r > 0.03 else -1)) > limit: break
+            lines[b] = self.limb(m, b, sides, keep, level, lines[b.parent]); drawn.append(b)
+            if level == 0 and m.triangles <= room and r > 0.0105: self.medium, self.cut = len(drawn), m.triangles
+        return m
+
     def limb(self, m, b, sides, keep, level, parent):
         """A bough or branch: it starts inside its parent as that is drawn (`parent`: places, radii, sides), an oval collar where it leaves its parent, not quite round, thinner by fits and starts, a pointed end."""
         Q, Qr, Qn = parent; cut = np.diff(Q, axis=0); f = np.clip(((b.p[0] - Q[:-1]) * cut).sum(1) / np.maximum((cut**2).sum(1), 1e-12), 0, 1); foot = Q[:-1] + cut * f[:, None]
-        k = int(np.argmin(np.linalg.norm(foot - b.p[0], axis=1))); q0, t0 = foot[k], unit(cut[k]); r1 = float(Qr[k] * (1 - f[k]) + Qr[k + 1] * f[k]) * math.cos(math.pi / Qn)
+        k = int(np.argmin(np.linalg.norm(foot - b.p[0], axis=1))); q0, t0 = foot[k], unit(cut[k]); r1 = float(Qr[k] * (1 - f[k]) + Qr[k + 1] * f[k]) * math.cos(math.pi / Qn); r1 = max(r1, 0.003)
         go = np.linspace(1, 0, len(b.p))[:, None]; b_p = b.p + (q0 - b.p[0]) * go  # moved onto it, less and less towards the tip
-        s, p, r = self.s, b_p, np.maximum(b.r, (0.0075, 0.018, 0.034)[level] * np.linspace(1, 0.65, len(b.r)))  # thinner than a pixel it would break into dots
-        ls = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]); at = bends(p, ls, 0, ls[-1], keep); collar = {}
-        if b.order == 1 and level < 2:
+        s, p, r = self.s, b_p, np.maximum(b.r, ((0.0045, 0.0175, 0.032) if self.ruled else (0.0075, 0.018, 0.034))[level] * np.linspace(1, 0.8 if self.ruled else 0.65, len(b.r)))  # thinner than a pixel it would break into dots
+        ls = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))])
+        if self.ruled and level: n = max(2, int(math.ceil(0.72 * (len(p) - 1))) + 1); p, r, ls = p[:n], r[:n], ls[:n]  # its thin end is on the picture of its twigs
+        at = bends(p, ls, 0, ls[-1], keep); collar = {}
+        if (b.r[0] > 0.03 or b.lead if self.ruled else b.order == 1) and level < 2:
             lean = max(0.35, math.sqrt(max(0.0, 1 - float(unit(p[1] - p[0]) @ t0) ** 2)))
             hidden = min(0.4 * ls[-1], r1 / lean); first = 0.6 if b.parent.order == 0 else 0.0; r0 = float(r[0])
             rings = [(hidden * first, 2.0), (hidden + 0.5 * r0, 1.42), (hidden + 2.2 * r0, 1.12)] if level == 0 else [(hidden * first, 1.5)]
@@ -443,12 +477,13 @@ class Tree:
                 break
             ring = []
             for k in range(sides + 1):
+                if k == sides and across[k] == across[0]: ring.append(ring[0]); break
                 a = k % sides / sides * 2 * math.pi; e = ref * math.cos(a) + bi * math.sin(a); q = r[i] * (1 + (collar.get(i, 1.0) - 1) * (1 - 0.85 * min(1.0, r[0] / r1)))
                 if sides > 4: q *= 1 + 0.08 * math.sin(2 * a + ph[0]) + 0.06 * math.sin(3 * a + ph[1] + at[i] * 1.7)
                 x = e * q
                 if i in collar and i < 2: x = x + axis * float(x @ axis) * (0.55, 0.25)[i] * (1.3 if x @ axis < 0 else 0.8)
                 if i == 0:  # the open end stays under the parent's bark all round
-                    o = P[0] + x - q0; o = o - t0 * float(o @ t0); far = float(np.linalg.norm(o)); x = x - o * (1 - min(1.0, 0.78 * r1 / max(far, 1e-9)))
+                    o = P[0] + x - q0; o = o - t0 * float(o @ t0); far = float(np.linalg.norm(o)); x = x - o * (1 - min(1.0, 0.55 * r1 / max(far, 1e-9))); along = float((P[0] + x - q0) @ t0); x = x - t0 * (along - float(np.clip(along, -0.4 * r1, 0.4 * r1)))
                 ring.append(m.vert(P[i] + x, e, u0 + wide * across[k], v + at[i] / fine, col, (sway[i], 0, b.phase)))
             if old: self.band(m, old, ring)
             old = ring
@@ -458,6 +493,7 @@ class Tree:
     def cards(self):
         """Sprays at the ends of the wood. Each: foot, direction, side, size, tile, phase, hue."""
         s, R = self.s, self.R
+        if self.ruled: return self.sprays()
         size0 = s['spray'] * (0.72, 0.88, 1.0)[self.size]; want = CARDS0[self.size]
         slim = self.shape == 'slim'; want = int(want * (0.38 if self.name == 'birch' else 0.62)) if slim else want  # a third of the crown, and as airy
         thin = self.drawn[0]  # a spray without a branch would float in the air
@@ -471,12 +507,54 @@ class Tree:
         out = []
         for b, t in seats:
             p, d = self.on(0, b, min(t, 1)); end = t > 0.95
-            e = unit(d + R.normal(0, 0.2, 3)) if end else self.side(d, math.radians(s['a2'] * R.uniform(0.6, 1.2)), R.uniform(0, 6.283))
-            e = unit(e + UP * (0.12 if s['hang'] <= 0 else -s['hang'] * R.uniform(1.0, 6.0) if s['hang'] > 0.1 else 0.03) + 0.22 * self.outward(p))
+            e = unit(d + R.normal(0, 0.2, 3)) if end else self.side(d, math.radians(s['a2'] * R.uniform(0.4, 0.95)), R.uniform(0, 6.283))  # the spray goes on where the bough was going
+            e = unit(e + UP * (0.12 if s['hang'] <= 0 else -s['hang'] * R.uniform(1.0, 6.0) if s['hang'] > 0.1 else 0.03) + 0.3 * self.outward(p))
             if s['hang'] < 0: e = unit(e + UP * 0.25 * R.random())
             w = np.cross(e, R.normal(0, 1, 3)); w = unit(w)
             out.append((p, e, w, size0 * R.uniform(0.72, 1.2) * (1 if b.order > 1 else 0.9) * (1.0 if self.name == 'birch' else 1.12) * (1.75 if not end and R.random() < (0.12 if slim else 0.3) else 1), int(R.integers(5)), b.phase, R.random()))
         self.near = out
+
+    def sprays(self):
+        """Small sprays on thin wood only. Each begins where its twig does and runs along it, so that it still sits on a branch when the twig is not drawn."""
+        s, R = self.s, self.R; full = NEAR2[self.size] * (0.72 if self.shape == 'slim' else 1); size0 = s['spray'] * 0.6 * (0.88, 0.95, 1.0)[self.size]; out = []; seats = []
+        for b in self.drawn[0]:
+            n = len(b.kids); thin = b.r < 0.017; free = float(np.argmax(thin)) / (len(thin) - 1) if thin.any() else 1.0
+            if free > 0.9: continue
+            if n < 2: seats += [(0, b, 0.12), (1, b, 0.6)]
+            else: seats += [(0, b, max(free, 0.72))] + [(2, b, q) for q in R.uniform(free, 0.95, max(1, int(b.length / 0.45)))]
+        seats = sorted(seats, key=lambda q: q[0] + R.random() * 0.9)[:int(full)]
+        for k, b, t in seats:
+            p, d = self.on(0, b, t); q, _ = self.on(0, b, min(1.0, t + 0.4)); d = unit(q - p + 1e-6 * d)
+            e = unit(d + R.normal(0, 0.16, 3)) if k < 2 else self.side(d, math.radians(s['a2'] * R.uniform(0.5, 1.0)), R.uniform(0, 6.283))
+            e = unit(e + 0.14 * self.outward(p) + UP * (0.08 if s['hang'] <= 0.1 else -s['hang'] * R.uniform(1.0, 6.0))); w = unit(np.cross(e, R.normal(0, 1, 3)))
+            out.append((p, e, w, size0 * R.uniform(0.8, 1.3), int(R.integers(5)), b.phase, R.random()))
+        self.near = [out[i] for i in R.permutation(len(out))]
+        self.kept = sum(q[3] ** 2 for q in self.near[:FINE[self.size]]) / sum(q[3] ** 2 for q in self.near)
+        self.whole = [self.wholes(0, {self.branches[0], *self.drawn[0][:self.medium]}), self.wholes(1, {self.branches[0], *self.drawn[1]}), self.wholes(2, {self.branches[0], *self.drawn[2]})]
+
+    def wholes(self, level, there):
+        """A branch too thin to be drawn at this level is one picture of a whole branch with all it carries, from where it leaves its parent; and every end that is drawn gets one to go on."""
+        R = np.random.default_rng([11, level, self.size]); s = self.s; out = []; span = {}
+        for b in reversed(self.branches): span[b] = max([b.length] + [b.length * c.at + 0.8 * span[c] for c in b.kids])
+        for b in self.branches:
+            up = b.parent
+            if up and b not in there and (up in there or up.order == 0): t, z, e = float(np.clip(b.at, 0.02, 0.98)), 1.1 * span[b] + 0.12, unit(b.p[-1] - b.p[0]); p, _ = self.on(level, up, t)
+            elif b in there and (b.lead or b.order == 0): z = 0.07 * self.H; p, e = self.on(level, b, 0.95)
+            elif b in there: z = (0.45 if level == 0 else 0.55) * b.length + 0.3; p, e = self.on(level, b, 0.66 if level == 0 else 0.85)
+            else: continue
+            e = unit(e + UP * (0.06 if s['hang'] <= 0.1 else -s['hang'] * R.uniform(1.5, 7.0)) + R.normal(0, 0.06, 3)); w = unit(np.cross(e, R.normal(0, 1, 3)))
+            out.append((p, e, w, float(z), 5 + int(R.integers(3)), b.phase, R.random()))
+        # the largest, all a little larger for those that are left out; the same share of the sky is hidden at every level
+        out.sort(key=lambda c: -c[3]); out = out[:WHOLE[level][self.size]]; c = cover(self.name, 'bare'); want = sum(q[3] ** 2 for q in self.near) * c[0] / c[1] * ((1.15 - self.kept) if level == 0 else 1.45) * (0.6 if self.shape == 'slim' else 1)
+        k = float(np.clip(math.sqrt(want / sum(q[3] ** 2 for q in out)), 0.7, 1.6)); return [(p, e, w, z * k, *rest) for p, e, w, z, *rest in out]
+
+    def leafy(self, level):
+        """In leaf the same cards are larger, each about its foot: a crown in summer is closed. Farther away a fifth less leaf does: these crowns are narrow, and leaf behind leaf costs time. level -1: the sprays of high quality."""
+        if not self.ruled: return 1.0
+        slim = self.shape == 'slim'; size0 = self.s['spray'] * (0.72, 0.88, 1.0)[self.size]; full = CARDS0[self.size] * size0**2 * ((0.38 if self.name == 'birch' else 0.62) * 1.38 if slim else 1.65); c = cover(self.name, 'leaf')
+        full *= CLOSED.get(self.name, c[0]) / c[0]  # a sheet with more leaves on it needs less of it
+        if level < 0: return math.sqrt(full / sum(q[3] ** 2 for q in self.near))
+        return math.sqrt(full * c[0] / c[1] * (1 - self.kept, 0.71, 0.66)[level] / sum(q[3] ** 2 for q in self.whole[level]))
 
     def on(self, level, b, t):
         """Place and direction at the share t of a branch as this level draws it."""
@@ -485,15 +563,16 @@ class Tree:
 
     def foliage(self, level):
         m = Mesh(); R = np.random.default_rng([7, level, self.size])
-        if level == 0: cards = self.near
+        if self.ruled: cards = self.whole[level] + (self.near if level == 0 else [])
+        elif level == 0: cards = self.near
         else:
-            want = (CARDS1, CARDS2)[level - 1][self.size]; mids = np.array([c[0] + c[1] * c[3] * 0.5 for c in self.near])
+            want = round((CARDS1, CARDS2)[level - 1][self.size] * (2.2 if self.ruled else 1)); mids = np.array([c[0] + c[1] * c[3] * 0.5 for c in self.near])
             # an even subset: farthest from those already chosen, in order of a grown spacing
             pick = [int(np.argmax(mids[:, 1]))]; d = np.linalg.norm(mids - mids[pick[0]], axis=1)
             while len(pick) < min(want, len(mids)): i = int(np.argmax(d)); pick.append(i); d = np.minimum(d, np.linalg.norm(mids - mids[i], axis=1))
-            both = [cover(self.name, x) for x in ('bare', 'leaf')]; thinner = math.sqrt(both[0][0] / both[0][1] * both[1][0] / both[1][1]); s0 = sum(c[3] ** 2 for c in self.near) * thinner
+            both = [cover(self.name, x) for x in ('bare', 'leaf')]; thinner = both[0][0] / both[0][1] if self.ruled else math.sqrt(both[0][0] / both[0][1] * both[1][0] / both[1][1]); s0 = sum(c[3] ** 2 for c in self.near) * thinner
             k = math.sqrt(s0 / (sum(self.near[i][3] ** 2 for i in pick))) * (0.94, 0.9)[level - 1]
-            cards = []; wood = np.array([self.on(level, b, t)[0] for b in self.drawn[level] for t in np.linspace(0.15, 1, 9 if b.order == 1 else 4)])
+            cards = []; wood = np.array([self.on(level, b, t)[0] for b in self.drawn[level] for t in np.linspace(0.15, 1, max(2, min(9, int(b.length / 0.4))) if self.ruled else 9 if b.order == 1 else 4)])
             for i in pick:
                 p, e, w, z, _, ph, hue = self.near[i]; big = z * k
                 p = p - e * (big - z) * 0.72; to = wood[np.argmin(np.linalg.norm(wood - p, axis=1))] - p; far = float(np.linalg.norm(to))
@@ -527,7 +606,7 @@ class Mesh:
 
 def cover(name, season):
     """Covered share of a near tile and of a bough tile (pictures.py measures them)."""
-    return json.loads((Path(__file__).parent / 'cover.json').read_text())[f"twig_{SPECIES[name]['twigs']}" if season == 'bare' else f'leaf_{name}']
+    return json.loads((Path(__file__).parent / 'cover.json').read_text())[f"twig_{SPECIES[name]['twigs']}" if season == 'bare' and not SPECIES[name].get('needles') else f"leaf_{SPECIES[name].get('leaves', name)}"]
 
 
 def main():
@@ -539,22 +618,22 @@ def main():
     for name in only:
         t0 = time.time(); arrays, info = {}, []
         for size in range(3):
-            for seed in seeds or SEEDS[size]:
+            for seed in seeds or (CONIFERS if SPECIES[name].get('needles') else SEEDS)[size]:
                 t = Tree(name, seed, size); vid = f"{name}_{'sml'[size]}{seed}"
                 lods = [(t.woods[l].arrays(), t.foliage(l).arrays()) for l in range(3)]
                 P = lods[0][1]['pos']; W = np.concatenate([lods[0][0]['pos'], P])
                 rad = float(np.percentile(np.hypot(P[:, 0], P[:, 2]), 95)); top = float(P[:, 1].max())
                 info.append(dict(id=vid, size=size, shape=t.shape, height=round(top, 3), crownRadius=round(rad, 3), triangles=[len(w['idx']) + len(f['idx']) for w, f in lods], wood=[len(w['idx']) for w, _ in lods],
-                                 leafFrom=round(float(np.percentile(P[:, 1], 0.3)), 2), crownFrom=round(float(np.percentile(P[:, 1], 5)), 2), trunk=round(float(np.interp(1.3, t.branches[0].p[:, 1], t.branches[0].r)), 3), thinnest=round(float(min(b.r[0] for b in t.branches)), 4), branches=len(t.branches), drawn=[len(d) for d in t.drawn]))
+                                 leafFrom=round(float(np.percentile(P[:, 1], 0.3)), 2), crownFrom=round(float(np.percentile(P[:, 1], 5)), 2), trunk=round(float(np.interp(1.3, t.branches[0].p[:, 1], t.branches[0].r)), 3), thinnest=round(float(min(b.r[0] for b in t.branches)), 4), leaf=[round(t.leafy(l), 3) for l in range(3)], medium=[3 * t.cut, 6 * len(t.whole[0]), round(t.leafy(-1), 3), 6 * min(FINE[size], len(t.near))], branches=len(t.branches), drawn=[len(d) for d in t.drawn]))
                 for l, parts in enumerate(lods):
                     for part, a in zip(('wood', 'cards'), parts):
                         for k, v in a.items(): arrays[f'{vid}/{l}/{part}/{k}'] = v
-                if far: info[-1]['far'] = far.shoot(name, vid, SPECIES[name]['twigs'], lods, max(top, 2 * rad) * 1.04)
-                print(vid, info[-1]['triangles'], 'r', info[-1]['crownRadius'], 'h', info[-1]['height'], 'trunk', info[-1]['trunk'], 'thinnest', info[-1]['thinnest'], 'branches', info[-1]['branches'], 'drawn', info[-1]['drawn'], flush=True)
+                if far: info[-1]['far'] = far.shoot(name, vid, SPECIES[name], lods, max(top, 2 * rad) * 1.04, t.leafy(-1), len(t.whole[0]))
+                print(vid, info[-1]['triangles'], 'r', info[-1]['crownRadius'], 'h', info[-1]['height'], 'trunk', info[-1]['trunk'], 'thinnest', info[-1]['thinnest'], 'branches', info[-1]['branches'], 'drawn', info[-1]['drawn'], 'wood', info[-1]['wood'], 'medium', (info[-1]['medium'][0] + info[-1]['medium'][1] + info[-1]['medium'][3]) // 3, 'leaf', info[-1]['leaf'], flush=True)
         index, at = {}, 0
         with open(WORK / f'{name}.bin', 'wb') as f:
             for k, v in arrays.items(): f.write(v.tobytes()); index[k] = [at, v.size]; at += v.nbytes
-        (WORK / f'{name}.json').write_text(json.dumps(dict(latin=SPECIES[name]['latin'], twigs=SPECIES[name]['twigs'], height=SPECIES[name]['h'][2], variants=info, index=index)))
+        (WORK / f'{name}.json').write_text(json.dumps(dict(latin=SPECIES[name]['latin'], twigs=SPECIES[name]['twigs'], bark=SPECIES[name].get('bark', name), leaves=SPECIES[name].get('leaves', name), height=SPECIES[name]['h'][2], variants=info, index=index)))
         print(name, f'{time.time() - t0:.0f} s', flush=True)
 
 
