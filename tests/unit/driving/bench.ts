@@ -2,6 +2,7 @@
 // It measures what a player gets: the helping hand at the wheel (EASY) and long slides (LONG) are on, as in the free-roam game.
 import { EASY, LONG, type Car, type CarControls } from '../../../src/player/car';
 import { FIXED_DT, G_ALL, G_GROUND, Physics, RAPIER, groups } from '../../../src/player/physics';
+import { ROAD } from '../../../src/vehicles/road-feel/tyres';
 import { kindOf } from '../../../src/vehicles/kinds';
 import { ArticulatedBus } from '../../../src/vehicles/truck';
 import { Water } from '../../../src/vehicles/water';
@@ -27,6 +28,8 @@ export interface Setting {
   /** The helping hand at the wheel; default on. */
   easy?: boolean;
 }
+/** The parts under test, for all vehicles made from now on; BENCH_ON=tyres in the environment turns them on. */
+export const UNDER_TEST = new Set((process.env.BENCH_ON ?? '').split(','));
 
 export class Rig {
   readonly physics = new Physics();
@@ -41,6 +44,7 @@ export class Rig {
     this.dt = o.dt ?? FIXED_DT;
     EASY.on = o.easy ?? true;
     LONG.on = true;
+    ROAD.on = UNDER_TEST.has('tyres');
     this.physics.world.timestep = this.dt;
     this.physics.world.createCollider(RAPIER.ColliderDesc.cuboid(30000, 1, 30000).setTranslation(0, -1, 0).setFriction(1).setCollisionGroups(groups(G_GROUND, G_ALL)));
     this.physics.openTile(TILE);
@@ -135,6 +139,7 @@ export class Rig {
     this.physics.free();
     EASY.on = false;
     LONG.on = false;
+    ROAD.on = false;
   }
 }
 
@@ -303,6 +308,21 @@ export const bollard = (kind: string, kmh: number, off: number, o: Setting & { s
     r.bollard(off, -12);
   }, -14);
 
+/** Degrees turned two seconds after the handbrake is pulled with the key into a bend; pulled for one second. */
+export function handbrakeTurn(kind: string, kmh: number, o: Setting = {}): number {
+  return on(kind, o, (r) => {
+    r.push(kmh);
+    let [turned, last] = [0, r.car.heading()];
+    const start = r.clock;
+    r.run(2, () => (r.clock - start < 1 ? { steer: 1, handbrake: true } : {}), () => {
+      const h = r.car.heading();
+      turned += Math.atan2(Math.sin(h - last), Math.cos(h - last)) * DEG;
+      last = h;
+    });
+    return turned;
+  });
+}
+
 /** All of one vehicle that the tables and the targets read. */
 export function numbers(id: string) {
   const p = pulls(id);
@@ -310,3 +330,4 @@ export function numbers(id: string) {
   const [b40, b60, b80, b100] = [40, 60, 80, 100].map((v) => bends(id, v));
   return { ...p, stop50: s50.metres, stop100: s100.metres, wet100: wet.metres, setts50: setts.metres, wetSetts50: wetSetts.metres, dive: s50.dive, diveDrawn: s50.drawn, b40, b60, b80, b100 };
 }
+export type Numbers = ReturnType<typeof numbers>;
