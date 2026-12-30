@@ -22,3 +22,10 @@ or on a layer of its own, and lists where train, drawn rails, ground, decks and 
 it, it prints what lies above and below the rail around there. Run it after a new bake and after new heights in the line files. It reads files: what the
 game changes while a tile loads is not in it. A finding is a place to look at, not a fault by itself: at the edge of a deck it can take the
 lower track for the upper one.
+
+`tools/traffic/rail_heights.py <joined world> <region folder> [--write]` works out the heights in the line files anew from such a world (two
+minutes with `--cache`, much longer the first time). It chooses among the drawn rails, the decks and the ground, and leaves out rails that a hole
+or a bank has pulled along. Where a line runs, its stops and its speeds stay, and so do the heights in the tubes and along the platforms.
+The steepest climb over 20 m is 7 % for trams (the ramps here have up to 6 %) and 4.5 % for railways: 4 % is what the railway rules (EBO § 7)
+allow a branch line, the rest is for the ground being known every 2 m only. `tests/unit/rail-heights.test.ts` holds the lines to that, and to the
+decks of their own bridges. Give the tool a new bake and look at the ten worst places by eye before the files go in.
