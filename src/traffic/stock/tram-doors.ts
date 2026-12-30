@@ -48,8 +48,9 @@ const stateOf = (p: Part): State => {
   return s;
 };
 
-/** For the picture: every door of a half, and what the ring round its buttons shows. */
+/** For the picture: every door of a half, and what the ring round its buttons shows; none for a body whose doors are a part of itself. */
 export function doorsOf(p: Part): readonly (Readonly<Door> & { light: Light })[] {
+  if (!hasDoors(p)) return [];
   const s = stateOf(p);
   return s.doors.map((d) => ({ ...d, light: d.left > 0 ? 'open' : s.free[d.side] ? 'free' : 'locked' }));
 }

@@ -315,7 +315,7 @@ export class StockView {
       else if (surface === 'room') add(surface, g, () => this.paint, 'receive');
       else if (surface === 'display') add(surface, g, () => this.board(display, plain(part.id)), 'none');
     }
-    if (level === 'near' && doorShape('ring')) this.doors(part);
+    if (level === 'near' && hasDoors(part) && doorShape('ring')) this.doors(part);
     const arms = armsShape(part.id, level)?.paint;
     if (arms) add('arms', arms, () => this.busPaint, 'both');
     // the fleet number on the face of the first body
