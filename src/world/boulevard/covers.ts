@@ -6,7 +6,7 @@ import type { Carve } from '../passages';
 import { carves as fountain } from './cut';
 import { carves, paneGone, roofLetter } from './plan';
 
-export { covered, STORE } from './plan';
+export { covered, STORE, worldHas } from './plan';
 export const boulevardCarves = (): Carve[] => (isOn('boulevard') ? [...carves(), ...fountain()] : []);
 export const NONE = new THREE.Vector3(0, 0, 0);
 

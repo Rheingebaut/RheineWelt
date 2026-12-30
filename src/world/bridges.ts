@@ -12,13 +12,16 @@ import { wallTextures } from './meshes';
 import { Passages, type Carve } from './passages';
 import { cutGeometry, type Outline } from './openings';
 import type { Streets } from './streets';
-import { breathe } from './tiles/pace';
+import { LEFT_BEHIND, follow, readModel, resting } from './give-up';
+import { breathe as pause } from './tiles/pace';
 
 export interface BridgesEntry {
   path: string;
   tiles: { id: string; model: boolean }[];
   bytes: number;
   credit: string;
+  /** A file below `path` with the edits of all tiles (tools/mix_world.py --bridge-edits). */
+  edits?: string;
 }
 
 /** `{path}/{tile}/edit.json`: what a tile's structures change in houses and streets. */
@@ -138,6 +141,36 @@ function weather(m: THREE.MeshStandardMaterial, streaks: number, mean: THREE.Vec
   m.customProgramCacheKey = () => 'bridge';
 }
 
+/**
+ * The edits of every tile: from the one file of a joined world where it has one, else a file per tile. A tile
+ * without an edit changes nothing: one missing file must not stop the whole game from loading.
+ */
+export async function readEdits(base: string, entry: BridgesEntry): Promise<Map<string, BridgeEdit>> {
+  const none = (): BridgeEdit => ({ carve: [], hideRoads: [], settle: { minDrop: 1e9, radius: 0, keep: [], drops: [] } });
+  const read = async <T>(url: string): Promise<T | null> => {
+    const r = await fetch(url);
+    return r.ok && (r.headers.get('content-type') ?? '').includes('json') ? ((await r.json()) as T) : null;
+  };
+  const all = entry.edits ? (await read<{ tiles: Record<string, BridgeEdit | null> }>(`${base}/${entry.edits}`))?.tiles : undefined;
+  if (entry.edits && !all) console.warn(`bridges: no ${entry.edits}, the tiles are asked one by one`);
+  const edits = new Map<string, BridgeEdit>();
+  // A few at a time: asked for all at once, well over a thousand tiles make the browser refuse requests and the game fails to load.
+  const waiting = entry.tiles.filter(({ id }) => {
+    const there = all?.[id];
+    if (there !== undefined) edits.set(id, there ?? none());
+    return there === undefined;
+  });
+  const take = async (): Promise<void> => {
+    for (let t = waiting.pop(); t; t = waiting.pop()) {
+      const edit = await read<BridgeEdit>(`${base}/${t.id}/edit.json`);
+      if (!edit) console.warn(`bridges: no edit.json for tile ${t.id}`);
+      edits.set(t.id, edit ?? none());
+    }
+  };
+  await Promise.all(Array.from({ length: 24 }, take));
+  return edits;
+}
+
 export class Bridges {
   readonly group = new THREE.Group();
   /** Where a tile's meshes go while it is being loaded piece by piece; null = straight into `group`. */
@@ -192,20 +225,7 @@ export class Bridges {
       m.name = `bridge ${k}`;
       looks.set(k, m);
     }
-    const edits = new Map<string, BridgeEdit>();
-    // A tile without the file changes nothing: one missing file must not stop the whole game from loading.
-    const none = (): BridgeEdit => ({ carve: [], hideRoads: [], settle: { minDrop: 1e9, radius: 0, keep: [], drops: [] } });
-    // A few at a time: asked for all at once, well over a thousand tiles make the browser refuse requests and the game fails to load.
-    const waiting = [...entry.tiles];
-    const take = async (): Promise<void> => {
-      for (let t = waiting.pop(); t; t = waiting.pop()) {
-        const r = await fetch(`${base}/${t.id}/edit.json`);
-        const json = r.ok && (r.headers.get('content-type') ?? '').includes('json');
-        if (!json) console.warn(`bridges: no edit.json for tile ${t.id}`);
-        edits.set(t.id, json ? ((await r.json()) as BridgeEdit) : none());
-      }
-    };
-    await Promise.all(Array.from({ length: 24 }, take));
+    const edits = await readEdits(base, entry);
     return new Bridges(base, entry, looks, edits, doors);
   }
 
@@ -214,13 +234,35 @@ export class Bridges {
     return this.edits.get(id) ?? null;
   }
 
+  private models = new Map<string, { file: ReturnType<GLTFLoader['loadAsync']>; stop: AbortController }>();
+
+  /** Asks for the model of a tile ahead of `loadTile`, which then finds it on its way. */
+  ahead(id: string): void {
+    if (this.models.has(id) || !this.entry.tiles.find((e) => e.id === id)?.model) return;
+    const stop = new AbortController();
+    const file = readModel(this.loader, `${this.base}/${id}/bridges.glb`, stop.signal);
+    file.catch(() => this.models.get(id)?.stop === stop && this.models.delete(id)); // told to `loadTile`, which asks again
+    this.models.set(id, { file, stop });
+  }
+
+  /** Lets go of what was asked for ahead and is not wanted any more; what is still being read is not unpacked. */
+  keepAhead(wanted: ReadonlySet<string>): void {
+    for (const [id, { stop }] of this.models) if (!wanted.has(id) && this.models.delete(id)) stop.abort(LEFT_BEHIND);
+  }
+
   /**
    * Draws a tile's structures. Kinds the streets know (asphalt, kerbs, paving, lines) are drawn with
-   * the streets' own materials; without streets they are left out. `keep` picks the triangles of these surfaces that stay.
+   * the streets' own materials; without streets they are left out. `keep` picks the triangles of these surfaces that stay;
+   * `without` = outlines on which one kind of surface is left out.
    */
-  async loadTile(t: { id: string; x0: number; z0: number; size: number; photo: THREE.Texture }, streets: Streets | null, clear: readonly Outline[] = [], keep: ((v: ArrayLike<number>, index: ArrayLike<number>) => Uint32Array) | null = null): Promise<void> {
+  async loadTile(t: { id: string; x0: number; z0: number; size: number; photo: THREE.Texture }, streets: Streets | null, clear: readonly Outline[] = [], keep: ((v: ArrayLike<number>, index: ArrayLike<number>) => Uint32Array) | null = null, signal?: AbortSignal, without: (kind: string) => readonly Outline[] = () => []): Promise<void> {
+    const breathe = resting(pause, signal);
     if (!this.entry.tiles.find((e) => e.id === t.id)?.model) return;
-    const gltf = await this.loader.loadAsync(`${this.base}/${t.id}/bridges.glb`);
+    this.ahead(t.id);
+    const { file, stop } = this.models.get(t.id)!;
+    follow(signal, stop);
+    this.models.delete(t.id); // the geometry goes into the scene: it is read once
+    const gltf = await file;
     measureBounds(gltf.scene);
     const tile = new THREE.Group();
     tile.name = `bridges ${t.id}`;
@@ -228,7 +270,7 @@ export class Bridges {
     for (const o of [...gltf.scene.children] as THREE.Mesh[]) {
       await breathe();
       const kind = String(o.userData.kind);
-      cutGeometry(o.geometry, clear);
+      cutGeometry(o.geometry, [...clear, ...without(kind)]);
       const m = this.looks.get(kind);
       if (!m) {
         if (keep) {

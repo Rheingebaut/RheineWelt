@@ -145,6 +145,15 @@ const WIND = /* glsl */ `
   transformed += vec3(sin(f), cos(f * 1.23) * 0.7, sin(f * 0.83 + 2.0)) * (_wind.y * length(uWind) * plantGust(origin) * mix(0.035, 0.012, uWinter));
 }
 `
+/**
+ * As with the blades of grass no wood is drawn thinner than about a pixel, else a far branch breaks into dots: every side moves
+ * out by half a pixel of a picture 900 high. Next to a trunk that is nothing. Only the wood of the model trees (uMoss above 0).
+ */
+const NOT_THINNER = /* glsl */ `
+#ifdef USE_INSTANCING
+  if (uMoss > 0.0) transformed += objectNormal * min(0.03, distance((instanceMatrix * vec4(transformed, 1.0)).xyz, cameraPosition) / (projectionMatrix[1][1] * 900.0)) * 0.5 / length(instanceMatrix[1].xyz);
+#endif
+`
 /** `aTree.w` of a tree whose crown the camera is in: most leaves go, so that they do not fill the picture; trunk and boughs stay whole. */
 export const CAMERA_INSIDE = 3
 /** Share of its leaves that is left then. */
@@ -229,7 +238,7 @@ function patch(m: THREE.MeshLambertMaterial, foliage: boolean) {
     const uTurns = { value: m.userData.turns ? 1 : 0 } // its leaves follow the year (season.ts)
     const uTwigs = { value: m.userData.twigs ? 1 : 0 } // the cards show bare twigs (bare.ts)
     Object.assign(s.uniforms, vegetationUniforms, { uThin, uTurns, uTwigs }, vary && { uTone, uHedge, uMoss })
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${VERT_HEAD}${vary ? VARY_HEAD : ''}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${withShape()}${vary ? VARY_VERTEX : ''}`)
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${VERT_HEAD}${vary ? VARY_HEAD : ''}${foliage || !vary ? '' : '\nuniform float uMoss;'}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${withShape()}${vary ? VARY_VERTEX : ''}${foliage || !vary ? '' : NOT_THINNER}`)
     let f = s.fragmentShader.replace('#include <common>', `#include <common>\n${FRAG_HEAD}uniform vec3 uSunDir; uniform vec3 uSunColor; uniform vec3 uLeafFill; uniform float uThin;`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n diffuseColor.rgb *= ${soft ? 'vec3(dot(vTree.rgb, vec3(0.3)))' : 'vTree.rgb'};\n if (vTree.w > 1.5 && vTree.w < 2.5) diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))), diffuseColor.rgb, 0.45);`)
     if (vary) {
