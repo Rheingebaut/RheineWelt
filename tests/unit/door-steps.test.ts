@@ -61,7 +61,7 @@ describe('steps before house doors', () => {
     for (const b of flight(1.4, 1.5)) expect(b.deep).toBe(1);
     for (const side of [1, -1]) {
       const { file, parts } = chunk([...door(70), { part: 'garage1', x: 5 + side * 2.5, y: 68.6, w: 2.4 }]);
-      const low = read(stepsOnGround(file, parts, () => 68.6)[0]!)[0]!;
+      const low = read(stepsOnGround(file, parts, () => 68.6, (_, z) => z > 1.8)[0]!)[0]!;
       expect(Math.sign(low.x - 5)).toBe(-side);
     }
   });
@@ -106,13 +106,15 @@ describe('steps before house doors', () => {
       const low = read(stepsOnGround(file, parts, () => 68.74, isPublic, nowhere, isLaid, isRoad)[0]!)[0]!;
       return Math.abs(low.x - 5) < 0.01 ? 'ahead' : low.x > 5 ? 'right' : 'left';
     };
-    expect(end(nowhere)).toBe('left'); // away from the bin
+    const shallow = (_: number, z: number) => z > 1.8;
+    expect(end(nowhere, nowhere, shallow)).toBe('left'); // away from the bin
+    expect(end(nowhere)).toBe('ahead'); // a garden: its path will be laid straight out from the door
     expect(end((x) => Math.abs(x - 5) < 0.6)).toBe('ahead'); // the path of a garden
     expect(end((x) => x > 5.6)).toBe('right');
     expect(end(() => true)).toBe('ahead');
     // not onto a road or the pavement of the street
     expect(end(() => true, onRoad([{ class: 'residential', width: 5, line: [-20, 4, 20, 4] }]))).toBe('left');
-    expect(end(() => true, nowhere, (_, z) => z > 1.8)).toBe('left');
+    expect(end(() => true, nowhere, shallow)).toBe('left');
     // beside a driveway a car keeps its room
     const drive = (z: number) => onRoad([{ class: 'service', width: 3, line: [-20, z, 20, z] }]);
     expect(end(() => true, drive(2.9))).toBe('ahead');
@@ -123,7 +125,7 @@ describe('steps before house doors', () => {
   it('leaves out a bin or a tub that a flight would run through', () => {
     // things on both sides: the flight has to take one of them
     const { file, parts } = chunk([...door(70), { part: 'planter', x: 3.8, y: 69, w: 0.5 }, { part: 'planter', x: 6.2, y: 69, w: 0.5 }]);
-    const all = stepsOnGround(file, parts, () => 68.6);
+    const all = stepsOnGround(file, parts, () => 68.6, (_, z) => z > 1.8);
     expect(all.find((s) => s.part === 'planter')!.count).toBe(1);
     // a short flight straight ahead leaves both
     expect(stepsOnGround(file, parts, () => 69.7).find((s) => s.part === 'planter')!.count).toBe(2);

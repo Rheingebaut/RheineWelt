@@ -104,7 +104,8 @@ export interface Steps {
  * pavement of the street? No flight goes farther onto it than `NARROW`.
  * `isWall`: does a building stand there? No flight goes down into one.
  * `isLaid`: is it paved, a yard or a drive? A flight too long for its place before the door goes
- * straight out all the same if it ends on such ground there and keeps off every road (`isRoad`), else to the side that is paved.
+ * straight out all the same if it keeps off every road (`isRoad`) and ends on such ground there or none is paved beside it, else to
+ * the side that is paved.
  */
 export function stepsOnGround(file: DataView, parts: readonly PartRange[], ground: (x: number, z: number) => number | null, isPublic: Where = () => false, isWall: Where = () => false, isLaid: Where = () => false, isRoad: Where = () => false): Steps[] {
   const read = (what: RegExp): Fitting[] => parts.filter(([part]) => what.test(part)).flatMap(([part, start, count]) => Array.from({ length: count }, (_, i): Fitting => {
@@ -157,12 +158,13 @@ export function stepsOnGround(file: DataView, parts: readonly PartRange[], groun
         return !isPublic(x, z) && !isWall(x, z) && !isRoad(x, z);
       });
       const foot = [d.x + nx * (end + ONWARD), d.z + nz * (end + ONWARD)] as const;
-      let off = end && isLaid(...foot) && !isPublic(...foot) ? CLEAR : Infinity;
+      const [right, left] = [free(1), free(-1)];
+      const [laidRight, laidLeft] = [1, -1].map((s) => (s > 0 ? right : left) >= long && isLaid(d.x + nz * (long + ONWARD) * s + nx * 0.8 * LANDING, d.z - nx * (long + ONWARD) * s + nz * 0.8 * LANDING));
+      // the path of a garden, which nobody knows here, is laid straight out from the door as well
+      let off = end && !isPublic(...foot) && (isLaid(...foot) || !(laidRight || laidLeft)) ? CLEAR : Infinity;
       while (off < end && open(off)) off += 0.1;
       if (off >= end && off < Infinity) [boxes, high] = [far, deeper];
       else {
-        const [right, left] = [free(1), free(-1)];
-        const [laidRight, laidLeft] = [1, -1].map((s) => (s > 0 ? right : left) >= long && isLaid(d.x + nz * (long + ONWARD) * s + nx * 0.8 * LANDING, d.z - nx * (long + ONWARD) * s + nz * 0.8 * LANDING));
         const side = laidRight !== laidLeft ? (laidRight ? 1 : -1) : right === left ? (taken(1) <= taken(-1) ? 1 : -1) : right > left ? 1 : -1;
         boxes = flight(high, wide, side, room);
         const reach = Math.max(right, left);
