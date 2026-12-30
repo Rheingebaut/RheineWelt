@@ -1,6 +1,8 @@
 // Start screen and pause menu: which entries they have, and the pages both share (settings, credits).
 // The frame is menu-shell.ts, the pages of the free-roam game and the cheats are menu-pages.ts,
 // the look is screens-style.ts. docs/dev/menu.md
+import { avatar, type Avatar } from '../avatar/choice';
+import { avatarChoice } from '../avatar/page';
 import { isOn } from '../core/switches';
 import type { Events } from '../core/events';
 import { REGION } from '../core/region';
@@ -149,6 +151,10 @@ function hold(part: Panel, text = false): Page {
   };
 }
 
+const WHO = 'Wen spielst du?';
+const ALIKE = 'Alle drei können dasselbe.';
+const LATER = 'Ändern geht jederzeit: Pause, Einstellungen, Figur.';
+
 export interface StartScreen {
   el: HTMLElement;
   shell: Shell;
@@ -157,10 +163,17 @@ export interface StartScreen {
   ready(): void;
 }
 
-export function startScreen(hasSave: boolean, start: (fresh: boolean) => void, prompts: Prompts, shared: SharedPages, intro: () => string): StartScreen {
+/** `fetchFigures`: called when the choice of the figure is about to come. */
+export function startScreen(hasSave: boolean, start: (fresh: boolean, who?: Avatar) => void, prompts: Prompts, shared: SharedPages, intro: () => string, fetchFigures: () => void): StartScreen {
+  const choosing = isOn('chooseFigure');
+  /** A saved game from before there was a choice: asked once, before it goes on. */
+  const asked = choosing && hasSave && !avatar();
+  const whose = (id: string, fresh: boolean, note: string): ReturnType<typeof avatarChoice> => avatarChoice(id, note, (who) => start(fresh, who));
   const words = h('p', {}, intro());
   // where the game begins is only known once the world's list of tiles is there
-  const begin: Page = { el: h('div', { class: 'pm-text' }, words), open: () => void (words.textContent = intro()) };
+  // on the page of a new game, or behind the question whether the old one may go: one of the two is shown
+  const fresh = choosing ? whose('play', true, `${ALIKE} ${LATER}`) : null;
+  const begin: Page = { el: h('div', fresh ? {} : { class: 'pm-text' }, words, ...(fresh && !hasSave ? [fresh.el] : [])), open: () => void (words.textContent = intro()), first: () => fresh?.first() ?? null, verb: 'losfahren' };
   const fill = h('i');
   const percent = h('b', {}, '0');
   const status = h('div', { class: 'status' }, REGION.texts.loading);
@@ -168,16 +181,27 @@ export function startScreen(hasSave: boolean, start: (fresh: boolean) => void, p
   const no = h('button', { id: 'play-no', class: 'pm-choice' }, h('span', {}, 'Nein, alles lassen'));
   const yes = h('button', { id: 'play-yes', class: 'pm-choice' }, h('span', {}, 'Ja, von vorn anfangen'));
   no.addEventListener('click', () => shell.back());
-  yes.addEventListener('click', () => start(true));
-  const ask: Page = { el: h('div', { class: 'pm-text' }, h('p', {}, 'Dein Spielstand wird dabei überschrieben: Geld, Fahrzeuge, Bestwerte. Zurückholen geht nicht.'), h('div', { class: 'pm-choices' }, no, yes)) };
+  const sure = h('div', { class: 'pm-text' }, h('p', {}, 'Dein Spielstand wird dabei überschrieben: Geld, Fahrzeuge, Bestwerte. Zurückholen geht nicht.'), h('div', { class: 'pm-choices' }, no, yes));
+  const then = h('div', {}, h('h3', {}, WHO), ...(fresh && hasSave ? [fresh.el] : []));
+  yes.addEventListener('click', () => {
+    if (!fresh) return start(true);
+    fetchFigures();
+    show(sure, false);
+    show(then, true);
+    fresh.first().focus();
+  });
+  const again = (): void => (show(sure, true), show(then, false));
+  const ask: Page = { el: h('div', {}, sure, then), open: again, first: () => (again(), no) };
+  const old = asked ? whose('continue', false, `Dein Spielstand bleibt, wie er ist. ${LATER}`) : null;
   const shell = createShell(
     'start',
     [GAME_TITLE.startsWith(ENGINE_TITLE) ? h('h1', { class: 'marked' }, h('span', { class: 'brand' }), GAME_TITLE.slice(ENGINE_TITLE.length)) : h('h1', {}, GAME_TITLE), h('p', { class: 'dedication' }, DEDICATION), loading, status],
     [
-      ...(hasSave ? [{ id: 'continue', label: 'Weiterfahren', verb: 'losfahren', page: textPage('Dein Wagen steht noch da, wo du ihn gelassen hast.'), run: () => start(false) }] : []),
+      ...(old ? [{ id: 'continue', label: 'Weiterfahren', title: WHO, page: { ...old, verb: 'losfahren' } }] : []),
+      ...(hasSave && !old ? [{ id: 'continue', label: 'Weiterfahren', verb: 'losfahren', page: textPage('Dein Wagen steht noch da, wo du ihn gelassen hast.'), run: () => start(false) }] : []),
       hasSave
         ? { id: 'play', label: 'Neues Spiel', title: 'Alles auf Anfang?', page: ask }
-        : { id: 'play', label: 'Neues Spiel', verb: 'losfahren', page: begin, run: () => start(true) },
+        : fresh ? { id: 'play', label: 'Neues Spiel', title: WHO, page: begin } : { id: 'play', label: 'Neues Spiel', verb: 'losfahren', page: begin, run: () => start(true) },
       { id: 'start-settings', label: 'Einstellungen', page: tabbed([{ id: 'start-tab-graphics', label: 'Grafik', ...shared.graphics }, { id: 'start-tab-sound', label: 'Ton', ...shared.sound }]) },
       { id: 'start-controls', label: 'Steuerung', page: hold(shared.controls) },
       { id: 'start-credits', label: 'Mitwirkende', verb: 'lesen', page: hold(shared.credits, true) },
@@ -208,6 +232,7 @@ export function startScreen(hasSave: boolean, start: (fresh: boolean) => void, p
       show(status, false);
       shell.el.classList.remove('loading');
       words.textContent = intro();
+      if (asked || (choosing && !hasSave)) fetchFigures();
       shell.open();
     },
   };
@@ -226,6 +251,7 @@ export function pauseMenu(c: PageContext, openMap: () => void, prompts: Prompts,
   const inbox = h('div', { class: 'card' });
   inbox.hidden = true;
   const racing = (): boolean => c.street() !== null;
+  const figure = isOn('chooseFigure') ? avatarChoice('pm-avatar', ALIKE, c.play, true) : null;
   const shell = createShell(
     'pause',
     [h('h1', {}, 'Pause'), message],
@@ -249,7 +275,7 @@ export function pauseMenu(c: PageContext, openMap: () => void, prompts: Prompts,
       { id: 'pm-phone', label: 'Handy', page: phonePage(c), there: () => c.career() !== null },
       {
         id: 'pm-settings', label: 'Einstellungen',
-        page: tabbed([{ id: 'pm-tab-graphics', label: 'Grafik', ...shared.graphics }, { id: 'pm-tab-sound', label: 'Ton', ...shared.sound }, { id: 'pm-tab-controls', label: 'Steuerung', ...shared.controls }, ...(c.calendar() ? [{ id: 'pm-tab-date', label: 'Datum', ...datePanel(c.calendar, c.say) }] : [])]),
+        page: tabbed([{ id: 'pm-tab-graphics', label: 'Grafik', ...shared.graphics }, { id: 'pm-tab-sound', label: 'Ton', ...shared.sound }, { id: 'pm-tab-controls', label: 'Steuerung', ...shared.controls }, ...(figure ? [{ id: 'pm-tab-avatar', label: 'Figur', ...figure }] : []), ...(c.calendar() ? [{ id: 'pm-tab-date', label: 'Datum', ...datePanel(c.calendar, c.say) }] : [])]),
       },
       { id: 'pm-cheats', label: 'Schummeln', page: cheatsPage(c) },
       { id: 'pm-credits', label: 'Mitwirkende', verb: 'lesen', page: hold(shared.credits, true) },

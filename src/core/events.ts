@@ -1,5 +1,6 @@
 // The event bus and the fixed list of events (PLAN.md section 7, rule 10;
 // docs/contracts/runtime.md). Parts talk through these, never by reaching into each other.
+import type { Avatar } from '../avatar/choice';
 import type { ControllerSettings, InputDevice, PadAction, PadContext, RawBinding } from './controller';
 import type { Season } from '../world/weather/states';
 import type { PhotoPlan } from '../photo/plan';
@@ -69,6 +70,8 @@ export interface GameEvents {
   'load.shaders': { share: number };
   /** main.ts: everything is there, the start screen can open. */
   'game.ready': Record<string, never>;
+  /** Interface: who the player wants to play, on the start screen or in the settings (src/avatar/). */
+  'avatar.set': { who: Avatar };
   /** Interface: the Play button was pressed. `fresh` = start a new game and forget the save. */
   'game.start': { fresh: boolean };
   /** Interface: pause menu opened or closed. main.ts stops the simulation while paused. */

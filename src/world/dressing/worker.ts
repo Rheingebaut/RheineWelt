@@ -3,6 +3,7 @@
 // asked for, never the whole world.
 import { limitFetch } from '../../core/fetch-limit';
 import { useBundles } from '../bundles';
+import { turn } from '../give-up';
 import { EvenKerbs, fixedBy } from '../kerb-line';
 import { mended } from '../mend';
 import { townOf } from '../town';
@@ -33,7 +34,9 @@ export type PlanRequest =
   | { base: string; manifest: Manifest; first: string[]; fences: boolean; whole?: boolean; railings?: boolean; gardens?: boolean; level?: boolean; still?: Still; drives?: boolean; tidy?: boolean; even?: boolean; alike?: boolean; rings?: Ring[] }
   /** What everything is chosen from. */
   | { books: Books }
-  | { plan: string };
+  | { plan: string }
+  /** Nobody waits for this plan any more; it is answered all the same, soon and with an error. */
+  | { leave: string };
 export type PlanAnswer = { id: string; part: TilePart; ms: number } | { id: string; error: string };
 
 /** Tiles read at the same time: their files are large. */
@@ -93,10 +96,22 @@ async function classes(url: string, tidy: boolean, drives: Promise<readonly Slab
 }
 let parts: Promise<{ parts: { id: number; name: string }[] }> | null = null;
 
+/** The plans that are asked for, and the tiles whose ground each of them needs. */
+const plans: { id: string; round: ReadonlySet<string>; stop: AbortController }[] = [];
+/** The ground of the start is read before any plan is asked for. */
+let begun: ReadonlySet<string> = new Set();
+/** Ends the reading of a tile's ground when all plans that need it have been given up. */
+async function stillNeeded(id: string): Promise<void> {
+  await turn(never);
+  if (!begun.has(id) && !plans.some((p) => !p.stop.signal.aborted && p.round.has(id))) throw new Error('given up');
+}
+const never = new AbortController().signal;
+
 async function read(base: string, m: Manifest, t: Manifest['tiles'][number], fences: boolean, whole: boolean, railings: boolean, gardens: boolean, level: Still | null, drives: boolean, tidy: boolean, straight: boolean, alike: boolean, rings: Ring[]): Promise<TileFiles> {
   if (reading >= AT_ONCE) await new Promise<void>((r) => queue.push(r));
   else reading++;
   try {
+    await stillNeeded(t.id);
     const bytes = (url: string): Promise<ArrayBuffer> => fetchOk(url).then((r) => r.arrayBuffer());
     const dir = m.roads?.tiles.includes(t.id) ? `${base}/${m.roads.path}/${t.id}` : null;
     const [mapped, edged] = [layer(base, m, t, fences, whole, railings, alike, rings), dir ? fetchOk(`${dir}/edges.json`).then((r) => r.json() as Promise<StreetEdges>) : null];
@@ -104,9 +119,10 @@ async function read(base: string, m: Manifest, t: Manifest['tiles'][number], fen
     const garages = drives ? drivesOfTile(base, { ...m, even: straight }, t).catch(() => []) : Promise.resolve([]);
     const file = dir ? bytes(`${dir}/roads.glb`) : null;
     // the same pavements as in the picture (tiles/worker.ts)
-    const streets = tidy && file && edged ? Promise.all([file, edged, mapped]).then(([f, e, map]) => mended({ file: f, hide: new Uint8Array((m.tileSize / 2) ** 2 / 4) }, e.kerbs, map.buildings, { x0: t.x0, z0: t.z0, size: m.tileSize }, { roads: map.roads, areas: map.areas ?? [], buildings: map.buildings, pois: map.pois }).file) : file;
+    const streets = tidy && file && edged ? Promise.all([file, edged, mapped]).then((all) => stillNeeded(t.id).then(() => all)).then(([f, e, map]) => mended({ file: f, hide: new Uint8Array((m.tileSize / 2) ** 2 / 4) }, e.kerbs, map.buildings, { x0: t.x0, z0: t.z0, size: m.tileSize }, { roads: map.roads, areas: map.areas ?? [], buildings: map.buildings, pois: map.pois }).file) : file;
     // the same reasons for laid ground as in the picture (tiles/worker.ts)
     const why = tidy && gardens ? Promise.all([mapped, streets]).then(([map, made]): Reasons => ({ x0: t.x0, z0: t.z0, streets: made, areas: map.areas ?? [], buildings: map.buildings, roads: map.roads, pois: map.pois })) : null;
+    for (const p of [streets, why]) p?.catch(() => undefined); // told where they are awaited, which may be later
     // a tile whose houses or classes are missing has gardens without them
     const yards = gardens
       ? Promise.all([
@@ -145,6 +161,7 @@ async function read(base: string, m: Manifest, t: Manifest['tiles'][number], fen
 }
 
 let planner: TilePlanner | null = null;
+let tiles!: Manifest;
 let books!: (b: Books) => void;
 let last: Promise<void> = Promise.resolve();
 const answer = (a: PlanAnswer): void => (self as unknown as { postMessage(m: PlanAnswer): void }).postMessage(a);
@@ -157,16 +174,24 @@ self.onmessage = (e: MessageEvent<PlanRequest>) => {
     const crossings = m.bridges ? fetchOk(`${base}/${m.bridges.path}/crossings.json`).then((r) => r.json() as Promise<Crossings>) : Promise.resolve(null);
     crossings.catch(() => undefined); // told with the first plan
     planner = new TilePlanner(m, (t) => read(base, m, t, fences, whole, railings, gardens, level ? still : null, drives, tidy, even, alike, rings), crossings, new Promise((r) => (books = r)));
+    begun = new Set(m.tiles.filter((t) => q.first.includes(t.id)).flatMap((t) => neighbourhood(m.tiles, t, m.tileSize).map((o) => o.id)));
+    tiles = m;
     for (const t of m.tiles) if (q.first.includes(t.id)) for (const o of neighbourhood(m.tiles, t, m.tileSize)) planner.ground(o).catch(() => undefined);
   } else if ('books' in q) books(q.books);
+  else if ('leave' in q) plans.find((p) => p.id === q.leave && !p.stop.signal.aborted)?.stop.abort(new Error('given up'));
   else {
     const id = q.plan;
+    const own = tiles.tiles.find((t) => t.id === id)!;
+    const mine = { id, round: new Set(neighbourhood(tiles.tiles, own, tiles.tileSize).map((o) => o.id)), stop: new AbortController() };
+    plans.push(mine);
     void planner!.look(id); // the files come while the tile before is still being planned
     last = last.then(async () => {
       try {
-        answer({ id, ...(await planner!.plan(id)) });
+        answer({ id, ...(await planner!.plan(id, mine.stop.signal)) });
       } catch (err) {
         answer({ id, error: String(err) });
+      } finally {
+        plans.splice(plans.indexOf(mine), 1);
       }
     });
   }

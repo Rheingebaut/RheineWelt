@@ -143,7 +143,7 @@ export class ChurchFire implements EventPart {
   private send(): void {
     const { x, z, name } = firePlace.station;
     this.c.events.emit('waypoint.ask', { x, z });
-    this.c.events.emit('toast', { text: `„Uns fehlt Wasser! In der ${name} steht noch ein Löschfahrzeug ohne Fahrer.“ Der Wegpunkt ist gesetzt.`, seconds: 7 });
+    this.c.events.emit('toast', { text: `„Uns fehlt Wasser! In der ${name} steht noch ein Löschfahrzeug, und niemand fährt es.“ Der Wegpunkt ist gesetzt.`, seconds: 7 });
   }
 
   private site(): FireSite {

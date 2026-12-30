@@ -711,7 +711,14 @@ A world may repeat many of its small files in a few: `"bundles"` in the manifest
   the files one after the other. Paths are relative to the world folder, `from` counts from the end of the header.
 - A tile's bundle holds its files of the kinds in `holds` (`tiles/height.bin` = `tiles/<id>/height.bin`,
   `barriers.json` = `barriers/<id>.json`): what says what is there and what holds a wheel. Pictures and models
-  stay single files. The start pack holds every file of the nine tiles round the start, the landmarks and the house kit.
+  stay single files.
+- The start pack holds what the start needs of the nine tiles round it, the landmarks and the house kit, up to a **limit of
+  28 MB packed** (`START_LIMIT`, `--start-limit=<MB>`): Google App Engine, which serves the game online, refuses every answer
+  above 32 MB, so a larger pack never arrives. In this order: the tile of the start; the simple form of every landmark and the
+  house kit; the other tiles from near to far; the detailed form of the landmarks within 1200 m, from near to far. What does not fit is left
+  out, and a smaller file further down may still go in. The small files of a tile (`holds`) go in all together or not at all.
+  Never in it: `ground_far.webp` and `buildings.glb` of a tile with detailed houses, which the game does not read there.
+  The tool prints what it left out.
 - The game answers a request from a bundle and asks for the file itself when the bundle does not hold it, is
   missing or cannot be read. The single files stay in the world: older builds and reads that cannot wait use them.
 - After a change to a file of the world, run the tool again, or the game keeps reading the old one from the bundle.
@@ -722,6 +729,26 @@ A world may repeat many of its small files in a few: `"bundles"` in the manifest
 served **without** `Content-Encoding: gzip` (the game unpacks it itself). `manifest.json` stays `no-cache`. The other
 files of a world keep `no-cache` with an `ETag`, unless each new world is served under a new folder name, which
 then can be `immutable` as a whole.
+
+## Baked ground plans (optional)
+
+The ground plan of a tile (its class picture put in order and the drives of its garages) depends only on the map. `tools/plan.mjs` works it out at join time with the game's own code
+(`src/world/tiles/plan.ts`) and `tools/stable.sh` runs it before the bundles are written. Manifest entry:
+
+```json
+"baked": { "path": "plan", "version": 1, "tiles": { "-14_-17": "-14_-17.<sum>" } }
+```
+
+- A file is packed like a bundle (below): gzip of header length, header and parts. Parts:
+  `plan.json` `{ "version", "drives": [Drive] }`; `classes`, `drawn`, `angle`, `distance` (1024 × 1024 bytes each, row 0
+  north; `drawn` only where it differs from what the ground is). The streets with mended pavements are not in the file
+  (they would be ten times its size): the picture worker makes them when the streets of the tile are built.
+- The game uses it when `version` is `BAKED_VERSION` (`src/world/tiles/baked.ts`, goes up whenever the same map would
+  give another plan) and its switches are a player's (`realPavements`, `cleanGround`, `garageDrives` on). Otherwise,
+  or when a file is missing or unreadable, the picture worker plans the tile itself as before.
+- A plan is as old as the files and code it was made from: run the tool again after either changes. With `--keep
+  <folder>` only tiles whose inputs or code changed are worked out again.
+- Names carry a sum, like bundles; the same hosting rules hold.
 
 ## Motorway layers (optional)
 

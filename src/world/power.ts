@@ -45,7 +45,7 @@ const CELL = 1000;
 /** Metres to the camera from where a tower is solid. */
 const SOLID = 500;
 
-type Bar = [ax: number, ay: number, az: number, bx: number, by: number, bz: number, width: number];
+export type Bar = [ax: number, ay: number, az: number, bx: number, by: number, bz: number, width: number];
 const CORNERS = [[1, 1], [1, -1], [-1, -1], [-1, 1]] as const;
 
 const halfAt = (y: number, neck: number): number => (y < neck ? FOOT + ((NECK - FOOT) * Math.max(0, y)) / neck : NECK + ((TIP - NECK) * (y - neck)) / (1 - neck));
@@ -88,7 +88,7 @@ export const hooks = (arms: readonly Arm[]): [number, number][] => [
 ];
 
 /** Strips: position = a point of the axis, aAlong = the axis, aWide = half the width with the side as its sign. */
-function strips(bars: readonly Bar[]): THREE.BufferGeometry {
+export function strips(bars: readonly Bar[]): THREE.BufferGeometry {
   const [p, d, w, index]: [number[], number[], number[], number[]] = [[], [], [], []];
   for (const [ax, ay, az, bx, by, bz, width] of bars) {
     const n = w.length;
@@ -107,11 +107,11 @@ function strips(bars: readonly Bar[]): THREE.BufferGeometry {
   return g;
 }
 
-/** `thin`: least half width per metre of distance (about half a pixel); `fade`: what is widened gets fainter by as much. */
-function stripMaterial(colour: number, thin: number, fade: boolean): THREE.MeshStandardMaterial {
+/** `thin`: least half width per metre of distance (about half a pixel); `fade`: what is widened gets fainter by as much; `seen`: metres up to which it is drawn at all. */
+export function stripMaterial(colour: number, thin: number, fade: boolean, seen = 0): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ color: colour, roughness: 0.7, side: THREE.DoubleSide, transparent: fade, depthWrite: !fade });
   m.onBeforeCompile = (s) => {
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aAlong; attribute float aWide; varying float vThin;').replace('#include <begin_vertex>', /* glsl */ `
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aAlong; attribute float aWide; varying float vThin;' + (seen ? '\nvarying float vSeen;' : '')).replace('#include <begin_vertex>', /* glsl */ `
       mat4 stripTo = modelMatrix;
       #ifdef USE_INSTANCING
         stripTo = modelMatrix * instanceMatrix;
@@ -122,11 +122,12 @@ function stripMaterial(colour: number, thin: number, fade: boolean): THREE.MeshS
       stripSide /= max(length(stripSide), 1e-5);
       float stripHalf = max(abs(aWide), length(stripEye) * ${thin.toFixed(5)});
       vThin = abs(aWide) / stripHalf;
+      ${seen ? `float stripSeen = 1. - smoothstep(${(seen * 0.7).toFixed(1)}, ${seen.toFixed(1)}, length(stripEye)); stripHalf *= step(.001, stripSeen); vSeen = stripSeen;` : ''}
       vec3 transformed = position + (stripSide * stripTurn) * stripHalf * sign(aWide) / dot(stripTurn[1], stripTurn[1]);`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vThin;');
-    if (fade) s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= clamp(vThin * 1.6, .3, 1.);');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vThin;' + (seen ? '\nvarying float vSeen;' : ''));
+    if (fade) s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= clamp(vThin * 1.6, .3, 1.)' + (seen ? ' * vSeen;' : ';'));
   };
-  m.customProgramCacheKey = () => `strips${thin}${fade}`;
+  m.customProgramCacheKey = () => `strips${thin}${fade}${seen || ''}`;
   return m;
 }
 
