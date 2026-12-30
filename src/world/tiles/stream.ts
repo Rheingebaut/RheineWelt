@@ -38,7 +38,6 @@ import { STREET as CANAL } from '../canal-street/plan';
 import { editTile as editCanal, fabricGone } from '../canal-street/tile';
 import { bridgesGone, clearSlope, editTile, housesGone, plantsAt, streetEdit } from '../riverside/tile';
 import { Dressing, DressingPlanner, cutOutlines } from '../dressing';
-import { paintedIn } from '../dressing/gardens/ground';
 import { neighbourhood } from '../dressing/tile-plan';
 import { isDriven, keepDriven } from '../drives/driven';
 import { laidIn } from '../ground-picture';
@@ -566,6 +565,8 @@ export class TileStream {
       this.houses.ground = (x, z) => level.now?.groundAt(x, z) ?? this.host.field.exactAt(x, z);
       // the solid pavement still lies on plots that were freed since; there the ground class is no longer that of a pavement
       this.houses.isPublic = (x, z) => LAID.has(this.colours.surfaceAt(x, z)) && host.raised.topAt(x, z) !== null;
+      // the paths of the gardens are not asked for: their plan comes seconds later, and no house waits for it
+      this.houses.isLaid = (x, z) => LAID.has(this.colours.surfaceAt(x, z));
       this.houses.night = host.night;
     }
     await Promise.all([this.houses?.loadKit(), ...this.landmarks.map(async (mark) => {
@@ -1796,10 +1797,6 @@ export class TileStream {
   }
 
   private async buildHouses(t: Tile, houses: Houses, into: THREE.Group, light: boolean, signal: AbortSignal): Promise<void> {
-    // the paths of its gardens are planned and not laid yet
-    const garden = !light && isOn('doorSteps') ? (await this.dressing?.ready(t.id, signal))?.gardens : null;
-    const inGarden = garden ? paintedIn(garden.paint) : null;
-    houses.isLaid = (x, z) => (inGarden?.(x, z) || (LAID.has(this.colours.surfaceAt(x, z)) ? 3 : 0)) === 3;
     houses.into = into;
     const round = neighbourhood(this.tiles, t, this.size);
     await houses.loadTile(t.id, t.data?.buildings, t.data?.roads, { near: round.flatMap((o) => (o === t ? [] : (o.data?.buildings ?? []))), roads: round.flatMap((o) => o.data?.roads ?? []) }, light, signal);

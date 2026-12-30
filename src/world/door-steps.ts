@@ -103,7 +103,7 @@ export interface Steps {
  * where it is not known a door keeps its baked steps, and so do steps that lead to no door. `isPublic`: is a place on the
  * pavement of the street? No flight goes farther onto it than `NARROW`.
  * `isWall`: does a building stand there? No flight goes down into one.
- * `isLaid`: is it paved, by the street, a yard or the path of a garden? A flight too long for its place before the door goes
+ * `isLaid`: is it paved, a yard or a drive? A flight too long for its place before the door goes
  * straight out all the same if it ends on such ground there and keeps off every road (`isRoad`), else to the side that is paved.
  */
 export function stepsOnGround(file: DataView, parts: readonly PartRange[], ground: (x: number, z: number) => number | null, isPublic: Where = () => false, isWall: Where = () => false, isLaid: Where = () => false, isRoad: Where = () => false): Steps[] {
