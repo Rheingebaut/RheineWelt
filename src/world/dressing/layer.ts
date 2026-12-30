@@ -30,6 +30,18 @@ export interface LayerItem {
   data?: readonly number[];
 }
 
+/** One copy of every part, as `InstanceLayer` draws it: for the warm-up (core/warm.ts), where the first copies only come with a tile. */
+export function examplesOf(models: Iterable<LayerModel>, extra: { name: string; size: number } | null = null): THREE.InstancedMesh[] {
+  return [...models].flatMap((m) => m.levels.flatMap((l) => l.parts.map(({ geometry, material, depth }) => {
+    const g = extra ? geometry.clone() : geometry;
+    if (extra) g.setAttribute(extra.name, new THREE.InstancedBufferAttribute(new Float32Array(extra.size), extra.size));
+    const mesh = new THREE.InstancedMesh(g, material, 1);
+    mesh.userData.shadow = material.transparent && l.shadow === 'both' ? 'none' : l.shadow;
+    if (depth) mesh.customDepthMaterial = depth;
+    return mesh;
+  })));
+}
+
 interface List {
   mesh: THREE.InstancedMesh;
   extra: THREE.InstancedBufferAttribute | null;
@@ -200,12 +212,16 @@ export class InstanceLayer {
   }
 
   /** More copies under a name of their own. They are drawn from `reveal` on. */
-  add(name: string, items: readonly LayerItem[]): void {
+  add(name: string, all: readonly LayerItem[]): void {
     const count = new Map<string, number>();
-    for (const i of items) {
-      if (this.byId.has(i.id)) throw new Error(`${this.name}: two objects with the id ${i.id}`);
+    const seen = new Set<string>();
+    // a second object with an id is left out, and said: a whole tile must not fail for it
+    const items = all.filter((i) => {
+      if (this.byId.has(i.id) || seen.has(i.id)) return console.warn(`${this.name}: two objects with the id ${i.id}`), false;
+      seen.add(i.id);
       count.set(i.model, (count.get(i.model) ?? 0) + 1);
-    }
+      return true;
+    });
     for (const [id, more] of count) this.reserve(id, more);
     const batch: Batch = this.batches.get(name) ?? { shown: false, ids: [], squares: [] };
     this.batches.set(name, batch);

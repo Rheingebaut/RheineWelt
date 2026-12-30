@@ -10,6 +10,7 @@ import { overFlood } from '../water/depth';
 import { drawnWater } from '../water/flat-water';
 import { level } from '../water/level';
 import { isOn } from '../core/switches';
+import { worldHas } from './boulevard/covers';
 import { loadBuildings } from './buildings';
 import { Houses, loadHouseMaterials } from './houses';
 import { Landmark } from './landmarks';
@@ -269,6 +270,11 @@ export class World implements WorldApi {
     return this.stream ? this.stream.isLoaded(x, z) : this.field.groundAt(x, z) !== null;
   }
 
+  /** The same with all details of houses and streets: at speed and far away a tile is there without them (src/world/tiles/level.ts). */
+  isFull(x: number, z: number): boolean {
+    return this.stream ? this.stream.isFull(x, z) : this.isLoaded(x, z);
+  }
+
   /** Loads the world along a way and keeps it (see WorldApi). */
   readonly keep = (points: readonly { x: number; z: number }[], margin = 250): Kept => this.stream?.keep(points, margin) ?? { ready: () => true, release: () => undefined };
 
@@ -276,6 +282,8 @@ export class World implements WorldApi {
   readonly secure = (x: number, z: number): void => this.stream?.secure(x, z);
   /** The same for a place somebody will jump to, over several pictures; call what it answers with once he is there. */
   readonly prepare = (points: readonly { x: number; z: number }[]): Promise<() => void> => this.stream?.prepare(points) ?? Promise.resolve(() => undefined);
+  /** The speed (m/s) somebody driving may have towards ground that is not there yet; Infinity = as he likes. */
+  readonly speedFor = (at: { x: number; z: number; vx: number; vz: number }): number => this.stream?.speedFor(at) ?? Infinity;
   /** Are they there now? */
   readonly isSolid = (x: number, z: number): boolean => this.stream?.isSolid(x, z) ?? true;
 
@@ -345,6 +353,7 @@ export class World implements WorldApi {
     const texLoader = new THREE.TextureLoader();
     const maxAniso = this.renderer?.capabilities.getMaxAnisotropy() ?? 1;
     const wallMaterial = makeWallMaterial();
+    worldHas(manifest.landmarks ?? []);
     const bridges = manifest.bridges ? await Bridges.create(`${base}/${manifest.bridges.path}`, manifest.bridges, dataUrl('/textures/buildings'), Math.min(8, maxAniso), this.openings?.doors) : null;
     bridges?.passages.add(wallMaterial); // passages through houses
     const vegetationModels = manifest.tiles.some((t) => 'trees.bin' in t.files) ? loadVegetation() : Promise.resolve(null);
@@ -723,7 +732,7 @@ export class World implements WorldApi {
 
   private async addOverview(detailed: ReadonlySet<string>): Promise<void> {
     const far = await Overview.create(dataUrl('/overview'), this.renderer, this.groundAt);
-    far.setDetailed(detailed);
+    far.setNear({ whole: detailed, laid: new Set(), grown: new Set(), standby: new Set() });
     this.events.on('quality.changed', (q) => far.setQuality(q.level));
     const b = this.field.bounds;
     await far.prepare((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, 1400);

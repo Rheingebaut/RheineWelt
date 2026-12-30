@@ -2,15 +2,14 @@
 # requires-python = ">=3.11"
 # dependencies = ["pillow>=11", "numpy>=2", "scipy>=1.14"]
 # ///
-"""Makes the sheets of twigs of the model trees, bare and in leaf. (Bark is reckoned: bark.py.)
+"""Makes the sheets of twigs in leaf of the model trees. (Bark is reckoned: bark.py; bare twigs are drawn: twigs.py.)
 
   uv run tools/assets/trees/pictures.py <folder with leaf_twig_*.png ...> [out] [names,...]
 
 The sources are generated pictures (CREDITS.md). A sheet has 4 x 2 tiles; every tile is one spray that grows up from the
 middle of its lower edge. Tiles 0-4: a spray of about a metre for near trees. Tiles 5-7: a whole bough for the far levels.
 Colour sheets hold their own small levels (level 0 left, the rest stacked at its right side): each level keeps the share of
-the picture that is covered, so far crowns do not thin out. Averaged twigs would be a haze: the small levels of the bare
-sheets keep the strongest strands, a pixel wide, and drop the rest (`crisp`).
+the picture that is covered, so far crowns do not thin out.
 """
 import json, math, sys
 from pathlib import Path
@@ -65,6 +64,35 @@ def cut(name: str, hangs=False) -> Image.Image:
     n = int(np.hypot(*(tip - base))) + 8
     half = int(n * 0.62)
     return pad.crop((int(1.5 * w) - half, int(1.5 * h) - n, int(1.5 * w) + half, int(1.5 * h) + 4))
+
+
+def green(c: Image.Image, hue) -> Image.Image:
+    """All kinds belong to one family of greens: leaves keep their light and their veins and take the colour of their kind; wood stays."""
+    a = np.asarray(c, float) / 255; leaf = nd.gaussian_filter(np.clip((a[..., 1] - a[..., 2] * 1.12) / np.maximum(a[..., 1], 0.05) * 5, 0, 1), 1)[..., None]
+    l = a[..., :3] @ np.array([0.3, 0.6, 0.1]); full = np.array(hue) / (np.array(hue) @ np.array([0.3, 0.6, 0.1]))
+    a[..., :3] = np.clip(a[..., :3] * (1 - 0.8 * leaf) + 0.8 * leaf * l[..., None] * full, 0, 1); return Image.fromarray((a * 255).astype('uint8'), 'RGBA')
+
+
+def needles(kind: str) -> Image.Image:
+    """A twig of a conifer, drawn: pine has long needles in tufts towards the end of each year's shoot, spruce short ones all the way."""
+    R = np.random.default_rng(3); H, W = 1400, 1000; im = Image.new('RGBA', (W, H)); g = ImageDraw.Draw(im); pine = kind == 'pine'
+    def shoot(x, y, a, L, w):
+        n = max(8, int(L / (5 if pine else 6))); pts = [(x, y)]
+        for i in range(n): a += R.normal(0, 0.012); x += math.sin(a) * L / n; y -= math.cos(a) * L / n; pts.append((x, y))
+        for i, (px, py) in enumerate(pts):
+            q = i / n
+            if pine and q < 0.25: continue
+            for side in (-1, 1, R.choice([-1, 1])):
+                long = (150 if pine else 48) * R.uniform(0.7, 1.1) * (1 if q < 0.9 else 0.8); f = a + side * math.radians(R.uniform(14, 52) if pine else R.uniform(28, 68)) * (1 - 0.35 * q); v = R.uniform(0.62, 1.18)
+                base = (74, 104, 62) if pine else (52, 88, 44); e = (px + math.sin(f) * long, py - math.cos(f) * long); mid = (px + math.sin(f - side * 0.05) * long / 2, py - math.cos(f - side * 0.05) * long / 2)
+                g.line([(px, py), mid, e], fill=tuple(int(min(255, c * v)) for c in base) + (255,), width=5 if pine else 6)
+        g.line(pts, fill=(104, 82, 60, 255), width=int(w))
+        return pts, a
+    pts, a = shoot(W / 2, H, 0.0, H * 0.86, 13)
+    for i in range(3 if pine else 9):
+        k = int(len(pts) * ((0.3 + 0.2 * i) if pine else (0.12 + 0.085 * i))); side = 1 if i % 2 else -1
+        for s in ((side, -side) if not pine else (side,)): shoot(*pts[k], s * math.radians(R.uniform(38, 56)), H * (0.42 if pine else 0.36) * (1 - 0.6 * k / len(pts)), 9)
+    return im
 
 
 def spread(c, solid):
@@ -135,7 +163,9 @@ def spray(R, twigs, st, big: bool) -> Tile:
         steps = max(4, int(length / (0.05 * px)))
         pts, ws, x0, y0 = [(x, y)], [], x, y
         side = 1 if R.random() < 0.5 else -1
-        gap = (max(st['step'], 0.09) if big else st['step']) * px * (1.0 if order == 0 else 0.8); due = gap * (0.9 if order == 0 else 0.5)
+        # `fine`: how much smaller than its picture a twig stands there; then side shoots carry them near by too
+        fine = st.get('fine', 1.0); split = big or fine < 1
+        gap = (max(st['step'], 0.09) * (fine if big else 1) if big else st['step'] * (1.6 if split and order == 0 else 0.8)) * px * (1.0 if order == 0 else 0.8); due = gap * (0.9 if order == 0 else 0.5)
         own = a
         for i in range(steps):
             q = (i + 1) / steps
@@ -146,17 +176,18 @@ def spray(R, twigs, st, big: bool) -> Tile:
             if due <= 0 and q < 0.97:
                 due = gap * R.uniform(0.7, 1.3)
                 side = -side
-                ang = a + side * st['angle'] * R.uniform(0.75, 1.25)
+                ang = a + side * st['angle'] * R.uniform(0.35, 1.5) + R.normal(0, 0.12)
                 reach = math.sin(math.pi * min(1, 0.22 + 0.74 * q)) ** 0.8
-                if big and order == 0:
-                    limb(x, y, ang, length * 0.52 * reach * R.uniform(0.75, 1.15), w * 0.5, 1)
+                if split and order == 0:
+                    limb(x, y, ang, length * (0.52 if big else 0.6) * reach * R.uniform(0.7, 1.2), w * 0.5, 1)
                 else:
-                    jobs.append((x, y, ang, st['twig'] * px * R.uniform(0.7, 1.15) * (0.6 + 0.4 * reach)))
-        jobs.append((x, y, a, st['twig'] * px * R.uniform(0.8, 1.0)))
+                    jobs.append((x, y, ang, st['twig'] * fine * px * R.uniform(0.6, 1.2) * (0.6 + 0.4 * reach)))
+                    if R.random() < st.get('more', 0.7): jobs.insert(0, (x, y, a + R.normal(0, 0.9), st['twig'] * fine * px * R.uniform(0.6, 1.0) * (0.6 + 0.4 * reach)))  # and some behind
+        jobs.append((x, y, a, st['twig'] * fine * px * R.uniform(0.8, 1.0)))
         return_pts.append((pts, ws))
 
     return_pts = []
-    limb(N / 2, N, R.normal(0, 0.05), N * (0.8 if big else 0.72 if not st['solid'] else 0.6), st['thick'] * px * (2.2 if big else 1), 0)
+    limb(N / 2, N, R.normal(0, 0.05), N * (0.8 if big else 0.6), st['thick'] * px * (2.2 if big else 1), 0)
     R.shuffle(jobs)
     m = 6
     for k, (x, y, a, l) in enumerate(jobs):
@@ -169,14 +200,6 @@ def spray(R, twigs, st, big: bool) -> Tile:
     yy, xx = np.mgrid[0:N, 0:N]
     t.c *= np.clip(np.minimum(np.minimum(xx, N - 1 - xx), yy) / m, 0, 1)[..., None]
     return t
-
-
-def crisp(a, strength=(1.5, 1.05)):
-    """An averaged level with its strands back: what stands out from its surroundings is kept, the haze between goes; the same cover."""
-    whole = float(a.mean()); near = nd.gaussian_filter(a, strength[0]); e = np.clip(a - strength[1] * near, 0, None); lo, hi = 0.0, 60.0
-    for _ in range(24):
-        m = (lo + hi) / 2; lo, hi = (m, hi) if float(np.clip(e * m, 0, 0.92).mean()) < whole else (lo, m)
-    return np.clip(e * hi, 0, 0.92)
 
 
 def level_cover(a, cutoff=0.4): return float((a > cutoff).mean())
@@ -206,59 +229,41 @@ def sheet(name: str, twigs, st, seed: int, light=1.0, target=None):
         h, w = la.shape
         col = np.where(la[..., None] > 1e-3, lv / np.maximum(la[..., None], 1e-3), rgb[a > 0.5].mean(0))
         if h > 4: col = spread(col, la > min(0.05, la.max() * 0.5))
-        out = la
-        if st['solid']:  # leaves are cut out at 0.4: raise the alpha until as much is left as in the first level
-            lo, hi = 0.5, 12.0
-            for _ in range(16):
-                m = (lo + hi) / 2; lo, hi = (m, hi) if level_cover(la * m) < whole else (lo, m)
-            out = np.clip(la * hi, 0, 1)
-        elif h >= 8: out = crisp(la)
+        # leaves are cut out at 0.4: raise the alpha until as much is left as in the first level
+        lo, hi = 0.5, 12.0
+        for _ in range(16):
+            m = (lo + hi) / 2; lo, hi = (m, hi) if level_cover(la * m) < whole else (lo, m)
+        out = np.clip(la * hi, 0, 1)
         strip[y:y + h, x:x + w, :3] = col; strip[y:y + h, x:x + w, 3] = out
-        cov.append(round(level_cover(out) if st['solid'] else float(out.mean()), 3)); y += h
+        cov.append(round(level_cover(out), 3)); y += h
     Image.fromarray((np.clip(strip, 0, 1) * 255 + 0.5).astype('uint8'), 'RGBA').save(OUT / f'textures/{name}.webp', quality=86, alpha_quality=95, exact=True, method=5)
-    if st['solid']:  # relief: tilt of each twig and the fine relief of the leaves
-        L = nd.gaussian_filter(rgb.mean(-1), 1.0); gy, gx = np.gradient(L)
-        nx, ny = NM[..., 0] - gx * 5, NM[..., 1] + gy * 5
-        n = np.dstack([nx, ny, np.ones_like(nx)]); n /= np.linalg.norm(n, axis=-1, keepdims=True)
-        n = n.reshape(T, 2, 2 * T, 2, 3).mean((1, 3))
-        Image.fromarray(((n * 0.5 + 0.5) * 255 + 0.5).astype('uint8')).save(OUT / f'textures/{name}_n.webp', quality=84, method=5)
-    else:  # a coarse sheet for the shadows: there twigs are cut out, and averaged cover would cast all or nothing
-        R = np.random.default_rng(3); la = a.reshape(T, 2, 2 * T, 2).mean((1, 3)); cut = np.zeros((T, 3 * T, 4)); cut[..., :3] = 0.3; x, y = 0, 0; whole = float(a.mean())
-        while la.shape[0] >= 1:
-            h, w = la.shape; g = la * R.uniform(0.45, 1.55, la.shape); lo, hi = 0.2, 40.0
-            for _ in range(18):
-                m = (lo + hi) / 2; lo, hi = (m, hi) if level_cover(g * m, 0.45) < whole else (lo, m)
-            cut[y:y + h, x:x + w, 3] = np.clip(g * hi, 0, 1); y, x = (0, 2 * T) if x == 0 else (y + h, x)
-            if h == 1: break
-            la = la.reshape(h // 2, 2, w // 2, 2).mean((1, 3))
-        Image.fromarray((cut * 255 + 0.5).astype('uint8'), 'RGBA').save(OUT / f'textures/{name}_cut.webp', quality=50, alpha_quality=90, exact=True, method=4)
+    # relief: tilt of each twig and the fine relief of the leaves
+    L = nd.gaussian_filter(rgb.mean(-1), 1.0); gy, gx = np.gradient(L)
+    nx, ny = NM[..., 0] - gx * 5, NM[..., 1] + gy * 5
+    n = np.dstack([nx, ny, np.ones_like(nx)]); n /= np.linalg.norm(n, axis=-1, keepdims=True)
+    n = n.reshape(T, 2, 2 * T, 2, 3).mean((1, 3))
+    Image.fromarray(((n * 0.5 + 0.5) * 255 + 0.5).astype('uint8')).save(OUT / f'textures/{name}_n.webp', quality=84, method=5)
     near = float(np.r_[a[:T].ravel(), a[T:, :T].ravel()].mean()), float(a[T:, T:].mean())
     f = OUT.parents[2] / 'tools/assets/trees/cover.json'; known = json.loads(f.read_text()) if f.exists() else {}
     known[name] = [round(x, 3) for x in near]; f.write_text(json.dumps(known, indent=1, sort_keys=True) + '\n')
     print(name, 'cover near/bough %.3f %.3f' % near, 'levels', cov)
 
 
+# leaves of each kind, as share of red, green, blue
+HUE = dict(lime=(0.74, 1, 0.40), maple=(0.70, 1, 0.38), oak=(0.72, 1, 0.38), plane=(0.76, 1, 0.42), chestnut=(0.66, 1, 0.38), birch=(0.78, 1, 0.42), beech=(0.68, 1, 0.36))
 only = set(sys.argv[3].split(',')) if len(sys.argv) > 3 else None
 want = lambda k: only is None or k in only
-ST = dict(angle=0.75, crooked=0.05, thick=0.011, wood=(0.36, 0.31, 0.27), step=0.045, twig=0.36, metres=0.95, solid=True)
+ST = dict(angle=0.75, crooked=0.05, thick=0.011, wood=(0.36, 0.31, 0.27), step=0.045, twig=0.36, metres=0.95)
 for k, (src, light, extra) in {
-    'lime': ('leaf_twig_linden', 0.075, dict(twig=0.4)), 'maple': ('leaf_twig_maple', 0.07, dict(twig=0.42)), 'oak': ('leaf_twig_oak', 0.07, dict(twig=0.34, crooked=0.09)),
-    'plane': ('leaf_twig_plane', 0.08, dict(twig=0.46)), 'chestnut': ('leaf_twig_chestnut', 0.06, dict(twig=0.5, step=0.07, metres=1.1)), 'birch': ('leaf_twig_birch', 0.085, dict(twig=0.42, angle=0.4, step=0.028, metres=0.85, thick=0.006, wood=(0.25, 0.17, 0.14))),
-    'beech': ('leaf_twig_autumn_mixed', 0.065, dict(twig=0.34)),
+    'lime': ('leaf_twig_linden', 0.075, dict(twig=0.4, fine=0.55)), 'maple': ('leaf_twig_maple', 0.07, dict(twig=0.42, fine=0.6)), 'oak': ('leaf_twig_oak', 0.07, dict(twig=0.34, fine=0.62, crooked=0.09)),
+    'plane': ('leaf_twig_plane', 0.08, dict(twig=0.46, fine=0.62)), 'chestnut': ('leaf_twig_chestnut', 0.06, dict(twig=0.5, fine=0.7, step=0.06, metres=1.1)), 'birch': ('leaf_twig_birch', 0.085, dict(twig=0.42, fine=0.6, angle=0.4, step=0.028, metres=0.85, thick=0.006, wood=(0.25, 0.17, 0.14))),
+    'beech': ('leaf_twig_autumn_mixed', 0.065, dict(twig=0.34, fine=0.62)),
 }.items():
     if not want(k): continue
     c = cut(src, hangs=k == 'birch')
     if k == 'beech':  # the picture shows autumn leaves; in summer the same leaves are green
         a = np.asarray(c, float) / 255; l = a[..., :3] @ np.array([0.35, 0.5, 0.15]); leaf = nd.gaussian_filter(((a[..., 0] - a[..., 2]) > 0.22).astype(float), 1)[..., None]
         a[..., :3] = np.clip(a[..., :3] * (1 - leaf) + leaf * l[..., None] * np.array([0.66, 0.92, 0.36]), 0, 1); c = Image.fromarray((a * 255).astype('uint8'), 'RGBA')
-    sheet(f'leaf_{k}', [c], {**ST, **extra}, 11, target=light)
-for k, (src, light, extra) in {
-    'fine': ('twig_winter_bare_fine', 0.075, dict(twig=0.44, step=0.05, metres=1.1, angle=0.7, thick=0.009)),
-    'strong': ('twig_winter_bare_fine', 0.075, dict(twig=0.4, step=0.06, metres=1.1, angle=0.95, thick=0.014, crooked=0.13)),
-    'birch': ('twig_winter_bare_birch', 0.06, dict(twig=0.46, step=0.04, metres=1.05, angle=0.38, thick=0.005, wood=(0.27, 0.19, 0.17))),
-}.items():
-    if not want(k): continue
-    c = cut(src, hangs=k == 'birch')
-    if k == 'birch':  # catkins in December are closed and brown, not yellow
-        a = np.asarray(c, float) / 255; l = a[..., :3].mean(-1, keepdims=True); a[..., :3] = np.clip((a[..., :3] * 0.3 + l * 0.7 * np.array([1.08, 0.98, 0.94])) * np.where(l > 0.3, 0.7, 1), 0, 1); c = Image.fromarray((a * 255).astype('uint8'), 'RGBA')
-    sheet(f'twig_{k}', [c], {**ST, 'solid': False, **extra}, 5, target=light)
+    sheet(f'leaf_{k}', [green(c, HUE[k])], {**ST, **extra}, 11, target=light)
+for k, light, extra in (('pine', 0.052, dict(twig=0.46, metres=1.1, angle=0.85, step=0.055, thick=0.016, wood=(0.42, 0.29, 0.2), more=0.4)), ('spruce', 0.036, dict(twig=0.36, metres=1.1, angle=0.95, step=0.05, thick=0.014, wood=(0.3, 0.23, 0.17), more=0.3))):
+    if want(k): sheet(f'leaf_{k}', [needles(k)], {**ST, **extra}, 13, target=light)
