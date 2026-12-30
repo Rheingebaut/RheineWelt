@@ -10,6 +10,11 @@
 // them on as before:   http://127.0.0.1:5174/?on=walkers,traffic   and   ?off=overview
 // A driven browser gets what a player gets with   ?as=player
 // Exactly these parts and nothing else, whoever opens it:   ?only=traffic,streetKit   (`?only=` alone: none)
+//
+// A player can turn every part on and off in the start menu, "Einstellungen", "Bausteine": a new switch needs its German text in
+// switch-texts.ts. His choices lie over the defaults, the address over his choices (switch-choice.ts).
+import { readChoices, settle, type Address, type States } from './switch-choice';
+
 const search = typeof location === 'undefined' ? null : new URLSearchParams(location.search);
 const PLAYER = !!search && (search.get('as') === 'player' || !(typeof navigator !== 'undefined' && navigator.webdriver));
 
@@ -547,13 +552,17 @@ function fromAddress(key: 'on' | 'off' | 'only'): string[] {
 /** A part that cannot work without another: turning the other off turns it off too, unless the address asks for it by name. */
 const NEEDS: Partial<Record<SwitchName, SwitchName>> = { streetReasons: 'streetKit', chooseFigure: 'figures', ladders: 'riverside', stairHeads: 'underground', waitForGround: 'courseFirst', ruhrsideCars: 'carShade', mirrors: 'insideViews', clearPanes: 'insideViews', brightCabins: 'cabinLook', parachute: 'fliegen', fullClouds: 'weather', rainDrops: 'weather', flatPuddles: 'weather', farLand: 'overview', amphibian: 'swimming', signs: 'streetKit', signals: 'streetKit', parkedCars: 'streetKit', parkedBikes: 'parkedCars', mouldedBins: 'parkedCars', statues: 'streetKit', gardenFigures: 'streetKit', mouldedSignals: 'signals', mouldedStops: 'signs', stopTimetables: 'stopSigns', timetableView: 'stopTimetables', timetableFilm: 'stopTimetables', mouldedCases: 'stopTimetables', shelterTimetables: 'stopTimetables', mouldedSigns: 'signs', cycleSigns: 'signs', mouldedShelters: 'parkedCars', graves: 'streetKit', unkraut: 'streetKit', graffiti: 'streetKit', posters: 'streetKit', gaerten: 'streetKit', treePits: 'streetKit', tramWires: 'streetKit', railWires: 'streetKit', tramSparks: 'tramWires', paintShop: 'blaulicht', arrest: 'blaulicht', tyreShots: 'blaulicht', skyline: 'overview', dentPlace: 'clearDents', crashGlass: 'dentPlace', looseBumper: 'dentPlace', stuntJumps: 'street', trail: 'street', againKey: 'stuntJumps', winch: 'fliegen', jet: 'fliegen', airCockpits: 'airModels', railRide: 'rails', railNetwork: 'rails', calendar: 'clock', japanDay: 'calendar', skiRace: 'calendar', stationBenrath: 'stations', carports: 'streetKit' };
 
-const state: Record<string, boolean> = { ...DEFAULTS };
-if (search?.has('only')) for (const name of Object.keys(state)) state[name] = fromAddress('only').includes(name);
-for (const name of fromAddress('on')) if (name in state) state[name] = true;
-for (const name of fromAddress('off')) if (name in state) state[name] = false;
-for (const [name, other] of Object.entries(NEEDS)) if (fromAddress('off').includes(other) && !fromAddress('on').includes(name)) state[name] = false;
-// the free-roam game needs these four, also when a test asks for it alone with ?on=street
-if (state.street && !search?.has('only')) for (const name of ['blaulicht', 'traffic', 'fullWorld', 'weather']) if (!fromAddress('off').includes(name)) state[name] = true;
+const ADDRESS: Address = { on: fromAddress('on'), off: fromAddress('off'), only: search?.has('only') ? fromAddress('only') : null };
+/** With these choices of the page "Bausteine", after the next start. Only who plays has choices: node and a driven browser without `?as=player` ignore them. */
+export const withChoices = (choices: Readonly<States>): States => settle(DEFAULTS, NEEDS, ADDRESS, PLAYER ? choices : {});
+const state = withChoices(PLAYER ? readChoices() : {});
+
+/** For the page "Bausteine" (src/ui/parts-page.ts). */
+export const switchDefaults: Readonly<States> = DEFAULTS;
+export const switchesAtStart: Readonly<States> = { ...state };
+export const switchNeeds = (name: string): string | undefined => NEEDS[name as SwitchName];
+/** The address decides about this one, whatever the player chose. */
+export const fixedByAddress = (name: string): boolean => ADDRESS.only !== null || ADDRESS.on.includes(name) || ADDRESS.off.includes(name);
 
 /** True for a player and with `?as=player`: every part is on unless the address turns it off. */
 export const asPlayer = PLAYER;

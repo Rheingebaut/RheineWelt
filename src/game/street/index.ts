@@ -14,6 +14,7 @@ import { airOf } from '../../vehicles/racer';
 import { Beacon } from '../beacon';
 import type { ListMenu, MenuItem } from '../menu';
 import type { Wallet } from '../wallet';
+import { Aside } from './aside';
 import { DEALERS, GARAGE, START, TUNER, heldBack, labelOf, ownable, ownedId, repairPrice, stockOf, wordsOf, worthOf, type Dealer } from './catalogue';
 import { DAMAGE, Health, impactLoss, powerAt, smokeAt } from './damage';
 import type { Door, Loot, Spot } from './door';
@@ -257,6 +258,8 @@ export function createStreet(c: StreetContext): Street | null {
   });
   const owned: string[] = [START.vehicle];
   const results: StreetSave['races'] = {};
+  /** What parts that are switched off had saved: it stays in the save until they are on again. */
+  const aside = new Aside();
   const career = createCareer({
     events, races: ALL_RACES, results: () => results, owned: () => owned, money: () => wallet.get('money'), position: () => player.getPosition(), known: uncovered, stevie: () => stevie, streich: () => streich, camp: (what) => camp?.is(what) ?? false,
     tuned: () => [...tunes.values()].reduce((n, t) => n + PART_ORDER.reduce((m, p) => m + t[p], 0), 0), job: (kind) => jobs.marks().some((m) => m.kind === kind),
@@ -1498,9 +1501,10 @@ export function createStreet(c: StreetContext): Street | null {
     owns: (id) => owned.some((kind) => ownedId(kind) === id),
     bound: () =>
       running ? 'Erst das Rennen zu Ende fahren.' : stevie?.riding ? 'Erst die Schicht zu Ende fahren.' : jobs.running ? 'Erst den Auftrag zu Ende bringen.' : camp?.seated ? 'Erst aufstehen.' : c.pursuit().state().stage > 0 ? 'Nicht, solange die Polizei hinter dir her ist.' : null,
-    save: () => ({ owned: [...owned], health: health.toJSON(), races: results, tune: Object.fromEntries(tunes), guided, ...(clock && { calendar: Math.round(clock.seconds), ...(clock.shift && { shift: clock.shift }) }), jobs: jobs.save(), ...(career && { career: career.save() }), ...(stevie && { stevie: stevie.save() }), ...(streich && { streich: streich.save() }), ...(camp && { camp: camp.save() }) }),
+    save: () => aside.over({ owned: [...owned], health: health.toJSON(), races: results, tune: Object.fromEntries(tunes), guided, ...(clock && { calendar: Math.round(clock.seconds), ...(clock.shift && { shift: clock.shift }) }), jobs: jobs.save(), ...(career && { career: career.save() }), ...(stevie && { stevie: stevie.save() }), ...(streich && { streich: streich.save() }), ...(camp && { camp: camp.save() }) }),
     restore(raw, fresh) {
       const s = (!fresh && raw && typeof raw === 'object' ? raw : {}) as Partial<StreetSave>;
+      aside.take(s, { owns: ownable, race: (id) => RACES.some((d) => d.id === id) });
       owned.length = 0;
       owned.push(...new Set([START.vehicle, ...(Array.isArray(s.owned) ? s.owned.filter(ownable) : [])]));
       health.restore(s.health);

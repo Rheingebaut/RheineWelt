@@ -105,7 +105,10 @@ export function createShell(id: 'start' | 'pause', head: HTMLElement[], entries:
   const host = h('div', { class: 'pm-host' }, ...pages);
   host.tabIndex = -1;
   const said = h('div', { class: 'pm-said' });
-  const page = h('div', { class: 'pm-page' }, heading, host, said);
+  // in a window as narrow as a phone the page of the start screen covers the list; this leads back to it (screens-style.ts)
+  const out = h('button', { class: 'pm-out' }, h('span', {}, 'Zurück'));
+  out.addEventListener('click', () => buttons[at]!.focus());
+  const page = h('div', { class: 'pm-page' }, ...(id === 'start' ? [out] : []), heading, host, said);
   const keys = h('div', { class: 'pm-keys' });
   const el = h('div', { id, class: 'pm' }, h('div', { class: 'pm-back' }), h('div', { class: 'pm-side' }, ...head, nav), page, keys);
   let at = -1;
