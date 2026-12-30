@@ -28,6 +28,7 @@ One page per part, for whoever works on it. Where a page and the code differ, th
 | [perf.md](perf.md) | want to know what a part costs per frame, or make it cheaper |
 | [small-colours.md](small-colours.md) | write a colour below zero or an alpha into the scene picture, or change its format |
 | [performance-findings.md](performance-findings.md) | want to know where start and driving lose their time, issue by issue |
+| [shown-only.md](shown-only.md) | hide and show things, read where a hidden one stands, or draw it for another picture than the main one |
 | [closed-exits.md](closed-exits.md) | change the motorways, the roads beside them or the edge of the world, or the works closures at exits that lead nowhere |
 | [fields.md](fields.md) | change the farm fields: crops, colours, rows, wheel tracks |
 | [ladders.md](ladders.md) | add a ladder on a wall, or change how one climbs |
