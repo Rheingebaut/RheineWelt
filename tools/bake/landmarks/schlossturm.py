@@ -15,6 +15,7 @@ LIGHT, OCHRE, FOOT = lin("#E2D8C0"), lin("#D8AE62"), lin("#D6C7AA")
 RED_, RED2, BASALT = lin("#8B5A4B"), lin("#6E473B"), lin("#4C4643")
 GREY, LEAD, SLATE = lin("#5F5C50"), lin("#777A78"), lin("#4A4D52")
 IRON, PANE, DEEP = lin("#22262A"), lin("#2C353B"), lin("#17191B")
+DOOR = lin("#4A443F")
 FLOOD = .62  # floodlight on the walls, from below: a cream wall must stay under full white
 RIVER, TOWN, PORCH = 190, -10, 70  # the two columns of cross windows and the porch: middles of sides of the upper floor
 TAN = np.tan(np.radians(180 / SIDES))
@@ -463,9 +464,11 @@ def porch(m, q, far):
     # door in deep shade, with its stone frame
     c = W_ / 2
     box(q, "x", f, c - 1.15, c + 1.15, top, 39.7, 0, wall + .22, RED2, "flrt")
-    rect(m, "trim", f, c - .8, c + .8, top, 39.35, wall + .24, DEEP)
-    for s in (-1, 1):
-        box(m, "trim", f, c + s * .4 - .34, c + s * .4 + .34, top + .1, 38.6, wall + .2, wall + .29, lin("#3A2B22"), "flrt")
+    rect(q, "x", f, c - .8, c + .8, top, 39.35, wall + .24, DEEP)
+    for s in (-1, 1):  # two leaves with four raised panels each; they take the light of the porch like its stone
+        box(q, "x", f, c + s * .4 - .34, c + s * .4 + .34, top + .1, 38.6, wall + .2, wall + .29, DOOR, "flrt")
+        for y0, y1 in ((.22, .62), (.74, 1.14), (1.26, 1.66), (1.78, 2.06)) if not far else ():
+            box(q, "x", f, c + s * .4 - .23, c + s * .4 + .23, top + y0, top + y1, wall + .29, wall + .33, shade(DOOR, 1.25), "flrtd")
     rect(m, "trim", f, c - .74, c + .74, 38.72, 39.25, wall + .27, PANE)
     # the tall window over the porch: frame of pilasters, beam and hood
     y0, y1 = 42.0, 46.0
