@@ -129,6 +129,11 @@ if a<b: print(f"WARNING: {b-a} of the {b} motorway lines of the city world are m
       echo "WARNING: the city world has motorway squares, but their traffic lanes were not written (MOTORWAY_PART=$PART):"; tail -3 "$S/motorway.log" 2>/dev/null
     fi
   fi
+  # the ground plan of every tile, worked out here once instead of in the game while driving (tools/plan.mjs). Only
+  # what has changed since the last build is made anew; a tile without one is planned by the game itself.
+  if [ -f "$S/src.new/tools/plan.mjs" ]; then
+    (cd "$S/src.new" && node tools/plan.mjs "$J/full" --keep "$S/plan-keep") || echo "WARNING: no ground plans written"
+  fi
   # many small files as few (tools/world/bundle.py): a bundle per tile and one for the start at the Burgplatz. It comes
   # last, because it repeats what is in the folder; without it the game asks for every file by itself.
   if [ -f "$S/src.new/tools/world/bundle.py" ]; then

@@ -14,7 +14,8 @@ import { cutGeometry, type Outline } from './openings';
 import type { BoxCollision } from '../core/types';
 import type { Streets } from './streets';
 import { kitOn, layKit } from './bridge-kit';
-import { breathe } from './tiles/pace';
+import { LEFT_BEHIND, follow, readModel, resting } from './give-up';
+import { breathe as pause } from './tiles/pace';
 
 export interface BridgesEntry {
   path: string;
@@ -278,13 +279,35 @@ export class Bridges {
     return this.edits.get(id) ?? null;
   }
 
+  private models = new Map<string, { file: ReturnType<GLTFLoader['loadAsync']>; stop: AbortController }>();
+
+  /** Asks for the model of a tile ahead of `loadTile`, which then finds it on its way. */
+  ahead(id: string): void {
+    if (this.models.has(id) || !this.entry.tiles.find((e) => e.id === id)?.model) return;
+    const stop = new AbortController();
+    const file = readModel(this.loader, `${this.base}/${id}/bridges.glb`, stop.signal);
+    file.catch(() => this.models.get(id)?.stop === stop && this.models.delete(id)); // told to `loadTile`, which asks again
+    this.models.set(id, { file, stop });
+  }
+
+  /** Lets go of what was asked for ahead and is not wanted any more; what is still being read is not unpacked. */
+  keepAhead(wanted: ReadonlySet<string>): void {
+    for (const [id, { stop }] of this.models) if (!wanted.has(id) && this.models.delete(id)) stop.abort(LEFT_BEHIND);
+  }
+
   /**
    * Draws a tile's structures. Kinds the streets know (asphalt, kerbs, paving, lines) are drawn with
-   * the streets' own materials; without streets they are left out. `keep` picks the triangles of these surfaces that stay.
+   * the streets' own materials; without streets they are left out. `keep` picks the triangles of these surfaces that stay;
+   * `without` = outlines on which one kind of surface is left out.
    */
-  async loadTile(t: { id: string; x0: number; z0: number; size: number; photo: THREE.Texture }, streets: Streets | null, clear: readonly Outline[] = [], keep: ((v: ArrayLike<number>, index: ArrayLike<number>) => Uint32Array) | null = null): Promise<void> {
+  async loadTile(t: { id: string; x0: number; z0: number; size: number; photo: THREE.Texture }, streets: Streets | null, clear: readonly Outline[] = [], keep: ((v: ArrayLike<number>, index: ArrayLike<number>) => Uint32Array) | null = null, signal?: AbortSignal, without: (kind: string) => readonly Outline[] = () => []): Promise<void> {
+    const breathe = resting(pause, signal);
     if (!this.entry.tiles.find((e) => e.id === t.id)?.model) return;
-    const gltf = await this.loader.loadAsync(`${this.base}/${t.id}/bridges.glb`);
+    this.ahead(t.id);
+    const { file, stop } = this.models.get(t.id)!;
+    follow(signal, stop);
+    this.models.delete(t.id); // the geometry goes into the scene: it is read once
+    const gltf = await file;
     measureBounds(gltf.scene);
     const tile = new THREE.Group();
     tile.name = `bridges ${t.id}`;
@@ -293,7 +316,7 @@ export class Bridges {
     for (const o of [...gltf.scene.children] as THREE.Mesh[]) {
       await breathe();
       const kind = String(o.userData.kind);
-      cutGeometry(o.geometry, clear);
+      cutGeometry(o.geometry, [...clear, ...without(kind)]);
       const m = this.looks.get(kind);
       if (!m) {
         if (keep) {

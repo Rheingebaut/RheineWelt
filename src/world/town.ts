@@ -1,8 +1,9 @@
 // The pedestrian zone of a town centre: laid from house wall to house wall. The map draws its streets as ways five metres wide; the
 // photo from the air shows shade and awnings beside them, which became lawn before the shop windows. Here the whole room between
 // the fronts is found: seen from the way, up to the first wall or the next street with cars. The middle is laid in setts, what lies
-// before the shops in small stones. A market square with ground of its own is left as it is. Pure.
+// before the shops in small stones. The same goes for the pavement before a row of shops (shop-rows/) up to the street with cars. A market square with ground of its own is left as it is. Pure.
 import { RingIndex } from './lines';
+import { ROWS } from './shop-rows/plan';
 
 interface Way {
   line: readonly number[];
@@ -29,25 +30,62 @@ const LAID = /^(sett|paving_stones|cobblestone|unhewn_cobblestone)$/;
 const DRIVEN = /^(primary|secondary|tertiary|unclassified|residential|living_street)/;
 const key = (x: number, z: number): number => (Math.floor(x / CELL) + 40000) * 100003 + Math.floor(z / CELL) + 40000;
 
-/** Null where the tile has no such street. */
-export function townOf(m: TownMap): Town | null {
-  const ways = m.roads.filter((r) => r.class === 'pedestrian' && !r.tunnel && !r.bridge && LAID.test(r.surface ?? 'sett'));
-  if (!ways.length) return null;
-  const houses = new RingIndex(m.buildings.map((b) => b.ring));
-  const stalls = (m.pois ?? []).filter((p) => p.type === 'marketplace');
-  const squares = stalls.length ? m.areas.filter((a) => a.kind === 'square' && a.rings[0]).map((a) => new RingIndex([a.rings[0]!])) : [];
-  const market = squares.filter((s) => stalls.some((p) => s.has(p.x, p.z)));
-  const along = (r: Way, step: number, visit: (x: number, z: number, nx: number, nz: number) => void): void => {
-    for (let i = 0; i + 3 < r.line.length; i += 2) {
-      const [ax, az, bx, bz] = [r.line[i]!, r.line[i + 1]!, r.line[i + 2]!, r.line[i + 3]!];
-      const l = Math.hypot(bx - ax, bz - az);
-      for (let s = 0; s < l; s += step) visit(ax + ((bx - ax) * s) / l, az + ((bz - az) * s) / l, -(bz - az) / l, (bx - ax) / l);
-    }
-  };
-  const cars = new Set<number>();
+/** Before a row of shops: farthest kerb, and how much is laid where no street is found. */
+const KERB = 12;
+const STEP = 4;
+
+type Laid = Set<number>;
+const along = (r: Way, step: number, visit: (x: number, z: number, nx: number, nz: number) => void): void => {
+  for (let i = 0; i + 3 < r.line.length; i += 2) {
+    const [ax, az, bx, bz] = [r.line[i]!, r.line[i + 1]!, r.line[i + 2]!, r.line[i + 3]!];
+    const l = Math.hypot(bx - ax, bz - az);
+    for (let s = 0; s < l; s += step) visit(ax + ((bx - ax) * s) / l, az + ((bz - az) * s) / l, -(bz - az) / l, (bx - ax) / l);
+  }
+};
+/** Where cars drive. */
+function drivenIn(m: TownMap): Laid {
+  const cars: Laid = new Set();
   for (const r of m.roads) if (DRIVEN.test(r.class ?? '')) along(r, CELL, (x, z, nx, nz) => {
     for (let o = -(r.width ?? 5) / 2; o <= (r.width ?? 5) / 2; o += CELL) cars.add(key(x + nx * o, z + nz * o));
   });
+  return cars;
+}
+const shopsIn = (houses: RingIndex): typeof ROWS => ROWS.filter(({ frame }) => {
+  const p = frame.at(frame.long / 2, -1);
+  return houses.has(p.x, p.z);
+});
+function layShops(town: Laid, houses: RingIndex, cars: Laid): void {
+  for (const { frame } of shopsIn(houses)) for (let t = 0; t <= frame.long; t += 0.4) {
+    let kerb = STEP;
+    for (let d = 0.2; d < KERB; d += 0.3) {
+      const p = frame.at(t, d);
+      if (cars.has(key(p.x, p.z))) {
+        kerb = d;
+        break;
+      }
+    }
+    for (let d = 0.1; d < kerb; d += 0.3) {
+      const p = frame.at(t, d);
+      if (!houses.has(p.x, p.z)) town.add(key(p.x, p.z));
+    }
+  }
+}
+/** Only the pavement before rows of shops. */
+export function beforeShops(m: TownMap): Town {
+  const laid: Laid = new Set();
+  layShops(laid, new RingIndex(m.buildings.map((b) => b.ring)), drivenIn(m));
+  return (x, z) => laid.has(key(x, z));
+}
+
+/** Null where the tile has no such street and no such shops. */
+export function townOf(m: TownMap): Town | null {
+  const ways = m.roads.filter((r) => r.class === 'pedestrian' && !r.tunnel && !r.bridge && LAID.test(r.surface ?? 'sett'));
+  const houses = new RingIndex(m.buildings.map((b) => b.ring));
+  if (!ways.length && !shopsIn(houses).length) return null;
+  const stalls = (m.pois ?? []).filter((p) => p.type === 'marketplace');
+  const squares = stalls.length ? m.areas.filter((a) => a.kind === 'square' && a.rings[0]).map((a) => new RingIndex([a.rings[0]!])) : [];
+  const market = squares.filter((s) => stalls.some((p) => s.has(p.x, p.z)));
+  const cars = drivenIn(m);
   const town = new Set<number>();
   for (const w of ways) along(w, 1, (x, z) => {
     for (let a = 0; a < RAYS; a++) {
@@ -60,5 +98,6 @@ export function townOf(m: TownMap): Town | null {
       }
     }
   });
+  layShops(town, houses, cars);
   return (x, z) => town.has(key(x, z)) && !market.some((s) => s.has(x, z));
 }

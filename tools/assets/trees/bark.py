@@ -118,10 +118,12 @@ def b_wave(x, R): p = R.uniform(0, 6.283, 3); return sum(np.sin(2 * np.pi * k * 
 
 
 def beech(b):
-    """Smooth like skin: slow swells, fine cross wrinkles, pale lichen."""
-    slow = b.noise(4, 3); wrinkle = b.noise(9, 120); grain = b.noise(240, 240); fold = step(1.6, 2.6, b.noise(7, 40))
-    h = 1.6 * slow + 0.22 * wrinkle + 0.1 * grain - 0.7 * fold
-    c = np.zeros((N, N, 3)) + (0.235, 0.24, 0.235); c = c * (1 + 0.09 * slow + 0.02 * wrinkle + 0.05 * grain - 0.2 * fold)[..., None]
+    """Smooth from afar; from near slow swells, folds and wrinkles across, warts, short cracks, pale lichen."""
+    slow = b.noise(4, 3); wrinkle = b.noise(7, 90); grain = b.noise(240, 240); fold = step(1.2, 2.3, b.noise(5, 46)); wart = step(1.9, 2.8, b.noise(46, 60)); crack = step(1.5, 2.4, b.noise(70, 9))
+    I, J = np.mgrid[0:N, 0:N]; dy = (6 * b.noise(6, 5) + 2.5 * b.noise(17, 13)).astype(int); dx = (6 * b.noise(5, 12) + 2.5 * b.noise(11, 30)).astype(int)  # nothing on a trunk runs dead straight
+    wrinkle, fold, crack = (q[(I + dy) % N, (J + dx) % N] for q in (wrinkle, fold, crack)); crack = crack * step(-0.2, 1.0, b.noise(5, 4))
+    h = 5 * slow + 0.5 * wrinkle + 0.15 * grain - 2.6 * fold + 1.6 * wart - 1.0 * crack
+    c = np.zeros((N, N, 3)) + (0.285, 0.275, 0.25); c = c * (1 + 0.09 * slow + 0.06 * wrinkle + 0.05 * grain - 0.42 * fold - 0.25 * crack + 0.12 * wart)[..., None]
     lichen = step(0.6, 1.5, b.noise(9, 8) + 0.6 * b.noise(60, 60))[..., None]; damp = step(0.4, 1.8, b.noise(8, 2.5))[..., None]
     return h, mix(mix(c, np.array([0.33, 0.35, 0.32]), 0.55 * lichen), np.array([0.13, 0.135, 0.12]), 0.25 * damp)
 
@@ -129,7 +131,7 @@ def beech(b):
 # metres of the square; mean brightness (linear); normals: size, and how much steeper than true, for a picture blurs them
 SPECIES = {
     'lime': (lime, 1.5, 0.13, 1024, 1.5), 'maple': (maple, 1.3, 0.125, 1024, 1.6), 'oak': (oak, 1.5, 0.115, 1024, 1.2), 'chestnut': (chestnut, 1.4, 0.12, 1024, 1.4),
-    'plane': (plane, 1.5, 0.34, 1024, 2.2), 'birch': (birch, 1.0, 0.48, 512, 1.4), 'beech': (beech, 1.6, 0.2, 512, 2.2),
+    'plane': (plane, 1.5, 0.21, 1024, 2.2), 'birch': (birch, 1.0, 0.48, 512, 1.4), 'beech': (beech, 1.6, 0.14, 1024, 1.8),
 }
 
 

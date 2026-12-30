@@ -14,14 +14,14 @@ function area(g: THREE.BufferGeometry): number {
   return sum;
 }
 
-it('a drive goes on across the grass to the kerb, and nothing is left out or laid twice', () => {
+it('a drive goes on across the grass to the kerb, and nothing is left out or laid twice', async () => {
   // a verge 40 m long from z = 10 to 14, rising from 0 to 0.4 m; the garage stands at z = 2
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 10, 40, 0, 10, 40, 0.4, 14, 0, 0.4, 14], 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(new Array(8).fill(0), 2));
   g.setIndex([0, 2, 1, 0, 3, 2]);
   const drive: Drive = { garages: 1, nx: 0, nz: 1, pavement: 4, mouth: null, paving: 'clinker', lanes: Array.from({ length: 7 }, (_, k) => ({ x: 21.5 - k * 0.5, z: 2, long: 8 })) };
-  const laid = crossVerges([{ geometry: g, kind: 'verge_grass' }], [drive]);
+  const laid = await crossVerges([{ geometry: g, kind: 'verge_grass' }], [drive]);
   expect(laid.map((s) => s.kind)).toEqual(['drive_clinker', 'kerb', 'kerb']);
   expect(area(laid[0]!.geometry)).toBeCloseTo(12, 3);
   expect(laid.reduce((n, s) => n + area(s.geometry), area(g))).toBeCloseTo(160, 3);
@@ -29,8 +29,8 @@ it('a drive goes on across the grass to the kerb, and nothing is left out or lai
   for (let k = 0; k < P.count; k++) expect(P.getY(k)).toBeCloseTo((P.getZ(k) - 10) * 0.1, 4);
 });
 
-it('leaves the verge alone where a drive runs onto a street without a kerb', () => {
+it('leaves the verge alone where a drive runs onto a street without a kerb', async () => {
   const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 10, 40, 0, 10, 40, 0, 14], 3)).setIndex([0, 2, 1]);
-  expect(crossVerges([{ geometry: g, kind: 'verge_grass' }], [{ garages: 1, nx: 0, nz: 1, pavement: null, mouth: null, paving: 'yard', lanes: [{ x: 21, z: 2, long: 8 }, { x: 19, z: 2, long: 8 }] }])).toEqual([]);
+  expect(await crossVerges([{ geometry: g, kind: 'verge_grass' }], [{ garages: 1, nx: 0, nz: 1, pavement: null, mouth: null, paving: 'yard', lanes: [{ x: 21, z: 2, long: 8 }, { x: 19, z: 2, long: 8 }] }])).toEqual([]);
   expect(area(g)).toBeCloseTo(80, 3);
 });

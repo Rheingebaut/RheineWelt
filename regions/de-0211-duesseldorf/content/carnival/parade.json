@@ -81,7 +81,7 @@
   "carsTo": {"x": -6640, "z": -8396, "to": 290},
   "sweet": {"cents": 20, "most": 200, "label": "Kamelle"},
   "text": {
-    "steward": "Ordner: „Mit'm Auto? Im Zoch?! Umdrehen, Jung. Zu Fuß is et eh schöner.“",
+    "steward": "Ordner: „Mit'm Auto? Im Zoch?! Umdrehen, {Mädche|Jung|Kind}. Zu Fuß is et eh schöner.“",
     "first": "Kamelle! Stell dich an den Rand, streck die Arme aus: Was du fängst, gehört dir.",
     "tally": "Kamelle gefangen: {n}",
     "full": "Die Taschen sind voll. Lass den Kindern auch was."

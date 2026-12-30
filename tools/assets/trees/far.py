@@ -63,12 +63,13 @@ class Studio:
         a = a.reshape(im.size[1], im.size[0], 4)[::-1]; bpy.data.images.remove(im); path.unlink()
         return a.reshape(CELL, OVER, CELL * VIEWS, OVER, 4).mean((1, 3))
 
-    def shoot(self, name, vid, twigs, lods, size, level=0):
-        """Both seasons of one tree. `size`: metres a square cell shows, foot of the trunk at its lower edge."""
-        wood, cards = lods[level]
-        for season, sheet, cut in (('bare', f'twig_{twigs}', 0.0), ('leaf', f'leaf_{name}', 0.4)):
-            made = []
-            for part, mat in ((wood, self.material(f'bark_{name}', 1.0, 0)), (cards, self.material(sheet, 2 / 3, cut))):
+    def shoot(self, name, vid, kind, lods, size, leaf, skip):
+        """Both seasons of one tree. `size`: metres a square cell shows, foot of the trunk at its lower edge. leaf: so much larger are the cards in leaf, each about its foot. skip: so many cards are for lower quality."""
+        wood, cards = lods[0]; first = skip * 4; cards = {k: v[first:] if k != 'idx' else v[skip * 2:] - first for k, v in cards.items()}
+        for season, sheet, cut in (('bare', f"twig_{kind['twigs']}", 0.0) if not kind.get('needles') else ('bare', f'leaf_{name}', 0.4), ('leaf', f"leaf_{kind.get('leaves', name)}", 0.4)):
+            made = []; shown = cards
+            if (season == 'leaf' or kind.get('needles')) and leaf != 1: q = cards['pos'].reshape(-1, 4, 3); foot = q[:, :2].mean(1, keepdims=True); shown = {**cards, 'pos': (foot + (q - foot) * leaf).reshape(-1, 3).astype('float32')}
+            for part, mat in ((wood, self.material(f"bark_{kind.get('bark', name)}", 1.0, 0)), (shown, self.material(sheet, 2 / 3, cut))):
                 m = self.mesh(vid, part, mat)
                 for i in range(VIEWS):
                     o = bpy.data.objects.new(vid, m); o.rotation_euler = (0, 0, -i * math.pi / 4); o.location = ((i + 0.5) * size, 0, 0); self.scene.collection.objects.link(o); made.append(o)
