@@ -14,3 +14,11 @@ become rails, grooves, sleepers and, where a tram crosses an island, a surface o
   skirt or a rail that is lifted; find out which of the two surfaces left the common height.
 - **Measure with all rules on.** The surfaces from the files alone met within 2 mm; the step came in with the bed, which is laid only
   after pavements and kerbs. A ray through the pixel in the running game names the mesh, the tile and the height at once.
+
+## Do the levels fit?
+
+`tools/traffic/rail_levels.py <joined world> <region folder> <out.json>` rides every line of the trains and every mapped track that is a tunnel, a bridge
+or on a layer of its own, and lists where train, drawn rails, ground, decks and roads do not fit each other (about ten minutes). With `x z` behind
+it, it prints what lies above and below the rail around there. Run it after a new bake and after new heights in the line files. It reads files: what the
+game changes while a tile loads is not in it. A finding is a place to look at, not a fault by itself: at the edge of a deck it can take the
+lower track for the upper one.
