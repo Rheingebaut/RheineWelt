@@ -184,7 +184,8 @@ function eatery(f: Form, x0: number, x1: number, sill: number, head: number, see
   for (let x = x0 + 0.45, i = 0; x < x1 - 0.35; x += 0.62, i++) {
     if (rnd(seed, i, 32) > 0.6) continue;
     const coat = paint('plain', of(['#2b3140', '#4a3a34', '#3f4a40', '#54343a', '#20242a'], Math.floor(rnd(seed, i, 33) * 50)));
-    f.ball(x, top + 0.08, 0.16, 0.25, coat, 0.06, [1, 1.15, 0.36], 10), f.ball(x, top + 0.42, 0.17, 0.1, paint('plain', of(['#1b1614', '#2a1d16', '#4a3222'], i)), 0.04, [0.9, 1.1, 0.8], 8);
+    f.turned(x, 0.215, [[0.19, top - 0.02], [0.205, top + 0.12], [0.18, top + 0.21], [0.065, top + 0.27], [0.055, top + 0.33]], 10, coat, 0.06);
+    f.ball(x, top + 0.42, 0.215, 0.105, paint('plain', of(['#1b1614', '#2a1d16', '#4a3222'], i)), 0.04, [0.9, 1.15, 0.95], 8);
   }
   for (let x = x0 + 0.5; x < x1 - 0.2; x += 1.05) f.rod([x, head, 0.25], [x, head - 0.72, 0.25], 0.006, paint('plain', '#1b1716'), 3), f.turned(x, 0.25, [[0.11, head - 0.86], [0.12, head - 0.8], [0.03, head - 0.72], [0, head - 0.72]], 9, paint('plain', '#f6e3b8'), 1.3);
 }
