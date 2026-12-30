@@ -24,6 +24,7 @@ import { STREET, Site, readDecks, type Area, type Deck, type KeepFree, type Site
 import type { SurfaceMap } from './surface-map';
 import { dressingParts, type DressingParts } from './switches';
 import { Beams } from '../tram-wires/beams';
+import { planRailWires, type RailWires } from '../rail-wires/plan';
 import { planTramWires, type TramWires } from '../tram-wires/plan';
 
 export interface DressingStats {
@@ -58,6 +59,8 @@ export interface DressingPlan {
   carports: Carport[];
   /** Overhead line of the trams (../tram-wires/); null = switched off. Its masts are among the objects. */
   tramWires: TramWires | null;
+  /** The same of the railway (../rail-wires/). */
+  railWires: RailWires | null;
   /** Outlines of buildings that are drawn as bus shelters instead. */
   shelters: number[][];
   stats: DressingStats;
@@ -91,7 +94,7 @@ export function planDressing(input: PlanInput, on: DressingParts = dressingParts
   const t0 = performance.now();
   const shelters = shelterOutlines(input.tiles);
   const site = new Site(input.tiles, input.edges.kerbs, input.surface, input.standAt, input.keepFree, new Set(shelters.values()), input.decks, input.area);
-  if (on.tramWires && input.beams) site.beams = new Beams(input.beams);
+  if ((on.tramWires || on.railWires) && input.beams) site.beams = new Beams(input.beams);
   if (on.tracks) {
     const rails = input.tiles.flatMap((t) => t.rails ?? []);
     site.gone = kerbGone(rails);
@@ -102,6 +105,8 @@ export function planDressing(input: PlanInput, on: DressingParts = dressingParts
   const tramWires = on.tramWires ? planTramWires(site, input.tiles, plan.placed, input.own ?? null) : null;
   // a mast that takes the place of a lamp carries its light
   if (tramWires) plan.placed = [...plan.placed.filter((o) => !tramWires.lamps.includes(o.id)), ...tramWires.masts];
+  const railWires = on.railWires ? planRailWires(site, input.tiles, plan.placed, input.own ?? null) : null;
+  if (railWires) plan.placed.push(...railWires.masts);
   // on pavements by the one rule, on the carriageway and where cars stand by the other
   if (on.wear && on.fineWeeds) plan.decals.push(...placeWear(site, on.reasons ? [] : input.edges.parking));
   if (on.wear && on.reasons) plan.decals.push(...causeMarks(site, input.edges.parking, input.signs?.facts.stops));
@@ -130,6 +135,7 @@ export function planDressing(input: PlanInput, on: DressingParts = dressingParts
     pits,
     carports,
     tramWires,
+    railWires,
     shelters: [...shelters.values()],
     stats: { kit: plan.stats, cars: cars?.stats ?? null, bicycles: bicycles.length, decals: plan.decals.length, placeMs: performance.now() - t0 },
   };
