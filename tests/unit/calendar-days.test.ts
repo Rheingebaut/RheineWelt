@@ -25,6 +25,8 @@ let run: EventRun | null;
 let menu: MenuSpec | null;
 let ways: { x: number; z: number }[];
 let days: string[];
+/** How often the maps were told that their marks have changed. */
+let tells: number;
 /** Whether the trees stand bare, as the game last dressed them. */
 let bare: boolean;
 
@@ -39,13 +41,14 @@ beforeEach(() => {
   setSwitch('calendar', true);
   clock = new Clock();
   [me, why, seen, run, menu, ways, days] = [{ x: 0, z: 0 }, null, [], null, null, [], []];
+  tells = 0;
   const events = createEvents();
   followYear(events, () => clock.date(), (d, now) => now && (bare = bareOn(d)));
   night = () => events.emit('look.preset', { preset: 'night', clock: true });
   events.on('waypoint.ask', (w) => ways.push(w));
   events.on('calendar.day', (d) => days.push(`${d.day} ${d.season} ${d.jumped}`));
   calendar = createCalendar({
-    events, save: new SaveService(null), list, position: () => me, commit: () => {}, tellMarks: () => {},
+    events, save: new SaveService(null), list, position: () => me, commit: () => {}, tellMarks: () => void tells++,
     street: { clock, goTo: (d, h) => clock.goTo(d, h), bound: () => why },
     openList: (m) => ((menu = m), true), closeList: () => (menu = null),
   })!;
@@ -70,6 +73,48 @@ describe('the trees', () => {
     expect([clock.date().month, bare]).toEqual([7, true]);
     night();
     expect(bare).toBe(false);
+  });
+});
+
+describe('the marks for the maps', () => {
+  const picture = (): void => calendar.update(1 / 60);
+  it('are told in the very next picture after a jump, a new part and a part that goes', () => {
+    calendar.goTo('2006-01-13', 12);
+    picture();
+    expect([tells, calendar.marks()]).toEqual([0, []]);
+    picture();
+    calendar.goTo('2006-01-14', 12);
+    picture();
+    expect([tells, calendar.marks().map((m) => m.id)]).toEqual([1, ['event-abend']]);
+    picture();
+    const off = calendar.register('missing', { begin: () => {}, end: () => {} });
+    calendar.goTo('2006-01-15', 12.5);
+    picture();
+    expect([tells, calendar.marks().map((m) => m.id)]).toEqual([2, ['event-ohne']]);
+    picture();
+    off();
+    picture();
+    expect([tells, calendar.marks()]).toEqual([3, []]);
+  });
+  it('follow the clock within a second of play', () => {
+    calendar.goTo('2006-01-14', 23.99);
+    picture();
+    const before = tells;
+    clock.seconds += 2 * 1800 / 24 * 3;
+    for (let i = 0; i < 61; i++) picture();
+    expect([tells - before, calendar.marks()]).toEqual([1, []]);
+  });
+  it('are worked out about once a second, not in every picture', () => {
+    calendar.goTo('2006-01-14', 12);
+    let asked = 0;
+    const own = clock.date.bind(clock);
+    clock.date = () => (asked++, own());
+    picture();
+    asked = 0;
+    for (let i = 0; i < 60; i++) picture();
+    const usual = asked;
+    // `look` and the day ask in each picture; the marks once more, in one of them
+    expect(usual).toBeLessThanOrEqual(60 * 2 + 2);
   });
 });
 
