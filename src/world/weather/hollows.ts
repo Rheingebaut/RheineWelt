@@ -132,7 +132,7 @@ export class Hollows {
         out[k] = byte((deep[q]! * (1 - a) + deep[q + 1]! * a) * (1 - b) + (deep[q + n]! * (1 - a) + deep[q + n + 1]! * a) * b);
         out[k + 1] = byte(street[j * m + i]!);
       }
-      if ((j & 15) === 15) yield;
+      if ((j & 3) === 3) yield;
     }
   }
 

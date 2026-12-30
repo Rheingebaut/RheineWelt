@@ -88,13 +88,20 @@ export function* streetWater(s: Sheet, facts: StreetFacts): Generator<void, void
     for (let i = 0; i + 1 < line.length; i += 2) [ax, az, bx, bz] = [Math.min(ax, line[i]!), Math.min(az, line[i + 1]!), Math.max(bx, line[i]!), Math.max(bz, line[i + 1]!)];
     return bx > s.x0 - by && bz > s.z0 - by && ax < s.x0 + size + by && az < s.z0 + size + by;
   };
-  const kerbs = new KerbIndex(facts.kerbs.filter((k) => touches(k.line, 0)));
+  // one index for each kerb, so that the work can stop between them
+  const kerbs: KerbIndex[] = [];
+  for (const k of facts.kerbs) {
+    if (!touches(k.line, 0)) continue;
+    kerbs.push(new KerbIndex([k]));
+    if (kerbs.length % 4 === 0) yield;
+  }
   yield;
   const posts: { x: number; z: number }[] = [];
   const stops = new Map<KerbLine, [number, number][]>();
   for (const { corners } of busStops(facts)) {
     if (!corners.some((c) => near(c.x, c.z, 30))) continue;
-    const feet = corners.flatMap((c) => kerbs.near(c.x, c.z, 7)[0] ?? []).sort((a, b) => a.d - b.d);
+    yield;
+    const feet = corners.flatMap((c) => kerbs.flatMap((k) => k.near(c.x, c.z, 7)[0] ?? []).sort((a, b) => a.d - b.d)[0] ?? []).sort((a, b) => a.d - b.d);
     const first = feet[0]?.p;
     if (!first) continue;
     const along = feet.filter((g) => g.p.kerb === first.kerb).map((g) => g.p.at);
@@ -103,11 +110,14 @@ export function* streetWater(s: Sheet, facts: StreetFacts): Generator<void, void
     for (const g of feet) posts.push(g.p);
   }
   yield;
-  for (const run of kerbs.runs) {
-    if (!run[0]) continue;
+  for (const { runs: [run] } of kerbs) {
+    if (!run?.[0]) continue;
     const level = levels(run, stops.get(run[0].kerb) ?? []);
+    yield;
+    let done = 0;
     for (const [i, p] of run.entries()) {
       if (!near(p.x, p.z, 2)) continue;
+      if (++done % 24 === 0) yield;
       const high = level[i]!;
       // a little behind the stone too: the picture is smooth from cell to cell, and must not run dry before the kerb
       for (let d = -0.375; d < high / KERB.slope; d += 0.125) for (const a of [0, 0.25]) {
@@ -117,7 +127,9 @@ export function* streetWater(s: Sheet, facts: StreetFacts): Generator<void, void
     yield;
   }
   const open = facts.roads.filter((r) => !r.bridge && !r.tunnel && (r.layer ?? 0) === 0 && touches(r.line, r.width));
+  yield;
   const wear = new StreetWear(open);
+  yield;
   const waits = facts.points.filter((p) => p.kind === 'traffic_signal' && near(p.x, p.z, 30));
   yield;
   for (const w of wear.ways) {
@@ -143,6 +155,7 @@ export function* streetWater(s: Sheet, facts: StreetFacts): Generator<void, void
               worn = Math.min(1, most) * Math.min(1, (wear.at(w, x, z).wear / w.load) * 1.2);
             }
           }
+          if (step % 40 === 39) yield;
           if (worn <= 0) continue;
           for (const side of [-RUT.wheel, RUT.wheel]) {
             // the ground sinks and rises along a rut

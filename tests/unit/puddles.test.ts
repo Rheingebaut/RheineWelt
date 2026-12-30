@@ -1,7 +1,7 @@
 // Puddles that a car knows of: the same rule for the picture and the wheels, what is thrown, and who gets wet at a stop.
 import { appendFileSync, readFileSync } from 'node:fs';
 import * as THREE from 'three';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Waiting, spotsAt, stopsOf } from '../../src/people/waiting';
 import { FIXED_DT } from '../../src/player/physics';
 import { LINES, THROW, soaks, throwOf, type Burst } from '../../src/vehicles/puddles/rules';
@@ -9,9 +9,11 @@ import { PuddleSpray, THROWS_MOST } from '../../src/vehicles/puddles';
 import { CELL_GLSL, POOL, cell, gutter, poolDepth, toKerb } from '../../src/world/weather/pools';
 import { join } from 'node:path';
 import { rng, worldDir } from './helpers';
+import { setSwitch } from '../../src/core/switches';
 import { KerbIndex } from '../../src/world/dressing/geometry';
 import { FULL_DEPTH, Hollows } from '../../src/world/weather/hollows';
-import { streetWater, type StreetFacts } from '../../src/world/weather/street-water';
+import { StreetWear } from '../../src/world/street-wear/rule';
+import { RUT, streetWater, type StreetFacts } from '../../src/world/weather/street-water';
 import { makeTown, noTown, populate, type Town } from './people-helper';
 
 const note = (what: string, value: unknown): void => {
@@ -83,6 +85,8 @@ describe('what a wheel throws', () => {
   });
 });
 
+afterEach(() => setSwitch('streetWater', false));
+
 describe.skipIf(!!noTown)('past the stop at the Orangerie', () => {
   let town: Town;
   let facts: StreetFacts;
@@ -109,9 +113,28 @@ describe.skipIf(!!noTown)('past the stop at the Orangerie', () => {
     note('ms for the window', { all: sheet.ms, longest: sheet.longest });
     expect(mean.stop!).toBeGreaterThan(2);
     for (const k of ['crossing', 'driveway', 'drain']) if (mean[k] !== undefined) expect(mean[k]!).toBeGreaterThan(mean.plain! * 1.5);
-    let ruts = 0;
-    for (const p of facts.points.filter((q) => q.kind === 'bus_stop' || q.kind === 'traffic_signal')) if (Math.hypot(p.x - 243, p.z + 548) < 115) ruts++;
-    note('stops and lights in the window', ruts);
+    // ruts: straight across the lanes, the deepest and what lies 76 cm beside it, in the middle of the lane
+    const wear = new StreetWear(facts.roads);
+    const water = (x: number, z: number): number => Math.max(0, sheet.depthAt(x, z, true) * FULL_DEPTH - 0.03 * (1 - RAIN)) * 100;
+    for (const [name, x, z] of [['stop', 248, -550], ['bend', 254, -586]] as const) {
+      const w = wear.ownerAt(x, z)!;
+      const rut: number[] = [];
+      const between: number[] = [];
+      for (let i = 0; i + 1 < w.at.length; i++) {
+        const l = w.at[i + 1]! - w.at[i]!;
+        const [ux, uz] = [(w.pts[i * 2 + 2]! - w.pts[i * 2]!) / l, (w.pts[i * 2 + 3]! - w.pts[i * 2 + 1]!) / l];
+        for (let t = 0; t < l; t += 0.5) for (let k = 0; k < w.lanes; k++) {
+          const mid = -w.half + ((k + 0.5) * w.half * 2) / w.lanes;
+          const at = (o: number): [number, number] => [w.pts[i * 2]! + ux * t - uz * (mid + o), w.pts[i * 2 + 1]! + uz * t + ux * (mid + o)];
+          if (Math.hypot(at(0)[0] - x, at(0)[1] - z) > 14) continue;
+          rut.push(water(...at(RUT.wheel)), water(...at(-RUT.wheel)));
+          between.push(water(...at(0)));
+        }
+      }
+      const mean = (v: number[]): number => v.reduce((a, b) => a + b, 0) / v.length;
+      note(`cm in ruts, ${name}`, { mean: mean(rut), most: Math.max(...rut), under: rut.filter((d) => d > 0.2).length / rut.length, between: mean(between) });
+      if (name === 'stop') expect(mean(rut)).toBeGreaterThan(mean(between) * 2);
+    }
   });
 
   it('finds the real kerb there by its step', () => {
@@ -148,7 +171,8 @@ describe.skipIf(!!noTown)('past the stop at the Orangerie', () => {
     t.end();
   });
 
-  it.each([20, 50, 80])('at %i km/h', async (kmh) => {
+  it.each([[20, true], [50, true], [80, true], [50, false]])('at %i km/h, water at the kerb: %s', async (kmh, laid) => {
+    setSwitch('streetWater', laid);
     const stop = stopsOf(town.data).sort((a, b) => Math.hypot(a.x - 243, a.z + 546) - Math.hypot(b.x - 243, b.z + 546))[0]!;
     expect(Math.hypot(stop.x - 243, stop.z + 546)).toBeLessThan(20);
     const road = town.net.nearestRoad(stop.x, stop.z, { for: 'car', maxDistance: 16 })!;
@@ -186,7 +210,7 @@ describe.skipIf(!!noTown)('past the stop at the Orangerie', () => {
       poolAt: (x, z) => {
         const from = performance.now();
         const street = town.kindAt(x, z) === 'asphalt';
-        const d = poolDepth({ ...spot, x, z, street, gutter: 0, full: RAIN, hollow: sheet.depthAt(x, z), laid: street ? sheet.depthAt(x, z, true) : 0 });
+        const d = poolDepth({ ...spot, x, z, street, gutter: street && !laid ? gutter(toKerb(x, z, town.standAt)) : 0, full: RAIN, hollow: sheet.depthAt(x, z), ...(laid && { laid: street ? sheet.depthAt(x, z, true) : 0 }) });
         ms += performance.now() - from;
         asked++;
         return d;
@@ -210,7 +234,7 @@ describe.skipIf(!!noTown)('past the stop at the Orangerie', () => {
       t.tick();
     }
     const c = t.walkers.counts;
-    note(`${kmh} km/h`, { waiting: spots.length, wetWheels, throws: spray.counts.throws, splashed: c.splashed, soaked: c.soaked, falls: c.falls, jumps: c.jumps, sounds: sounds.length, alive, msPerWheel: ms / asked });
+    note(`${kmh} km/h${laid ? '' : ' without streetWater'}`, { waiting: spots.length, wetWheels, throws: spray.counts.throws, splashed: c.splashed, soaked: c.soaked, falls: c.falls, jumps: c.jumps, sounds: sounds.length, alive, msPerWheel: ms / asked });
     expect(spray.counts.throws).toBeGreaterThan(0);
     expect(c.falls).toBe(0);
     // no throw is taken away before it has come down
