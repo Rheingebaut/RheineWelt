@@ -88,3 +88,5 @@ Switch `gardenFigures`, script `tools/assets/props/figures.py` (`blender -b -noa
 - **Measure dirt, do not judge it by eye**: compare the mean brightness of the same patch (jaw, neck, wreath, chest, knee) in the photograph and in a picture through the same camera. Dark stripes finer than the triangles
   blend to a pale grey: darken the whole patch, or give it more triangles. Fine flecks on the wide triangles of arms and knees cannot be carried by vertex colour at all.
 - **Judge a face from where the player stands**, not only through the photographs' cameras: from the front and below, cut folds and dirt in them turned a smile into a grimace. In the face, hollows get a third of the dirt.
+- **A lower lid lies flat.** Built as thick as the upper one it hides the ball from everyone who looks up, and the eyes read as closed.
+- **Measure the mouth against the eyes** (Pan: about 0.4 of the way between the outer corners). A mouth too wide, cheeks set on as balls and a pointed jaw make a mask, whatever the dirt does.
