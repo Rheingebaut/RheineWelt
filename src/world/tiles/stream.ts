@@ -34,8 +34,8 @@ import { Bridges, leaveOut } from '../bridges';
 import { clearFronts, HOUSES } from '../house-models/plan';
 import { worldHas } from '../boulevard/covers';
 import { clearWalls, roofsGone } from '../boulevard/tile';
-import { editTile as editAvenue, fabricGone } from '../koenigsallee/tile';
-import { TILES as AVENUE } from '../koenigsallee/plan';
+import { STREET as CANAL } from '../canal-street/plan';
+import { editTile as editCanal, fabricGone } from '../canal-street/tile';
 import { bridgesGone, clearSlope, editTile, housesGone, plantsAt, streetEdit } from '../riverside/tile';
 import { Dressing, DressingPlanner, cutOutlines } from '../dressing';
 import { neighbourhood } from '../dressing/tile-plan';
@@ -712,7 +712,7 @@ export class TileStream {
     if (f.walls && rings.length) f.walls.indices = cutOutlines(f.walls.vertices, f.walls.indices, rings);
     editTile(t.id, f, t.t);
     clearWalls(t.id, f);
-    editAvenue(t.id, f, t.t);
+    editCanal(t.id, f, t.t);
     if (isOn('houseModels')) clearFronts(f);
     if (f.walls && host.openings) f.walls = host.openings.clearWalls(f.walls, t.x0, t.z0, m.tileSize);
     const land = level.now?.take(f.heights) ?? f.heights;
@@ -1410,7 +1410,7 @@ export class TileStream {
   private planOf(t: Entry): Omit<PlanRequest, 'url'> {
     const on = { tidy: this.tidy, drives: isOn('garageDrives'), even: isOn('realPavements'), ownPaths: isOn('houseModels') ? HOUSES.map((h) => h.instead) : [] };
     const { url: _, ...q } = planRequest(new URL(this.base, location.href).href, this.manifest, t, on);
-    return isOn('koenigsallee') && AVENUE.includes(t.id) ? { ...q, pave: { x0: t.x0, z0: t.z0 } } : q;
+    return isOn('canalStreet') && CANAL.tiles.includes(t.id) ? { ...q, pave: { x0: t.x0, z0: t.z0 } } : q;
   }
 
   /** The join tool's ground plan of a tile, if it was made with what this game asks for. */
