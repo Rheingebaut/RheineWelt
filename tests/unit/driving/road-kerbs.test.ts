@@ -25,6 +25,9 @@ describe('over a kerb of 12 cm', () => {
     expect(fast.jolt).toBeGreaterThan(middle.jolt * 1.2);
     expect(low.jolt).toBeLessThan(middle.jolt * 0.7);
   });
+  it('running along it at a flat angle does not add up', () => {
+    for (const slant of [70, 80, 85]) for (const v of [20, 32, 50]) expect(kerb(ID, v, 0.12, slant).kept, `${v} ${slant}°`).toBeGreaterThan(0.93);
+  });
   it('nothing tips over or turns round: square, slanting, fast, and with a bollard behind it', () => {
     for (const id of [ID, 'sport', 'small_oldtimer', 'van', 'bus_12m', 'bus']) {
       for (const slant of [0, 45, 75]) for (const v of [20, 50, 90]) {
