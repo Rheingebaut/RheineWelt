@@ -220,7 +220,10 @@ function dormer(p: RoofPart, s: Sheets, at: P3): void {
   s.far.face(plate, up, top);
   s.body.face([P(-wide, y(LIP), LIP), P(wide, y(LIP), LIP), P(wide, y(LIP) + THICK, LIP), P(-wide, y(LIP) + THICK, LIP)], out, edge);
   s.body.face([P(-wide, y(LIP), LIP), P(wide, y(LIP), LIP), P(wide, y(0), 0), P(-wide, y(0), 0)], [0, -1, 0], edge);
-  for (const k of [-1, 1]) s.body.face([P(k * wide, y(LIP), LIP), P(k * wide, y(LIP) + THICK, LIP), P(k * wide, y(-end) + THICK, -end), P(k * wide, y(-end), -end)], [right[0] * k, 0, right[2] * k], edge);
+  for (const k of [-1, 1]) {
+    s.body.face([P(k * wide, y(LIP), LIP), P(k * wide, y(LIP) + THICK, LIP), P(k * wide, y(-end) + THICK, -end), P(k * wide, y(-end), -end)], [right[0] * k, 0, right[2] * k], edge);
+    s.body.face([P(k * l, y(0), 0), P(k * wide, y(0), 0), P(k * wide, y(-end), -end), P(k * l, y(-end), -end)], [0, -1, 0], edge);
+  }
 }
 
 function plant(p: RoofPart, s: Sheets, at: P3): void {

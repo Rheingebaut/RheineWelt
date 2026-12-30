@@ -54,9 +54,10 @@ describe('parts on the roofs', () => {
     const ray = new THREE.Raycaster();
     ray.layers.enableAll();
     for (const o of near) o.updateMatrixWorld(true);
-    for (const x of [-0.79, -0.4, -0.01, 0.01, 0.4, 0.79]) {
-      ray.set(new THREE.Vector3(100 + x, 50, 200.06), new THREE.Vector3(0, 1, 0));
-      expect(ray.intersectObjects(near.filter((o) => o instanceof THREE.Mesh)).length, `${x} m from the middle`).toBeGreaterThan(0);
+    // before the front, and beside the cheeks
+    for (const [x, z] of [[-0.79, 0.06], [-0.4, 0.06], [-0.01, 0.06], [0.01, 0.06], [0.4, 0.06], [0.79, 0.06], [-0.83, -0.2], [0.83, -0.2]] as const) {
+      ray.set(new THREE.Vector3(100 + x, 50, 200 + z), new THREE.Vector3(0, 1, 0));
+      expect(ray.intersectObjects(near.filter((o) => o instanceof THREE.Mesh)).length, `${x} m from the middle, ${z} m before the front`).toBeGreaterThan(0);
     }
   });
 
