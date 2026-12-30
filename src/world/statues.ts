@@ -1,16 +1,18 @@
-// Statues of a landmark modelled with Blender (tools/assets/props/lion.py) in the place of the simple ones that are part of its model;
-// switch `statues`. Which work stands where is content of the region: content/landmarks/statues.json. The simple ones are taken out by
+// Statues of a landmark modelled with Blender (tools/assets/props/lion.py, figures.py) in the place of the simple ones that are part of its
+// model; switches `statues` (lions) and `gardenFigures`. Which work stands where is content of the region: content/landmarks/statues.json. The simple ones are taken out by
 // the boxes of the same switch in content/landmarks/finish.json. The world folder and the bodies for physics stay as they are.
 import * as THREE from 'three';
 import data from '@region/content/landmarks/statues.json';
 import { dataUrl } from '../core/base';
-import { isOn } from '../core/switches';
+import { isOn, type SwitchName } from '../core/switches';
 import { InstanceLayer, type LayerItem, type LayerModel } from './dressing/layer';
 import type { KitMaterials } from './dressing/materials';
 import { mouldedModels } from './dressing/moulded';
 
 export interface Statue {
   id: string;
+  /** Its own switch; none = `statues`. */
+  switch?: SwitchName;
   model: string;
   /** The left hand for the right one. */
   mirror?: boolean;
@@ -20,11 +22,11 @@ export interface Statue {
   scale?: number;
 }
 
-const FILES: Record<string, string> = { lion: 'lion.glb' };
+const FILES: Record<string, string> = { lion: 'lion.glb', 'garland-plinth': 'garland-plinth.glb', pan: 'figure-pan.glb' };
 /** Metres up to which each level is drawn. The last one is seen across the pond. */
 export const STATUE_LEVELS = { near: 12, mid: 45, far: 700 } as const;
 
-const all = (): Statue[] => (isOn('statues') ? Object.entries(data).flatMap(([k, v]) => (k === 'about' ? [] : (v as unknown as Statue[]))) : []);
+const all = (): Statue[] => Object.entries(data).flatMap(([k, v]) => (k === 'about' ? [] : (v as unknown as Statue[]).filter((s) => isOn(s.switch ?? 'statues'))));
 
 /** The same shape for the other hand. */
 export function mirrored(g: THREE.BufferGeometry): THREE.BufferGeometry {

@@ -73,8 +73,8 @@ class Clay:
             out = out + w * self.f[tuple((i + c).T)].T
         return out
 
-    def onto(self, inner, direction):
-        """Walks outwards from a place inside until the surface."""
+    def onto(self, inner, direction, first=False):
+        """Walks outwards from a place inside until the last surface on the way, or until the `first` one."""
         p, d = np.array(inner, float), np.array(direction, float)
         d /= np.linalg.norm(d)
         last = p
@@ -82,11 +82,17 @@ class Clay:
             q = p + d * self.step * 0.5 * i
             if self.at(q[None])[0] < 0:
                 last = q
+            elif first and i:
+                break
         return last
 
-    def surface(self):
-        """Surface nets: a point in each cell that the surface crosses, a square for each crossed edge."""
+    def surface(self, closed=False):
+        """Surface nets: a point in each cell that the surface crosses, a square for each crossed edge. `closed` = with a skin also where
+        the box cuts the form, which an even new skin (`soft` in finish) needs: on an open form it comes out hollow."""
         f, n = self.f, self.n
+        if closed:
+            f = np.full_like(f, self.step)
+            f[1:-1, 1:-1, 1:-1] = self.f[1:-1, 1:-1, 1:-1]
         inside = f < 0
         cells = np.zeros([k - 1 for k in n], np.int8)
         for c in np.ndindex(2, 2, 2):
@@ -124,7 +130,48 @@ class Clay:
         return points, np.concatenate(faces)
 
 
-def finish(part, clay, budget, colour, extra=None, seed=0, around=None, care=None, warp=None, sure=False):
+def by_shares(o, points, shares, rest):
+    """Thins one part after the other inside the same mesh: only edges whose ends are both chosen go, so no seam opens."""
+    taken, jobs = [], []
+    for chosen, count in [*shares, (lambda p, less=0: np.ones(len(p), bool), rest)]:
+        jobs.append((chosen, list(taken), count))
+        taken.append(chosen)
+    for chosen, before, count in jobs:
+        for _ in range(5):                                                    # one pass stops early, two or three reach the number
+            me = o.data
+            co = np.array([v.co for v in me.vertices])
+            mine = chosen(co)
+            for b in before:
+                mine &= ~b(co, 0.016)                                         # with the border of the part before, which is still fine
+            me.calc_loop_triangles()
+            tris = np.array([t.vertices for t in me.loop_triangles])
+            own = int(mine[tris].all(1).sum())
+            if own <= count * 1.03:
+                break
+            g = o.vertex_groups.new(name='share')
+            g.add([int(i) for i in np.flatnonzero(mine)], 1.0, 'REPLACE')
+            m = o.modifiers.new('share', 'DECIMATE')
+            m.vertex_group, m.vertex_group_factor = 'share', 1.0
+            m.ratio = (len(tris) - own + count) / len(tris)
+            o.data = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+            o.modifiers.clear()
+            o.vertex_groups.clear()                                           # after the swap: the new mesh brings the old choice with it
+            if me.name != 'fine':
+                bpy.data.meshes.remove(me)
+    total = rest + sum(n for _, n in shares)
+    for _ in range(6):                                                        # what is left of the borders
+        o.data.calc_loop_triangles()
+        now = len(o.data.loop_triangles)
+        if now <= total * 1.02:
+            break
+        m = o.modifiers.new('all', 'DECIMATE')
+        m.ratio = total / now
+        me, o.data = o.data, bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+        o.modifiers.clear()
+        bpy.data.meshes.remove(me)
+
+
+def finish(part, clay, budget, colour, extra=None, seed=0, around=None, care=None, warp=None, sure=False, shares=None, soft=None, keep=None, lift=0.012, crisp=False):
     """Thins the surface to `budget` triangles; points take normal and shade from the fine one. `colour(p, n, open)` in the frame of the eye."""
     points, faces = clay.surface() if extra is None else extra
     used, faces = np.unique(faces, return_inverse=True)
@@ -132,6 +179,12 @@ def finish(part, clay, budget, colour, extra=None, seed=0, around=None, care=Non
     G = lambda p: (-p[0], p[1], -p[2])
     # `care(points)` = 0..1, where the form keeps more of its triangles
     # `warp(points, back=False)` = the form for the thinning, some of it magnified, and the way back
+    # `shares` = [(chosen(points, less=0) -> yes or no for each, `less` = that much smaller; triangles)]: every part of the form has its own number, `budget` is for the rest
+    # `soft` = metres: the closed form gets a new even skin of this size first, for the far level; without it the thinning gets stuck where
+    #          the fine skin touches itself or was cut
+    # `lift` = how far over the skin the light is looked for: small, and narrow grooves get dark too
+    # `crisp` = cut stone: every sheet of the form keeps its own direction, nothing is rounded over an edge
+    # `keep(points)` = which points stay after the thinning: cut here, not before, for the same reason
     # `sure` = the faces are already seen from outside
     # `around` = surface that takes light away besides its own: a list of (points, faces)
     fine = bpy.data.meshes.new('fine')
@@ -150,14 +203,22 @@ def finish(part, clay, budget, colour, extra=None, seed=0, around=None, care=Non
         fine.update()
     o = bpy.data.objects.new('fine', fine)
     bpy.context.collection.objects.link(o)
+    if soft:
+        m = o.modifiers.new('soft', 'REMESH')
+        m.mode, m.voxel_size = 'VOXEL', soft
+        o.data = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+        o.modifiers.clear()
+    if shares:
+        by_shares(o, points, shares, budget)
+        care, budget = None, 10 ** 9
     m = o.modifiers.new('thin', 'DECIMATE')
     if care is not None:
         group = o.vertex_groups.new(name='care')
         for i, w in enumerate(care(points)):
             group.add([i], float(w), 'REPLACE')
         m.vertex_group, m.vertex_group_factor, m.invert_vertex_group = 'care', 1.0, True
-    fine.calc_loop_triangles()
-    m.ratio = min(1, budget / len(fine.loop_triangles))
+    o.data.calc_loop_triangles()
+    m.ratio = min(1, budget / len(o.data.loop_triangles))
     thin = o.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
     if warp:
         co = np.array([v.co for v in thin.vertices])
@@ -168,14 +229,15 @@ def finish(part, clay, budget, colour, extra=None, seed=0, around=None, care=Non
     rays = rng.normal(size=(56, 3))
     rays /= np.linalg.norm(rays, axis=1)[:, None]
     base = len(part.points)
+    stays = keep(np.array([v.co for v in thin.vertices])) if keep else np.ones(len(thin.vertices), bool)
     for v in thin.vertices:
         hit, _, face, _ = tree.find_nearest(v.co)
         ring = faces[face]
         n = Vector(normals[ring[np.argmin(np.linalg.norm(points[ring] - np.array(hit), axis=1))]])
-        if n.dot(v.normal) < 0.3:
+        if crisp or n.dot(v.normal) < 0.3:
             n = v.normal.copy()                                               # the nearest place lies across a crease
         n = (n + v.normal * 0.35).normalized()
-        start, free, sky = hit + n * 0.012, 0, 0
+        start, free, sky = hit + n * lift, 0, 0
         for d in rays:
             d = Vector(d)
             if d.dot(n) < 0.05:
@@ -186,8 +248,7 @@ def finish(part, clay, budget, colour, extra=None, seed=0, around=None, care=Non
                 free += w
         c = colour(tuple(v.co), tuple(n), free / max(1e-6, sky))
         part.points.append((*G(v.co), *G(n), *[min(1, max(0, q)) for q in c[:3]], c[4] if len(c) > 4 else 0, c[3], 0))
-    for t in thin.loop_triangles:
-        part.tris.append([base + i for i in t.vertices])
+    part.tris.extend([base + i for i in t.vertices] for t in thin.loop_triangles if stays[list(t.vertices)].any())
     o.to_mesh_clear()
     bpy.data.objects.remove(o)
     bpy.data.meshes.remove(fine)

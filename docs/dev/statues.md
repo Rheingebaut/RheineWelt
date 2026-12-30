@@ -65,3 +65,17 @@ instanced layer by `src/world/statues.ts`. The simple ones go by a box in `finis
   without them. An evener slope hardly helped; the cure belongs in `src/world/ground-contact.ts`.
 - **The far form** comes from a coarser clay, not from thinning the fine one: curls with holes between them cannot be thinned far enough.
 - A new work needs a script, an entry in `statues.json`, a box in `finish.json` if the landmark holds a simple one, and a line in `CREDITS.md`. Only works that a free photograph shows.
+
+## Figures of people: the garden of Schloss Benrath
+
+Switch `gardenFigures`, script `tools/assets/props/figures.py` (`blender -b -noaudio --python tools/assets/props/figures.py -- plinth pan`), all on one shared plinth model.
+
+- **Solve all cameras at once.** Mark the same places (knees, heels, corners of the plinth) in four or five photographs, take the focal lengths from the pictures' own data and let least squares find
+  cameras and places together; the square plinth gives the scale. For Pan the places agree within 3 to 7 pixels. Then check the size against the photographer's eye: at a wrong scale it comes out at 2.1 m.
+- **Build the pose from those places**, not from a standing body bent into it.
+- **Compare in every camera**, outline over photograph. A pose that is right from the front may be 10 cm off from the side.
+- **Give each part its own number of triangles** (`shares` of `finish`), and small places inside it one of their own (mouth, an animal's eyes). Weights and magnifying shift too little on a whole body.
+- **A new even skin before the thinning** (`soft`): where the fine skin touches itself, edges have three or more faces and the thinning cannot remove them (247 on Pan, none afterwards). The form
+  must be closed for it (`surface(True)`), else it comes out as a hollow shell. Cut off what is not needed only afterwards (`keep`).
+- **When a detail is missing, look at the clay before blaming the thinning.** The goat's eyes lay behind its ears, and its curls stood so close that they were one ridge.
+- **Strands need a groove**: some 2 cm apart, hardly blended, and no thinner than two steps of the clay.
