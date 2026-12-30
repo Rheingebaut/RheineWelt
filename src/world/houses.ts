@@ -6,6 +6,7 @@
 import { isOn } from '../core/switches';
 import { covered, NONE } from './boulevard/covers';
 import { behindFront, covered as behindStreetFront } from './street-fronts/plan';
+import { covered as behindShop } from './shop-rows/plan';
 import { LAMP_NOW, dark } from './night/dark';
 import { EVENING, FAR_GLOW, HOME_ROOM, WHERE, WHO, setEvening } from './night/evening';
 import * as THREE from 'three';
@@ -272,8 +273,14 @@ function kitDepthMaterial(): THREE.Material {
   return m;
 }
 
-/** Takes out the fittings behind a front of `streetFronts`. */
-function hideBehindStreetFronts(chunks: readonly Chunk[]): void {
+/** Is it behind a front of `streetFronts` or a shop of `shopRows`? */
+const behindOurs = (): ((x: number, z: number, y: number) => boolean) => {
+  const [fronts, shops] = [isOn('streetFronts'), isOn('shopRows')];
+  return (x, z, y) => (fronts && behindStreetFront(x, z, y)) || (shops && behindShop(x, z, y));
+};
+/** Takes out the fittings behind those. */
+function hideBehindOurs(chunks: readonly Chunk[]): void {
+  const behind = behindOurs();
   const m = new THREE.Matrix4();
   const zero = new THREE.Matrix4().makeScale(0, 0, 0);
   for (const c of chunks) for (const o of c.near.children as THREE.InstancedMesh[]) {
@@ -282,7 +289,7 @@ function hideBehindStreetFronts(chunks: readonly Chunk[]): void {
       o.getMatrixAt(i, m);
       const [x, y, z] = [m.elements[12]!, m.elements[13]!, m.elements[14]!];
       // a zeroed one has no place left
-      if ((x || z) && behindStreetFront(x, z, y)) o.setMatrixAt(i, zero.setPosition(x, y, z));
+      if ((x || z) && behind(x, z, y)) o.setMatrixAt(i, zero.setPosition(x, y, z));
     }
     o.instanceMatrix.needsUpdate = true;
   }
@@ -425,7 +432,7 @@ export class Houses {
     if (data && layered?.size) await dressFronts(data, [...map.values()], this.kitMat, breathe);
     signal?.throwIfAborted();
     // the passes above add windows, balconies and ledges of their own, also to walls that are not drawn
-    if (isOn('streetFronts')) hideBehindStreetFronts([...map.values()]);
+    if (isOn('streetFronts') || isOn('shopRows')) hideBehindOurs([...map.values()]);
   }
 
   /** Lets go of a tile's books; whoever set `into` frees its meshes. */
@@ -442,7 +449,7 @@ export class Houses {
     const size = new Float32Array(count * 4), t1 = new Float32Array(count * 4), t2 = new Float32Array(count * 4);
     const mesh = new THREE.InstancedMesh(g, part === 'stain' ? this.dirtMat : this.kitMat, count);
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), c = new THREE.Color();
-    const [skinned, streetSkinned] = [isOn('boulevard'), isOn('streetFronts')];
+    const [skinned, behind] = [isOn('boulevard'), behindOurs()];
     const tilted = part === 'roofwin' || part === 'solar';
     for (let i = 0; i < count; i++) {
       const o = (start + i) * bytes;
@@ -450,7 +457,7 @@ export class Houses {
       const param = v.getUint8(o + 22) / 255;
       e.set(tilted ? (-param * Math.PI) / 2 : 0, v.getInt16(o + 12, true) / 10000, 0);
       // fittings under a front of the boulevard are not drawn
-      mesh.setMatrixAt(i, m.compose(p, q.setFromEuler(e), (skinned && covered(p.x, p.y, p.z)) || (streetSkinned && behindStreetFront(p.x, p.z, p.y)) ? NONE : one));
+      mesh.setMatrixAt(i, m.compose(p, q.setFromEuler(e), (skinned && covered(p.x, p.y, p.z)) || behind(p.x, p.z, p.y) ? NONE : one));
       size.set([v.getUint16(o + 16, true) / 1000, v.getUint16(o + 18, true) / 1000, v.getUint16(o + 20, true) / 1000, tilted ? 0 : param], i * 4);
       for (const [arr, at, extra] of [[t1, 24, v.getUint8(o + 15) / 255], [t2, 28, v.getUint8(o + 23)]] as const) {
         c.setRGB(v.getUint8(o + at) / 255, v.getUint8(o + at + 1) / 255, v.getUint8(o + at + 2) / 255, THREE.SRGBColorSpace);

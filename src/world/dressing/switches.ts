@@ -29,6 +29,8 @@ export interface DressingParts {
   stops?: boolean;
   /** Houses with a front designed by hand have no front garden (switch `streetFronts`). */
   streetFronts?: boolean;
+  /** Nor have houses with a row of shops (switch `shopRows`). */
+  shopRows?: boolean;
   /** Gardens of the houses (switch `gaerten`). */
   gardens?: boolean;
   /** Openings in the paving round street trees, with hoops (switch `treePits`). */
@@ -51,4 +53,4 @@ export const DRESSING = {
 };
 
 /** What is asked for at the start of the game. */
-export const dressingParts = (): DressingParts => ({ plots: DRESSING.plots, borders: !isOn('barriers'), wear: DRESSING.wear, tracks: isOn('trackBed'), parked: isOn('parkedCars'), graves: isOn('graves'), weeds: isOn('unkraut'), fineWeeds: isOn('realPavements'), onePaving: isOn('realPavements') && isOn('cleanGround'), graffiti: isOn('graffiti'), posters: isOn('posters'), stops: isOn('stopSigns'), gardens: isOn('gaerten'), streetFronts: isOn('streetFronts'), groups: isOn('gardenGroups'), pits: isOn('treePits'), carports: isOn('carports'), sharePosts: isOn('mouldedSigns'), shelters: isOn('mouldedShelters') });
+export const dressingParts = (): DressingParts => ({ plots: DRESSING.plots, borders: !isOn('barriers'), wear: DRESSING.wear, tracks: isOn('trackBed'), parked: isOn('parkedCars'), graves: isOn('graves'), weeds: isOn('unkraut'), fineWeeds: isOn('realPavements'), onePaving: isOn('realPavements') && isOn('cleanGround'), graffiti: isOn('graffiti'), posters: isOn('posters'), stops: isOn('stopSigns'), gardens: isOn('gaerten'), streetFronts: isOn('streetFronts'), shopRows: isOn('shopRows'), groups: isOn('gardenGroups'), pits: isOn('treePits'), carports: isOn('carports'), sharePosts: isOn('mouldedSigns'), shelters: isOn('mouldedShelters') });

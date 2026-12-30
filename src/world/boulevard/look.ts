@@ -333,14 +333,16 @@ export interface Looks {
   glass: THREE.MeshStandardMaterial;
   /** Jets, sheets and foam of the fountain (fountain.ts, `buildWater`). */
   water: THREE.MeshStandardMaterial;
+  /** As `still`, with another picture of letters; the same shader program. */
+  lettered: (picture: THREE.Texture) => THREE.MeshStandardMaterial;
 }
 let made: Looks | null = null;
 
 /** `night`: 0 = day … 1 = night, the world's own value. Call it when every word is known. */
 export function looks(night: { value: number }): Looks {
   if (made) return made;
-  const own = { uNight: night, uClock: clock, uPictures: { value: pictures() }, uLetters: { value: letters() } };
-  const make = (moves: boolean): THREE.MeshStandardMaterial => {
+  const all = { uNight: night, uClock: clock, uPictures: { value: pictures() }, uLetters: { value: letters() as THREE.Texture } };
+  const make = (moves: boolean, own = all): THREE.MeshStandardMaterial => {
     const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide });
     m.name = moves ? 'boulevard moving' : 'boulevard';
     m.onBeforeCompile = (s) => {
@@ -403,5 +405,5 @@ diffuseColor.a = a * vThick;`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1., .86, .62) * .5 * uNight;');
   };
   water.customProgramCacheKey = () => 'boulevard water';
-  return (made = { still: make(false), moving: make(true), glass, water });
+  return (made = { still: make(false), moving: make(true), glass, water, lettered: (picture) => make(false, { ...all, uLetters: { value: picture } }) });
 }

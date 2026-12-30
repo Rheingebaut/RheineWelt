@@ -71,6 +71,7 @@ export interface GardenInput {
   /** A home with a garage has the paving of its drive everywhere. */
   onePaving?: boolean;
   streetFronts?: boolean;
+  shopRows?: boolean;
   /** Drives: part of the ground already, nothing is painted over them. */
   slabs?: readonly Slab[];
 }

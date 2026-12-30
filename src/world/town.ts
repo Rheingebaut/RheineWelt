@@ -1,8 +1,9 @@
 // The pedestrian zone of a town centre: laid from house wall to house wall. The map draws its streets as ways five metres wide; the
 // photo from the air shows shade and awnings beside them, which became lawn before the shop windows. Here the whole room between
 // the fronts is found: seen from the way, up to the first wall or the next street with cars. The middle is laid in setts, what lies
-// before the shops in small stones. A market square with ground of its own is left as it is. Pure.
+// before the shops in small stones. The same goes for the pavement before a row of shops (shop-rows/) up to the street with cars. A market square with ground of its own is left as it is. Pure.
 import { RingIndex } from './lines';
+import { ROWS } from './shop-rows/plan';
 
 interface Way {
   line: readonly number[];
@@ -29,11 +30,19 @@ const LAID = /^(sett|paving_stones|cobblestone|unhewn_cobblestone)$/;
 const DRIVEN = /^(primary|secondary|tertiary|unclassified|residential|living_street)/;
 const key = (x: number, z: number): number => (Math.floor(x / CELL) + 40000) * 100003 + Math.floor(z / CELL) + 40000;
 
-/** Null where the tile has no such street. */
+/** Before a row of shops: farthest kerb, and how much is laid where no street is found. */
+const KERB = 12;
+const STEP = 4;
+
+/** Null where the tile has no such street and no such shops. */
 export function townOf(m: TownMap): Town | null {
   const ways = m.roads.filter((r) => r.class === 'pedestrian' && !r.tunnel && !r.bridge && LAID.test(r.surface ?? 'sett'));
-  if (!ways.length) return null;
   const houses = new RingIndex(m.buildings.map((b) => b.ring));
+  const shops = ROWS.filter(({ frame }) => {
+    const p = frame.at(frame.long / 2, -1);
+    return houses.has(p.x, p.z);
+  });
+  if (!ways.length && !shops.length) return null;
   const stalls = (m.pois ?? []).filter((p) => p.type === 'marketplace');
   const squares = stalls.length ? m.areas.filter((a) => a.kind === 'square' && a.rings[0]).map((a) => new RingIndex([a.rings[0]!])) : [];
   const market = squares.filter((s) => stalls.some((p) => s.has(p.x, p.z)));
@@ -60,5 +69,19 @@ export function townOf(m: TownMap): Town | null {
       }
     }
   });
+  for (const { frame } of shops) for (let t = 0; t <= frame.long; t += 0.4) {
+    let kerb = STEP;
+    for (let d = 0.2; d < KERB; d += 0.3) {
+      const p = frame.at(t, d);
+      if (cars.has(key(p.x, p.z))) {
+        kerb = d;
+        break;
+      }
+    }
+    for (let d = 0.1; d < kerb; d += 0.3) {
+      const p = frame.at(t, d);
+      if (!houses.has(p.x, p.z)) town.add(key(p.x, p.z));
+    }
+  }
   return (x, z) => town.has(key(x, z)) && !market.some((s) => s.has(x, z));
 }

@@ -95,6 +95,8 @@ import { Campers, clearPitches } from './world/campers';
 import { keepFree as pitchGround } from './world/campers/rules';
 import { Boulevard, keepFree as boulevardGround } from './world/boulevard';
 import { StreetFronts } from './world/street-fronts';
+import { ShopRows } from './world/shop-rows';
+import { keepFree as shopGround } from './world/shop-rows/plan';
 import { keepFree as streetFrontGround, skybridgeCarves } from './world/street-fronts/plan';
 import { Openings } from './world/openings';
 import { bedUnder } from './world/riverside/low-water';
@@ -261,6 +263,7 @@ async function boot(): Promise<void> {
     return { month: date?.month ?? 12, hour: date ? date.hour + date.minute / 60 : lampOn(0.5) ? 18 : 14, rain: ['rain', 'storm'].includes(weather.getWeather().state) };
   }) : null;
   const streetFronts = isOn('streetFronts') ? new StreetFronts(scene, world, player.physics) : null;
+  const shopRows = isOn('shopRows') ? new ShopRows(scene, world, player.physics) : null;
   const stations = isOn('stations') ? new Stations(scene, world, player.physics) : null;
   const underground = isOn('underground') ? new Underground(scene, world, player.physics, 4, models.figures) : null;
   const mainStation = isOn('mainStation') && stations && underground ? new MainStation(scene, world, player.physics, 4, models.figures) : null;
@@ -493,6 +496,7 @@ async function boot(): Promise<void> {
     campers?.update(dt, camera, look.quality === 'low' ? 0.6 : 1);
     boulevard?.update(dt, camera);
     streetFronts?.update(camera.position);
+    shopRows?.update(camera.position);
     stations?.update(camera.position);
     underground?.update(camera.position, () => traffic?.tunnelRed() ?? null, dt);
     if (underground && !underground.trains && traffic) underground.trains = traffic.departures;
@@ -651,6 +655,7 @@ async function boot(): Promise<void> {
       perf.watch('campers', campers, 'update');
       perf.watch('boulevard', boulevard, 'update');
       perf.watch('street fronts', streetFronts, 'update');
+      perf.watch('shop rows', shopRows, 'update');
       perf.watch('pubs', pubs, 'update', 'draw');
       perf.watch('history boards', history, 'update');
       perf.watch('stations', stations, 'update');
@@ -807,6 +812,8 @@ async function boot(): Promise<void> {
     boulevard,
     /** House fronts designed one by one (switch `streetFronts`): `state()`; or null. */
     streetFronts,
+    /** Shops by rule along a street (switch `shopRows`): `state()`; or null. */
+    shopRows,
     /** Breweries and pub lanes (switch `pubs`), or null. */
     pubs,
     /** History boards (switch `historyBoards`), or null. */
@@ -1016,6 +1023,7 @@ async function boot(): Promise<void> {
   if (campers) world.keepFree.push(...pitchGround());
   if (boulevard) world.keepFree.push(...boulevardGround());
   if (streetFronts) world.keepFree.push(...streetFrontGround());
+  if (shopRows) world.keepFree.push(...shopGround());
   if (stations) {
     world.keepFree.push(...stationGround());
     world.openings = openings();
