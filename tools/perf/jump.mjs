@@ -112,6 +112,8 @@ const from = await page.evaluate(({ x, z, deg }) => {
     for (const id of was) if (!now.has(id)) e.dropped.push([Math.round(t * 10) / 10, id]);
     was = now;
     const mark = (what, on) => on && (e.under[what] ??= Math.round(t * 10) / 10);
+    e.pictures = (e.pictures ?? 0) + 1;
+    mark('far view', s.overview?.tiles.has(home.id) || home.state === 'in');
     mark('ground begun', home.laying);
     mark('ground laid', home.floor || home.state === 'in');
     mark('begun', s.coming === home || home.state === 'in');
@@ -147,7 +149,7 @@ const shown = new Set([...seen.before, ...seen.came.map((c) => c[1]), ...end.loa
 const share = (list, n) => { const sum = (l) => Math.round(l.reduce((s, e) => s + n(e), 0) * 10) / 10; return { all: sum(list), neverShown: sum(list.filter((e) => !shown.has(e.id))), oldPlace: sum(list.filter((e) => old(e.id))) }; };
 const came = files.filter((f) => f.end >= t0);
 const out = {
-  name, slow, car: !!o.car, tile: seen.tile, under: seen.under, steps: steps?.map((x) => x.join(' ')).join(', '),
+  name, slow, car: !!o.car, tile: seen.tile, under: seen.under, pictures: seen.pictures, steps: steps?.map((x) => x.join(' ')).join(', '),
   oldPlace: { loadedBefore: seen.before, buildingAtJump: seen.building, cameAfter: seen.came.filter(([, id]) => old(id)), dropped: seen.dropped.filter(([, id]) => old(id)), lastBuilt: seen.rows.findLast((r) => (r.build && old(r.build)) || (r.lay && old(r.lay)))?.t ?? null, stillLoaded: end.loaded.filter(old) },
   newPlace: seen.came.filter(([, id]) => !old(id)),
   megabytes: share(came, (f) => (f.bytes ?? 0) / 1e6), workerSeconds: share(jobs, (j) => Math.min(j.ms, j.end - from) / 1000),

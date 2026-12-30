@@ -378,6 +378,8 @@ export class TileStream {
   private was: { x: number; z: number } | null = null;
   /** He has jumped, and the tile under him does not stand yet: until then there is nothing but that tile. */
   private arriving = false;
+  /** All that the tile being built still waits for is the plan of its street kit: the main thread is free for others. */
+  private forKit = false;
   /** Tiles of the place he jumped away from: out of the picture already, taken apart when the new place stands. */
   private remains: Tile[] = [];
   private begun = 0;
@@ -995,7 +997,7 @@ export class TileStream {
     const load = [...new Set([...first, ...toLoad(this.tiles, looking, loaded, this.reach, this.size, this.takes)])].filter((t) => t.retryAt <= now);
     // after a jump the tile he stands on comes first, and alone
     const home = this.at(all[0]!.x, all[0]!.z);
-    this.arriving &&= flight === 'ground' && !!home && (home === this.coming || home.state === 'going' || load.includes(home));
+    this.arriving &&= flight === 'ground' && !!home && ((home === this.coming && !this.forKit) || home.state === 'going' || load.includes(home));
     const { arriving } = this;
     if (arriving && load.includes(home!)) load.unshift(...load.splice(load.indexOf(home!), 1));
     tidyLater(arriving && home!.state !== 'going');
@@ -1674,7 +1676,9 @@ export class TileStream {
       host.stats.buildingTriangles += b.triangles;
     }
     await breathe();
-    if ((await planned) && houses) await this.cutCarports(t, houses, signal);
+    this.forKit = true;
+    const kit = await Promise.resolve(planned).finally(() => (this.forKit = false));
+    if (kit && houses) await this.cutCarports(t, houses, signal);
     step('houses');
     void this.uploads?.send([root]);
     const yards = this.yardsOf(light ? null : t);
