@@ -1446,7 +1446,7 @@ export class TileStream {
 
   /** What the picture worker is asked about the ground of a tile. */
   private planOf(t: Entry): Omit<PlanRequest, 'url'> {
-    const on = { tidy: this.tidy, drives: isOn('garageDrives'), even: isOn('realPavements'), ownPaths: isOn('houseModels') ? HOUSES.map((h) => h.instead) : [], crossings: isOn('pavedCrossings'), known: isOn('knownPaving') };
+    const on = { tidy: this.tidy, drives: isOn('garageDrives'), even: isOn('realPavements'), ownPaths: isOn('houseModels') ? HOUSES.map((h) => h.instead) : [], crossings: isOn('pavedCrossings'), known: isOn('knownPaving'), land: isOn('streetLand') };
     const { url: _, ...q } = planRequest(new URL(this.base, location.href).href, this.manifest, t, on);
     const asked = { ...q, ...paintOf(t.id) };
     return isOn('canalStreet') && CANAL.tiles.includes(t.id) ? { ...asked, pave: { x0: t.x0, z0: t.z0 } } : asked;
@@ -1460,7 +1460,7 @@ export class TileStream {
     const { x0, z0 } = this.byId.get(id)!;
     const ownPath = isOn('houseModels') && HOUSES.some(({ at: [x, , z] }) => x! >= x0 && x! < x0 + this.size && z! >= z0 && z! < z0 + this.size);
     // nor do they know the ground that the region lays itself, or pavements laid by `pavedCrossings` and `knownPaving`
-    const fits = file && !ownPath && !paintOf(id).paint && !isOn('pavedCrossings') && !isOn('knownPaving') && baked.version === BAKED_VERSION && this.tidy === BAKED_SWITCHES.tidy && isOn('garageDrives') === BAKED_SWITCHES.drives;
+    const fits = file && !ownPath && !paintOf(id).paint && !isOn('pavedCrossings') && !isOn('knownPaving') && baked.version === BAKED_VERSION && this.tidy === BAKED_SWITCHES.tidy && isOn('garageDrives') === BAKED_SWITCHES.drives && isOn('streetLand') === BAKED_SWITCHES.land;
     return fits ? { baked: new URL(`${this.base}/${baked.path}/${file}`, location.href).href } : {};
   }
 
