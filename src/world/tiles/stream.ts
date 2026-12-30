@@ -73,6 +73,7 @@ import { Graffiti } from '../motorway/graffiti';
 import { Weeds } from '../motorway/weeds';
 import { LEFT_BEHIND, resting, until } from '../give-up';
 import type { Cancel } from '../files';
+import { inSquare } from '../shop-rows/plan';
 import { Uploads } from '../uploads';
 import { atOnce, breathe, breathe as pause, hurry, nextPicture, picture, setStreaming, SOON, sliceBefore, tidy, tidyMore, type Steps } from './pace';
 import { inStrips, writeStrips } from './strips';
@@ -1311,7 +1312,10 @@ export class TileStream {
   private bakedOf(id: string): Pick<PictureRequest, 'baked'> {
     const { baked } = this.manifest;
     const file = baked?.tiles[id];
-    const fits = file && baked.version === BAKED_VERSION && this.tidy === BAKED_SWITCHES.tidy && isOn('garageDrives') === BAKED_SWITCHES.drives;
+    // a plan made before there were shops here has lawn before their windows (town.ts): it is worked out anew
+    const t = this.byId.get(id);
+    const shops = !!t && inSquare(t.x0, t.z0, this.size);
+    const fits = file && !shops && baked.version === BAKED_VERSION && this.tidy === BAKED_SWITCHES.tidy && isOn('garageDrives') === BAKED_SWITCHES.drives;
     return fits ? { baked: new URL(`${this.base}/${baked.path}/${file}`, location.href).href } : {};
   }
 

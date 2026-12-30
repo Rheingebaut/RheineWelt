@@ -166,6 +166,29 @@ function display(f: Form, look: LookName, x0: number, x1: number, y: number, top
   }
 }
 
+/** A small restaurant behind the pane: strips with dishes and prices on the wall, a counter with who sits at it, lamps over it. */
+function eatery(f: Form, x0: number, x1: number, sill: number, head: number, seed: number, frame: string): void {
+  const strip = paint('plain', '#efe6cf');
+  const n = Math.floor((x1 - x0 - 0.2) / 0.26);
+  for (let i = 0; i < n; i++) {
+    if (rnd(seed, i, 30) > 0.8) continue;
+    const x = x0 + 0.23 + i * 0.26;
+    const y = head - 0.78 - 0.06 * rnd(seed, i, 31);
+    flat(f, x - 0.055, x + 0.055, y, y + 0.46, 0.045, strip, 0.4);
+    // writing, as strokes one below the other
+    for (let k = 0; k < 5; k++) flat(f, x - 0.028, x + 0.028, y + 0.06 + k * 0.078, y + 0.1 + k * 0.078, 0.05, paint('plain', k ? '#2a2320' : '#b3231d'));
+  }
+  const top = Math.max(sill + 0.28, 1.05);
+  slab(f, x0, x1, 0.03, 0.12, sill, top, paint('wood', frame), 'blr'), slab(f, x0, x1, 0.03, 0.16, top, top + 0.04, paint('wood', '#b98a5c'), 'blr', 0.3);
+  // heads and shoulders of the guests, dark against the light
+  for (let x = x0 + 0.45, i = 0; x < x1 - 0.35; x += 0.62, i++) {
+    if (rnd(seed, i, 32) > 0.6) continue;
+    const coat = paint('drape', of(['#2b3140', '#4a3a34', '#3f4a40', '#54343a', '#20242a'], Math.floor(rnd(seed, i, 33) * 50)), 0.6);
+    f.ball(x, top + 0.14, 0.16, 0.2, coat, 0.06, [1, 1.1, 0.45], 8), f.ball(x, top + 0.45, 0.17, 0.105, paint('plain', of(['#1b1614', '#2a1d16', '#4a3222'], i)), 0.04, [0.9, 1.1, 0.8], 8);
+  }
+  for (let x = x0 + 0.5; x < x1 - 0.2; x += 1.05) f.rod([x, head, 0.25], [x, head - 0.72, 0.25], 0.006, paint('plain', '#1b1716'), 3), f.turned(x, 0.25, [[0.11, head - 0.86], [0.12, head - 0.8], [0.03, head - 0.72], [0, head - 0.72]], 9, paint('plain', '#f6e3b8'), 1.3);
+}
+
 const GOODS: Partial<Record<LookName, readonly string[]>> = {
   market: ['#c8463c', '#e8c84a', '#2f7d4f', '#f3f0e6', '#3a6791', '#e08a3a', '#f3f0e6', '#7b3a2a'],
   kiosk: ['#d9443a', '#2c5a86', '#f0d34a', '#f3f0e6', '#2f7d4f'],
@@ -191,6 +214,7 @@ function shelves(f: Form, x0: number, x1: number, y0: number, y1: number, seed: 
 function window_(o: Forms, u: Unit, st: Style, x0: number, x1: number, head: number, side: number): void {
   const { front: f, goods: g, glass } = o;
   if (x1 - x0 < 0.35) return;
+  const [e0, e1] = [x0 + 0.012, x1 - 0.012];
   const frame = paint('brushed', st.frame);
   slab(f, x0, x1, 0, S - 0.04, FOOT, st.sill, paint(st.base[0], st.base[1]), 'bu');
   // the room: back, ends, ceiling with its light
@@ -199,9 +223,10 @@ function window_(o: Forms, u: Unit, st: Style, x0: number, x1: number, head: num
   if (st.room[0] === 'scenes') for (let k = 0; k < n; k++) f.quad([x0 + ((x1 - x0) * k) / n, st.sill, 0.03], [x0 + ((x1 - x0) * (k + 1)) / n, st.sill, 0.03], [x0 + ((x1 - x0) * (k + 1)) / n, head, 0.03], [x0 + ((x1 - x0) * k) / n, head, 0.03], back, st.shine, quarter(3));
   else f.quad([x0, st.sill, 0.03], [x1, st.sill, 0.03], [x1, head, 0.03], [x0, head, 0.03], back, [st.shine * 0.7, st.shine * 0.7, st.shine * 1.15, st.shine * 1.15]);
   const wall = paint('stucco', '#e9dfcc');
-  f.quad([x0, st.sill, 0.03], [x0, st.sill, S - 0.08], [x0, head, S - 0.08], [x0, head, 0.03], wall, st.shine * 0.6);
-  f.quad([x1, st.sill, S - 0.08], [x1, st.sill, 0.03], [x1, head, 0.03], [x1, head, S - 0.08], wall, st.shine * 0.6);
-  f.quad([x0, head, S - 0.08], [x0, head, 0.03], [x1, head, 0.03], [x1, head, S - 0.08], wall, 1.1);
+  f.quad([e0, st.sill, 0.03], [e0, st.sill, S - 0.08], [e0, head, S - 0.08], [e0, head, 0.03], wall, st.shine * 0.6);
+  f.quad([e1, st.sill, S - 0.08], [e1, st.sill, 0.03], [e1, head, 0.03], [e1, head, S - 0.08], wall, st.shine * 0.6);
+  f.quad([x0, head - 0.012, S - 0.08], [x0, head - 0.012, 0.03], [x1, head - 0.012, 0.03], [x1, head - 0.012, S - 0.08], wall, 1.1);
+  if (u.look === 'ramen' || u.look === 'izakaya' || u.look === 'sushi' || u.look === 'bar') eatery(g, e0, e1, st.sill, head, u.seed + side, st.frame);
   if (st.shelf) shelves(g, x0 + 0.06, x1 - 0.06, st.sill + 0.42, head - 0.1, u.seed + side, st.shelf, u.look);
   // frame and bars
   const z = S - 0.08;
@@ -224,13 +249,14 @@ function window_(o: Forms, u: Unit, st: Style, x0: number, x1: number, head: num
 }
 
 /** A glazed door, `half` wide to each side of `x`. */
-function door(f: Form, glass: Form | null, x: number, half: number, high: number, frame: string, shine: number, wood = false): void {
+function door(f: Form, glass: Form | null, x: number, half: number, high: number, frame: string, shine: number, wood = false, plain = false): void {
   const p = paint(wood ? 'wood' : 'brushed', frame);
   const z = S - 0.3;
-  f.quad([x - half, 0, 0.03], [x + half, 0, 0.03], [x + half, high, 0.03], [x - half, high, 0.03], paint('stucco', '#b7a994'), [shine * 0.35, shine * 0.35, shine, shine]);
-  for (const e of [-1, 1]) f.quad([x + e * half, 0, e > 0 ? S : 0.03], [x + e * half, 0, e > 0 ? 0.03 : S], [x + e * half, high, e > 0 ? 0.03 : S], [x + e * half, high, e > 0 ? S : 0.03], paint('stucco', '#b9b0a0'), shine * 0.5);
+  f.quad([x - half, 0, 0.03], [x + half, 0, 0.03], [x + half, high, 0.03], [x - half, high, 0.03], paint(plain ? 'panes' : 'stucco', plain ? '#6f7a80' : '#8d7c66'), plain ? POLISHED : [shine * 0.25, shine * 0.25, shine, shine], plain ? quarter(1) : undefined);
+  const side = half - 0.012;
+  for (const e of [-1, 1]) f.quad([x + e * side, 0, e > 0 ? S : 0.03], [x + e * side, 0, e > 0 ? 0.03 : S], [x + e * side, high, e > 0 ? 0.03 : S], [x + e * side, high, e > 0 ? S : 0.03], paint('stucco', '#b9b0a0'), shine * 0.5);
   f.quad([x - half, 0.015, S], [x + half, 0.015, S], [x + half, 0.015, 0.03], [x - half, 0.015, 0.03], paint('granite', '#77736d'), 0.05);
-  f.quad([x - half, high, 0.03], [x + half, high, 0.03], [x + half, high, S], [x - half, high, S], paint('stucco', '#e6dfd0'), shine);
+  f.quad([x - half, high - 0.012, 0.03], [x + half, high - 0.012, 0.03], [x + half, high - 0.012, S], [x - half, high - 0.012, S], paint('stucco', '#e6dfd0'), shine);
   const bars = half > 0.65 ? [-half + 0.04, 0, half - 0.04] : [-half + 0.04, half - 0.04];
   for (const e of bars) slab(f, x + e - 0.04, x + e + 0.04, z, z + 0.06, 0, high, p, 'but');
   slab(f, x - half, x + half, z, z + 0.06, 0, 0.16, p), slab(f, x - half, x + half, z, z + 0.06, high - 0.1, high, p);
@@ -265,7 +291,7 @@ function shop(o: Forms, u: Unit, row: Row, x0: number, x1: number): void {
     const jp = Math.min(h * 0.74, (w * 0.32) / Math.max(1, n));
     const room = w - 0.4 - (n ? n * jp + 0.3 : 0);
     if (n) across(f, sign!, mid - w / 2 + 0.2 + (n * jp) / 2, y0 + h / 2, z + 0.135, jp, ink, shine);
-    line(f, u.name!, mid + (n ? (n * jp + 0.3) / 2 : 0), y0 + h / 2, z + 0.135, h * 0.72, room, ink, shine);
+    line(f, u.name!, mid + (n ? (n * jp + 0.3) / 2 : 0), y0 + h / 2, z + 0.135, h * 1.12, room, ink, shine);
   };
   if (roofed) panel(ROOF - 0.16, row.high - 0.02, row.high + 0.72, Math.min(wide - 0.3, 6.4));
   else panel(S, head + 0.08, top - 0.08, wide - 0.12);
@@ -350,7 +376,9 @@ function between(o: Forms, u: Unit, row: Row, x0: number, x1: number): void {
     const half = Math.min(0.62, (x1 - x0) / 2 - 0.15);
     slab(f, x0, mid - half, 0, S, FOOT, top, stone, 'bu'), slab(f, mid + half, x1, 0, S, FOOT, top, stone, 'bu');
     slab(f, mid - half, mid + half, 0, S, 2.5, top, stone);
-    door(f, o.glass, mid, half, 2.5, of(['#6d7175', '#3b2f28', '#c9ccce'], u.seed), 0.22);
+    door(f, o.glass, mid, half, 2.5, of(['#6d7175', '#3b2f28', '#c9ccce'], u.seed), 0.22, false, true);
+    // a lower panel and a bar at half height: the usual door of such a house
+    slab(f, mid - half, mid + half, S - 0.32, S - 0.235, 0.16, 0.8, paint('brushed', of(['#6d7175', '#3b2f28', '#c9ccce'], u.seed)));
     // bells and letter boxes
     if (x1 - mid - half > 0.45) slab(o.goods, mid + half + 0.12, mid + half + 0.36, S, S + 0.02, 1.2, 1.55, paint('brushed', '#c4c6c8'));
     return;

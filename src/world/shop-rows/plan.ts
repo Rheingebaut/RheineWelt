@@ -142,6 +142,9 @@ const HOUSES = new Set(ROWS.map((r) => r.house));
 /** A house with shops stands on the pavement: no garden before it. */
 export const isShopHouse = (id: string | undefined): boolean => id !== undefined && HOUSES.has(id);
 
+/** Is there a row in this square of the world? */
+export const inSquare = (x0: number, z0: number, size: number): boolean => ROWS.some(({ frame: f }) => [f.at(0), f.at(f.long / 2), f.at(f.long)].some((p) => p.x >= x0 && p.x < x0 + size && p.z >= z0 && p.z < z0 + size));
+
 /** Bins, bicycles and other chance furniture stay away from doors and windows. */
 export function keepFree(): { ax: number; az: number; bx: number; bz: number; r: number }[] {
   return ROWS.map(({ frame: f }) => {
