@@ -26,6 +26,18 @@ Pictures of places are taken in the game on a local preview branch (state of 28 
 | `img/a59.jpg` | new: the A59 before junction Düsseldorf-Süd with its advance sign (work in progress, local branch) |
 | `clips/clip-schloss.mp4`, `clips/clip-strasse.mp4` | 7 s each, 1280x720, no sound: palace across the pond, a street with traffic; meant as moving background behind the headline or a tile |
 
+## Pictures changed on 30 December
+
+Taken in the game's photo mode on 28 and 29 December, looked at in full size (3840 x 2160) before they went in.
+
+| File | Where |
+|---|---|
+| `img/schloss-weiher-abend.jpg`, `img/schloss-weiher-mittag.jpg` | same names, new pictures: stage, tile "Schloss Benrath", press |
+| `img/strasse-benrath.jpg` | tile "Jede Straße" (was `gleise-sommer.jpg`), press |
+| `img/bahn-benrath.jpg` | tile "Der Silberpfeil" (was `silberpfeil.jpg`), press |
+| `img/jan-wellem.jpg` | tile "Jan Wellem" (was `marktplatz-1.jpg`), press |
+| `img/altstadt-rhein.jpg` | tile "Schlossturm" (was empty), press |
+
 ## The map
 
 The map section shows the real map of the game: drag, zoom, symbols that say what they are. Bring it up to date with
@@ -48,6 +60,6 @@ The map has a street search (box at the top left): it knows every street name of
 
 ## Open
 
-- "Bekannt aus" has empty logo places on purpose: no names or logos until there are real ones. The line that the press pictures are free to use with the credit "RheineWelt" needs the owners' yes.
+- "Bekannt aus" is a list, one line per article: name of the paper as plain text, headline as the link, date. No logos, and a quote only from an article somebody has read. A new article is one more `<li>`. The line that the press pictures are free to use with the credit "RheineWelt" needs the owners' yes.
 - "Sponsoren" shows ideas as tiles without pictures or brands: how a real company could appear in the city. The line about the number of players and the line on how the money is used are drafts for the owners to confirm.
 - The trailer button has no film behind it yet.
