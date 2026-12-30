@@ -53,6 +53,7 @@ import { Far, near as touching, sheltersOf, surveyWorld } from '../far';
 import { HeightField, sampleTile } from '../heightgrid';
 import { FirmEdge, keepEdge, sinkAtEdges } from '../railed-edge';
 import { Houses, loadHouseMaterials } from '../houses';
+import { fitSolids } from '../landmark-finish';
 import { Landmark } from '../landmarks';
 import { Power } from '../power';
 import { Overview } from '../overview';
@@ -736,6 +737,7 @@ export class TileStream {
     }
     // bus shelters have a model of their own: their building goes, also as a solid
     const rings = this.goneIn(t);
+    if (f.walls) fitSolids(t.id, f.walls.vertices);
     if (f.walls && rings.length) f.walls.indices = cutOutlines(f.walls.vertices, f.walls.indices, rings);
     const grey = this.slabsIn(t);
     if (f.walls && grey.length) f.walls.indices = withoutSlabs(f.walls.vertices, f.walls.indices, grey);

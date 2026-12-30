@@ -500,6 +500,8 @@ const DEFAULTS = {
   parkPlayground: PLAYER,
   /** Schloss Benrath: level ground at the foot of the terrace, no baked path strips over the steps (src/world/mend/ground.ts). */
   palaceGround: PLAYER,
+  /** The castle tower at the Burgplatz built anew after photos: cut stone, lantern with arches, porch in its true place (content/landmarks/finish.json). */
+  castleTower: PLAYER,
   /** Finer bodies, wheels and glass for the cars of the vehicle pack (src/vehicles/bodies/). */
   ruhrsideCars: PLAYER,
   /** Car bodies drawn for this game in the place of files of the pack, first the player's estate (src/vehicles/own-bodies/). Off until the owner has seen them. */
