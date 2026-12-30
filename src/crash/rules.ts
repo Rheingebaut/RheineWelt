@@ -70,7 +70,7 @@ export function zoneOf(right: number, back: number): Zone {
 }
 
 const MATERIALS: [RegExp, What][] = [
-  [/^lamp/, 'lamp'], [/^(traffic-light|clock)/, 'signal'], [/^(sign|stop-sign|guidepost|hydrant|bollard|parking-meter)/, 'sign'],
+  [/^(lamp|tram-mast-lamp)/, 'lamp'], [/^(traffic-light|clock)/, 'signal'], [/^(sign|stop-sign|guidepost|hydrant|bollard|parking-meter)/, 'sign'],
   [/^(wheelie|bin|grit-bin|post-box)/, 'bin'], [/^bicycle/, 'bicycle'], [/^(car|van)_/, 'car'], [/^(bench-(?!concrete)|fence-picket|picnic|gate|info-board)/, 'wood'],
   [/^garden-(shed|set-wood|bench|screen|hutch|wood|compost$|birds|beans)/, 'wood'], [/^garden-(planter)/, 'block'],
   [/^(fence|railing|barrier|cycle-barrier|bike-stand)/, 'fence'], [/^(shelter|garden-glass)/, 'glass'], [/^wall/, 'wall'], [/^(recycling|litfass|fountain|planter|ticket|cabinet)/, 'block'],

@@ -27,4 +27,4 @@ Masts are copies in the lists of the street kit: its material, its near and far 
 
 - A mast belongs to the tile of its **track**, not of its foot: `tile-plan.ts` lets it through by its model. Otherwise a mast just over the border would stand in no tile.
 - Lines are cut at the tile border. Never measure along a line of the neighbour: his supports would come out differently in his own plan.
-- The masts are solid (`knock: 'solid'`): one that fell would leave its wires in the air.
+- A mast falls like the tall street lamp (`mast-model.ts` takes the lamp's numbers): from about 50 km/h of a normal car, which loses about a quarter of its speed; slower, it stands. Nothing stops anybody on foot but a standing mast. The wires are a picture without a body and stay in the air until the tile comes back.
