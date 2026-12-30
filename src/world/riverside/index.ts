@@ -304,8 +304,9 @@ class Court extends Part {
     const halos: number[] = [];
     buildThings(m, own, (x, z) => this.area.heightAt(x, z), this.back, halos, things);
     const height = (x: number, z: number): number | null => this.area.heightAt(x, z);
-    const floods = floodLamps((x, z) => this.area.inside(x, z));
-    buildFloods(m, floods, height, this.back, halos);
+    const inside = (x: number, z: number): boolean => this.area.inside(x, z);
+    const floods = floodLamps(inside);
+    buildFloods(m, floods, inside, height, this.back, halos);
     const shining = own.filter((t) => t[0] === 'globe' || t[0] === 'mast').map((t) => ({ x: t[1], z: t[2] }));
     const glare = floods.flatMap((l) => [{ ...l, share: 0.3, reach: 6 }, { ...l, share: 0.95, reach: 1.3 }]);
     this.near.push(this.add(new THREE.Mesh(m.geometry(), this.paint.body), 'cafes', 'both', LAYER_DETAIL), this.heads(halos), this.shine([...shining, ...glare], height));

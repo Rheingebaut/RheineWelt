@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import data from '@region/content/landmarks/floodlights.json';
 import { setSwitch } from '../../src/core/switches';
-import { floodUniforms, floodlightsOf, lampsOf, lightTrees, MOST, pavingLamps, treeLamps, uFootLamps, type Floodlights } from '../../src/world/floodlights';
+import { ceilingLamps, floodUniforms, floodlightsOf, lampsOf, lightTrees, MOST, pavingLamps, treeLamps, uFootLamps, type Floodlights } from '../../src/world/floodlights';
 
 const named = Object.entries(data as unknown as Record<string, Floodlights | string>).filter((e): e is [string, Floodlights] => typeof e[1] !== 'string');
 
@@ -27,12 +27,29 @@ describe('floodlights', () => {
   });
   it('aim at the tower and up', () => {
     setSwitch('floodlightFromBelow', true);
-    for (const l of lampsOf(floodlightsOf('schlossturm')!)) {
+    for (const l of lampsOf(floodlightsOf('schlossturm')!, (r) => !r.ceiling)) {
       expect(l.aim.length()).toBeCloseTo(1);
       expect(l.aim.y).toBeGreaterThan(0.3);
       expect(l.aim.x * (-6628.1 - l.at.x) + l.aim.z * (-8473.05 - l.at.z)).toBeGreaterThan(0);
     }
     setSwitch('floodlightFromBelow', false);
+  });
+  it('hang under the ceiling of the porch and look down', () => {
+    setSwitch('floodlightFromBelow', true);
+    const f = floodlightsOf('schlossturm')!;
+    const [c, s] = [Math.cos((f.block!.looks * Math.PI) / 180), Math.sin((f.block!.looks * Math.PI) / 180)];
+    const under = lampsOf(f, (r) => r.ceiling === true);
+    expect(ceilingLamps()).toHaveLength(under.length);
+    expect(under).toHaveLength(4);
+    for (const l of under) {
+      expect(l.aim.y).toBeCloseTo(-1);
+      expect(l.at.y).toBeLessThan(f.block!.y[0]);
+      const [x, z] = [l.at.x - f.block!.at[0], l.at.z - f.block!.at[1]];
+      expect(Math.abs(x * s - z * c)).toBeLessThan(f.block!.half[0]);
+      expect(Math.abs(x * c + z * s)).toBeLessThan(f.block!.half[1] + 0.15);
+    }
+    setSwitch('floodlightFromBelow', false);
+    expect(ceilingLamps()).toHaveLength(0);
   });
   it('light the trunks by night only, and none with the switch off', () => {
     setSwitch('floodlightFromBelow', true);
