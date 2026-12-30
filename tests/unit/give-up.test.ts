@@ -6,9 +6,10 @@ import { bundled } from '../../src/world/bundles';
 import { DressingPlanner } from '../../src/world/dressing';
 import { serve } from '../../src/world/files';
 import { LEFT_BEHIND, follow, resting, until } from '../../src/world/give-up';
+import { picture, setStreaming, tidy, tidyLater } from '../../src/world/tiles/pace';
 import { NearStore } from '../../src/world/tiles/near';
 import { Waiting } from '../../src/world/tiles/queue';
-import { REACH, givenUp, gap, lookAhead, passed, toLoad, type Anchor, type TileSpot } from '../../src/world/tiles/rules';
+import { JUMP, LEFT, REACH, givenUp, gap, jumped, lookAhead, notLeft, passed, toLoad, type Anchor, type TileSpot } from '../../src/world/tiles/rules';
 import { wayAhead } from '../../src/world/tiles/way';
 
 const world: TileSpot[] = [];
@@ -44,6 +45,17 @@ describe('a tile that was begun', () => {
   it('is given up after a jump, however little is left and whatever was before', () => {
     const there = [flying(5000, 5000, 0, 0)];
     for (const how of [plain, { nearly: true, again: false, high: false }, { nearly: true, again: true, high: false }]) expect(givenUp(tile('0_-2'), [], there, REACH, how)).toBe(true);
+  });
+
+  it('is given up across a jump of a tile and a half too, though it is nearly done and was given up before', () => {
+    const near = { nearly: true, again: true, high: false };
+    const there = [flying(250, 250, 0, 0)];
+    expect(gap(tile('2_0'), 250, 250)).toBe(750);
+    expect(givenUp(tile('2_0'), [tile('0_0')], there, REACH, near)).toBe(false);
+    expect(givenUp(tile('2_0'), [tile('0_0')], there, REACH, { ...near, jumped: true })).toBe(true);
+    expect(givenUp(tile('0_0'), [], there, REACH, { ...plain, jumped: true })).toBe(false); // he stands on it
+    expect(givenUp(tile('1_0'), [tile('0_0')], there, REACH, { ...near, jumped: true })).toBe(false); // in reach, and nearly done
+    expect(givenUp(tile('1_0'), [tile('0_0')], there, REACH, { ...plain, jumped: true })).toBe(true); // the one under him goes first
   });
 
   it('stays while somebody else is there, and near the limit of loading', () => {
@@ -92,6 +104,49 @@ describe('a tile that was begun', () => {
   it('is never given up by somebody who hovers', () => {
     const seen = flight((s) => ({ x: 490 + 5 * Math.sin(s), z: 10 + 5 * Math.cos(s) }), 120, 4);
     expect([...seen.values()].every((e) => e.begun === 1 && e.ended === 0)).toBe(true);
+  });
+});
+
+describe('a jump', () => {
+  it('is a step of more than a tile and a half, not a fast drive', () => {
+    expect(jumped(null, { x: 9000, z: 0 })).toBe(false); // the first look
+    expect(jumped({ x: 0, z: 0 }, { x: kmh(300), z: 0 })).toBe(false); // a picture that took a second
+    expect(jumped({ x: 0, z: 0 }, { x: JUMP, z: 1 })).toBe(true);
+  });
+
+  it('leaves the parked car behind: nothing is loaded round it any more', () => {
+    const [him, car] = [flying(5250, 5250, 0, 0), flying(250, 250, 0, 0)];
+    const beside = flying(5250 + LEFT.load, 5250, 0, 0);
+    expect(notLeft(him, [car, beside], LEFT.load)).toEqual([beside]);
+    const ids = (who: Anchor[]): string[] => toLoad(world, who, new Set(), REACH).map((t) => t.id);
+    expect(ids([him, car])).toContain('0_0'); // that was the fault: as urgent as the tile under him
+    const now = ids([him, ...notLeft(him, [car], LEFT.load)]);
+    expect(now[0]).toBe('10_10');
+    expect(now).not.toContain('0_0');
+    expect(givenUp(tile('0_0'), [tile('10_10')], [him, car], REACH, plain)).toBe(false);
+    expect(givenUp(tile('0_0'), [tile('10_10')], [him], REACH, { nearly: true, again: true, high: false, jumped: true })).toBe(true);
+  });
+
+  it('lets taking apart wait until the new place stands', async () => {
+    setStreaming(true);
+    try {
+      await later(5); // the slice of the picture before is over
+      let steps = 0;
+      const work = (async () => {
+        await tidy();
+        steps++;
+      })();
+      tidyLater(true);
+      for (let n = 0; n < 3; n++) (picture(), await later());
+      expect(steps).toBe(0);
+      tidyLater(false);
+      picture();
+      await work;
+      expect(steps).toBe(1);
+    } finally {
+      tidyLater(false);
+      setStreaming(false);
+    }
   });
 });
 
@@ -169,6 +224,33 @@ describe('files', () => {
     expect([...open.keys()]).toEqual(['http://x/w/bundle/1_1.b']);
     expect(warn).not.toHaveBeenCalled();
     warn.mockRestore();
+  });
+
+  it('of a tile read in a hurry are not read again, only its classes; forgotten meanwhile, they are', async () => {
+    vi.stubGlobal('XMLHttpRequest', class {
+      status = 200;
+      responseText = '\0'.repeat(36);
+      open(): void {}
+      overrideMimeType(): void {}
+      send(): void {}
+    });
+    const { ask, open } = network();
+    vi.stubGlobal('fetch', ask);
+    let answer!: (c: Uint8Array) => void;
+    const classes = (): Promise<Uint8Array> => new Promise((r) => (answer = r));
+    const store = new NearStore('w', manifest, { fences: false, kerbs: false, ways: new Map(), classes, ready: function* () {}, come: () => undefined, gone: () => undefined });
+    store.now('1_0');
+    const whole = store.load('1_0');
+    answer(new Uint8Array(1));
+    expect((await whole).whole).toBe(true);
+    expect(open.size).toBe(0);
+    store.now('2_0');
+    const second = store.load('2_0');
+    store.keep(() => false);
+    answer(new Uint8Array(1));
+    await vi.waitFor(() => expect([...open.keys()]).toEqual(['w/tiles/2_0/height.bin']));
+    open.get('w/tiles/2_0/height.bin')!();
+    expect((await second).whole).toBe(true);
   });
 
   const tiles = Array.from({ length: 16 }, (_, i) => ({ id: `${i}_0`, x0: i * 4, z0: 0, files: { 'height.bin': 36 } }));
