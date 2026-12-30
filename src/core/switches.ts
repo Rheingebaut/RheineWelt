@@ -169,10 +169,12 @@ const DEFAULTS = {
   boulevard: PLAYER, // not approved yet
   /** House fronts designed one by one for a street: storeys, windows, ground floors, lettering (src/world/street-fronts/). */
   streetFronts: PLAYER,
+  /** A street with a canal down its middle: banks, bridges, rows of trees, paving (src/world/canal-street/). */
+  canalStreet: PLAYER, // not approved yet
+  /** A shopping arcade with a glass tower and a way through (src/world/arcade-house/). */
+  arcadeHouse: PLAYER, // not approved yet
   /** Shop fronts by rule along a street: ground floors, lettering, lanterns, boards (src/world/shop-rows/). */
   shopRows: PLAYER,
-  /** The avenue itself: banks, bridges, rows of trees and paving along the moat, houses with a model of their own (src/world/koenigsallee/). */
-  koenigsallee: PLAYER, // not approved yet
   /** Single houses with a model of their own in place of the baked one, with their front garden (src/world/house-models/). */
   houseModels: PLAYER,
   /** The children's cartwheel contest on the quay in June (src/game/events/cartwheel/); needs `riverside`. */

@@ -102,7 +102,7 @@ export function plantWorld(tiles: readonly PlantTile[], manifest: VegetationMani
               : 'garden';
       const species = t.species ? tile.species[t.species - 1]?.name : undefined;
       const y = groundAt(t.x, t.z) ?? t.y; // a tree of an evened row stands beside its measured place
-      const p = pickTree(manifest, { id: `${t.x.toFixed(2)},${t.z.toFixed(2)},${t.seed}`, x: t.x, y, z: t.z, h: t.h, r: t.r, kind: t.kind === TREE_CONIFER ? 'conifer' : 'broadleaf', species }, setting, near, shapesFor(t, setting, byHouse(t.x, t.z), t.room < BESIDE));
+      const p = pickTree(manifest, { id: `${t.x.toFixed(2)},${t.z.toFixed(2)},${t.seed}`, x: t.x, y, z: t.z, h: t.h, r: t.r, kind: t.kind === TREE_CONIFER ? 'conifer' : 'broadleaf', species }, setting, near, shapesFor(t, setting, byHouse(t.x, t.z), t.room < BESIDE, fall(groundAt, t.x, t.z, STEEP.reach) > STEEP.fall));
       p.leaf = leafCode(p.species, t.x, t.z, species, inRow || setting === 'street');
       if (setting === 'clipped') p.rotation = rowDirection(t, rowTrees) ?? p.rotation;
       const variant = manifest.species[p.species]!.variants[p.variant]!;
@@ -114,6 +114,7 @@ export function plantWorld(tiles: readonly PlantTile[], manifest: VegetationMani
         [p.x, p.z] = [t.x + off.x, t.z + off.z];
         p.y = groundAt(p.x, p.z) ?? p.y;
       }
+      p.y -= sunk(fall(groundAt, p.x, p.z, bole * (variant.shape === 'old' ? ROOTS.old : ROOTS.reach)), p.scale);
       pruneForStreet(p, variant, t.h, t.room);
       placements.push(p);
       stats.trees++;
@@ -214,6 +215,22 @@ export function plantGardens(plants: readonly GardenPlant[], manifest: Vegetatio
   }
   return out;
 }
+
+/** The ground is steep where it falls so far within so many metres of a foot. */
+const STEEP = { reach: 2, fall: 0.5 };
+/** Roots of the models: how far they reach in trunk radii, and how deep under the foot they go at scale 1, less what has to stay covered. */
+const ROOTS = { reach: 2.4, old: 3.9, deep: 0.6, most: 0.7 };
+
+/** How far the ground falls from a foot to its lowest place round it, metres. */
+export function fall(groundAt: GroundAt, x: number, z: number, reach: number): number {
+  const y = groundAt(x, z);
+  if (y === null || reach < 0.3) return 0; // a young tree has no roots to show
+  let low = y;
+  for (let k = 0; k < 8; k++) low = Math.min(low, groundAt(x + Math.sin((k * Math.PI) / 4) * reach, z + Math.cos((k * Math.PI) / 4) * reach) ?? y);
+  return y - low;
+}
+/** How much lower a tree stands on a slope, so that no root hangs in the air on the lower side. */
+export const sunk = (falls: number, scale: number): number => Math.min(ROOTS.most, Math.max(0, falls - ROOTS.deep * scale));
 
 /** Wall or stones along a stream, metres. */
 const BANK = 0.4;

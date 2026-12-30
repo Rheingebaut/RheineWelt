@@ -24,7 +24,10 @@ describe('shapes of trees in a row', () => {
     expect(shapesFor(tree, 'avenue', true, true)).toEqual(['slim']);
     expect(shapesFor(tree, 'park', false, false)).toEqual(ROOMY);
     expect(shapesFor(tree, 'garden', false, false)).toEqual(ROOMY);
-    expect(shapesFor(tree, 'avenue', false, true)).toContain('old');
+    expect(shapesFor({ h: 14, r: 5 }, 'avenue', false, true)).toContain('old');
+    // a planted row is of one age, and an old tree's flat roots need level ground
+    expect(shapesFor(tree, 'avenue', false, true)).toEqual(['whole', 'twin']);
+    expect(shapesFor(tree, 'park', false, false, true)).toEqual(['whole', 'twin', 'leaning']);
     // the survey measured a broad crown: straight, but never leaning over the street
     expect(shapesFor({ h: 14, r: 6 }, 'street', true, true)).toEqual(['whole']);
   });

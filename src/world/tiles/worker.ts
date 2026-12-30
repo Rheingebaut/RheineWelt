@@ -11,7 +11,7 @@ import type { Drive } from '../drives/plan';
 import { painted } from '../ground-picture';
 import type { StreetFiles } from '../mend';
 import { CLASS_N, readClasses, readColours, type ReadPicture } from '../vegetation/ground-info';
-import { pave } from '../koenigsallee/ground';
+import { pave } from '../canal-street/ground';
 import { paveShops } from '../shop-rows/ground';
 import { inSquare } from '../shop-rows/plan';
 import { openPlan } from './baked';
