@@ -123,7 +123,7 @@ const from = await page.evaluate(({ x, z, deg }) => {
     if (t >= next) {
       next = Math.floor(t) + 1;
       const working = window.__jobs.filter((j) => j.end === null && j.kind !== 'far');
-      e.rows.push({ t: Math.round(t * 10) / 10, build: st.coming, lay: s.laying?.stop?.signal.aborted ? null : (s.laying?.id ?? null), going: st.going, workers: working.map((j) => `${j.kind} ${j.id}`), waiting: s.asking.reduce((n, a) => n + a.waiting.length, 0), reads: [...s.near.coming.keys()], uploads: s.uploads?.stats.waiting ?? 0, loaded: st.loaded.length });
+      e.rows.push({ t: Math.round(t * 10) / 10, build: st.coming, lay: s.laying?.stop?.signal.aborted ? null : (s.laying?.id ?? null), going: st.going, workers: working.map((j) => `${j.kind} ${j.id}`), waiting: s.asking.reduce((n, a) => n + a.waiting.length, 0), reads: [...s.near.coming.keys()], uploads: s.uploads?.stats.waiting ?? 0, loaded: st.loaded.length, far: s.overview?.stats().shown.length });
     }
     requestAnimationFrame(look);
   };
@@ -134,7 +134,10 @@ const flights = [];
 const timer = setInterval(() => flights.push({ t: Math.round((Date.now() - t0) / 100) / 10, open: [...open.values()].map((f) => f.id) }), 1000);
 if (process.env.SHOTS) {
   await page.waitForTimeout(Math.max(0, 10_000 - (Date.now() - t0)));
+  // on a slowed page the picture handed out can be one of seconds ago: the second one is of now
+  await page.screenshot();
   await page.screenshot({ path: `${process.env.SHOTS}/jump-${name}-10s.png` });
+  console.log('picture taken', (Date.now() - t0) / 1000, 's after the jump');
 }
 await page.waitForTimeout(Math.max(0, seconds * 1000 - (Date.now() - t0)));
 clearInterval(timer);
@@ -153,9 +156,10 @@ const out = {
   oldPlace: { loadedBefore: seen.before, buildingAtJump: seen.building, cameAfter: seen.came.filter(([, id]) => old(id)), dropped: seen.dropped.filter(([, id]) => old(id)), lastBuilt: seen.rows.findLast((r) => (r.build && old(r.build)) || (r.lay && old(r.lay)))?.t ?? null, stillLoaded: end.loaded.filter(old) },
   newPlace: seen.came.filter(([, id]) => !old(id)),
   megabytes: share(came, (f) => (f.bytes ?? 0) / 1e6), workerSeconds: share(jobs, (j) => Math.min(j.ms, j.end - from) / 1000),
+  twice: share(came.filter((f, i) => came.findIndex((o) => o.path === f.path) < i), (f) => (f.bytes ?? 0) / 1e6), files: came.map((f) => [Math.round((f.end - t0) / 100) / 10, f.path.replace(/^.*world-full\//, ''), f.bytes ?? 0]),
   errors, warnings: [...new Set(warnings)], end, rows: seen.rows.map((r, i) => ({ ...r, downloads: flights[i]?.open.reduce((m, id) => ({ ...m, [id]: (m[id] ?? 0) + 1 }), {}) })),
 };
 writeFileSync(outFile(`jump-${name}.json`), JSON.stringify(out, null, 1));
-console.log(JSON.stringify({ ...out, rows: undefined, end: { errors: end.errors, forced: end.forced, at: end.at, loaded: end.loaded.length } }, null, 1));
+console.log(JSON.stringify({ ...out, rows: undefined, files: undefined, end: { errors: end.errors, forced: end.forced, at: end.at, loaded: end.loaded.length } }, null, 1));
 await browser.close();
 process.exit(0);
