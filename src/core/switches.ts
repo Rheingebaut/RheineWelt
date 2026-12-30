@@ -374,6 +374,12 @@ const DEFAULTS = {
   /** Walls that the survey has among the buildings are drawn as walls with foot, plaster or brick and coping, at a landmark's gate with cornice, slate roof and banded piers,
    *  instead of blank grey slabs (src/world/free-walls/). */
   freeWalls: PLAYER,
+  /** Free walls of bricks, stone or render are level and step down by whole courses, and a gate in a high wall hangs on two piers
+   *  (src/world/barriers/plan.ts, wall-top.ts). */
+  steppedWalls: PLAYER,
+  /** Garden fences in straight runs that turn at corners and end at a wall, a fence, a gate or the pavement
+   *  (src/world/dressing/gardens/ends.ts, src/world/barriers/runs.ts); needs `realFences` and `gaerten`. */
+  straightFences: PLAYER,
   /** Beds of front gardens planted in groups with an evergreen frame and bare soil between, instead of rows (src/world/dressing/gardens/groups.ts); needs `gaerten`. */
   gardenGroups: false,
   /** Ponds stand at the height the survey saw of their surface and have a bed under it (src/water/flat-water.ts); needs `waterLevel`. */
