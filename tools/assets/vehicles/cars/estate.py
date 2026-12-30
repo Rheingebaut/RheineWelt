@@ -98,8 +98,17 @@ skin, both = out["skin"], out["both"]
 BLACK, SOFT, DARK = "#0b0c0d", "#1a1b1c", "#050506"
 
 # ------------------------------------------------------------ the wall
-outline = [(float(s), LOW) for s in np.arange(0, wall.end, .03)] + [(wall.end, LOW)] + [tuple(q) for q in RQ[::-1]]
-w = Net(wall, dense(outline, .035), lined=.93)
+# where wall and top meet both take the very same points, else light comes through between them
+def joint(a, b):
+    if b - a < 2: return []
+    d = RP[b] - RP[a]; l = np.linalg.norm(d); m = RP[a + 1:b] - RP[a]
+    away = np.linalg.norm(np.cross(m, d), axis=1) / l; k = a + 1 + int(away.argmax())
+    if away.max() < kit.Q.off:
+        if max(l, abs(RQ[b, 0] - RQ[a, 0])) < .85 * kit.Q.step: return []
+        k = (a + b) // 2
+    return joint(a, k) + [k] + joint(k, b)
+J = [0, *joint(0, len(RP) - 1), len(RP) - 1]
+w = Net(wall, [(0., LOW), (float(wall.end), LOW)] + [tuple(q) for q in RQ[J[::-1]]], lined=.93, exact=True)
 beside = lambda pts: [(S(z, y), y) for z, y in pts]
 
 # lower edge all round, unpainted
@@ -182,8 +191,8 @@ w.build(skin)
 print("wall", skin.count(), f"{time.time() - T0:.1f} s")
 
 # ------------------------------------------------------------ the top
-rp = [(float(max(p[0], 0)), float(p[2])) for p in RP]
-t = Net(top, dense(rp, .035), lined=.93)
+rp = [(float(max(p[0], 0)), float(p[2])) for p in RP[J]]
+t = Net(top, rp, lined=.93, exact=True)
 xs = np.linspace(0, 1, 14)
 foot = lambda x: -1.072 + .165 * x * x          # lower edge of the windscreen
 rear_edge = lambda x: foot(x) - .095            # of the bonnet
@@ -310,13 +319,13 @@ if not FAR:
 g = [wall.place([R(x, y)])[0] * (k, 1, 1) + (0, .004, .012) for x, y, k in ((.0, 1.045, 1), (.13, 1.075, -1), (.27, 1.090, -1), (.36, 1.095, -1))]
 if not FAR: allof.tube("trim", g, [.012, .008, .006, .005], "#0c0d0e", 8)
 if CAR == "car_estate_box":
-    for z in (-.36, .50):
+    for z in (-.10, .76):  # behind the edge of the windscreen: the driver would look at the bar
         y = on_top(0, z)[1] + .034; x = rim_x(z) - .058
         allof.tube("plastic", [(-x, y - .012, z), (-x * .8, y, z), (x * .8, y, z), (x, y - .012, z)], .013, "#1c1d1f", 6)
         for side in () if FAR else (-1, 1): allof.block("plastic", (side * .24, y + .014, z), (.035, .016, .045), "#101112", power=6, rows=5, cols=8)
     # lower shell and lid: long, flat to the wind, highest behind the middle, with a groove between the two
     m_, k_ = {"fine": (26, 44), "near": (10, 20), "far": (5, 8)}[LEVEL]
-    y0 = on_top(0, .07)[1] + .062; u = (1 - np.cos(np.linspace(0, math.pi, m_))) / 2; z = -.80 + 1.76 * u
+    y0 = on_top(0, .33)[1] + .062; u = (1 - np.cos(np.linspace(0, math.pi, m_))) / 2; z = -.52 + 1.76 * u
     end = np.clip(1 - np.abs(2 * u - 1) ** np.where(u < .5, 3.2, 7), 1e-4, 1) ** .5
     half_, up, down = .40 * (.62 + .38 * step(0, .45, u)) * end ** .8, (.105 + .060 * step(0, .55, u)) * end, .050 * end
     b = np.linspace(0, 2 * math.pi, k_, endpoint=False); s_ = lambda v, p_: np.sign(v) * np.abs(v) ** p_

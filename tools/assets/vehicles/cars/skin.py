@@ -321,9 +321,9 @@ SEAM = lin("#050506")  # known again by being this very one
 
 class Net:
     """One view of the skin with pieces drawn on it."""
-    def __init__(self, view, outline, fine=1., bend=1., base=("paint", (1, 1, 1)), depth=0., lined=None):
+    def __init__(self, view, outline, fine=1., bend=1., base=("paint", (1, 1, 1)), depth=0., lined=None, exact=False):
         self.lined = lined  # height above which one looks at it from inside
-        self.view, self.outline, self.fine, self.bend = view, dense(fewer(outline, Q.off), Q.step), (Q.size * fine, Q.least * fine), math.radians(Q.bend * bend)
+        self.view, self.outline, self.fine, self.bend = view, dense(outline if exact else fewer(outline, Q.off), Q.step), (Q.size * fine, Q.least * fine), math.radians(Q.bend * bend)
         self.items = []; self.base = (*base, depth, None, None)
 
     def add(self, poly, surface, colour, depth=0., wall="#08090a", along=None):
