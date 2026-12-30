@@ -471,6 +471,12 @@ const DEFAULTS = {
   palaceTones: PLAYER,
   /** Schloss Benrath: the outside stairs near by as single worn stones (public/models/landmarks/schloss-steps.glb). Needs `palaceLook`. */
   palaceSteps: PLAYER,
+  /** Schloss Benrath: the west gatehouse as a museum shop: open door, books, cards, tubs (public/models/landmarks/schloss-shop.glb). Needs `palaceLook`. */
+  palaceShop: PLAYER,
+  /** The playground in the park of Schloss Benrath: played-in sand in timber borders, swings, tower with slide (public/models/landmarks/schloss-playground.glb). Needs `palaceLook`. */
+  parkPlayground: PLAYER,
+  /** Schloss Benrath: level ground at the foot of the terrace, no baked path strips over the steps (src/world/mend/ground.ts). */
+  palaceGround: PLAYER,
   /** Finer bodies, wheels and glass for the cars of the vehicle pack (src/vehicles/bodies/). */
   ruhrsideCars: PLAYER,
   /** Car bodies drawn for this game in the place of files of the pack, first the player's estate (src/vehicles/own-bodies/). Off until the owner has seen them. */

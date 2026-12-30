@@ -19,6 +19,7 @@ import { dataUrl } from '../core/base';
 import type { AreaShape, PointObject, RailLine, RoadLine, StreetEdges, WaterShape } from '../core/types';
 import { varietyPars } from './ground-variety';
 import { layArrows, loadArrows, rowsOf, type ArrowData } from './lane-arrows';
+import { stripPaths, type Bare } from './mend/ground';
 import { LAYER_DETAIL } from './look';
 import { pushTo } from './lines';
 import { LyingOn } from './lying-on';
@@ -579,6 +580,8 @@ export interface StreetTileInput {
   roads?: readonly RoadLine[];
   /** Only the baked streets, without kerbstones, stops, driveways and seams (src/world/tiles/level.ts). */
   light?: boolean;
+  /** Places without the paths baked there (mend/ground.ts). */
+  bare?: readonly Bare[];
   /** `roads.glb` with its pavements mended (src/world/mend/); else the baked file is read. */
   file?: ArrayBuffer;
   /** Left out of the streets: stairs go down there. */
@@ -845,6 +848,8 @@ export class Streets {
         settle(o.geometry);
         if (t.openings?.length) cutGeometry(o.geometry, t.openings);
         await breathe();
+        // before the pavements look for the edges of paths
+        if (t.bare?.length) stripPaths(o.geometry, String(o.userData.kind), t.bare);
         if (courses && ALONG_KERBS.test(String(o.userData.kind))) await paced(courses.laying(o.geometry), breathe);
         if (!real && !replaced(String(o.userData.kind))) await place({ geometry: o.geometry, kind: String(o.userData.kind) });
       }

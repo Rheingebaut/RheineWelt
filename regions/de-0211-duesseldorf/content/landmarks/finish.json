@@ -3,7 +3,7 @@
   "schloss": {
     "switch": "palaceLook",
     "extra": ["schloss-edges.glb"],
-    "near": [{ "file": "schloss-steps.glb", "switch": "palaceSteps" }],
+    "near": [{ "file": "schloss-steps.glb", "switch": "palaceSteps" }, { "file": "schloss-playground.glb", "switch": "parkPlayground" }, { "file": "schloss-shop.glb", "switch": "palaceShop" }],
     "keepSteps": true,
     "tones": {
       "dry": ["render"],

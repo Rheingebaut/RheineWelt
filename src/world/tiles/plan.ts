@@ -8,6 +8,7 @@ import { read } from '../files';
 import { turn } from '../give-up';
 import { groundPlan } from '../ground-picture';
 import type { Reasons } from '../ground-reason';
+import type { GroundPaint } from './ground-paint';
 import { mended, type StreetFiles } from '../mend';
 
 /** Pixels per side of the class picture and metres of a tile. */
@@ -23,6 +24,8 @@ export interface PlanRequest {
   reasons?: { x0: number; z0: number; streets: string | null; decks: string | null };
   /** The promenade of a canal street is paved in it (switch `canalStreet`): corner of the tile. */
   pave?: { x0: number; z0: number };
+  /** Ground of the region laid over the two pictures (ground-paint.ts); such a tile is not baked. */
+  paint?: { tile: string; ground: GroundPaint[] };
   /** Drives of garages are laid into the ground (switch `garageDrives`). */
   drives?: { base: string; world: DrivesWorld; tile: Pick<Manifest['tiles'][number], 'id' | 'x0' | 'z0'> };
 }
@@ -64,9 +67,10 @@ async function streetsOf({ x0, z0, streets }: NonNullable<PlanRequest['reasons']
   return mended({ file, hide: new Uint8Array(hide) }, edges.kerbs, d.buildings ?? [], { x0, z0, size: TILE }, { roads: d.roads ?? [], areas: d.areas ?? [], buildings: d.buildings ?? [], pois: d.pois });
 }
 
-async function reasonsOf({ x0, z0, decks }: NonNullable<PlanRequest['reasons']>, data: Promise<TileData>, streets: Promise<StreetFiles | null>, signal?: AbortSignal): Promise<Reasons> {
+async function reasonsOf({ x0, z0, decks }: NonNullable<PlanRequest['reasons']>, data: Promise<TileData>, streets: Promise<StreetFiles | null>, laid: readonly GroundPaint[] = [], signal?: AbortSignal): Promise<Reasons> {
   const [d, made, drawn] = await Promise.all([data, streets, decks ? read(decks, signal).then((r) => r.arrayBuffer()) : null]);
-  return { x0, z0, decks: drawn, streets: made?.file ?? null, areas: d.areas ?? [], buildings: d.buildings ?? [], roads: d.roads ?? [], pois: d.pois };
+  const gravel = laid.filter((g) => g.class === 'gravel').flatMap((g) => (g.ring ? [g.ring] : (d.areas ?? []).filter((a) => a.id === g.area).map((a) => a.rings[0]!)));
+  return { x0, z0, decks: drawn, streets: made?.file ?? null, areas: d.areas ?? [], buildings: d.buildings ?? [], roads: d.roads ?? [], pois: d.pois, gravel };
 }
 
 /** `classes`: of `surface.png`, N a side. `signal`: ends it between two steps. */
@@ -77,7 +81,7 @@ export async function makePlan(q: PlanRequest, classes: () => Promise<Uint8Array
   mend.catch(() => undefined); // told with the reasons
   const [raw, reasons, drives, streets] = await Promise.all([
     classes(),
-    q.reasons ? reasonsOf(q.reasons, data!, mend, signal).catch((e: unknown) => (signal?.aborted || console.warn(`world: laid ground of ${q.url} not judged`, e), null)) : null,
+    q.reasons ? reasonsOf(q.reasons, data!, mend, q.paint?.ground, signal).catch((e: unknown) => (signal?.aborted || console.warn(`world: laid ground of ${q.url} not judged`, e), null)) : null,
     q.drives ? drivesOfTile(q.drives.base, q.drives.world, q.drives.tile).catch((e: unknown) => (console.warn(`world: no garage drives in ${q.url}`, e), [])) : [],
     mend.catch(() => null),
   ]);
