@@ -13,7 +13,7 @@ import type { Shape, Surface } from './maker';
 import { LENGTH, type Part, type PartId, type Stock } from './parts';
 import { lightRailShapes } from './lightrail';
 import { sbahnShapes } from './sbahn';
-import { foldShape, folds, loadTrams, tramFile, tramLevel, tramShape, type TramLevel, type TramSurface } from './tram-models';
+import { armsShape, foldShape, folds, loadTrams, tramFile, tramLevel, tramShape, type TramLevel, type TramSurface } from './tram-models';
 import { tramShapes } from './trams';
 
 export const SHAPES: Readonly<Record<PartId, (far?: boolean) => Shape>> = { ...tramShapes, ...lightRailShapes, ...sbahnShapes, ...busShapes };
@@ -81,18 +81,22 @@ export const sign = (text: string, cloth: boolean): THREE.Texture | null => (clo
 
 /** Where the fleet number of a finer tram stands: on the face, so high and so far beside the middle, metres. */
 const NUMBER_AT = { x: 0.5, y: 0.9, width: 0.42, height: 0.12, ink: new THREE.Color('#2c2f33') };
+/** On the U car: white, in the middle of the bumper. */
+const NUMBER_ON_BUMPER = { x: 0, y: 1.04, width: 0.476, height: 0.14, ink: new THREE.Color('#dcdbd6') };
+/** Painted in plain colours, with a sign of cloth; the other finer trams are silver. */
+const plain = (id: string): boolean => /^(old|u)_/.test(id);
 /** A small plate just before the painted face of this body, to be lettered; null where the face is not found. */
-export function facePlate(paint: THREE.BufferGeometry, length: number): THREE.BufferGeometry | null {
+export function facePlate(paint: THREE.BufferGeometry, length: number, place = NUMBER_AT): THREE.BufferGeometry | null {
   const body = new THREE.Mesh(paint, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
-  const ray = new THREE.Raycaster(new THREE.Vector3(NUMBER_AT.x, NUMBER_AT.y, -length), new THREE.Vector3(0, 0, 1));
+  const ray = new THREE.Raycaster(new THREE.Vector3(place.x, place.y, -length), new THREE.Vector3(0, 0, 1));
   // the nose is curved: before the foremost of the points under the plate
   const hits = [-0.5, 0, 0.5].flatMap((k) => {
-    ray.ray.origin.x = NUMBER_AT.x + k * NUMBER_AT.width;
+    ray.ray.origin.x = place.x + k * place.width;
     return ray.intersectObject(body).slice(0, 1).map((h) => h.point.z);
   });
   if (!hits.length) return null;
-  const plate = new THREE.PlaneGeometry(NUMBER_AT.width, NUMBER_AT.height).rotateY(Math.PI).translate(NUMBER_AT.x, NUMBER_AT.y, Math.min(...hits) - 0.012);
-  const { r, g, b } = NUMBER_AT.ink;
+  const plate = new THREE.PlaneGeometry(place.width, place.height).rotateY(Math.PI).translate(place.x, place.y, Math.min(...hits) - 0.012);
+  const { r, g, b } = place.ink;
   return plate.setAttribute('color', new THREE.BufferAttribute(new Float32Array(Array.from({ length: 4 }, () => [r, g, b]).flat()), 3));
 }
 
@@ -283,8 +287,8 @@ export class StockView {
     setGrime(geometry, i, this.dirty.id, this.dirty.back, this.dirty.axles);
   }
 
-  /** A body of the finer trams. `night` 0 … 1 = how far its lights are on; `i` = its place in the tram. */
-  private fine(part: Part, level: TramLevel, i: number, night: number, braking: boolean, display: string, number: string): void {
+  /** A body of the finer trams. `night` 0 … 1 = how far its lights are on; `i` = its place in the tram, `last` = it is the last one. */
+  private fine(part: Part, level: TramLevel, i: number, last: boolean, night: number, braking: boolean, display: string, number: string): void {
     const file = tramFile(part);
     const shape = tramShape(file, level);
     const add = (surface: string, g: THREE.BufferGeometry, material: () => THREE.Material, shadow: 'both' | 'receive' | 'none', colour?: THREE.Color): void => {
@@ -296,19 +300,21 @@ export class StockView {
       mesh.count++;
     };
     for (const [surface, g] of Object.entries(shape) as [TramSurface, THREE.BufferGeometry][]) {
-      if (surface === 'paint') add(surface, g, () => (part.id.startsWith('old') ? this.busPaint : this.silver), 'both');
+      if (surface === 'paint') add(surface, g, () => (plain(part.id) ? this.busPaint : this.silver), 'both');
       else if (surface === 'glass') add(surface, g, () => (level === 'far' ? this.busGlass : this.clear!), 'receive');
       else if (surface === 'lamp') add(surface, g, () => this.lamp, 'none', i ? UNLIT : BRIGHT);
-      else if (surface === 'tail') add(surface, g, () => this.tail, 'none', i ? (braking ? BRIGHT : this.tails.setScalar(0.8 + 0.4 * night)) : DULL);
+      else if (surface === 'tail') add(surface, g, () => this.tail, 'none', last ? (braking ? BRIGHT : this.tails.setScalar(0.8 + 0.4 * night)) : DULL);
       // inside: by day in the light that falls in, in the evening as bright as its own lamps make it
       else if (surface === 'room' && night > 0) add('room lit', g, () => this.lamp, 'none', this.windows.setRGB(1, 0.86, 0.66).multiplyScalar(0.35 + 1.15 * night));
       else if (surface === 'room') add(surface, g, () => this.paint, 'receive');
-      else if (surface === 'display') add(surface, g, () => this.board(display, part.id.startsWith('old')), 'none');
+      else if (surface === 'display') add(surface, g, () => this.board(display, plain(part.id)), 'none');
     }
+    const arms = armsShape(part.id, level)?.paint;
+    if (arms) add('arms', arms, () => this.busPaint, 'both');
     // the fleet number on the face of the first body
     if (i === 0 && level !== 'far' && number && shape.paint) {
       let plate = this.plates.get(file);
-      if (plate === undefined) this.plates.set(file, (plate = facePlate(shape.paint, LENGTH[part.id])));
+      if (plate === undefined) this.plates.set(file, (plate = facePlate(shape.paint, LENGTH[part.id], part.id === 'u_front' ? NUMBER_ON_BUMPER : NUMBER_AT)));
       if (plate) add(`number ${number}`, plate, () => lettering(number, NUMBER_AT.width / NUMBER_AT.height), 'none');
     }
     if (level === 'far' && night > 0 && shape.glass) {
@@ -362,10 +368,11 @@ export class StockView {
         if (level) {
           if (night > 0 && i === 0) this.beams.add(part.back ? this.w.makeRotationY(Math.PI).premultiply(this.m) : this.m, -LENGTH[part.id] / 2, night);
           Object.assign(this.dirty, { id: v.id, back: part.back, axles: axlesOf(part.id) });
-          this.fine(part, level, i, night, v.braking, v.display, numberOf(v, i));
+          this.fine(part, level, i, i === v.parts.length - 1, night, v.braking, v.display, numberOf(v, i));
           const next = v.parts[i + 1];
-          if (next?.shown && tramLevel(next, this.eye)) folds(part, next, level, (m) => {
-            const mesh = this.mesh(`folds ${part.id.slice(0, 3)} ${level}`, foldShape(part.id, level).paint!, () => this.busPaint, 'both', MOST_FOLDS);
+          const fold = foldShape(part.id, level)?.paint;
+          if (fold && next?.shown && tramLevel(next, this.eye)) folds(part, next, level, (m) => {
+            const mesh = this.mesh(`folds ${part.id.slice(0, 3)} ${level}`, fold, () => this.busPaint, 'both', MOST_FOLDS);
             if (mesh.count >= MOST_FOLDS) return;
             this.soil(mesh, mesh.geometry, MOST_FOLDS);
             mesh.setMatrixAt(mesh.count++, m);
