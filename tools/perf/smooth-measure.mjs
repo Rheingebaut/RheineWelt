@@ -18,15 +18,38 @@ if (!existsSync(world)) {
   process.exit(2);
 }
 throughQueues('tools/perf/smooth-measure.mjs');
+const COPY = join(ROOT, 'dist/smooth-world');
 const o = args();
-// a link in the build only: the world folder itself is never touched
-rmSync(join(DIST, 'world-full'), { force: true });
-symlinkSync(folder, join(DIST, 'world-full'));
 const plan = JSON.parse(readFileSync(join(regionDir(ROOT), 'perf/smooth.json'), 'utf8'));
 const chosen = o.scenes ? String(o.scenes).split(',') : null;
 for (const id of chosen ?? []) if (!plan.scenes.some((s) => s.id === id)) throw new Error(`no scene "${id}"; there are: ${plan.scenes.map((s) => s.id).join(', ')}`);
 const scenes = plan.scenes.filter((s) => !chosen || chosen.includes(s.id));
 const rides = Number(o.rides) || 1;
+// a link in the build only: the world folder itself is never touched
+rmSync(join(DIST, 'world-full'), { force: true });
+symlinkSync(completed(), join(DIST, 'world-full'));
+
+/**
+ * A world without its worked-out folders (`far/`, `plan/`, `bundle/`: more than a gigabyte to send) gets them here, in a copy
+ * and with this tree's own tools, as tools/stable.sh does. So each of two versions also has the ground plans of its own code.
+ */
+function completed() {
+  if (existsSync(join(folder, 'plan')) && existsSync(join(folder, 'far'))) return folder;
+  console.log('the world has no ground plans yet: they are worked out now, about nine minutes');
+  rmSync(COPY, { recursive: true, force: true });
+  const run = (cmd, ...a) => {
+    const r = spawnSync(cmd, a, { cwd: ROOT, stdio: 'inherit' });
+    if (r.status !== 0) throw new Error(`${cmd} ${a[0]} ended with ${r.status}`);
+  };
+  mkdirSync(COPY, { recursive: true });
+  run('cp', process.platform === 'darwin' ? '-RcL' : '-RL', `${folder}/.`, COPY);
+  run('chmod', '-R', 'u+w', COPY);
+  run('nice', process.execPath, 'tools/far.mjs', '--world', COPY);
+  run('nice', process.execPath, 'tools/plan.mjs', COPY, '--jobs', '4');
+  // Counter.total is missing in the Python 3.9 of macOS
+  run('nice', 'python3', '-c', 'import collections, runpy, sys\ncollections.Counter.total = lambda c: sum(c.values())\nsys.argv = sys.argv[1:]\nrunpy.run_path(sys.argv[0], run_name="__main__")', 'tools/world/bundle.py', COPY, `--start=${plan.newGame.join(',')}`);
+  return COPY;
+}
 
 /** Before the game: every picture with its length, draw calls, triangles, bytes sent to the graphics card and shader programs. */
 function record() {
@@ -87,7 +110,10 @@ const play = (page, scene) =>
       const at = p.getPosition();
       way = g.route({ x: at.x, z: at.z }, { x: scene.to[0], z: scene.to[1] }, { for: 'foot' }).points;
     }
-    if (scene.kind === 'race' && !g.game.street.test.start(scene.race)) return { ...out, to: performance.now(), end: 'the race did not start' };
+    if (scene.kind === 'race' && !g.game.street.test.start(scene.race)) {
+      await new Promise((r) => setTimeout(r, 400));
+      return { ...out, to: performance.now(), end: `failed: the race did not start (${p.mode}; ${document.querySelector('#toasts')?.textContent ?? ''})` };
+    }
     g.holdTime(false);
     let home = null;
     if (scene.kind === 'jump') {
@@ -201,7 +227,13 @@ const watchLoad = () => load.push([Date.now(), others()]);
 watchLoad();
 
 const stop = await serve();
-const browser = await launch();
+// a profile on the disk: without one the browser keeps files in memory only, has no room for the start pack and fetches it in pieces
+const profile = join(ROOT, 'dist/smooth-profile');
+const fresh = async () => {
+  rmSync(profile, { recursive: true, force: true });
+  return launch(profile);
+};
+let browser = await fresh();
 // an empty page: does this machine give 60 pictures a second at all right now?
 const empty = await browser.newPage();
 const rate = await empty.evaluate(() => new Promise((done) => {
@@ -219,7 +251,7 @@ const machine = {
   name: cpus()[0].model, processors: cpus().length, gpu: await gpu(empty),
   emptyPage: { perSecond: Math.round(1000 / (rate.reduce((a, b) => a + b, 0) / rate.length)), longest: round(Math.max(...rate)) },
 };
-await empty.close();
+await browser.close();
 const timer = setInterval(watchLoad, 5000);
 timer.unref();
 rmSync(outFile('smooth'), { recursive: true, force: true });
@@ -228,6 +260,7 @@ mkdirSync(outFile('smooth'), { recursive: true });
 const FAULT = /^(page error|console error|request failed|file missing)/;
 const all = [];
 for (let ride = 1; ride <= rides; ride++) {
+  browser = await fresh(); // nothing fetched yet, as for a new player
   const files = [];
   const t = await open(browser, [], {
     address: plan.address, quality: 'medium', weather: plan.weather,
@@ -253,7 +286,7 @@ for (let ride = 1; ride <= rides; ride++) {
   let faults = new Map();
   const playScene = async (scene) => {
     const shot = (n) => ride === 1 && page.screenshot({ path: join(outFile('smooth'), `${scene.id}-${n}.jpg`), type: 'jpeg', quality: 72 });
-    const began = scene.kind === 'start' ? 0 : Date.now();
+    const [began, clock] = [scene.kind === 'start' ? 0 : Date.now(), Date.now()];
     let run;
     let programsBefore = 0;
     if (scene.kind === 'start') {
@@ -270,7 +303,8 @@ for (let ride = 1; ride <= rides; ride++) {
       if (scene.kind !== 'jump') {
         await stand(page, { x: scene.from[0], z: scene.from[1], deg: scene.from[2] });
         await getIn(page, scene);
-        await page.evaluate(() => window.__game.advance(0.5));
+        // the helicopter leaves its damage to the car that takes its place
+        await page.evaluate(() => { const g = window.__game; g.game.street?.test.hit(-1); g.advance(0.5); g.game.street?.test.hit(-1); });
         await page.waitForTimeout(800);
       }
       programsBefore = (await made()) - programsBefore;
@@ -296,11 +330,11 @@ for (let ride = 1; ride <= rides; ride++) {
     const mine = files.filter((f) => f.at >= began);
     const memory = await held(page);
     const now = new Map([...notes].filter(([k]) => FAULT.test(k)));
-    const fresh = [...now].filter(([k, n]) => n > (faults.get(k) ?? 0)).map(([k, n]) => `${n - (faults.get(k) ?? 0)} x ${k}`);
+    const faultsNow = [...now].filter(([k, n]) => n > (faults.get(k) ?? 0)).map(([k, n]) => `${n - (faults.get(k) ?? 0)} x ${k}`);
     faults = now;
     const during = load.filter(([at]) => at >= (began || Date.now() - 60_000));
     results[scene.id] = {
-      title: scene.title, end: run.end, seconds: round((run.to - run.from) / 1000), metres: Math.round(metres), faults: fresh, busy: round(during.reduce((n, l) => n + l[1], 0) / Math.max(1, during.length), 2),
+      title: scene.title, end: run.end, seconds: round((run.to - run.from) / 1000), metres: Math.round(metres), took: Math.round((Date.now() - clock) / 1000), faults: faultsNow, busy: round(during.reduce((n, l) => n + l[1], 0) / Math.max(1, during.length), 2),
       numbers: {
         ...(scene.kind === 'start' && { readySeconds: round(t.readyMs / 1000), files: mine.length, singles: mine.filter((f) => /\/world[^/]*\//.test(f.path) && !/\/(bundle|plan)\//.test(f.path)).length }),
         ...(scene.kind === 'jump' && { groundSeconds: run.ground === undefined ? null : round(run.ground), wholeSeconds: run.whole === undefined ? null : round(run.whole) }),
@@ -309,7 +343,7 @@ for (let ride = 1; ride <= rides; ride++) {
         fetchedMB: round(mine.reduce((n, f) => n + f.bytes, 0) / 1e6), uploadWorstMB: round(Math.max(0, ...col(4)) / 1e6),
         programs: col(5).reduce((a, b) => a + b, 0), ...(scene.quality && { programsChange: programsBefore }),
         callsMiddle: middle(col(2)), callsWorst: Math.max(0, ...col(2)), trianglesMiddle: round(middle(col(3)) / 1e6, 2), trianglesWorst: round(Math.max(0, ...col(3)) / 1e6, 2),
-        workerSeconds: round(jobs.reduce((n, j) => n + j.ms, 0) / 1000), errors: fresh.length, memoryMB: memory.heapMB + memory.textureMB + memory.geometryMB,
+        workerSeconds: round(jobs.reduce((n, j) => n + j.ms, 0) / 1000), errors: faultsNow.length, memoryMB: memory.heapMB + memory.textureMB + memory.geometryMB,
       },
       longPictures: pics.filter((p) => p[1] > 50).sort((a, b) => b[1] - a[1]).slice(0, 5).map((p) => {
         const at = run.seen.findLast((s) => s.t <= p[0]);
@@ -333,8 +367,9 @@ for (let ride = 1; ride <= rides; ride++) {
     });
   }
   all.push({ results, notes: [...notes].map(([k, n]) => `${n} x ${k}`) });
-  await page.close();
+  await browser.close();
 }
+rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
 clearInterval(timer);
 
 const joined = Object.fromEntries(scenes.map(({ id }) => {
@@ -347,6 +382,6 @@ const out = {
   busyBefore: round(load[0][1], 2), scenes: joined, notes: all[0].notes,
 };
 writeFileSync(outFile('smooth-measured.json'), JSON.stringify(out, null, 1));
-await browser.close();
 stop();
+rmSync(COPY, { recursive: true, force: true });
 process.exit(0);

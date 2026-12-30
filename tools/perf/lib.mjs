@@ -11,6 +11,9 @@ export const PORT = Number(process.env.PORT) || 5181;
 export const DIST = join(ROOT, process.env.PERF_DIST || 'dist/perf');
 if (!DIST.startsWith(join(ROOT, 'dist') + sep)) throw new Error('PERF_DIST must be a folder below dist/: it is deleted before each build');
 
+/** The owner's screen. */
+const SCREEN = { viewport: { width: 1512, height: 895 }, deviceScaleFactor: 2 };
+
 /** Every switch of src/core/switches.ts with its value at the start. */
 export function switches() {
   const text = readFileSync(join(ROOT, 'src/core/switches.ts'), 'utf8');
@@ -59,9 +62,11 @@ export async function serve() {
   throw new Error('the server does not answer');
 }
 
-export async function launch() {
+/** `profile`: an empty folder; the browser then keeps files on the disk as a player's does, and `open` gets one page of that size. */
+export async function launch(profile = null) {
   const { chromium } = await import('@playwright/test');
-  const browser = await chromium.launch({ channel: 'chromium', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--enable-precise-memory-info', '--js-flags=--expose-gc', '--autoplay-policy=no-user-gesture-required'] });
+  const how = { channel: 'chromium', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--enable-precise-memory-info', '--js-flags=--expose-gc', '--autoplay-policy=no-user-gesture-required'] };
+  const browser = profile ? await chromium.launchPersistentContext(profile, { ...how, ...SCREEN }) : await chromium.launch(how);
   // a page this heavy sometimes never finishes closing; the browser goes with this program anyway
   const close = browser.close.bind(browser);
   browser.close = () => Promise.race([close(), new Promise((r) => setTimeout(r, 15_000).unref())]);
@@ -146,7 +151,7 @@ function newShaders(digits) {
  * `address`: the query of the page instead of the list of switches, e.g. `as=player`.
  */
 export async function open(browser, names, { quality = null, weather = 'rain', before = null, fresh = false, title = null, address = null } = {}) {
-  const page = await browser.newPage({ viewport: { width: 1512, height: 895 }, deviceScaleFactor: 2 });
+  const page = await browser.newPage(SCREEN);
   const notes = new Map();
   const bytes = {};
   const note = (kind, text) => {

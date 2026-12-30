@@ -58,7 +58,7 @@ export function judge(now, reference, { budgets = BUDGETS, limits = {} } = {}) {
 /** Scenes that did not play as planned: their numbers are of something else. */
 export const unplayed = (run, reference) =>
   Object.entries(run.scenes).flatMap(([id, s]) => {
-    const broken = s.ends?.find((e) => e.startsWith('failed') || e === 'the race did not start');
+    const broken = s.ends?.find((e) => e.startsWith('failed'));
     if (broken) return [`${s.title}: ${broken}`];
     if (id === 'race' && s.ends?.some((e) => e !== 'finished')) return [`${s.title}: ${s.ends.join(', ')}`];
     const was = reference?.scenes[id]?.metres;

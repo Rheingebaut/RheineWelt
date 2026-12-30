@@ -45,7 +45,7 @@ function measure(tree, into, world = o.world) {
     if (!existsSync(run)) nothing(`no rig: ${run} is missing (RIG_RUN=<script>). --here plays on this machine: it needs a quiet one`);
     if (!world) nothing('say which world of the rig to use: --world=<name> or RIG_WORLD=<name>');
     const fetched = join(into, 'rig');
-    const r = spawnSync(run, ['--tree', tree, '--world', world, '--no-server', '--limit', '2700', '--out', fetched, '--', 'node', 'tools/perf/smooth-measure.mjs', ...options], { stdio: 'inherit' });
+    const r = spawnSync(run, ['--tree', tree, '--world', world, '--no-server', '--limit', '2700', '--wait', '14400', '--out', fetched, '--', 'node', 'tools/perf/smooth-measure.mjs', ...options], { stdio: 'inherit' });
     const found = existsSync(fetched) ? readdirSync(fetched, { recursive: true }).find((f) => basename(f) === RESULT) : null;
     if (r.status !== 0 || !found) nothing(`the run on the rig ended with ${r.status}; its output is in ${fetched}`);
     const back = join(fetched, found, '..');
