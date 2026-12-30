@@ -9,10 +9,11 @@ vi.stubGlobal('location', { search: '?on=tramModels,railBodies' });
 const { PAIR } = await import('../../src/traffic/rails/train');
 const { LENGTH, part } = await import('../../src/traffic/stock/parts');
 const { StockView, facePlate } = await import('../../src/traffic/stock/view');
-const { armsShape, foldShape, seatsBehind, takeTrams, tramShape } = await import('../../src/traffic/stock/tram-models');
+const { BUTTON, DOORS, LEAF, doorAt, doorsOf, stepDoors } = await import('../../src/traffic/stock/tram-doors');
+const { armsShape, doorShape, foldShape, seatsBehind, takeTrams, tramShape } = await import('../../src/traffic/stock/tram-models');
 
 const HALVES = ['u_front', 'u_rear'] as const;
-const MOST = { near: 24000, mid: 8000, far: 2000 };
+const MOST = { near: 26000, mid: 8000, far: 2000 };
 const LEVELS = ['near', 'mid', 'far'] as const;
 const box = (g: THREE.BufferGeometry): THREE.Box3 => new THREE.Box3().setFromBufferAttribute(g.getAttribute('position') as THREE.BufferAttribute);
 const EYE = new THREE.Vector3(10, 1.7, 0);
@@ -68,4 +69,41 @@ it('stands in the train with a cab at both ends of each car', () => {
     at.push(box(mesh.geometry).getCenter(new THREE.Vector3()).applyMatrix4(m).z);
   }
   expect(at.map((v) => Math.round(v)).sort((p, q) => p - q)).toEqual([-28, 0, 0, 28].map((v) => expect.toSatisfy((w: number) => Math.abs(w - v) < 1.1)));
+});
+
+it('opens the door whose button is pressed, on the side of the platform only, and shuts it before it leaves', () => {
+  const p = Object.assign(part('u_rear', true), { x: 100, z: 50, heading: 0.6 });
+  const train = { parts: [p], v: 0, staying: 14 };
+  // two metres beside the middle of the car, on the right as it travels
+  const beside = (side: number, along: number, out = 2.2) => ({ x: 100 + Math.cos(0.6) * out * side - Math.sin(0.6) * along, y: 0, z: 50 - Math.sin(0.6) * out * side - Math.cos(0.6) * along });
+  stepDoors(train, 0.03, 'right');
+  // the rear half is drawn turned round: its first door lies behind the middle as it travels
+  const near = beside(1, DOORS[0]);
+  expect(doorAt(train, beside(-1, DOORS[0]))).toBeNull();
+  expect(doorAt(train, beside(1, DOORS[0], 4))).toBeNull();
+  const at = doorAt(train, near)!;
+  expect(at.door).toMatchObject({ side: -1, at: DOORS[0], open: 0 });
+  expect(doorsOf(p).filter((d) => d.light === 'free')).toHaveLength(2);
+  at.press();
+  for (let i = 0; i < 60; i++) stepDoors(train, 0.03, 'right');
+  expect(doorsOf(p).filter((d) => d.open === 1)).toHaveLength(1);
+  expect(doorsOf(p).filter((d) => d.light === 'open')).toHaveLength(1);
+  train.staying = 1.7;
+  for (let i = 0; i < 50; i++) stepDoors(train, 0.03, 'right');
+  expect(doorsOf(p).every((d) => d.open === 0 && d.light === 'locked')).toBe(true);
+  expect(doorAt(train, near)).toBeNull();
+});
+
+it('has leaves that close the opening, turn inwards, and a ring at the button', () => {
+  for (const [piece, way] of [['wing_a', -1], ['wing_b', 1]] as const) {
+    const b = box(doorShape(piece)!.paint!);
+    expect(Math.min(Math.abs(b.min.z), Math.abs(b.max.z))).toBeLessThan(0.001);
+    expect(b.max.z - b.min.z).toBeGreaterThan(LEAF.from - 0.01);
+    const open = b.clone().applyMatrix4(new THREE.Matrix4().makeRotationY(way * LEAF.wide));
+    expect(open.min.x).toBeLessThan(-0.55);
+    expect(open.max.x).toBeLessThan(0.2);
+  }
+  const r = box(doorShape('ring')!.lamp!);
+  expect(Math.abs((r.min.y + r.max.y) / 2 - 1.56)).toBeLessThan(0.01);
+  expect(Math.abs(r.max.x - BUTTON.out)).toBeLessThan(0.04);
 });

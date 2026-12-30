@@ -84,6 +84,9 @@ export const foldShape = (id: PartId, level: TramLevel): TramShape | undefined =
 /** The arms of the collector, where they are a piece of their own. */
 export const armsShape = (id: PartId, level: TramLevel): TramShape | undefined => (id === 'u_front' ? shapes.get(`u_arms ${level}`) : undefined);
 
+/** Leaves of the doors, and the ring round a button, where they are pieces of their own: only near by. */
+export const doorShape = (piece: 'wing_a' | 'wing_b' | 'ring'): TramShape | undefined => shapes.get(`u_${piece} near`);
+
 /** Seats behind glass one looks through; null = the panes are closed, people are pictures on them. */
 export const seatsBehind = (part: Part, eye: THREE.Vector3): readonly TramSeat[] | null => {
   const level = tramLevel(part, eye);

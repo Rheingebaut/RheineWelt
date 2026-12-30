@@ -20,6 +20,53 @@ WINDOWS = [(-4.62, -3.36), (-3.24, -1.98), (-.22, 1.04), (1.16, 2.42), (4.18, 5.
 #: Dark, for the lit cabin at night shows every colour one and a half times as bright.
 CLOTH = ("#25282e", "#2f3239")
 HOLE = "none"
+#: Skirt over a bogie: along (= -z) of its middle, and the outline it leaves free.
+OVER = {3: [(1.86, .5), (1.86, .74), (2.12, .885), (3.98, .885), (4.3, .74), (4.3, .5)], -7: [(-7.2, .5), (-7.2, .885), (-5.95, .885), (-5.62, .74), (-5.62, .5)]}
+
+
+# ------------------------------------------------------------------ what the years leave on it
+FILM, RUST, SOOT, DULL = (lin(c) for c in ("#5b4a3c", "#5e3d2a", "#4d4a45", "#6a6762"))
+def ease(a, b, v): t = min(1, max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t)
+def cloud(*q):
+    """Soft patches, 0 to 1."""
+    x, y = q
+    return .5 + .22 * math.sin(x * 2.1 + 1.3 * math.sin(y * 1.7 + .4)) + .17 * math.sin(x * 5.3 + y * 3.1 + 2) + .11 * math.sin(x * 11.7 - y * 6.3)
+def over(c, soil, a): return tuple(u + (v - u) * a for u, v in zip(c, soil))
+
+
+class Dirt:
+    """Colours the points of a side: brown film from below, rust thrown up by the wheels, runs below rubbers and gutter, a dull roof."""
+    def __init__(s, side, runs, seed): s.side, s.runs, s.seed = side, runs, seed
+
+    def __call__(s, p, c):
+        x, y, z = p
+        k = cloud(z + s.seed, y * .8 + s.side * 4)
+        if y > 3.2:  # dust of the carbon strips, most around the collector
+            return over(c, DULL, .5 * ease(.35, .8, cloud(z * .8 + s.seed, x * 2.2))) if y > 3.26 else over(c, SOOT, .16 * k)
+        front = ease(-5.9, -6.7, z)
+        c = over(c, FILM, (.16 + .55 * k) * (1 - ease(.72, 1.62, y)) * (1 - .45 * front))
+        near = max(math.exp(-((z - b) / 1.25) ** 2) for b in (-3, 7))
+        c = over(c, RUST, .5 * near * (.5 + .7 * k) * (1 - ease(.78, 1.3, y)))
+        run = max([r * max(0, 1 - abs(-z - a) / w) * ease(v - l, v, y) for a, v, l, w, r in s.runs if y <= v + .001 and z > -6.2] or [0])
+        return over(c, SOOT, run)
+
+
+def soiled(g, start, dirt):
+    """Takes `dirt` over what was drawn into the paint since `start`."""
+    bag = g.bags.get("paint", [])
+    for i in range(start, len(bag)):
+        p, n, c, uv = bag[i]
+        bag[i] = (p, n, tuple(dirt(q, k) for q, k in zip(p, c)), uv)
+
+
+def runs_of(side, seed):
+    """Where water runs down one side: (along, from, length, half width, strength)."""
+    out, r = [], np.random.default_rng(int(seed * 10) + (3 if side > 0 else 8))
+    for a, b in WINDOWS:
+        for e in (-b + .07, -a - .07): out.append((e + r.uniform(-.03, .03), SILL - .035, r.uniform(.22, .52), r.uniform(.03, .055), r.uniform(.22, .42)))
+        if r.random() < .7: out.append((r.uniform(-b + .3, -a - .3), SILL - .035, r.uniform(.12, .3), .035, .22))
+    for _ in range(9): out.append((r.uniform(-6.6, 5.3), 3.15, r.uniform(.1, .28), r.uniform(.03, .07), r.uniform(.2, .4)))
+    return out
 
 
 class Car(Form):
@@ -55,23 +102,66 @@ def side_of(f, side, level):
     return s
 
 
-def leaf(S, a, b, level, wide=.27):
+def leaf(S, a, b, level, wide=.27, deep=None):
     """One leaf of a door from z = a to b: white below, red above, a tall narrow pane."""
-    deep = .026 if level == NEAR else 0.
+    deep = deep or (.026 if level == NEAR else 0.)
     m = -(a + b) / 2
-    S.add(rect(-b, 1.03, -a, 2.84, .02 if level == NEAR else 0, 1), WINE, depth=deep)
+    S.add(rect(-b, 1.03, -a, 2.84), WINE, depth=deep)
     S.add(rect(-b, 1.03, -a, 1.84), WHITE, depth=deep)
     n = 5 if level == NEAR else 2
+    if level == NEAR and wide < .3: S.add(rect(-b, 1.03, -b + .02, 2.84) if abs(b) < .01 else rect(-a - .02, 1.03, -a, 2.84), RUBBER, depth=deep)
     if level != FAR: S.add(rect(m - wide / 2 - .028, 1.87, m + wide / 2 + .028, 2.79, .11, n), RUBBER, depth=deep)
     S.add(rect(m - wide / 2, 1.9, m + wide / 2, 2.76, .09 if level != FAR else 0, n), FARGLASS if level == FAR else GLASS, "glass", deep + (.01 if level == NEAR else 0))
+
+
+#: The two leaves of a door, z from its middle.
+LEAVES = [(-.655, -.003), (.003, .655)]
+#: Where a leaf turns: so far from the middle of the car.
+HINGE = 1.262
+#: The buttons, z from the middle of the door, and their height.
+BUTTON = (.78, 1.56)
+
+
+def wing(k):
+    """A leaf of a door on the right, `k` 0 = the one in front; the place where it turns is x = z = 0."""
+    f, g = Car(), Geo()
+    a, b = LEAVES[k]
+    for deep in (.026, .062):
+        S = Side(f.at(1), -b, -a, 1.03, 2.84, lambda *_: WINE); S.nose = math.inf
+        leaf(S, a, b, NEAR, deep=deep)
+        q = Geo(); S.build(q)
+        for s, bag in q.bags.items():
+            if deep > .03 and s == "glass": continue
+            for p, n, c, uv in bag: g.bags.setdefault(s, []).append((p, n, c, uv) if deep < .03 else (p[::-1], tuple(-m for m in n), c[::-1], uv[::-1]))
+    ys = [1.03, 1.84, 2.84]
+    x = lambda y, d: f.at(1)(0, y)[0] - d
+    for z in (a, b):
+        for y0, y1 in zip(ys, ys[1:]): g.quad((x(y0, .026), y0, z), (x(y1, .026), y1, z), (x(y1, .062), y1, z), (x(y0, .062), y0, z), RUBBER, out=(1.2, 1.9, (a + b) / 2))
+    z = a if k == 0 else b
+    for bag in g.bags.values():
+        for i, (p, n, c, uv) in enumerate(bag): bag[i] = (tuple(q - np.array((HINGE, 0, z)) for q in p), n, c, uv)
+    return g
+
+
+def ring():
+    """What lights up round a button on the right side, outside and inside."""
+    g, f = Geo(), Car()
+    out = f.at(1)(0, BUTTON[1])[0] + .0145
+    for x, way in ((out, 1), (f.W - .07 - .0165, -1)):
+        for i in range(16):
+            t = [2 * math.pi * j / 16 for j in (i, i + 1)]
+            q = [(x, BUTTON[1] + r * math.sin(u), r * math.cos(u)) for r, u in ((.03, t[0]), (.046, t[0]), (.046, t[1]), (.03, t[1]))]
+            g.quad(*q, "#ffffff", "lamp", (x - way, BUTTON[1], 0))
+    return g
 
 
 def door(S, g, f, side, d, level, slim=False):
     w = .32 if slim else .68
     S.add(rect(-d - w, .99, -d + w, 2.87, .04 if level == NEAR else 0, 2), RUBBER)
     if slim: leaf(S, d - w + .035, d + w - .035, level, .3)
+    elif level == NEAR: S.add(rect(-d - w + .02, 1.02, -d + w - .02, 2.85), None, HOLE, .03, RUBBER)  # the leaves are pieces of their own
     else:
-        for a, b in ((d - w + .025, d - .014), (d + .014, d + w - .025)): leaf(S, a, b, level)
+        for a, b in LEAVES: leaf(S, d + a, d + b, level)
     # the skirt opens for the steps
     S.add(rect(-d - w, f.y0, -d + w, .97), SEAM if level == FAR else "#1a1214", depth=.0 if level == FAR else .16, wall=SEAM)
     if level == FAR: return
@@ -84,7 +174,13 @@ def door(S, g, f, side, d, level, slim=False):
         q = -d + e * .78
         S.add(disc(q, 2.2, .052, 14 if level == NEAR else 8), "#d8d6cf", depth=-.008 if level == NEAR else 0, wall="#8f8d88")
         S.add(disc(q, 2.2, .034, 12 if level == NEAR else 6), "#7a1018", depth=-.012 if level == NEAR else 0)
-        if level == NEAR: S.add(disc(q, 1.56, .028, 10), "#8a1720", depth=-.012, wall="#55585a")
+        if level == NEAR:
+            S.add(disc(q, BUTTON[1], .05, 14), "#25282a", depth=-.012, wall="#25282a")
+            S.add(disc(q, BUTTON[1], .029, 10), "#a01a22", depth=-.02, wall="#55585a")
+            # the same on the post inside
+            i = side * (f.W - .07)
+            g.drum(i - side * .007, BUTTON[1], -q, .05, .014, "#25282a", "#25282a", 14, faces=(-side,))
+            g.drum(i - side * .012, BUTTON[1], -q, .029, .02, "#a01a22", "#55585a", 10, faces=(-side,))
 
 
 def face(S, g, f, s, level):
@@ -108,7 +204,9 @@ def face(S, g, f, s, level):
     for x, r in ((.845, .066), (.705, .05)):
         S.add([(f.front(p), y) for p, y in disc(x, 1.068, r * 1.18, 16 if level == NEAR else 8)], "#8f9496", depth=-k + (.02 if level == NEAR else 0))
         if x > .8: S.add([(f.front(p), y) for p, y in disc(x, 1.068, r, 16 if level == NEAR else 8)], "#ffffff", "lamp", -k + (.014 if level == NEAR else 0))
-    S.add(lampfield(.64, .93, .875, .925), "#d3170c", "tail", -k - (.006 if level == NEAR else 0), "#3a3d3f")
+        # behind, the small one is red
+        else: S.add([(f.front(p), y) for p, y in disc(x, 1.068, r * 1.05, 16 if level == NEAR else 8)], "#d3170c", "tail", -k + (.013 if level == NEAR else 0))
+    S.add(lampfield(.62, .95, .85, .925), "#d3170c", "tail", -k - (.006 if level == NEAR else 0), "#3a3d3f")
 
 
 def bogie(g, z, level):
@@ -276,8 +374,18 @@ def half(end, level, seats):
                 for e in (a + .08, b - .08): S.add(disc(e, 1.12, .012, 6), "#2a2d2f")
             for a in (2.25, -.12):
                 S.add(rect(a, 1.36, a + .15, 1.62, .015, 2), "#8f8e89"); S.add(rect(a + .008, 1.368, a + .142, 1.612, .012, 2), WHITE)
+        for q in OVER.values(): S.add([(max(f.a0, a), max(f.y0, y)) for a, y in q], None, HOLE)
         face(S, g, f, s, level)
+        runs = runs_of(s, 2.7 if end == "front" else 8.3)
+        for y in (.98, 1.35, 1.55) if near else (1.45,) if not far else (): S.cut((f.a0, y), (f.corner - .05, y))
+        if not far:
+            for a in np.arange(-6.6, 5.4, .7 if near else 1.6): S.cut((a, .74), (a, 1.84)); S.cut((a, f.v(3.262)), (a, f.v1))
+        if near:
+            for a, v, l, w, _ in runs:
+                for e in (a - w, a, a + w): S.cut((e, f.v(v)), (e, f.v(v - l)))
+        start = len(g.bags.get("paint", []))
         S.build(g)
+        soiled(g, start, Dirt(s, runs if near else [], 2.7 if end == "front" else 8.3))
         build.board(g, f, s, .8, 2.79, f.v(3.045), level)
         glazed[s], all_doors[s] = W, D
     g.bags.pop(HOLE, None)
@@ -290,8 +398,11 @@ def half(end, level, seats):
                 g.box(min(s * .55, s * 1.13), y, z0, max(s * .55, s * 1.13), .8, z1, c, bevel=0, skip="t")
                 if near:
                     for k in range(3): g.box(s * 1.13 - .008, y + .08, z0 + .1 + k * (z1 - z0) / 3, s * 1.13 + .008, .7, z0 + .1 + (k + .72) * (z1 - z0) / 3, "#35352f")
+    start = len(g.bags["paint"])
     bogie(g, -3, level)
     if end == "front": bogie(g, HALF, level)
+    # brake dust, thickest beside the wheels
+    soiled(g, start, lambda p, c: over(c, RUST, .5 * cloud(p[2] * 2, p[1] * 5) * ease(.3, .9, abs(p[0]))))
     # the coupling, its hoses
     g.box(-.12, .5, -6.95, .12, .7, -5.9, "#3b3e40")
     g.box(-.26, .44, -7.0, .26, .8, -6.78, "#62676a", bevel=0 if far else .03)
@@ -339,7 +450,7 @@ def rib(level):
 
 
 #: Most triangles of one half, 14 m long, near, middle, far.
-BUDGET = (24000, 8000, 2000)
+BUDGET = (26000, 8000, 2000)
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(); ap.add_argument("--out", required=True)
@@ -353,6 +464,9 @@ if __name__ == "__main__":
             n = sum(g.count().values()); print(f"u_{end} {name}: {n}", g.count())
             assert n <= BUDGET[level], n
         nodes[f"u_arms.{name}"], nodes[f"rib_u_f.{name}"] = arms(level), rib(level)
+        if level == NEAR:
+            nodes["u_wing_a.near"], nodes["u_wing_b.near"], nodes["u_ring.near"] = wing(0), wing(1), ring()
+            print("leaf", nodes["u_wing_a.near"].count(), "ring", nodes["u_ring.near"].count())
         print(name, "arms", nodes[f"u_arms.{name}"].count(), "fold", nodes[f"rib_u_f.{name}"].count())
     write_glb(o.out, nodes, {"seats": seats})
     print("written", pathlib.Path(o.out).stat().st_size)
