@@ -359,7 +359,7 @@ def head(b, eyes, yaw, pitch, roll=0, woman=False):
     skin = lambda s, u, o=0.0: c.onto(on(s, u, 0.02), f, True) + f * o  # noqa: E731
     lips = [skin(q, v) for q, v in (((-0.034, -0.088), (-0.018, -0.089), (0, -0.091), (0.018, -0.089), (0.034, -0.088)) if woman else ((-0.043, -0.079), (-0.023, -0.088), (0, -0.092), (0.023, -0.088), (0.043, -0.079)))]
     if woman:                                                                 # both sides alike, on an even bow
-        lips = [lips[2] + side * q + up * v - f * (0.011 * (q / 0.034) ** 2) for q, v in ((-0.034, 0.003), (-0.018, 0.002), (0, 0), (0.018, 0.002), (0.034, 0.003))]
+        lips = [lips[2] + side * q + up * v - f * (0.009 * (q / 0.028) ** 2) for q, v in ((-0.028, 0.003), (-0.015, 0.002), (0, 0), (0.015, 0.002), (0.028, 0.003))]
     c.limb([q + up * (0.0078 if woman else 0.0065) for q in lips], [0.0045, 0.0090, 0.0094, 0.0090, 0.0045] if woman else [0.0025, 0.0086, 0.0088, 0.0086, 0.0025], 0.006 if woman else 0.004)
     c.limb([q - up * h for q, h in zip(lips, (0.001, 0.0095, 0.0125, 0.0095, 0.001))], [0.0025, 0.0098, 0.0122, 0.0098, 0.0025], 0.004)
     c.limb([skin(-0.030, -0.119, 0.004), skin(0, -0.124, 0.005), skin(0.030, -0.119, 0.004)], [0.003, 0.0050, 0.003], 0.012, cut=True)  # the hollow over the chin
@@ -674,12 +674,12 @@ def small_eyes(places, fine):
         pts.extend(q for r in rows for q in r)
         faces.extend((base + i * n + k, base + i * n + k + 1, base + (i + 1) * n + k + 1, base + (i + 1) * n + k) for i in range(len(rows) - 1) for k in range(n - 1))
     for o, out, a, up, *k in places:
-        size = R * (k[0] if k else 1)
+        size, wide = R * (k[0] if k else 1), 0.84 if k else 1                 # hers are longer than high
         on = lambda q, h, r: o + size * r * (out * math.cos(q) * math.cos(h) + a * math.sin(q) * math.cos(h) * 1.12 + up * math.sin(h))  # noqa: B023
         xs = np.linspace(-1, 1, 13 if fine else 7)
         turn = [math.radians(62) * x for x in xs]
-        top = [math.radians(42) * max(0, 1 - abs(x) ** 2.3) ** 0.8 for x in xs]
-        low = [-math.radians(38) * max(0, 1 - abs(x) ** 2.2) ** 0.8 for x in xs]
+        top = [math.radians(42) * wide * max(0, 1 - abs(x) ** 2.3) ** 0.8 for x in xs]
+        low = [-math.radians(38) * wide * max(0, 1 - abs(x) ** 2.2) ** 0.8 for x in xs]
         sheet([[on(q, b + (t - b) * k, 1.0) for q, t, b in zip(turn, top, low)] for k in np.linspace(-0.15, 1.15, 6 if fine else 3)])
         d = math.radians
         sheet([[on(q, t + d(h), r) for q, t in zip(turn, top)] for h, r in (((-1, 0.98), (0, 1.12), (9, 1.17), (17, 1.09), (24, 1.13), (40, 0.94)) if fine else ((-1, 0.98), (4, 1.16), (36, 0.94)))])
