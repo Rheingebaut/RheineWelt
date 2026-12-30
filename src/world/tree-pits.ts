@@ -7,6 +7,7 @@ import { LyingOn } from './lying-on';
 import { Squares, addTo } from './lines';
 import { geometryOf } from './meshes';
 import type { Surface } from './seams';
+import { atOnce, type Steps } from './tiles/pace';
 
 /** Half of a pit, across and along the street, by the size of the tree. */
 const HALF = { least: 0.62, most: 1.05, long: 1.15 };
@@ -86,13 +87,20 @@ class Sheet {
   }
 }
 
-export function treePits(q: PitInput): { surfaces: Surface[]; made: { kind: PitKind; x: number; z: number }[] } {
+interface Pits {
+  surfaces: Surface[];
+  made: { kind: PitKind; x: number; z: number }[];
+}
+export const treePits = (q: PitInput): Pits => atOnce(digging(q));
+
+export function* digging(q: PitInput): Steps<Pits> {
   const made: { kind: PitKind; x: number; z: number }[] = [];
   const [hard, road] = [new LyingOn(), new LyingOn()];
   for (const s of q.surfaces) {
     if (s.kind.endsWith('_edge')) continue;
-    if (HARD.test(s.kind)) hard.add(s.geometry);
-    else if (ROAD.test(s.kind)) road.add(s.geometry);
+    if (HARD.test(s.kind)) yield* hard.adding(s.geometry);
+    else if (ROAD.test(s.kind)) yield* road.adding(s.geometry);
+    yield;
   }
   const index = (lines: readonly { line: readonly number[] }[]): Squares<Line> => {
     const to = new Squares<Line>(8);
@@ -103,6 +111,7 @@ export function treePits(q: PitInput): { surfaces: Surface[]; made: { kind: PitK
   const [earth, setts, stones, iron] = [new Sheet(), new Sheet(), new Sheet(), new Sheet()];
   const stands: { x: number; z: number; r: number }[] = [];
   for (const t of q.trees) {
+    yield;
     const [onHard, onRoad] = [hard.at(t.x, t.z), road.at(t.x, t.z)];
     const kind: PitKind | null = onRoad > -Infinity && onRoad >= onHard ? 'bed' : onHard > -Infinity || q.yard?.(t.x, t.z) ? (q.town?.(t.x, t.z) ? 'grate' : 'pit') : null;
     if (!kind) continue;

@@ -139,8 +139,11 @@ class Body {
 export class Figure {
   /** Put this into the scene; origin at the feet, facing −z. */
   readonly root = new THREE.Group();
-  readonly natural: NaturalSpeeds;
-  readonly height: number;
+  natural: NaturalSpeeds;
+  height: number;
+  info: FigureInfo;
+  /** Who it is to become once the files are there (`become`). */
+  private next: FigureInfo;
   /** Set before each picture by the library. */
   distance = Infinity;
   inPicture = false;
@@ -175,16 +178,46 @@ export class Figure {
 
   constructor(
     private library: FigureLibrary,
-    readonly info: FigureInfo,
+    info: FigureInfo,
     private variant: number,
     readonly size: number,
   ) {
-    this.root.name = `person ${info.id}`;
+    this.info = this.next = info;
     this.height = info.heightMetres * size;
     this.natural = library.naturalSpeeds(info, size);
-    const clips = library.clips(info).then((c) => (this.clips = c));
+    this.load();
+  }
+
+  /** Asks for the movements and the simple body of who it is now. */
+  private load(): void {
+    const { library, info } = this;
+    this.root.name = `person ${info.id}`;
+    const mine = (): boolean => this.info === info;
+    const clips = library.clips(info).then((c) => mine() && (this.clips = c));
     this.ask('far');
-    void Promise.all([clips, library.file(info.lod.far.file)]).then(() => (this.coming = false));
+    void Promise.all([clips, library.file(info.lod.far.file)]).then(() => mine() && (this.coming = false));
+  }
+
+  /** Another person from now on, in the same place and in the middle of the same movement. Who is in the picture stays until the new body is there. */
+  become(id: string): void {
+    const to = this.library.list().find((f) => f.id === id);
+    if (!to || to === this.next) return;
+    this.next = to;
+    const change = (): void => {
+      if (this.next !== to || this.info === to) return;
+      this.show(null);
+      this.letGo();
+      this.bodies = {};
+      this.asked.clear();
+      this.clips = null;
+      this.coming = true;
+      this.info = to;
+      this.height = to.heightMetres * this.size;
+      this.natural = this.library.naturalSpeeds(to, this.size);
+      this.load();
+    };
+    if (!this.shownBody) return change();
+    void Promise.all([this.library.clips(to), this.library.file(to.lod[this.shownBody.level].file)]).then(change);
   }
 
   /** Everything needed to show and move it is there. */
@@ -227,9 +260,10 @@ export class Figure {
   private ask(level: Level): void {
     if (this.asked.has(level)) return;
     this.asked.add(level);
-    const { file } = this.info.lod[level];
+    const { info } = this;
+    const { file } = info.lod[level];
     void this.library.file(file).then((g) => {
-      if (!g) return;
+      if (!g || this.info !== info) return;
       this.bodies[level] = new Body(this.library, file, g.scene, level, this.variant, this.size);
       if (level === 'near') this.library.arrived(file);
     });

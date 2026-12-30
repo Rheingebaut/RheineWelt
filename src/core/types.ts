@@ -148,6 +148,7 @@ export interface WaterShape {
 export interface AreaShape {
   id: string;
   kind: string;
+  surface?: string;
   /** Of platforms: what stops there. */
   lines?: { mode: string; ref: string }[];
   name?: string;

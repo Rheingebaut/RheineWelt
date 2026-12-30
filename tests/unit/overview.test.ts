@@ -4,7 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { crownGeometry } from '../../src/world/overview/crown';
 import { EDGE, INNER, readTile, snapBorder, type OverviewManifest } from '../../src/world/overview/format';
-import { FAR, KEEP, SHARP_KEEP, aloft, dropTile, photoBudget, photoBytes, photoSize, tileDistance, wantedTiles } from '../../src/world/overview/rules';
+import { TREES_FROM } from '../../src/world/overview/materials';
+import { FAR, KEEP, SHARP_KEEP, TREES_RISE, aloft, dropTile, farParts, isEye, nearTiles, photoBudget, photoBytes, photoSize, tileDistance, treesFull, treesReach, wantedTiles } from '../../src/world/overview/rules';
 import { loadWorld } from './helpers';
 
 const grid = Array.from({ length: 400 }, (_, k) => ({ id: `${(k % 20) - 10}_${Math.floor(k / 20) - 10}`, x0: ((k % 20) - 10) * 500, z0: (Math.floor(k / 20) - 10) * 500 }));
@@ -43,6 +44,29 @@ describe('far view: which tiles', () => {
     }
   });
 
+  it('in the air trees stand at full size long before he is near, at every quality', () => {
+    for (const s of Object.values(FAR)) {
+      const up = aloft(s);
+      expect(up.trees).toBe(up.far); // they come up at the edge, with the tile
+      expect(up.far - treesFull(up.trees)).toBeLessThanOrEqual(TREES_RISE.metres);
+      expect(treesFull(up.trees)).toBeGreaterThan(25 * (190 / 3.6)); // 25 s of flight in the helicopter
+      expect(treesFull(s.trees)).toBeGreaterThanOrEqual(0.7 * s.trees - 1e-6);
+    }
+  });
+  it('the end of the trees moves out after a take-off and back after a landing, and stops there', () => {
+    const { far, trees } = spec;
+    let [end, steps] = [trees, 0];
+    while (end < far && steps++ < 1000) {
+      const next = treesReach(end, far, 1 / 60);
+      expect(next - end).toBeLessThan(10);
+      end = next;
+    }
+    expect(end).toBe(far);
+    expect(steps / 60).toBeLessThan(5);
+    expect(treesReach(far, trees, 100)).toBe(trees);
+    expect(treesReach(trees, trees, 1)).toBe(trees);
+  });
+
   it('turning round does not change the set, also when the budget is full', () => {
     const tight = { ...spec, tiles: 30 };
     const ids = (f: (t: { x0: number }) => boolean): string[] => wantedTiles(grid, { x: 130, z: -870 }, f, tight, NONE).map((t) => t.id).sort();
@@ -68,6 +92,52 @@ describe('far view: which tiles', () => {
       }
       expect(photoBudget(s)).toBeLessThan(110e6);
     }
+  });
+});
+
+describe('far view: which parts of a tile show', () => {
+  const floor = {};
+  const parts = (state: 'out' | 'coming' | 'in' | 'going', has: object | null, standby: string[] = [], grown = false) => farParts('a', nearTiles([{ id: 'a', state, floor: has, grown }, { id: 'b', state: 'in', floor: null, grown: true }], new Set(standby)));
+  const ALL = { held: true, ground: true, houses: true, trees: true };
+  const GROUND_GONE = { held: true, ground: false, houses: true, trees: true };
+
+  it('all of it while the detailed tile is not there', () => {
+    expect(parts('out', null)).toEqual(ALL);
+    expect(parts('coming', null)).toEqual(ALL);
+    expect(parts('going', null)).toEqual(ALL);
+  });
+  it('houses and trees without the ground once the detailed ground is laid, also while the rest is being built', () => {
+    expect(parts('out', floor)).toEqual(GROUND_GONE);
+    expect(parts('coming', floor)).toEqual(GROUND_GONE);
+  });
+  it('the trees go when the detailed ones stand on the laid ground, before the houses do', () => {
+    expect(parts('coming', floor, [], true)).toEqual({ held: true, ground: false, houses: true, trees: false });
+  });
+  it('and stay while the detailed ones have no ground of their own to be seen on', () => {
+    expect(parts('coming', null, [], true)).toEqual(ALL);
+    expect(parts('going', null, [], true)).toEqual(ALL);
+  });
+  it('crowns near the camera keep their size: only what stands in his face goes', () => {
+    expect(TREES_FROM.full).toBeLessThanOrEqual(60);
+  });
+  it('nothing once the whole tile is in, although its laid ground goes a moment later', () => {
+    expect(parts('in', null)).toEqual({ held: false, ground: false, houses: false, trees: false });
+    expect(parts('in', floor)).toEqual({ held: false, ground: false, houses: false, trees: false });
+  });
+  it('held ready but not drawn before the detailed tile goes', () => {
+    expect(parts('in', null, ['a'])).toEqual({ held: true, ground: false, houses: false, trees: false });
+  });
+  it('another tile that is dropped changes nothing for a laid one', () => {
+    expect(parts('coming', floor, ['b'])).toEqual(GROUND_GONE);
+  });
+  it('a tile that is not in the detailed world is far only', () => {
+    expect(farParts('elsewhere', nearTiles([{ id: 'a', state: 'in', floor: null, grown: true }], NONE))).toEqual(ALL);
+  });
+  it('follows the camera of the picture, not those of the small pictures for paint and mirrors', () => {
+    expect(isEye({ parent: null }, false)).toBe(true);
+    expect(isEye({ parent: { type: 'Scene' } }, false)).toBe(true);
+    expect(isEye({ parent: { type: 'CubeCamera' } }, false)).toBe(false);
+    expect(isEye({ parent: null }, true)).toBe(false);
   });
 });
 
