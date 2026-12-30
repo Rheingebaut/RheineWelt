@@ -21,7 +21,7 @@ export interface PlanRequest {
   tidy?: boolean;
   /** With `tidy`: corner and streets of the tile, by which laid ground has to give its reason (src/world/ground-reason.ts). */
   reasons?: { x0: number; z0: number; streets: string | null; decks: string | null };
-  /** The avenue's promenade is paved in it (switch `koenigsallee`): corner of the tile. */
+  /** The promenade of a canal street is paved in it (switch `canalStreet`): corner of the tile. */
   pave?: { x0: number; z0: number };
   /** Drives of garages are laid into the ground (switch `garageDrives`). */
   drives?: { base: string; world: DrivesWorld; tile: Pick<Manifest['tiles'][number], 'id' | 'x0' | 'z0'> };
