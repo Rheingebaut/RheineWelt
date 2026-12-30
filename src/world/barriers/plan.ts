@@ -198,7 +198,7 @@ export function handOver<T extends { barriers: BarrierLine[]; points: MapPoint[]
     ...layer,
     barriers: [
       ...layer.barriers.filter((b) => b.kind === 'hedge' || b.kind === 'bollard_row'),
-      ...file.hedges.map((h, i) => ({ id: `rule hedge ${i}`, kind: 'hedge', line: h.line, height: h.h })),
+      ...file.hedges.map((h, i) => ({ id: `rule hedge ${i}`, kind: 'hedge', line: h.line, height: h.h, guess: true })),
     ],
     points: layer.points.filter((p) => p.kind !== 'gate' && p.kind !== 'lift_gate' && p.kind !== 'cycle_barrier'),
   };
