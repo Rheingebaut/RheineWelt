@@ -99,6 +99,15 @@ describe('steps before house doors', () => {
     expect(on(null)).toEqual([['bin', 70], ['planter', 70]]);
   });
 
+  it('leaves out a bin or a tub that a flight would run through', () => {
+    // things on both sides: the flight has to take one of them
+    const { file, parts } = chunk([...door(70), { part: 'planter', x: 3.8, y: 69, w: 0.5 }, { part: 'planter', x: 6.2, y: 69, w: 0.5 }]);
+    const all = stepsOnGround(file, parts, () => 68.6);
+    expect(all.find((s) => s.part === 'planter')!.count).toBe(1);
+    // a short flight straight ahead leaves both
+    expect(stepsOnGround(file, parts, () => 69.7).find((s) => s.part === 'planter')!.count).toBe(2);
+  });
+
   it('leaves alone what it cannot judge', () => {
     const far = chunk([...door(70), { part: 'step3', x: 20, y: 69, h: 0.8, d: 1 }]);
     expect(stepsOnGround(far.file, far.parts, () => 69.5).map((s) => [s.part, s.count])).toEqual([['step1', 3], ['step3', 1]]);

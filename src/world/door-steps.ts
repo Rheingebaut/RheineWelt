@@ -78,7 +78,7 @@ export interface Steps {
 }
 
 /**
- * The steps of one chunk made anew, and its bins and plant tubs on the ground; the other fittings stay as they are. `ground`: the open ground as it is drawn;
+ * The steps of one chunk made anew, and its bins and plant tubs on the ground, without those that a new flight would run through; the other fittings stay as they are. `ground`: the open ground as it is drawn;
  * where it is not known a door keeps its baked steps, and so do steps that lead to no door. `isPublic`: is a place on the
  * pavement of the street? No flight goes farther onto it than `NARROW`.
  * `isWall`: does a building stand there? No flight goes down into one.
@@ -90,6 +90,8 @@ export function stepsOnGround(file: DataView, parts: readonly PartRange[], groun
   }));
   const [baked, inway] = [new Set(read(STEP)), read(INWAY)];
   const made = new Map<string, Uint8Array[]>();
+  /** Does a new step stand where this thing has its middle, or cut into it? */
+  const under: ((x: number, z: number, half: number) => boolean)[] = [];
   const copy = (part: string, at: number): DataView => {
     const one = new Uint8Array(file.buffer, file.byteOffset + at, RECORD).slice();
     made.set(part, [...(made.get(part) ?? []), one]);
@@ -140,12 +142,19 @@ export function stepsOnGround(file: DataView, parts: readonly PartRange[], groun
       one.setInt16(12, Math.round(d.yaw * 1e4), true);
       [box.wide, top - low, box.deep].forEach((v, i) => one.setUint16(16 + i * 2, Math.round(v * 1000), true));
       low = top;
+      under.push((x, z, half) => {
+        const [u, v] = [(x - d.x) * nz - (z - d.z) * nx, (x - d.x) * nx + (z - d.z) * nz];
+        return Math.abs(u - box.along) < box.wide / 2 + half && v > -half && v < box.deep + half;
+      });
     }
   }
   for (const s of baked) copy(s.part, s.at);
   for (const t of inway) {
     if (!STANDS.test(t.part)) continue;
-    const y = ground(t.x + Math.sin(t.yaw) * BEFORE, t.z + Math.cos(t.yaw) * BEFORE);
+    const [x, z] = [t.x + Math.sin(t.yaw) * BEFORE, t.z + Math.cos(t.yaw) * BEFORE];
+    // where the steps are now there is no room for it
+    if (under.some((step) => step(x, z, t.w / 2 - 0.05))) continue;
+    const y = ground(x, z);
     copy(t.part, t.at).setFloat32(4, y === null || Math.abs(y - t.y) > MOST ? t.y : y, true);
   }
   return [...made].map(([part, list]) => {
