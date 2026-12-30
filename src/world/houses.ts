@@ -434,7 +434,7 @@ export class Houses {
     const data = buildings && { buildings, roads };
     const layered = data && isOn('houseFronts') ? onTheList(data) : null;
     if (buildings && isOn('deepFronts')) await deepenFronts([...map.values()], buildings, { parts: this.kit, material: this.kitMat, dirt: this.dirtMat, depth: this.depthMat }, (b) => handMade(b) || !!layered?.has(b.id), isOn('houseFamilies'), breathe);
-    if (data && layered?.size) await dressFronts(data, [...map.values()], this.kitMat, breathe);
+    if (data && layered?.size) await dressFronts(data, [...map.values()], this.kitMat, breathe, this.kit.get('balcony_solid'));
     signal?.throwIfAborted();
     // the passes above add windows, balconies and ledges of their own, also to walls that are not drawn
     if (newFronts()) hideBehindStreetFronts([...map.values()]);
