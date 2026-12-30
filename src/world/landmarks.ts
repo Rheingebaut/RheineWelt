@@ -45,6 +45,8 @@ function waterMaterial(covering: number): THREE.Material {
  * With a first coordinate of 4 or more it is no window but a floodlit wall or a lamp (tools/bake/landmarks/city.py):
  * vertex colour = the colour by day, 4 white, 5 blue, 6 red, 7 warm light at night, |second coordinate| = its strength,
  * negative = shiny like tinted glass. Where the region names the lamps (floodlights.ts), a wall's strength is worked out from them instead.
+ * Above 7.1 it is an old wall in the open with its dirt (strength below 0.9), but for
+ * 7.25 with a strength from 0.9 on = the glowing glass of a lantern: at night only. By day its corners fall into one point, so that one looks through the cage.
  */
 function glassMaterial(night: { value: number }, name: string): THREE.Material {
   const flood = floodUniforms(name);
@@ -57,8 +59,8 @@ function glassMaterial(night: { value: number }, name: string): THREE.Material {
     s.uniforms.uLampsLow = LAMPS.low;
     s.uniforms.uLampsHigh = LAMPS.high;
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec2 pane; varying vec2 vPane;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPane = pane / 4096.;');
+      .replace('#include <common>', '#include <common>\nuniform float uNight; attribute vec2 pane; varying vec2 vPane;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPane = pane / 4096.;\nif (abs(vPane.x - 7.25) < .05 && vPane.y > .9 && uNight < .15) transformed = vec3(0.);');
     s.fragmentShader = s.fragmentShader
       .replace('#include <clipping_planes_pars_fragment>', `#include <clipping_planes_pars_fragment>${FLOOD_PARS}`)
       .replace('#include <common>', `#include <common>
@@ -84,7 +86,7 @@ float paneNoise(vec3 p) {
         if (litWall) {
           vec3 at = cameraPosition - vViewPosition * mat3(viewMatrix);
           float grain = 1.;
-          if (vPane.x > 7.1 && vPane.y >= 0.) { // an old wall in the open: 7.2 clean … 7.9 where rain and splashes leave their dirt
+          if (vPane.x > 7.1 && vPane.y >= 0. && vPane.y < .9) { // an old wall in the open: 7.2 clean … 7.9 where rain and splashes leave their dirt
             float dirt = clamp((vPane.x - 7.2) / .7, 0., 1.), off = length(vViewPosition);
             at.xz = mod(at.xz, 64.); // small numbers: the hash below runs out of digits at world coordinates
             float cloud = paneNoise(at * vec3(.6, 1.1, .6)) * .6 + paneNoise(at * 2.6) * .4;
