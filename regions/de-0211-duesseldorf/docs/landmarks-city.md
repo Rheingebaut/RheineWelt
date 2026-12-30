@@ -28,7 +28,7 @@ Photos lie in `game-data/reference-photos/landmarks/<name>/` (reference only, ne
 | 19 | Hammer Eisenbahnbrücke: arch, truss, girder, piers | -19_-13 | -9472, -6474 | there | near + far done, track lowered off the truss, addition on 3t; the old bridge towers are open |
 | 20 | Theodor-Heuss-Brücke: four pylons, cables, girders, piers | -15_-22 | -7395, -10669 | there | near + far done, addition on 3t |
 | 21 | Arena (new in 2005) with its hotel | -19_-25 | -9159, -12361 | ring 3 | near + far done (roof closed, plain word ARENA), stands in its own seven squares of the city world |
-| 22 | Königsallee: canal, bridges, Triton | -13_-16 | -6102, -7938 | partly | Triton group and the Kaufhof at its north end done, addition on 3g; Girardetbrücke done, addition on 3u; the other bridges and the banks open |
+| 22 | Königsallee: canal, bridges, Triton | -13_-16 | -6102, -7938 | partly | Triton group and the Kaufhof at its north end done, addition on 3g; Girardetbrücke done, addition on 3u; bridges at Bastionstraße and Benrather Straße, banks, promenade and the Schadow-Arkaden done in code (`src/world/koenigsallee/`); Kö-Bogen, Kö-Galerie, Sevens and Parkhotel open |
 | 23 | Pegeluhr, Rathaus, Jan-Wellem rider | -14_-17 | -6703, -8263 | there | old Rathaus with stair tower and rider in `rathaus.py`; the rest of the square (brown wing, link with archway, Grupello house, four red lamps, paving) in `marktplatz.py`; Pegeluhr open |
 | 24 | ARAG tower | -9_-22 | -4494, -10917 | there | near + far done, no company sign, addition on 3l |
 | 25 | Ehrenhof | -13_-19 | -6461, -9314 | there | art museum, court, pool and forum done, the two drive-through gates are open, addition on 3g |
@@ -40,6 +40,14 @@ Photos lie in `game-data/reference-photos/landmarks/<name>/` (reference only, ne
 | 31 | Bezirksregierung, Cecilienallee 2, with the wing to the president's house | -14_-20, -13_-20 | -6472, -9643 | there | near + far done, no lettering (none on the real front), no arms in the gable, addition on 3l |
 | 32 | Ratinger Tor, the two guard houses and the curved wall | -13_-18 | -6171, -8725 | there | near + far done |
 | 33 | Kaiser-Wilhelm-Denkmal | -12_-17 | -5892, -8089 | there | near + far done |
+| 34 | K20 on the Grabbeplatz, with the hall of 2010 and the open passage to the Paul-Klee-Platz | -13_-18 | -6285, -8575 | there | near + far done; no posters, no lettering |
+| 35 | Opera house | -13_-17 | -6155, -8463 | there | near + far done with the open arcade; the rear is simplified, the lettering is the plain word OPERNHAUS |
+| 36 | Former Reichsbank, Heinrich-Heine-Allee 8-9, and no. 7 beside it | -13_-18 | -6243, -8611 | there | near + far done; sides and rear simplified, no coats of arms |
+| 37 | Kunsthalle with its steps to the Grabbeplatz | -13_-17 | -6299, -8469 | there | near + far done; the bronze net is an own drawing, no posters, no sculpture, only the word KUNSTHALLE |
+| 38 | Heinrich-Heine-Allee 12 (offices with the round corner) and 14 | -13_-17 | -6256, -8474 | there | near + far done; yard and rear simplified |
+| 39 | Carsch-Haus | -13_-17 | -6292, -8228 | there | near + far done; own simple carvings, no shop lettering |
+| 40 | Music pavilion at the Carsch-Haus with the low walls round it | -13_-17 | -6266, -8226 | there | near + far done; heights of the low walls estimated from photos |
+| 41 | Steel columns along the Heinrich-Heine-Allee, bed at the Grabbeplatz | -13_-17 | -6225, -8393 | there | near + far done; the state's model has them as square houses |
 
 ## How one is made
 
@@ -48,6 +56,8 @@ Photos lie in `game-data/reference-photos/landmarks/<name>/` (reference only, ne
 3. `tools/bake/landmarks/preview.py`: pictures without a browser, also at night, from a list of views.
 4. `facade_gen.py --state-tile E_N --landmarks <bridges> <folders>`: house fronts of the square without the replaced buildings.
 5. `tools/bake/landmarks/into_world.py`: writes only the changed files of a finished world into a new folder with FILES.txt.
+   If a way ran through one of the replaced houses, `linings.py --world W --add ADDITION --raw RAW --landmarks <models>/<name>` then takes the
+   old passage (the cut and its concrete lining, drawn and solid) out of the same addition; else it stands inside the model's own passage.
 6. `tools/shots/landmarks.mjs`: pictures from the game at road spots, by day and by night.
 7. `tools/bake/landmarks/roofs.py`: makes the solid shape fit the drawn one from above (a helicopter stands on the roofs, 0.3 m), after
    every new model: `--out` writes the new collision.bin, `--lay` changes only the faces that differ in the tiles of a finished world, so it

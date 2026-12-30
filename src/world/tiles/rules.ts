@@ -228,6 +228,17 @@ const leftBehind = (t: TileSpot, anchors: readonly Anchor[], reach: Reach, size:
 export const overtaken = (t: TileSpot, waiting: readonly TileSpot[], anchors: readonly Anchor[], reach: Reach, size = 500): boolean =>
   leftBehind(t, anchors, reach, size) && waiting.some((o) => urgency(o, anchors, reach, size) < ASIDE);
 
+/** Metres in one step from which on it is a jump and no way: a tile and a half. */
+export const JUMP = 750;
+export const jumped = (was: { x: number; z: number } | null, now: { x: number; z: number }): boolean => was !== null && Math.hypot(now.x - was.x, now.z - was.z) > JUMP;
+
+/**
+ * Whatever he has left standing (his car) wants the tiles round it only while he is this near. Farther away nothing is
+ * loaded for it, and from `drop` on its tiles go; the ground it stands on stays solid.
+ */
+export const LEFT = { load: 1000, drop: 1500 };
+export const notLeft = (him: Anchor, anchors: readonly Anchor[], metres: number): Anchor[] => anchors.filter((a) => Math.hypot(a.x - him.x, a.z - him.z) <= metres);
+
 /** Will nobody get to this tile as they go now? Passed by somebody fast, or farther away than what comes in: he turned off, or jumped to another place. */
 export const passed = (t: TileSpot, anchors: readonly Anchor[], reach: Reach, size = 500): boolean =>
   leftBehind(t, anchors, reach, size) || outOfReach(t, anchors, reach, size);
@@ -243,10 +254,14 @@ export interface Begun {
   again: boolean;
   /** He flies so high that nothing waits for him; then what lies behind him is given up all the same. */
   high: boolean;
+  /** He has jumped, and the tile he came down on does not stand yet: it goes before everything else. The first of the anchors is he. */
+  jumped?: boolean;
 }
 
 /** Is a tile that was begun given up? */
-export function givenUp(t: TileSpot, waiting: readonly TileSpot[], anchors: readonly Anchor[], reach: Reach, { nearly, again, high }: Begun, size = 500): boolean {
+export function givenUp(t: TileSpot, waiting: readonly TileSpot[], anchors: readonly Anchor[], reach: Reach, { nearly, again, high, jumped = false }: Begun, size = 500): boolean {
+  // what was nearly done at the old place, or given up there before, is no use here
+  if (jumped && anchors[0]) return gap(t, anchors[0].x, anchors[0].z, size) > 0 && (!nearly || outOfReach(t, anchors, reach, size));
   const beyond = (metres: number): boolean => anchors.length > 0 && anchors.every((a) => gap(t, a.x, a.z, size) > metres);
   if (again && !beyond(2 * reach.drop)) return false;
   if (outOfReach(t, anchors, reach, size)) return !nearly || beyond(reach.drop);

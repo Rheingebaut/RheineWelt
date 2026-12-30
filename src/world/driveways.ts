@@ -59,12 +59,12 @@ export function driveways(kerbs: readonly KerbLine[], roads: readonly Pick<RoadL
   return out;
 }
 
-/** Lays the bands into pavements and verges, in place with rows along the street's kerb, one direction from end to end. `rest` lets a picture through in between. */
-export async function layDriveways(surfaces: readonly Surface[], bands: readonly Outline[], rest: Rest = () => undefined): Promise<Surface[]> {
+/** Lays the bands into pavements and verges, in place with rows along the street's kerb, one direction from end to end. `rest` lets a picture through in between, `into`: the kinds that give way. */
+export async function layDriveways(surfaces: readonly Surface[], bands: readonly Outline[], rest: Rest = () => undefined, into = /^(pave_|verge_|bank_paved)/): Promise<Surface[]> {
   if (!bands.length) return [];
   const ground: { sheet: Sheet; kind: string }[] = [];
   for (const s of surfaces) {
-    if (!/^(pave_|verge_|bank_paved)/.test(s.kind) || s.kind.endsWith('_edge')) continue;
+    if (!into.test(s.kind) || s.kind.endsWith('_edge')) continue;
     ground.push({ sheet: new Sheet(s.geometry), kind: s.kind });
     await rest();
   }
@@ -81,7 +81,7 @@ export async function layDriveways(surfaces: readonly Surface[], bands: readonly
       // where two bands meet the first one stays
       cutGeometry(part, before);
       const s = { geometry: part, kind: 'pave_drive' };
-      if (kind.startsWith('verge_')) {
+      if (kind.startsWith('verge_') || kind === 'bank_grass') {
         const M = part.getAttribute('uv1');
         for (let k = 0; M && k < M.count; k++) M.setXY(k, 0.1, 1);
       }
@@ -95,7 +95,7 @@ export async function layDriveways(surfaces: readonly Surface[], bands: readonly
     await rest();
   }
   for (const s of surfaces) {
-    if (!/^(pave_|verge_|bank_paved)/.test(s.kind)) continue;
+    if (!into.test(s.kind)) continue;
     cutGeometry(s.geometry, bands);
     await rest();
   }

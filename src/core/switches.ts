@@ -18,10 +18,14 @@ const DEFAULTS = {
   quietPlaces: PLAYER,
   /** People models from the people pack for the player, the clique and the named people. */
   figures: PLAYER,
+  /** The player chooses who to play, a woman, a man or a non-binary person: asked once at the start, changed in the settings (src/avatar/); needs `figures`. */
+  chooseFigure: PLAYER,
   /** Passers-by on the pavements; cars, buses and bicycles stop for them (src/traffic/street.ts). */
   walkers: PLAYER,
   /** Moving cars, taxis, vans and buses. */
   traffic: PLAYER,
+  /** Fuller colours and contrast by day; dusk and night stay as they are (src/world/day-grade.ts). */
+  dayGrade: PLAYER,
   /** Clean twigs without speckles, lean, bark and colours that differ from plant to plant, uneven hedges (src/world/vegetation/variety.ts). */
   plantVariety: PLAYER,
   modelTrees: PLAYER,
@@ -167,6 +171,10 @@ const DEFAULTS = {
   streetFronts: PLAYER,
   /** Shop fronts by rule along a street: ground floors, lettering, lanterns, boards (src/world/shop-rows/). */
   shopRows: PLAYER,
+  /** The avenue itself: banks, bridges, rows of trees and paving along the moat, houses with a model of their own (src/world/koenigsallee/). */
+  koenigsallee: PLAYER, // not approved yet
+  /** Single houses with a model of their own in place of the baked one, with their front garden (src/world/house-models/). */
+  houseModels: PLAYER,
   /** The children's cartwheel contest on the quay in June (src/game/events/cartwheel/); needs `riverside`. */
   cartwheel: PLAYER, // not approved yet
   /** The fish market below the concert hall on eight Sundays a year (src/game/events/fishmarket/). */
@@ -195,6 +203,8 @@ const DEFAULTS = {
   /** Railway and tram tracks with their real shape: rails, sleepers, ballast, points; trams grooved in the street, in grass or on
    *  ballast by where they run (src/world/tracks/). */
   trackBed: PLAYER,
+  /** Overhead line of the trams: contact and carrying wire over every track, span wires, arms and dark green masts, some with a street lamp (src/world/tram-wires/); needs `streetKit`. */
+  tramWires: PLAYER,
   /** Beside the railway tracks: signals, kilometre boards, cable troughs, litter, bushes and young birches (src/world/trackside/). */
   trackside: PLAYER,
   /** Ships on the Rhine: barges, white day-trip ships, party boats and their landing stages (src/water/ships/). Off: nobody has approved them yet. */
@@ -397,6 +407,8 @@ const DEFAULTS = {
   churchFire: PLAYER,
   /** Clear air: glow only round the sun, lamps and glints, mixed in instead of added, on every quality setting; real blacks (src/world/glow.ts). Off: the old glow with its white veil. */
   clearView: PLAYER,
+  /** On medium the scene is drawn by day with 32 bits of colour a pixel instead of 64, less for the graphics chip to move (src/world/look.ts, docs/dev/small-colours.md). */
+  smallColours: PLAYER,
   /** Clouds with light and shade in them and the colours of the hour in the sky at dusk and dawn (src/vendor/ruhrside/sky/); needs `weather`. Off: the thin clouds of the sky's own shader. */
   fullClouds: PLAYER,
   /** Rain on vehicles: drops on paint and glass, water that runs down the flanks, other drops on the windscreen (src/world/weather/drops.ts); needs `weather`. */
@@ -441,7 +453,7 @@ function fromAddress(key: 'on' | 'off' | 'only'): string[] {
 }
 
 /** A part that cannot work without another: turning the other off turns it off too, unless the address asks for it by name. */
-const NEEDS: Partial<Record<SwitchName, SwitchName>> = { ladders: 'riverside', waitForGround: 'courseFirst', ruhrsideCars: 'carShade', mirrors: 'insideViews', clearPanes: 'insideViews', brightCabins: 'cabinLook', parachute: 'fliegen', fullClouds: 'weather', rainDrops: 'weather', flatPuddles: 'weather', farLand: 'overview', amphibian: 'swimming', signs: 'streetKit', signals: 'streetKit', parkedCars: 'streetKit', parkedBikes: 'parkedCars', mouldedBins: 'parkedCars', mouldedSignals: 'signals', mouldedStops: 'signs', mouldedSigns: 'signs', cycleSigns: 'signs', mouldedShelters: 'parkedCars', graves: 'streetKit', unkraut: 'streetKit', graffiti: 'streetKit', posters: 'streetKit', gaerten: 'streetKit', treePits: 'streetKit', paintShop: 'blaulicht', arrest: 'blaulicht', tyreShots: 'blaulicht', skyline: 'overview', dentPlace: 'clearDents', crashGlass: 'dentPlace', looseBumper: 'dentPlace', stuntJumps: 'street', trail: 'street', againKey: 'stuntJumps', winch: 'fliegen', jet: 'fliegen', airCockpits: 'airModels', railRide: 'rails', railNetwork: 'rails', calendar: 'clock', japanDay: 'calendar', skiRace: 'calendar', stationBenrath: 'stations', carports: 'streetKit' };
+const NEEDS: Partial<Record<SwitchName, SwitchName>> = { chooseFigure: 'figures', ladders: 'riverside', waitForGround: 'courseFirst', ruhrsideCars: 'carShade', mirrors: 'insideViews', clearPanes: 'insideViews', brightCabins: 'cabinLook', parachute: 'fliegen', fullClouds: 'weather', rainDrops: 'weather', flatPuddles: 'weather', farLand: 'overview', amphibian: 'swimming', signs: 'streetKit', signals: 'streetKit', parkedCars: 'streetKit', parkedBikes: 'parkedCars', mouldedBins: 'parkedCars', mouldedSignals: 'signals', mouldedStops: 'signs', mouldedSigns: 'signs', cycleSigns: 'signs', mouldedShelters: 'parkedCars', graves: 'streetKit', unkraut: 'streetKit', graffiti: 'streetKit', posters: 'streetKit', gaerten: 'streetKit', treePits: 'streetKit', tramWires: 'streetKit', paintShop: 'blaulicht', arrest: 'blaulicht', tyreShots: 'blaulicht', skyline: 'overview', dentPlace: 'clearDents', crashGlass: 'dentPlace', looseBumper: 'dentPlace', stuntJumps: 'street', trail: 'street', againKey: 'stuntJumps', winch: 'fliegen', jet: 'fliegen', airCockpits: 'airModels', railRide: 'rails', railNetwork: 'rails', calendar: 'clock', japanDay: 'calendar', skiRace: 'calendar', stationBenrath: 'stations', carports: 'streetKit' };
 
 const state: Record<string, boolean> = { ...DEFAULTS };
 if (search?.has('only')) for (const name of Object.keys(state)) state[name] = fromAddress('only').includes(name);

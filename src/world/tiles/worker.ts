@@ -10,6 +10,7 @@ import type { Drive } from '../drives/plan';
 import { painted } from '../ground-picture';
 import type { StreetFiles } from '../mend';
 import { CLASS_N, readClasses, readColours, type ReadPicture } from '../vegetation/ground-info';
+import { pave } from '../koenigsallee/ground';
 import { openPlan } from './baked';
 import { makePlan, mendedStreets, type Plan, type PlanRequest } from './plan';
 
@@ -56,6 +57,8 @@ export interface PictureAnswer {
 }
 
 const STRIPS = 8;
+/** Metres of a tile. */
+const TILE = 500;
 const plain = { colorSpaceConversion: 'none', premultiplyAlpha: 'none' } as const;
 
 const canvas = new OffscreenCanvas(CLASS_N, CLASS_N);
@@ -99,9 +102,11 @@ function planOf(q: PictureRequest, signal: AbortSignal): Promise<Plan> {
             return here();
           })
       : here();
-    const made = (entry = { plan, users: 0, stop });
+    const { pave: at } = q;
+    const laid = at ? plan.then((p) => (pave(p.ground, at.x0, at.z0, TILE / CLASS_N), p)) : plan;
+    const made = (entry = { plan: laid, users: 0, stop });
     plans.set(q.url, made);
-    plan.then(() => (made.users = Infinity), () => plans.get(q.url) === made && plans.delete(q.url)); // may be tried again
+    laid.then(() => (made.users = Infinity), () => plans.get(q.url) === made && plans.delete(q.url)); // may be tried again
     if (plans.size > KEPT) plans.delete(plans.keys().next().value!);
   }
   const mine = entry;
