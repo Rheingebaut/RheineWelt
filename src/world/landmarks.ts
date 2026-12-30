@@ -105,15 +105,17 @@ float paneNoise(vec3 p) {
         if (litWall && uNight > 0. && uFloodNow.x > .5) {
           vec3 spot = cameraPosition - vViewPosition * mat3(viewMatrix);
           if (spot.y < uFloodNow.y) {
-            diffuseColor.rgb *= 1. - uFloodNow.w * uNight;
+            vec3 n = normalize(normal * mat3(viewMatrix));
+            diffuseColor.rgb *= 1. - uFloodNow.w * uNight * (1. - .7 * max(n.y, 0.)); // what lies open to the sky keeps its light
             if (vPane.y > 0.) {
-              float steep, flood = floodAt(spot, normalize(normal * mat3(viewMatrix)), steep), off = length(vViewPosition);
+              float steep, flood = floodAt(spot, n, steep), off = length(vViewPosition);
               if (vPane.x > 7.1) { // stone after photos: relief as long as it is wider than a pixel
                 float near = 1. - smoothstep(9., 30., off);
                 flood *= floodStone(spot, steep, near);
-                if (near > 0.) { // pores and bumps of the plaster, lit from below
-                  vec3 p = vec3(mod(spot.x, 64.), spot.y, mod(spot.z, 64.));
-                  flood *= 1. + near * steep * clamp((paneNoise(p * 13.) - paneNoise((p - vec3(0., .035, 0.)) * 13.)) * 1.1 + (paneNoise(p * 3.1) - paneNoise((p - vec3(0., .12, 0.)) * 3.1)) * .8, -.45, .45);
+                float close = 1. - smoothstep(6., 16., off);
+                if (close > 0.) { // pores of the plaster, lit from below
+                  vec3 p = vec3(mod(spot.x, 64.), spot.y, mod(spot.z, 64.)) * 46.;
+                  flood *= 1. + close * steep * clamp((paneNoise(p) - paneNoise(p - vec3(0., .7, 0.))) * .55, -.3, .3);
                 }
               }
               lamp *= uFloodTint * (flood + uFloodNow.z) / vPane.y;

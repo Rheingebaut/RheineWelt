@@ -33,12 +33,12 @@ export interface Floodlights {
   /** How much of the grey night light the walls lose: beside a floodlight the eye takes what is unlit for dark. */
   dim: number;
   tint: [number, number, number];
-  /** Trees with a lamp of their own at the foot: place of the trunk, its half width and how far up the light shows. */
-  trees?: { at: [number, number]; trunk: number; tall: number }[];
+  /** Trees with a lamp of their own at the foot: place of the trunk and height of the ground. */
+  trees?: { at: [number, number]; y: number }[];
 }
 
 /** Sizes of the shader's lists. */
-export const MOST = { lamps: 16, ledges: 5, courses: 3 } as const;
+export const MOST = { lamps: 16, ledges: 5, courses: 3, trees: 2 } as const;
 
 const all = data as unknown as Record<string, Floodlights | string>;
 export function floodlightsOf(name: string): Floodlights | null {
@@ -69,8 +69,35 @@ export function lampsOf(f: Floodlights, only: (r: Ring) => boolean = () => true)
 
 /** Lamps in the paving of any landmark, for whoever draws the ground there. */
 export const pavingLamps = (): { x: number; y: number; z: number }[] => inUse().flatMap((f) => lampsOf(f, (r) => r.paving === true).map(({ at }) => ({ x: at.x, y: at.y, z: at.z })));
-/** Trees with a lamp at the foot. */
-export const litTrees = (): { x: number; z: number; trunk: number; tall: number }[] => inUse().flatMap((f) => (f.trees ?? []).map((t) => ({ x: t.at[0], z: t.at[1], trunk: t.trunk, tall: t.tall })));
+/** Metres from the middle of a trunk to its lamp, on the side away from the tower: there people come from, and photos show the trunk lit there. */
+const BESIDE = 1.25;
+export const treeLamps = (): { x: number; y: number; z: number }[] => inUse().flatMap((f) => (f.trees ?? []).map(({ at: [x, z], y }) => {
+  const [cx, cz] = f.lamps[0]!.ring;
+  const away = Math.hypot(x - cx, z - cz) || 1;
+  return { x: x + ((x - cx) / away) * BESIDE, y, z: z + ((z - cz) / away) * BESIDE };
+}));
+
+/** The same for the bark of the trees (vegetation/foliage.ts): x, y, z and strength, which follows the night. */
+export const uFootLamps = { value: Array.from({ length: MOST.trees }, () => new THREE.Vector4()) };
+export function lightTrees(night: number): void {
+  const lamps = treeLamps();
+  uFootLamps.value.forEach((v, i) => (lamps[i] ? v.set(lamps[i].x, lamps[i].y, lamps[i].z, night) : v.set(0, 0, 0, 0)));
+}
+/** Worked out per corner: the trunk's light fades with the distance, on the side that looks to the lamp. */
+export const FOOT_LAMP_VERTEX = `
+#ifdef USE_INSTANCING
+{
+  vec3 bark = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz, out1 = normalize(mat3(instanceMatrix) * objectNormal);
+  vFootLamp = 0.0;
+  for (int i = 0; i < ${MOST.trees}; i++) {
+    vec3 to = uFootLamps[i].xyz - bark; float far1 = length(to);
+    vFootLamp += uFootLamps[i].w * max(0.2 + 0.8 * dot(out1, to) / max(far1, 0.01), 0.0) * smoothstep(9.0, 1.0, far1) / max(far1, 0.8);
+  }
+}
+#else
+vFootLamp = 0.0;
+#endif
+`;
 
 const filled = <T>(n: number, of: (i: number) => T): T[] => Array.from({ length: n }, (_, i) => of(i));
 export function floodUniforms(name: string): Record<string, THREE.IUniform> {
@@ -102,6 +129,7 @@ float floodAt(vec3 at, vec3 n, out float steep) {
   for (int i = 0; i < ${MOST.lamps}; i++) {
     if (float(i) >= uFloodNow.x) break;
     vec3 to = uFlood[i].xyz - at;
+    if (to.y > .4) continue; // it looks up: nothing below it, which spares the lower walls the lamps of the ledge
     float face = dot(to, n);
     if (face <= 0.) continue; // the lamp stands behind this wall
     float off = length(to), cone = smoothstep(uFloodCone[i].x, uFloodCone[i].y, -dot(to, uFloodAim[i]) / off);

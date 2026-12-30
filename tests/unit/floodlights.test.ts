@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import data from '@region/content/landmarks/floodlights.json';
 import { setSwitch } from '../../src/core/switches';
-import { floodUniforms, floodlightsOf, lampsOf, MOST, pavingLamps, type Floodlights } from '../../src/world/floodlights';
+import { floodUniforms, floodlightsOf, lampsOf, lightTrees, MOST, pavingLamps, treeLamps, uFootLamps, type Floodlights } from '../../src/world/floodlights';
 
 const named = Object.entries(data as unknown as Record<string, Floodlights | string>).filter((e): e is [string, Floodlights] => typeof e[1] !== 'string');
 
@@ -33,6 +33,17 @@ describe('floodlights', () => {
       expect(l.aim.x * (-6628.1 - l.at.x) + l.aim.z * (-8473.05 - l.at.z)).toBeGreaterThan(0);
     }
     setSwitch('floodlightFromBelow', false);
+  });
+  it('light the trunks by night only, and none with the switch off', () => {
+    setSwitch('floodlightFromBelow', true);
+    expect(treeLamps().length).toBeLessThanOrEqual(MOST.trees);
+    lightTrees(1);
+    expect(uFootLamps.value.map((v) => v.w)).toEqual([1, 1]);
+    lightTrees(0);
+    expect(uFootLamps.value.every((v) => v.w === 0)).toBe(true);
+    setSwitch('floodlightFromBelow', false);
+    lightTrees(1);
+    expect(uFootLamps.value.every((v) => v.w === 0)).toBe(true);
   });
   it('stand clear of the wall they light', () => {
     setSwitch('floodlightFromBelow', true);

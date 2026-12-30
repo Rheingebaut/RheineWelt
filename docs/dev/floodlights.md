@@ -12,7 +12,7 @@ A model stores one strength per lit wall. Shown as it is, a wall glows evenly, a
 
 Windows, clock faces and rooms with light keep their own strength: they have a negative strength or lie above `top`.
 
-The lamps are numbers in the material, not lights of the scene. Every landmark uses the same shader program; without lamps the count is 0. Lamps with `paving` are drawn as glass discs with glare and a little light on the setts, `trees` have a lamp of their own at the foot and light on the trunk; on the castle square all that joins the meshes of the square's own globes (`src/world/riverside/flood-lamps.ts`).
+The lamps are numbers in the material, not lights of the scene. Every landmark uses the same shader program; without lamps the count is 0. Lamps with `paving` are drawn as glass discs with glare and a little light on the setts, `trees` (2 at most) have a lamp of their own at the foot; on the castle square the discs join the meshes of the square's own globes (`src/world/riverside/flood-lamps.ts`). The light on the trunk is worked out per corner in the shader of the bark (`vegetation/foliage.ts`); leaves stay dark. A sleeve of light round the trunk was tried and showed as a box of glass.
 
 ## Adding a landmark
 

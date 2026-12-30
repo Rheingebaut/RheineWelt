@@ -4,7 +4,6 @@
 import * as THREE from 'three';
 import { insideRing } from '../lines';
 import { lampLightMaterial } from '../dressing/materials';
-import { litTrees } from '../floodlights';
 import { LAYER_DETAIL } from '../look';
 import { geometryOf } from '../meshes';
 import { seedAt } from '../night/dark';
@@ -22,7 +21,7 @@ import { level } from '../../water/level';
 import { benchSolids, buildArea, buildBenches } from './court';
 import { buildBank } from './build';
 import { buildThings, thingSolids } from './details';
-import { buildFloods, floodLamps, sleeve, type LitTree } from './flood-lamps';
+import { buildFloods, floodLamps } from './flood-lamps';
 import { buildBasin } from './harbour';
 import { atRail, Guests, inGroups, type Now, type Terrace } from './guests';
 import { bankMaterial } from './look';
@@ -83,7 +82,7 @@ export class Part {
   }
 
   /** A round patch of warm light under each of the lamps, where there is `ground`. `share`: a weaker lamp, `reach`: metres. */
-  protected shine(lamps: readonly { x: number; z: number; share?: number; reach?: number }[], ground: (x: number, z: number) => number | null, trees: readonly LitTree[] = []): THREE.Mesh {
+  protected shine(lamps: readonly { x: number; z: number; share?: number; reach?: number }[], ground: (x: number, z: number) => number | null): THREE.Mesh {
     const [p, fall, seed, index]: [number[], number[], number[], number[]] = [[], [], [], []];
     const [ROUND, OUT] = [24, 7];
     for (const o of lamps) {
@@ -103,10 +102,6 @@ export class Part {
         const [a, b, c, d] = [j * ROUND + i, j * ROUND + ((i + 1) % ROUND), (j + 1) * ROUND + i, (j + 1) * ROUND + ((i + 1) % ROUND)];
         if (there[a] && there[b] && there[c] && there[d]) index.push(base + a, base + b, base + c, base + b, base + d, base + c);
       }
-    }
-    for (const t of trees) {
-      const y = ground(t.x, t.z);
-      if (y !== null) sleeve(t, y, this.back, p, fall, seed, index);
     }
     const g = geometryOf({ position: [p, 3], aFall: [fall, 1] }, index);
     g.setAttribute('aSeed', new THREE.Uint8BufferAttribute(seed, 1, true));
@@ -313,7 +308,7 @@ class Court extends Part {
     buildFloods(m, floods, height, this.back, halos);
     const shining = own.filter((t) => t[0] === 'globe' || t[0] === 'mast').map((t) => ({ x: t[1], z: t[2] }));
     const glare = floods.flatMap((l) => [{ ...l, share: 0.3, reach: 6 }, { ...l, share: 0.95, reach: 1.3 }]);
-    this.near.push(this.add(new THREE.Mesh(m.geometry(), this.paint.body), 'cafes', 'both', LAYER_DETAIL), this.heads(halos), this.shine([...shining, ...glare], height, litTrees().filter((t) => this.area.inside(t.x, t.z))));
+    this.near.push(this.add(new THREE.Mesh(m.geometry(), this.paint.body), 'cafes', 'both', LAYER_DETAIL), this.heads(halos), this.shine([...shining, ...glare], height));
     this.physics.addObstacles(this.group.name, [...this.cafes.flatMap((c) => furniture(c, c.items)), ...benchSolids(this.area, taken), ...thingSolids(own, (x, z) => this.area.heightAt(x, z))]);
   }
 
