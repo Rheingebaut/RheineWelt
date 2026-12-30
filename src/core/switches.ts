@@ -452,6 +452,8 @@ const DEFAULTS = {
   ruhrsideCars: PLAYER,
   /** Car bodies drawn for this game in the place of files of the pack, first the player's estate (src/vehicles/own-bodies/). Off until the owner has seen them. */
   ownBodies: false,
+  /** Floodlit landmarks get their light from lamps that stand somewhere: brightest low down, shade above ledges, a warm patch on the ground (src/world/floodlights.ts). */
+  floodlightFromBelow: PLAYER,
   /** Cars that reach the end of an exit drive on in the town, and town cars drive up the entries (src/traffic/motorway/ramps.ts). */
   motorwayRamps: PLAYER,
   /** Exits and entries of the motorways that lead nowhere are shut by a works closure (src/world/closed-exits/). */
