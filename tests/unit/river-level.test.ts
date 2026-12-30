@@ -1,4 +1,5 @@
 // The Rhine at high and low water (src/water/level/), with the region's own files.
+import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import levels from '@region/content/water/levels.json';
 import hochwasser from '@region/content/events/hochwasser.json';
@@ -11,6 +12,9 @@ import { RiverGround, missing } from '../../src/water/level/ground';
 import { RiverLevel } from '../../src/water/level';
 import { FloodRoads, type RoadsFile } from '../../src/water/level/roads';
 import { River, unpack, type RiverFile } from '../../src/water/level/river';
+import { buildGroundGeometry, chunkGround } from '../../src/world/ground';
+import { sampleTile } from '../../src/world/heightgrid';
+import { cutGeometry } from '../../src/world/openings';
 import type { TileCollision } from '../../src/core/types';
 
 const river = new River(file as unknown as RiverFile);
@@ -161,4 +165,37 @@ it('ground made anew for the level keeps the openings of the stairs, as at the s
   level.set('high');
   expect(made).toHaveLength(1);
   expect(made[0]!.openings).toEqual([stair]);
+});
+
+it('ground cut open for stairs has a water level for every point, and the points round the opening go with the ground', () => {
+  const level = new RiverLevel(river, days);
+  const tile = { x0: -7000, z0: -8500, size: 500, samples: 251, heights: Float32Array.from({ length: 251 * 251 }, (_, k) => 28.4 + (k % 251) * 0.05) };
+  const now = level.take(tile);
+  const ground = new THREE.Mesh(buildGroundGeometry(now, () => null));
+  const stair = [[-6903.3, -8300.7], [-6896.1, -8300.7], [-6896.1, -8291.2], [-6903.3, -8291.2]] as const;
+  cutGeometry(ground.geometry, [stair]);
+  const rest = (ground.geometry.getAttribute('position').array as Float32Array).slice();
+  const water = new RiverGround(level, { removeTile: () => undefined, addTile: () => undefined });
+  water.begin('-14_-17', ground);
+  const pieces = chunkGround(ground, tile.x0, tile.z0, tile.size);
+  water.finish('-14_-17', ground, pieces, tile.samples);
+  const P = ground.geometry.getAttribute('position');
+  const W = ground.geometry.getAttribute('aWater');
+  expect(P.count).toBeGreaterThan(251 * 251);
+  for (const m of pieces.children as THREE.Mesh[]) for (const a of Object.values(m.geometry.attributes)) expect(a.count).toBe(P.count);
+
+  const check = (): number => {
+    let wet = 0;
+    for (let k = 251 * 251; k < P.count; k++) {
+      expect(P.getY(k)).toBeCloseTo(sampleTile(now, P.getX(k), P.getZ(k))!, 3);
+      if (W.getX(k) > 0) wet++;
+    }
+    return wet;
+  };
+  expect(check()).toBe(0);
+  level.set('high');
+  expect(check()).toBe(P.count - 251 * 251);
+  level.set('normal');
+  expect(check()).toBe(0);
+  for (let i = 0; i < rest.length; i++) if (Math.abs(P.array[i]! - rest[i]!) > 1e-3) throw new Error(`number ${i}: ${P.array[i]} instead of ${rest[i]}`);
 });

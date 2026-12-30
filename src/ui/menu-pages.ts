@@ -1,6 +1,7 @@
 // The pages of the start screen and the pause menu. They show what the game knows and call what it offers;
 // no rule of the game is decided here. The frame around them: menu-shell.ts.
 import courses from '@region/content/races/candidates.json';
+import type { Avatar } from '../avatar/choice';
 import type { Cheats } from '../cheats';
 import { uncovered } from '../core/explored';
 import { formatEuro } from '../core/money';
@@ -38,6 +39,8 @@ export interface PageContext {
   resume(): void;
   /** Closes the menu and takes out the camera (src/photo/). */
   photo(): void;
+  /** Another figure for the player, at once (src/avatar/). */
+  play(who: Avatar): void;
   /** A talk or a mini-game has the player. */
   busy(): boolean;
   say(text: string): void;
