@@ -70,6 +70,7 @@ import type { CollisionSink, WorldStats } from '../world';
 import { TileColours } from './colours';
 import { NearStore, readSolids, type NearFiles } from './near';
 import { Course, FAR_HOLD, type Kept } from './course';
+import { markLeft, marksToLoad, type Sight } from './near-marks';
 import { NEAR as FULL_WITHIN, givesUp, isFast, levelOf, loadsFirst, nextToRaise, type Seen } from './level';
 import { guardMesh, type SlideTile } from '../motorway/guard';
 import { Roadside } from '../motorway/roadside';
@@ -1128,7 +1129,7 @@ export class TileStream {
       t.stop.abort(LEFT_BEHIND);
     }
     const { marking } = this;
-    if (marking && this.awayFrom(marking.mark, anchors) > LANDMARK.drop) marking.stop.abort(LEFT_BEHIND);
+    if (marking && this.leftMark(marking.mark, anchors)) marking.stop.abort(LEFT_BEHIND);
   }
 
   /** The signal of the try that is under way with a tile, or that begins now. */
@@ -1301,11 +1302,34 @@ export class TileStream {
     return Math.min(...anchors.map((a) => Math.hypot(a.x - x, a.z - z)), ...this.courses.map((c) => c.distance(x, z)));
   }
 
+  /** Who sees landmarks in detail, now. */
+  private get sight(): Sight {
+    return { who: this.seen.who, y: this.air.y, fast: this.seen.fast, ways: this.courses };
+  }
+
+  private leftMark(mark: Landmark, anchors: readonly Anchor[]): boolean {
+    return isOn('landmarksBySight') ? markLeft(mark, this.sight) : this.awayFrom(mark, anchors) > LANDMARK.drop;
+  }
+
+  /** The landmarks in the order in which they are looked at; asked anew after each, because one may take long. */
+  private *marksInTurn(): Generator<Landmark> {
+    if (!isOn('landmarksBySight')) return yield* this.landmarks;
+    const tried = new Set<Landmark>(); // one that failed waits for the next round
+    for (;;) {
+      yield* this.landmarks.filter((m) => m.detailed && markLeft(m, this.sight));
+      const next = marksToLoad(this.landmarks, this.sight).find((m) => !tried.has(m));
+      if (!next) return;
+      tried.add(next);
+      yield next;
+    }
+  }
+
   private async landmarkLevels(anchors: readonly Anchor[]): Promise<void> {
     this.markBusy = true;
-    for (const mark of this.landmarks) {
-      const d = this.awayFrom(mark, this.anchorsNow.length ? this.anchorsNow : anchors); // the one before may have taken long
-      if (!mark.detailed && d < LANDMARK.load) {
+    const bySight = isOn('landmarksBySight');
+    for (const mark of this.marksInTurn()) {
+      const now = this.anchorsNow.length ? this.anchorsNow : anchors; // the one before may have taken long
+      if (!mark.detailed && (bySight || this.awayFrom(mark, now) < LANDMARK.load)) {
         const before = mark.triangles;
         const stop = new AbortController();
         this.marking = { mark, stop };
@@ -1319,7 +1343,7 @@ export class TileStream {
         }
         this.marking = null;
         this.host.stats.buildingTriangles += mark.triangles - before;
-      } else if (mark.detailed && d > LANDMARK.drop) mark.unloadNear();
+      } else if (mark.detailed && this.leftMark(mark, now)) mark.unloadNear();
     }
     this.markBusy = false;
   }
