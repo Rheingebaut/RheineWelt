@@ -77,5 +77,9 @@ Switch `gardenFigures`, script `tools/assets/props/figures.py` (`blender -b -noa
 - **Give each part its own number of triangles** (`shares` of `finish`), and small places inside it one of their own (mouth, an animal's eyes). Weights and magnifying shift too little on a whole body.
 - **A new even skin before the thinning** (`soft`): where the fine skin touches itself, edges have three or more faces and the thinning cannot remove them (247 on Pan, none afterwards). The form
   must be closed for it (`surface(True)`), else it comes out as a hollow shell. Cut off what is not needed only afterwards (`keep`).
+- **Count each part after the thinning.** One pass of Blender's Decimate on a chosen group stops early, two or three reach the number; what is left over is then taken from every part alike, and the face
+  came out with a third of its triangles. A mesh made from the thinned object brings the old group along: clear the groups after it is swapped in, not before.
+- **Narrow grooves stay pale** if the search for light starts too far over the skin (`lift`): 3 to 5 mm for lips and fruit, not 12.
+- **Cut stone keeps its edges** (`crisp`, and a sheet of its own from edge to edge in `block`). With normals shared over the edge, steps look melted.
 - **When a detail is missing, look at the clay before blaming the thinning.** The goat's eyes lay behind its ears, and its curls stood so close that they were one ridge.
 - **Strands need a groove**: some 2 cm apart, hardly blended, and no thinner than two steps of the clay.
