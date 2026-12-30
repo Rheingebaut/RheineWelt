@@ -1,0 +1,339 @@
+# /// script
+# requires-python = ">=3.12,<3.13"
+# dependencies = ["numpy>=2", "scipy", "pillow", "pyproj", "trimesh", "embreex"]
+# ///
+"""Photo fronts for the far level of a tile's houses (switch `photoFronts`, docs/dev/photo-fronts.md).
+
+    uv run tools/bake/photo_fronts.py --tile=-13_-17 --world public/world-full --city <folder> --out public/photo-fronts
+
+Looks from every wall of `houses/<tile>/far.glb` at the city's textured 3D model and writes what it sees:
+    <tile>.webp   one picture of all walls, 50 cm a pixel; alpha 0 = no photo here
+    <tile>.bin    for every corner of far.glb, in its order, four int16: across and down in eighths of a pixel,
+                  centimetres above the lower edge of the wall's piece of the picture, 2 (0 = this wall has no photo)
+    index.json    the tiles there are
+    <tile>.pieces.json   where each piece lies, for --find; the game does not read it
+
+Never in the picture: the lowest 5 m above the ground in front of the wall (people, cars, shop signs), and the
+places of `--paint`: lettering, logos and posters, found by eye. A list of [x, y, z, x, y, z], two opposite corners on the
+wall in world metres. `--find x0,y0,x1,y1` turns a rectangle seen in the picture into such a place.
+
+`--city`: the finest tiles of the city model (glTF, one per 200 m) under files/, and all-leaves.json, which says where
+each lies. Source: Landeshauptstadt Düsseldorf, Vermessungs- und Katasteramt, dl-de/zero-2-0.
+"""
+import argparse
+import io
+import json
+import math
+import struct
+from pathlib import Path
+
+import numpy as np
+import trimesh
+from PIL import Image
+from pyproj import Transformer
+from scipy.ndimage import distance_transform_edt
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
+from trimesh.ray.ray_pyembree import RayMeshIntersector
+
+ORIGIN_E, ORIGIN_N, TILE = 351000, 5669000, 500
+PIXEL = 0.5  # metres
+FINE = 4  # looks per pixel and direction: the city's pictures have 11 cm
+FREE = 5.0  # metres above the ground without a photo
+WIDTH = 2048
+GAP = 4  # pixels around each piece, filled with its edge: smaller copies of the picture must not mix two walls
+FILL = 1.5  # metres a gap in the photo is filled from its rim
+LEAST = 0.6  # share of a wall that must be seen
+REACH = (1.5, -1.0)  # metres: from here outside the wall to there inside, the city's wall is looked for
+DTYPE = {5120: np.int8, 5121: np.uint8, 5122: np.int16, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
+PARTS = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
+
+
+def open_glb(path):
+    raw = path.read_bytes()
+    n = struct.unpack("<I", raw[12:16])[0]
+    return json.loads(raw[20:20 + n]), raw[28 + n:]
+
+
+def numbers(g, data, i):
+    a = g["accessors"][i]
+    v = g["bufferViews"][a["bufferView"]]
+    d, c = np.dtype(DTYPE[a["componentType"]]), PARTS[a["type"]]
+    step = v.get("byteStride") or d.itemsize * c
+    return np.ndarray((a["count"], c), d, data, v.get("byteOffset", 0) + a.get("byteOffset", 0), (step, d.itemsize)).copy()
+
+
+def city_model(folder, box):
+    """Triangles, their corners in the pictures and the pictures of the city model inside [x0, z0, x1, z1]."""
+    to_deg = Transformer.from_crs(25832, 4326, always_xy=True)
+    to_geo = Transformer.from_crs(4978, 4979, always_xy=True)
+    to_utm = Transformer.from_crs(4326, 25832, always_xy=True)
+    lon, lat = to_deg.transform([ORIGIN_E + box[k] for k in (0, 2, 0, 2)], [ORIGIN_N - box[k] for k in (1, 1, 3, 3)])
+    P, UV, which, pictures, missing = [], [], [], [], []
+    for leaf in json.loads((folder / "all-leaves.json").read_text()):
+        w, s, e, n = (math.degrees(v) for v in leaf["region"][:4])
+        if e < min(lon) or w > max(lon) or n < min(lat) or s > max(lat):
+            continue
+        path = folder / "files" / "/".join(leaf["url"].split("/")[-3:])
+        if not path.exists():
+            missing.append(path.name)
+            continue
+        g, data = open_glb(path)
+        place = np.eye(4)
+        for m in leaf["M"]:
+            place = place @ np.array(m).reshape(4, 4).T
+        seen = {}
+        for node in g["nodes"]:
+            if "mesh" not in node:
+                continue
+            own = np.array(node.get("matrix", np.eye(4).ravel())).reshape(4, 4).T
+            for p in g["meshes"][node["mesh"]]["primitives"]:
+                tex = g["materials"][p["material"]]["pbrMetallicRoughness"].get("baseColorTexture")
+                v = numbers(g, data, p["attributes"]["POSITION"]).astype(float)
+                v = (own @ np.c_[v, np.ones(len(v))].T).T
+                v = (place @ np.c_[v[:, 0], -v[:, 2], v[:, 1], v[:, 3]].T).T  # glTF has y up
+                a, b, h = to_geo.transform(*v.T[:3])
+                e_, n_ = to_utm.transform(a, b)
+                corner = numbers(g, data, p["indices"]).ravel() if "indices" in p else np.arange(len(v))
+                P.append(np.c_[e_ - ORIGIN_E, h, ORIGIN_N - n_][corner].reshape(-1, 3, 3))
+                k = -1
+                uv = np.zeros((len(corner), 2))
+                if tex:
+                    src = g["textures"][tex["index"]]["source"]
+                    if src not in seen:
+                        view = g["bufferViews"][g["images"][src]["bufferView"]]
+                        at = view.get("byteOffset", 0)
+                        seen[src] = len(pictures)
+                        pictures.append(np.asarray(Image.open(io.BytesIO(data[at:at + view["byteLength"]])).convert("RGB")))
+                    k = seen[src]
+                    uv = numbers(g, data, p["attributes"]["TEXCOORD_0"])[corner]
+                UV.append(uv.reshape(-1, 3, 2))
+                which.append(np.full(len(corner) // 3, k))
+    return np.concatenate(P), np.concatenate(UV), np.concatenate(which), pictures, missing
+
+
+class Ground:
+    def __init__(self, world):
+        self.world, self.known = world, {}
+
+    def __call__(self, x, z):
+        i, j = np.floor(x / TILE).astype(int), np.floor(z / TILE).astype(int)
+        out = np.zeros(len(x))
+        for a, b in set(zip(i.tolist(), j.tolist())):
+            if (a, b) not in self.known:
+                f = self.world / f"tiles/{a}_{b}/height.bin"
+                self.known[a, b] = np.fromfile(f, np.float32).reshape(251, 251) if f.exists() else np.zeros((251, 251), np.float32)
+            m = (i == a) & (j == b)
+            out[m] = self.known[a, b][np.clip(((z[m] - b * TILE) / 2).round().astype(int), 0, 250), np.clip(((x[m] - a * TILE) / 2).round().astype(int), 0, 250)]
+        return out
+
+
+def solid(tris):
+    return RayMeshIntersector(trimesh.Trimesh(tris.reshape(-1, 3), np.arange(len(tris) * 3).reshape(-1, 3), process=False))
+
+
+def fronts(P, I, n, label):
+    """A wall and each of its windows are faces of their own: joins those that lie in one plane and touch. Lists of triangles."""
+    names, label = np.unique(label, return_inverse=True)
+    first = np.array([np.flatnonzero(label == c)[0] for c in range(len(names))])
+    N = n[first] * [1, 0, 1]
+    N /= np.linalg.norm(N, axis=1)[:, None]
+    along = np.c_[-N[:, 2], np.zeros(len(N)), N[:, 0]]
+    lo, hi = np.full((len(N), 2), np.inf), np.full((len(N), 2), -np.inf)
+    corner = P[I]
+    for q in range(3):
+        at = np.c_[(corner[:, q] * along[label]).sum(1), corner[:, q, 1]]
+        np.minimum.at(lo, label, at)
+        np.maximum.at(hi, label, at)
+    middle = corner[first].mean(1)
+    pairs = []
+    for c in range(len(N)):
+        near = np.flatnonzero((N @ N[c] > 0.9995) & (np.abs((middle - middle[c]) @ N[c]) < 0.3))
+        near = near[near > c]
+        # both seen along the wall of the first
+        d = (middle[near] - middle[c]) @ along[c]
+        half, mine = (hi[near, 0] - lo[near, 0]) / 2, (hi[c, 0] - lo[c, 0]) / 2
+        mid = (lo[near, 0] + hi[near, 0]) / 2 - (middle[near] * along[near]).sum(1)
+        own = (lo[c, 0] + hi[c, 0]) / 2 - middle[c] @ along[c]
+        touch = (np.abs(d + mid - own) < half + mine + 0.1) & (lo[near, 1] < hi[c, 1] + 0.1) & (hi[near, 1] > lo[c, 1] - 0.1)
+        pairs += [(c, q) for q in near[touch]]
+    a, b = np.array(pairs, int).reshape(-1, 2).T
+    _, front = connected_components(coo_matrix((np.ones(len(a)), (a, b)), (len(N), len(N))), directed=False)
+    front = front[label]
+    return [np.flatnonzero(front == c) for c in range(front.max() + 1)] if len(front) else []
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--tile", required=True)
+    ap.add_argument("--world", type=Path, required=True)
+    ap.add_argument("--city", type=Path, required=True)
+    ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--paint", type=Path, help="places with lettering, painted over")
+    ap.add_argument("--find", action="append", default=[], help="a rectangle of the last picture, in pixels: prints its place")
+    o = ap.parse_args()
+    if o.find:
+        for text in o.find:
+            x0, y0, x1, y1 = map(float, text.split(","))
+            for q in json.loads((o.out / f"{o.tile}.pieces.json").read_text()):
+                (px, py), (w, h) = q["place"], q["size"]
+                if px <= (x0 + x1) / 2 < px + w and py <= (y0 + y1) / 2 < py + h:
+                    a, c = np.array(q["along"]), np.array(q["corner"])
+                    ends = [c + a * (x - px) * PIXEL - np.array([0, (y - py) * PIXEL, 0]) for x, y in ((x0, y0), (x1, y1))]
+                    print(json.dumps([round(float(v), 1) for e in ends for v in e]) + ",")
+        return
+    paint = np.array(json.loads(o.paint.read_text()), float).reshape(-1, 2, 3) if o.paint else np.zeros((0, 2, 3))
+    i, j = map(int, o.tile.split("_"))
+    far_path = o.world / f"houses/{o.tile}/far.glb"
+    g, data = open_glb(far_path)
+    meshes = []
+    for node in g["nodes"]:
+        if "mesh" not in node:
+            continue
+        m = g["meshes"][node["mesh"]]
+        p = m["primitives"][0]
+        P = numbers(g, data, p["attributes"]["POSITION"]) * np.array(node.get("scale", (1, 1, 1))) + np.array(node.get("translation", (0, 0, 0)))
+        meshes.append((node.get("name", m["name"]), P, numbers(g, data, p["indices"]).reshape(-1, 3).astype(int)))
+    every = np.concatenate([P for _, P, _ in meshes])
+    box = [every[:, 0].min() - 5, every[:, 2].min() - 5, every[:, 0].max() + 5, every[:, 2].max() + 5]
+    tris, uvs, which, pictures, missing = city_model(o.city, box)
+    print(f"city model: {len(tris)} triangles, {len(pictures)} pictures, tiles not there: {missing}")
+    city, normals = solid(tris), np.cross(tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0])
+    normals /= np.maximum(np.linalg.norm(normals, axis=1), 1e-9)[:, None]
+    ground = Ground(o.world)
+    # roofs of the game's houses, here and next door: a wall below one is not seen
+    lids = []
+    for a in (i - 1, i, i + 1):
+        for b in (j - 1, j, j + 1):
+            f = o.world / f"houses/{a}_{b}/far.glb"
+            if not f.exists():
+                continue
+            h, d = open_glb(f)
+            for node in h["nodes"]:
+                if "mesh" not in node:
+                    continue
+                p = h["meshes"][node["mesh"]]["primitives"][0]
+                P = numbers(h, d, p["attributes"]["POSITION"]) * np.array(node["scale"]) + np.array(node["translation"])
+                t = P[numbers(h, d, p["indices"]).reshape(-1, 3).astype(int)]
+                n = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])
+                lids.append(t[np.abs(n[:, 1]) > 0.3 * np.linalg.norm(n, axis=1)])
+    lids = solid(np.concatenate(lids))
+
+    corners = [np.zeros((len(P), 4), np.int16) for _, P, _ in meshes]
+    pieces = []  # picture, alpha, mesh, corners, their place in it in metres
+    stat = dict(tile=o.tile, walls_m2=0.0, open_above_5m_m2=0.0, with_photo_m2=0.0, too_little_seen_m2=0.0, painted_over=0)
+    for k, (_, P, I) in enumerate(meshes):
+        n = np.cross(P[I[:, 1]] - P[I[:, 0]], P[I[:, 2]] - P[I[:, 0]])
+        a = np.linalg.norm(n, axis=1)
+        wall = (np.abs(n[:, 1]) < 0.1 * a) & (a > 1e-4)
+        I, n, a = I[wall], n[wall] / a[wall][:, None], a[wall] / 2
+        stat["walls_m2"] += float(a.sum())
+        _, label = connected_components(coo_matrix((np.ones(len(I) * 2), (np.r_[I[:, 0], I[:, 0]], np.r_[I[:, 1], I[:, 2]])), (len(P), len(P))), directed=False)
+        for t in fronts(P, I, n, label[I[:, 0]]):
+            if a[t].sum() < 4 or (n[t] @ n[t[0]]).min() < 0.99:
+                continue
+            N = n[t[0]] * [1, 0, 1]
+            N /= np.linalg.norm(N)
+            along = np.array([-N[2], 0, N[0]])
+            v = np.unique(I[t])
+            s, y = P[v] @ along, P[v][:, 1]
+            off = float((P[v] @ N).mean())
+            s0, s1, top = s.min(), s.max(), y.max()
+            foot = ground(*[np.linspace((along * s0 + N * (off + 1))[q], (along * s1 + N * (off + 1))[q], 9) for q in (0, 2)])
+            low = max(y.min(), foot.min() + FREE)
+            if top - low < 1.0 or s1 - s0 < 1.0:
+                continue
+            w, h = math.ceil((s1 - s0) / PIXEL), math.ceil((top - low) / PIXEL)
+            S, Y = np.meshgrid(s0 + (np.arange(w * FINE) + 0.5) * PIXEL / FINE, top - (np.arange(h * FINE) + 0.5) * PIXEL / FINE)
+            S, Y = S.ravel(), Y.ravel()
+            at = along * S[:, None] + N * off
+            at[:, 1] = Y
+            inside = np.zeros(len(S), bool)
+            for q in P[I[t]]:
+                a_, b_ = q @ along, q[:, 1]
+                e = [(S - a_[u]) * (b_[z] - b_[u]) - (Y - b_[u]) * (a_[z] - a_[u]) for u, z in ((0, 1), (1, 2), (2, 0))]
+                inside |= np.all([x >= 0 for x in e], 0) | np.all([x <= 0 for x in e], 0)
+            wanted = inside & (Y >= ground(at[:, 0] + N[0], at[:, 2] + N[2]) + FREE)
+            i_ = np.flatnonzero(wanted)
+            if len(i_):
+                wanted[i_] = ~lids.intersects_any(at[i_] + N * 0.4, np.tile([0, 1.0, 0], (len(i_), 1)))
+            size = PIXEL * PIXEL / FINE / FINE
+            seen_m2 = wanted.sum() * size
+            stat["open_above_5m_m2"] += float(seen_m2)
+            if seen_m2 < 3:
+                continue
+            i_ = np.flatnonzero(wanted)
+            hit, ray, tri = city.intersects_location(at[i_] + N * REACH[0], np.tile(-N, (len(i_), 1)), multiple_hits=False)
+            good = ((hit - at[i_][ray]) @ N > REACH[1]) & (np.abs(normals[tri] @ N) > 0.5) & (which[tri] >= 0)
+            hit, ray, tri = hit[good], ray[good], tri[good]
+            if len(ray) < LEAST * len(i_):
+                stat["too_little_seen_m2"] += float(seen_m2)
+                continue
+            bary = trimesh.triangles.points_to_barycentric(tris[tri], hit)
+            uv = (uvs[tri] * bary[:, :, None]).sum(1)
+            colour = np.zeros((len(tri), 3), np.uint8)
+            for q in np.unique(which[tri]):
+                m, pic = which[tri] == q, pictures[q]
+                colour[m] = pic[np.clip((uv[m, 1] * pic.shape[0]).astype(int), 0, pic.shape[0] - 1), np.clip((uv[m, 0] * pic.shape[1]).astype(int), 0, pic.shape[1] - 1)]
+            fine = np.zeros((len(S), 4))
+            fine[i_[ray]] = np.c_[(colour / 255.0) ** 2.2, np.ones(len(ray))]
+            cell = fine.reshape(h, FINE, w, FINE, 4).sum((1, 3))
+            some = cell[:, :, 3] > 0
+            rgb = cell[:, :, :3] / np.maximum(cell[:, :, 3:], 1)
+            # small holes and the rim take the nearest colour; what is not wanted stays without photo
+            gap, near = distance_transform_edt(~some, return_indices=True)
+            rgb = rgb[tuple(near)]
+            for ends in paint:
+                if (np.abs(ends @ N - off) > 0.6).any():
+                    continue
+                (x0, x1), (y0, y1) = (np.clip(np.sort(q).round().astype(int), 0, m) for q, m in (((ends @ along - s0) / PIXEL, w), ((top - ends[:, 1]) / PIXEL, h)))
+                if x1 - x0 < 1 or y1 - y0 < 1:
+                    continue
+                part = rgb[y0:y1, x0:x1]
+                part[:] = np.median(np.concatenate([part[0], part[-1], part[:, 0], part[:, -1]]), 0)
+                stat["painted_over"] += 1
+            alpha = wanted.reshape(h, FINE, w, FINE).mean((1, 3)) > 0.5
+            alpha &= gap * PIXEL <= FILL  # a wall that is taller here than in the city's model
+            stat["with_photo_m2"] += float(alpha.sum() * PIXEL * PIXEL)
+            turn = round(math.degrees(math.atan2(N[2], N[0])) / 5) % 72
+            pieces.append(dict(rgb=rgb, alpha=alpha, mesh=k, v=v, across=(s - s0) / PIXEL, down=(top - y) / PIXEL, up=(y - low) * 100, group=(turn, round(off), round(float(at[:, 0].mean()) / 30), round(float(at[:, 2].mean()) / 30)), along=along.tolist(), corner=(along * s0 + N * off + [0, top, 0]).tolist()))
+    # shaded fronts are lifted towards the light ones, all pieces of a front alike: the game brings its own shade
+    groups = {}
+    for p in pieces:
+        groups.setdefault(p["group"], []).append(p["rgb"][p["alpha"]] @ [0.2126, 0.7152, 0.0722])
+    for p in pieces:
+        light = float(np.median(np.concatenate(groups[p["group"]]))) if p["alpha"].any() else 0.2
+        p["rgb"] = np.clip(p["rgb"] * min(2.5, max(1.0, 0.16 / max(light, 1e-3))), 0, 1)
+    # shelves, tallest first
+    x = y = tall = 0
+    pieces.sort(key=lambda p: -p["rgb"].shape[0])
+    for p in pieces:
+        h, w = p["rgb"].shape[:2]
+        if w + 2 * GAP > WIDTH:
+            raise SystemExit(f"a wall of {w} pixels is wider than the picture")
+        if x + w + 2 * GAP > WIDTH:
+            x, y, tall = 0, y + tall, 0
+        p["place"] = (x + GAP, y + GAP)
+        x, tall = x + w + 2 * GAP, max(tall, h + 2 * GAP)
+    height = (y + tall + 3) // 4 * 4
+    if height * 8 > 32767:
+        raise SystemExit("too tall for int16")
+    sheet = np.zeros((height, WIDTH, 4), np.uint8)
+    for p in pieces:
+        (x, y), (h, w) = p["place"], p["rgb"].shape[:2]
+        block = np.dstack([(p["rgb"] ** (1 / 2.2) * 255).round(), p["alpha"] * 255.0]).astype(np.uint8)
+        sheet[y - GAP:y + h + GAP, x - GAP:x + w + GAP] = np.pad(block, ((GAP, GAP), (GAP, GAP), (0, 0)), "edge")
+        corners[p["mesh"]][p["v"]] = np.c_[(x + p["across"]) * 8, np.clip((y + p["down"]) * 8, -32768, 32767), np.clip(p["up"], -32768, 32767), np.full(len(p["v"]), 2)].round().astype(np.int16)
+    o.out.mkdir(parents=True, exist_ok=True)
+    Image.fromarray(sheet).save(o.out / f"{o.tile}.webp", quality=75, method=6, exact=True)
+    head = json.dumps(dict(tile=o.tile, size=[WIDTH, height], far=far_path.stat().st_size, meshes=[[name, len(P)] for name, P, _ in meshes])).encode()
+    head += b" " * (-(4 + len(head)) % 8)
+    (o.out / f"{o.tile}.bin").write_bytes(struct.pack("<I", len(head)) + head + b"".join(c.tobytes() for c in corners))
+    (o.out / "index.json").write_text(json.dumps(sorted(f.stem for f in o.out.glob("*.bin"))))
+    (o.out / f"{o.tile}.pieces.json").write_text(json.dumps([dict(place=p["place"], size=p["rgb"].shape[:2][::-1], along=p["along"], corner=p["corner"]) for p in pieces]))
+    stat.update(pieces=len(pieces), sheet=[WIDTH, height], filled=round(sum(p["rgb"].shape[0] * p["rgb"].shape[1] for p in pieces) / WIDTH / height, 2), webp_kB=(o.out / f"{o.tile}.webp").stat().st_size // 1000, bin_kB=(o.out / f"{o.tile}.bin").stat().st_size // 1000, graphics_MB=round(WIDTH * height * 4 * 4 / 3 / 1e6, 1))
+    print(json.dumps(stat, indent=1))
+
+
+if __name__ == "__main__":
+    main()
