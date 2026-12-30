@@ -26,10 +26,10 @@ import type { Passages } from './passages';
 import { lightBook } from './streets';
 import { ROOF_PARS, WORLD_NORMAL, photoUniforms, remember, showPhoto, type RoofPhoto } from './photo-roofs';
 import { loadRoofKit, type Kit as RoofKit } from './roof-kit';
-import { LAST, buildParts, fetchParts, takeColours, under, type Pane, type RoofPart } from './roof-parts';
+import { LAST, coloursInSteps, fetchParts, partsInSteps, under, type Pane, type RoofPart } from './roof-parts';
 import { surfaceClock } from './surfaces';
 import { LEFT_BEHIND, follow, readModel, resting } from './give-up';
-import { breathe as pause, type Rest } from './tiles/pace';
+import { atMost, breathe as pause, paced, type Rest } from './tiles/pace';
 
 type ChunkInfo = { box: [number[], number[]] | null; nearTris: number; instTris: number; farTris: number; parts: [string, number, number][] };
 type Index = { tile: string; recordBytes: number; chunks: Record<string, ChunkInfo> };
@@ -37,6 +37,8 @@ export type MatMeta = WallLook & { size: [number, number]; normalSize: [number, 
 export type Chunk = { id: string; box: THREE.Box3; near: THREE.Group; far: THREE.Group; swapped?: boolean; /** What stands on its roofs, seen from far (switch `roofParts`). */ parts?: THREE.Mesh };
 
 const TILE = 500;
+/** Milliseconds a picture gives to dormers and plant at most: they may come a moment after their house. */
+const ROOF_SLICE = 2;
 const UV = 256; // texture coordinates are stored in 1/256 m
 
 const NOISE = /* glsl */ `
@@ -473,8 +475,9 @@ export class Houses {
       const parts = all!.filter((p) => p.chunk === name && !(isOn('boulevard') && covered(p.x, p.y, p.z)) && !(newFronts() && behindStreetFront(p.x, p.z, p.y)));
       if (!parts.length) continue;
       await breathe();
-      takeColours(parts, (light ? chunk.far : chunk.near).children.filter((o) => light || ROOFS.has(o.name.split('_')[1]!)) as THREE.Mesh[]);
-      const { near, far } = buildParts(parts, this.mats, (part, panes) => this.panes(part, panes, chunk.box), light, this.roofKit);
+      const rest = atMost(ROOF_SLICE, breathe);
+      await paced(coloursInSteps(parts, (light ? chunk.far : chunk.near).children.filter((o) => light || ROOFS.has(o.name.split('_')[1]!)) as THREE.Mesh[]), rest);
+      const { near, far } = await paced(partsInSteps(parts, this.mats, (part, panes) => this.panes(part, panes, chunk.box), light, this.roofKit), rest);
       if (far) chunk.far.add((chunk.parts = far));
       // roof windows and solar panels were placed by rule: none under a dormer
       for (const o of chunk.near.children as THREE.InstancedMesh[]) if (o.name === 'roofwin' || o.name === 'solar') {

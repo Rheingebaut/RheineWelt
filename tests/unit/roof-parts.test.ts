@@ -1,7 +1,8 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { buildParts, readParts, takeColours, tightRows, under, windowsIn, type Pane, type RoofPart } from '../../src/world/roof-parts';
+import { buildParts, partsInSteps, readParts, takeColours, tightRows, under, windowsIn, type Pane, type RoofPart } from '../../src/world/roof-parts';
+import { atMost, picture, setStreaming } from '../../src/world/tiles/pace';
 
 const DIR = 'regions/de-0211-duesseldorf/content/roof-parts';
 const files = readdirSync(DIR).filter((f) => f.endsWith('.bin'));
@@ -104,5 +105,23 @@ describe('parts on the roofs', () => {
     expect(under([dormer()], 100, 199)).toBe(true);
     expect(under([dormer()], 100, 202)).toBe(false);
     expect(under([dormer()], 103, 199)).toBe(false);
+  });
+
+  it('is built in small steps, and takes no more of a picture than it may', async () => {
+    const steps = partsInSteps([dormer(), dormer({ x: 110 }), dormer({ x: 120 })], mats, boxes);
+    let n = 0;
+    while (!steps.next().done) n++;
+    expect(n).toBeGreaterThan(6);
+    setStreaming(true);
+    const rest = atMost(0, () => undefined);
+    let on = false;
+    const wait = rest()!.then(() => void (on = true));
+    await Promise.resolve();
+    expect(on).toBe(false);
+    picture();
+    await wait;
+    expect(on).toBe(true);
+    setStreaming(false);
+    expect(rest()).toBeUndefined();
   });
 });

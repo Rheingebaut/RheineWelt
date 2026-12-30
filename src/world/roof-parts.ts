@@ -4,6 +4,7 @@
 // photo of `photoRoofs` lies on it as on the roof round it.
 import * as THREE from 'three';
 import { LAYER_DETAIL } from './look';
+import { atOnce, type Steps } from './tiles/pace';
 import { fit, lookOf, openings, paintOf, piecesIn, plantOf, type Fitted, type Kit } from './roof-kit';
 
 const FILES = import.meta.glob<string>('@region/content/roof-parts/*.bin', { eager: true, query: '?url', import: 'default' });
@@ -104,24 +105,43 @@ export class Sheet {
     for (let i = 2; i < corners.length; i++) this.index.push(first, ...(turned ? [first + i, first + i - 1] : [first + i - 1, first + i]));
   }
 
+  private fitted: Fitted[] = [];
   /** Triangles of the kit, made relative to the same origin. */
   add(f: Fitted): void {
-    const first = this.position.length / 3;
-    for (const [to, from] of [[this.position, f.position], [this.normal, f.normal], [this.colour, f.colour], [this.uv, f.uv]] as const) for (const v of from) to.push(v);
-    for (const i of f.index) this.index.push(first + i);
+    this.fitted.push(f);
+  }
+
+  /** Both kinds of points in one piece. */
+  private joined(name: 'position' | 'normal' | 'colour' | 'uv', own: number[]): Float32Array {
+    const out = new Float32Array(own.length + this.fitted.reduce((n, f) => n + f[name].length, 0));
+    out.set(own);
+    let at = own.length;
+    for (const f of this.fitted) out.set(f[name], at), (at += f[name].length);
+    return out;
+  }
+
+  private joinedIndex(): Uint32Array {
+    const out = new Uint32Array(this.index.length + this.fitted.reduce((n, f) => n + f.index.length, 0));
+    out.set(this.index);
+    let [at, first] = [this.index.length, this.position.length / 3];
+    for (const f of this.fitted) {
+      for (let i = 0; i < f.index.length; i++) out[at++] = f.index[i]! + first;
+      first += f.position.length / 3;
+    }
+    return out;
   }
 
   /** `far`: for the material of the simple houses, which looks for its windows in attributes of its own. */
   mesh(material: THREE.Material | undefined, far = false): THREE.Mesh | null {
-    if (!this.index.length || !material) return null;
+    if (!(this.index.length || this.fitted.length) || !material) return null;
     const g = new THREE.BufferGeometry();
-    const put = (name: string, list: number[], size: number): void => void g.setAttribute(name, new THREE.Float32BufferAttribute(list, size));
-    put('position', this.position, 3);
-    put('normal', this.normal, 3);
-    put('color', this.colour, 4);
-    put(far ? 'uv0' : 'uv', this.uv, 2);
-    if (far) put('_win', this.win, 4);
-    g.setIndex(new THREE.BufferAttribute(new Uint32Array(this.index), 1));
+    const put = (name: string, list: Float32Array, size: number): void => void g.setAttribute(name, new THREE.BufferAttribute(list, size));
+    put('position', this.joined('position', this.position), 3);
+    put('normal', this.joined('normal', this.normal), 3);
+    put('color', this.joined('colour', this.colour), 4);
+    put(far ? 'uv0' : 'uv', this.joined('uv', this.uv), 2);
+    if (far) put('_win', new Float32Array(this.win), 4);
+    g.setIndex(new THREE.BufferAttribute(this.joinedIndex(), 1));
     g.computeBoundingSphere();
     const m = new THREE.Mesh(g, material);
     m.position.set(...this.at);
@@ -130,6 +150,14 @@ export class Sheet {
     return m;
   }
 }
+
+/** Takes no faces: for the near shapes that the kit stands in for. */
+class NoSheet extends Sheet {
+  override face(): void {}
+}
+const NOTHING = new NoSheet([0, 0, 0]);
+/** Only the far form of a part. */
+const farOf = (s: Sheets): Sheets => ({ body: NOTHING, tops: new Map([...ROOFS, 'trim'].map((n) => [n, NOTHING])), panes: [], far: s.far });
 
 /** A window of the houses' kit in the front of a dormer. */
 export interface Pane {
@@ -178,7 +206,7 @@ function plantFromKit(p: RoofPart, s: Sheets, at: P3, kit: Kit): void {
     const name = cover[f.surface];
     (name ? (s.tops.get(name) ?? s.tops.set(name, new Sheet(at)).get(name)!) : s.body).add(f);
   }
-  plant(p, { body: new Sheet(at), tops: new Map(), panes: [], far: s.far }, at);
+  plant(p, farOf(s), at);
 }
 
 /** Near: a dormer of the kit (roof-kit.ts). Far: the simple one. */
@@ -193,7 +221,7 @@ function fromKit(p: RoofPart, s: Sheets, at: P3, kit: Kit, tight: boolean): void
     part: o.w > 1.9 ? 'win3' : o.w > 1.15 ? 'win2' : 'win1', at: P(o.x, o.y, 0), yaw: p.yaw, w: o.w, h: o.h, wall: look.endsWith('-a') ? paint.side : look === 'gable-c' || look === 'shed-c' ? paint.edge : paint.front, frame: paint.frame,
     own: (p.own * 7.3 + i * 0.37 + Math.abs(p.x) * 0.13) % 1,
   }));
-  dormer(p, { body: new Sheet(at), tops: new Map(), panes: [], far: s.far }, at);
+  dormer(p, farOf(s), at);
 }
 
 function dormer(p: RoofPart, s: Sheets, at: P3, kit?: Kit, tight = false): void {
@@ -306,26 +334,38 @@ export interface Made {
 }
 
 /** The meshes of one chunk. `windows` makes instances of the houses' own kit. `light`: the simple level only. */
-export function buildParts(parts: readonly RoofPart[], mats: Readonly<Record<string, THREE.Material>>, windows: (part: string, panes: readonly Pane[]) => THREE.Object3D, light = false, kit?: Kit): Made {
+export const buildParts = (...a: Parameters<typeof partsInSteps>): Made => atOnce(partsInSteps(...a));
+
+/** The same in steps of well under a millisecond: a chunk is built while somebody plays. */
+export function* partsInSteps(parts: readonly RoofPart[], mats: Readonly<Record<string, THREE.Material>>, windows: (part: string, panes: readonly Pane[]) => THREE.Object3D, light = false, kit?: Kit): Steps<Made> {
   const p0 = parts[0]!;
   const at: P3 = [Math.round(p0.x), Math.round(p0.y), Math.round(p0.z)];
   const s: Sheets = { body: new Sheet(at), tops: new Map(), far: new Sheet(at), panes: [] };
   const tight = kit && !light ? tightRows(parts) : null;
-  for (const p of parts) if (p.kind === 'unit' || p.kind === 'head') (kit && !light ? plantFromKit : plant)(p, s, at, kit!);
-  else dormer(p, s, at, light ? undefined : kit, tight?.has(p.own));
+  for (const p of parts) {
+    if (p.kind === 'unit' || p.kind === 'head') (kit && !light ? plantFromKit : plant)(p, s, at, kit!);
+    else dormer(p, s, at, light ? undefined : kit, tight?.has(p.own));
+    yield;
+  }
   const far = s.far.mesh(mats.far, true);
   if (far) {
     far.name = 'roof parts far';
     far.userData.shadow = 'receive';
   }
   if (light) return { near: [], far };
-  const near: THREE.Object3D[] = [s.body.mesh(mats.trim), ...[...s.tops].map(([cover, sheet]) => sheet.mesh(mats[cover] ?? mats.tiles))].filter((m) => m !== null);
+  const near: THREE.Object3D[] = [];
+  for (const [cover, sheet] of [['trim', s.body] as const, ...s.tops]) {
+    yield;
+    const m = sheet.mesh(mats[cover] ?? mats.tiles);
+    if (m) near.push(m);
+  }
   for (const m of near) {
     m.name = 'roof parts';
     m.userData.shadow = 'both';
     m.layers.set(LAYER_DETAIL);
   }
   for (const part of ['win1', 'win2', 'win3']) {
+    yield;
     const own = s.panes.filter((q) => q.part === part);
     if (own.length) near.push(Object.assign(windows(part, own), { name: `roof parts ${part}` }));
   }
@@ -343,13 +383,16 @@ export function under(parts: readonly RoofPart[], x: number, z: number): boolean
 }
 
 /** Gives each part the colour its roof is drawn in now: rows of houses are repainted while a tile loads (house-families/). `roofs`: the meshes of a chunk. */
-export function takeColours(parts: readonly RoofPart[], roofs: readonly THREE.Mesh[]): void {
+export const takeColours = (...a: Parameters<typeof coloursInSteps>): void => atOnce(coloursInSteps(...a));
+
+export function* coloursInSteps(parts: readonly RoofPart[], roofs: readonly THREE.Mesh[]): Steps<void> {
   const left = new Set(parts);
   const v = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] as const;
   for (const o of roofs) {
     const { position: P, normal: N, color: C } = o.geometry.attributes as Record<string, THREE.BufferAttribute>;
     const all = o.geometry.index!;
     for (let i = 0; i < all.count && left.size; i += 3) {
+      if (i % 384 === 0) yield;
       const first = all.getX(i);
       if (N!.getY(first) < 0.25) continue;
       v.forEach((p, k) => p.fromBufferAttribute(P!, all.getX(i + k)).applyMatrix4(o.matrix));
