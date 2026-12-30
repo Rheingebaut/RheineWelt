@@ -42,6 +42,7 @@ FINE = 4  # looks per pixel and direction: the city's pictures have 11 cm
 FREE = 5.0  # metres above the ground without a photo
 WIDTH = 2048
 GAP = 4  # pixels around each piece, filled with its edge: smaller copies of the picture must not mix two walls
+SHADE = (1.25, 1.0, 0.68)  # red, green, blue of a front in deep shade, set by eye
 FILL = 1.5  # metres a gap in the photo is filled from its rim
 LEAST = 0.6  # share of a wall that must be seen
 REACH = (1.5, -1.0)  # metres: from here outside the wall to there inside, the city's wall is looked for
@@ -303,7 +304,9 @@ def main():
         groups.setdefault(p["group"], []).append(p["rgb"][p["alpha"]] @ [0.2126, 0.7152, 0.0722])
     for p in pieces:
         light = float(np.median(np.concatenate(groups[p["group"]]))) if p["alpha"].any() else 0.2
-        p["rgb"] = np.clip(p["rgb"] * min(2.5, max(1.0, 0.16 / max(light, 1e-3))), 0, 1)
+        lift = min(2.5, max(1.0, 0.16 / max(light, 1e-3)))
+        # what lies in the shade is lit by the blue sky: the darker the front, the more of that is taken out
+        p["rgb"] = np.clip(p["rgb"] * lift * (1 + (np.array(SHADE) - 1) * (lift - 1) / 1.5), 0, 1)
     # shelves, tallest first
     x = y = tall = 0
     pieces.sort(key=lambda p: -p["rgb"].shape[0])

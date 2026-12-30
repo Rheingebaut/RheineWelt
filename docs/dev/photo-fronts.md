@@ -13,7 +13,7 @@ Switch `photoFronts`, off. Houses far away show the city's own photos of their f
 - **Never the lowest 5 m** above the ground in front of the wall: people, cars, number plates and most shop signs are there.
 - **No lettering, no logos, no posters** above that. Each new tile is looked at by eye, the whole picture enlarged; each place goes into `regions/<id>/tools/photo-fronts/paint.json` and is painted over with the colour round it. Unreadable but recognisable writing counts too. On factory land the names are metres high.
 - Walls of which the city's model shows less than 60 % stay as they are drawn; gaps up to 1.5 m are filled from their rim.
-- Fronts in the shade are lifted towards the light ones; the game brings its own shade.
+- Fronts in the shade are lifted towards the light ones and lose some of their blue (`SHADE`); the game brings its own shade. Those in half shade are still bluish.
 
 ## Making a tile
 
