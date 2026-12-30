@@ -199,11 +199,13 @@ export class NearStore {
     } else this.reading++;
     const rest = resting(breathe, signal);
     try {
-      const [classes, ...files] = await Promise.all([this.what.classes(t, signal), ...this.urls(t).map((u) => (u === null ? null : read(u, signal)))]);
+      const all = (): Promise<(ArrayBuffer | null)[]> => Promise.all(this.urls(t).map((u) => (u === null ? null : read(u, signal))));
+      // read in a hurry already: only its classes are missing
+      const [classes, some] = await Promise.all([this.what.classes(t, signal), this.known.has(t.id) ? null : all()]);
       await rest(); // several may arrive in the same picture
       const there = this.known.get(t.id);
       if (there) return Object.assign(there, { classes, whole: true }); // read in a hurry meanwhile
-      const made = this.parse(t, files, classes, true);
+      const made = this.parse(t, some ?? (await all()), classes, true);
       await rest();
       await paced(this.what.ready(t.id, made), rest);
       return this.keepFiles(t, made);

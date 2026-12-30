@@ -60,6 +60,10 @@ export function tidy(): Promise<void> | undefined {
 /** So many tiles wait to go: the more, the more time they get, or memory fills on a fast drive. */
 export const tidyMore = (tiles: number): void => void (many = Math.max(1, Math.min(10, tiles)));
 
+let later = false;
+/** Nothing is taken apart while this is on: after a jump the new place comes first. */
+export const tidyLater = (on: boolean): void => void (later = on);
+
 /** Work in small steps with a result: for `paced` where a picture waits, for `atOnce` elsewhere. */
 export type Steps<T> = Generator<void, T, void>;
 
@@ -113,6 +117,7 @@ function goOn(): void {
 
 /** One slice of throwing away, after the picture. */
 function sweep(): void {
+  if (later) return;
   const list = sweeping.splice(0);
   if (!list.length) return;
   void Promise.resolve().then(() => {

@@ -61,7 +61,7 @@ const REASONS: Record<Why, readonly string[]> = {
   shop: ['Der Kühlschrank ist leer und die Schwiegermutter steht um sechs vor der Tür.', 'Die machen gleich zu, also Hacke!', 'Umtauschen. Den Bon hab ich natürlich nicht mehr.', spoken('Geiz ist geil, aber laufen tu ich nicht.', 'Sparen ist schön, aber laufen tu ich nicht.')],
   hair: [spoken('Einmal wie Beckham. Gucken Sie nicht so.', 'Einmal wie im Fernsehen. Gucken Sie nicht so.'), 'Dauerwelle. Kommt wieder, sagt meine Schwester.'],
   doctor: ['Ich hab’s im Rücken. Also sachte über die Schienen.', spoken('Zehn Euro Praxisgebühr, und dann noch Taxi. Danke, Ulla Schmidt.', 'Zehn Euro Praxisgebühr, und dann noch Taxi. Danke, Berlin.'), 'Krankenschein holen. Hust, hust.'],
-  hospital: ['Besuch. Ich hab Weintrauben dabei, also keine Vollbremsung.', 'Meine Frau kriegt ein Kind! Fahren Sie, Mann!', 'Nur der Zeh. Sieht aber aus wie ’ne Aubergine.'],
+  hospital: ['Besuch. Ich hab Weintrauben dabei, also keine Vollbremsung.', 'Meine Frau kriegt ein Kind! Fahren Sie, fahren Sie!', 'Nur der Zeh. Sieht aber aus wie ’ne Aubergine.'],
   station: ['Ich bin spät dran, und der nächste ist auch schon ausgefallen.', 'Der Koffer wiegt mehr als ich. Gas!', 'Verpass ich den, sitz ich mit Tante Gerda fest.'],
   work: ['Ich bin seit zehn Minuten da. Hab ich dem Chef jedenfalls gesagt.', 'Schichtwechsel. Der Meister wartet schon mit der Stoppuhr.', 'Mein Wagen steht im Halteverbot. Also: stand.'],
   pub: ['Eine Runde Alt. Aus der einen werden immer acht.', 'Die Jungs sind schon beim dritten. Aufholen!', 'Mein Ex steht da hinterm Tresen. Ich seh doch gut aus, oder?'],
@@ -76,7 +76,7 @@ const REASONS: Record<Why, readonly string[]> = {
 };
 const NIGHT_HOME = ['Wenn mir schlecht wird, sag ich Bescheid. Vielleicht.', 'Isch hab nur zwei getrunken. Zwei Kästen.', 'Pssst. Nich’ so laut bremsen.', REASONS.home[0]!];
 const LEAD = ['Einmal {x}.', '{x}, und zwar zügig.', '{x}, wenn’s geht heute noch.', 'Tach! {x}, bitte.', 'Ah, endlich. {x}.'];
-const LEAD_NIGHT = ['’n Abend. {x}.', '{x}, und nicht über die Dörfer.', 'Einmal {x}, Meister.'];
+const LEAD_NIGHT = ['’n Abend. {x}.', '{x}, und nicht über die Dörfer.', 'Einmal {x}. Und wach bleiben!'];
 
 /** Named places of the map that somebody drives to; the names go through the one switch for names. */
 export function placesOf(tiles: readonly unknown[]): Place[] {

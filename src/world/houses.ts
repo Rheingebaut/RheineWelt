@@ -5,7 +5,8 @@
 // Light and shadows come from look.ts by themselves; `userData.shadow` says who casts.
 import { isOn } from '../core/switches';
 import { covered, NONE } from './boulevard/covers';
-import { behindFront, covered as behindStreetFront } from './street-fronts/plan';
+import { behindArcades, hiddenByArcades } from './koenigsallee/walls';
+import { behindFront, covered as behindFrontHere } from './street-fronts/plan';
 import { LAMP_NOW, dark } from './night/dark';
 import { EVENING, FAR_GLOW, HOME_ROOM, WHERE, WHO, setEvening } from './night/evening';
 import * as THREE from 'three';
@@ -28,7 +29,7 @@ import { breathe as pause, type Rest } from './tiles/pace';
 
 type ChunkInfo = { box: [number[], number[]] | null; nearTris: number; instTris: number; farTris: number; parts: [string, number, number][] };
 type Index = { tile: string; recordBytes: number; chunks: Record<string, ChunkInfo> };
-type MatMeta = WallLook & { size: [number, number]; normalSize: [number, number] };
+export type MatMeta = WallLook & { size: [number, number]; normalSize: [number, number] };
 export type Chunk = { id: string; box: THREE.Box3; near: THREE.Group; far: THREE.Group; swapped?: boolean };
 
 const UV = 256; // texture coordinates are stored in 1/256 m
@@ -44,17 +45,22 @@ export async function loadHouseMaterials(base: string, maxAnisotropy: number): P
   if (isOn('houseFronts')) await loadFronts();
   const out: Record<string, THREE.Material> = {};
   await Promise.all(Object.entries(meta).map(async ([name, m]) => {
-    const mat = await wallMaterial(base, name, m, maxAnisotropy);
-    for (const [t, s] of [[mat.map!, m.size], [mat.normalMap!, m.normalSize]] as const) t.repeat.set(1 / (UV * s[0]), 1 / (UV * s[1]));
-    if (name === 'render') mat.normalScale.set(0.55, 0.55);
-    weather(mat, ['tiles', 'slate', 'gravel', 'bitumen'].includes(name), name);
-    out[name] = mat;
+    out[name] = await houseMaterial(base, name, m, maxAnisotropy, ['tiles', 'slate', 'gravel', 'bitumen'].includes(name));
   }));
   const trim = new THREE.MeshStandardMaterial({ roughness: 0.7, vertexColors: true });
   weather(trim, true);
   out.trim = trim;
   out.far = farMaterial();
   return out;
+}
+
+/** One of them; `roof`: weathers like a roof, without splash dirt and rain streaks. */
+export async function houseMaterial(base: string, name: string, m: MatMeta, maxAnisotropy: number, roof: boolean): Promise<THREE.Material> {
+  const mat = await wallMaterial(base, name, m, maxAnisotropy);
+  for (const [t, s] of [[mat.map!, m.size], [mat.normalMap!, m.normalSize]] as const) t.repeat.set(1 / (UV * s[0]), 1 / (UV * s[1]));
+  if (name === 'render') mat.normalScale.set(0.55, 0.55);
+  weather(mat, roof, name);
+  return mat;
 }
 
 /** Splash dirt at the foot of walls and slow stains, so large faces are not one flat colour. */
@@ -272,7 +278,11 @@ function kitDepthMaterial(): THREE.Material {
   return m;
 }
 
-/** Takes out the fittings behind a front of `streetFronts`. */
+/** Is a fitting of a house behind a front that was designed by hand (switches `streetFronts`, `koenigsallee`)? */
+const behindStreetFront = (x: number, z: number, y: number): boolean => (isOn('streetFronts') && behindFrontHere(x, z, y)) || (isOn('koenigsallee') && hiddenByArcades(x, z, y));
+const newFronts = (): boolean => isOn('streetFronts') || isOn('koenigsallee');
+
+/** Takes out the fittings behind such a front. */
 function hideBehindStreetFronts(chunks: readonly Chunk[]): void {
   const m = new THREE.Matrix4();
   const zero = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -293,6 +303,7 @@ const atRiver = new Set(Object.values(SECTIONS).flatMap((walls) => walls.map((w)
 function handMade({ id, ring }: { id: string; ring: number[] }): boolean {
   if (isOn('riverside') && atRiver.has(id)) return true;
   if (isOn('streetFronts') && behindFront(ring)) return true;
+  if (isOn('koenigsallee') && behindArcades(ring)) return true;
   if (!isOn('boulevard')) return false;
   return ring.some((x, i) => i % 2 === 0 && covered((x + ring[(i + 2) % ring.length]!) / 2, -Infinity, (ring[i + 1]! + ring[(i + 3) % ring.length]!) / 2));
 }
@@ -317,7 +328,7 @@ export class Houses {
   private depthMat = kitDepthMaterial();
   private loader = new GLTFLoader();
 
-  constructor(private base: string, private mats: Record<string, THREE.Material>, private passages: Passages | null = null) {
+  constructor(private base: string, readonly mats: Record<string, THREE.Material>, private passages: Passages | null = null) {
     this.casters.name = 'house shadows';
     this.group.add(this.casters);
   }
@@ -425,7 +436,7 @@ export class Houses {
     if (data && layered?.size) await dressFronts(data, [...map.values()], this.kitMat, breathe);
     signal?.throwIfAborted();
     // the passes above add windows, balconies and ledges of their own, also to walls that are not drawn
-    if (isOn('streetFronts')) hideBehindStreetFronts([...map.values()]);
+    if (newFronts()) hideBehindStreetFronts([...map.values()]);
   }
 
   /** Lets go of a tile's books; whoever set `into` frees its meshes. */
@@ -442,7 +453,7 @@ export class Houses {
     const size = new Float32Array(count * 4), t1 = new Float32Array(count * 4), t2 = new Float32Array(count * 4);
     const mesh = new THREE.InstancedMesh(g, part === 'stain' ? this.dirtMat : this.kitMat, count);
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), c = new THREE.Color();
-    const [skinned, streetSkinned] = [isOn('boulevard'), isOn('streetFronts')];
+    const [skinned, streetSkinned] = [isOn('boulevard'), newFronts()];
     const tilted = part === 'roofwin' || part === 'solar';
     for (let i = 0; i < count; i++) {
       const o = (start + i) * bytes;
