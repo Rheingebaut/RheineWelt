@@ -27,7 +27,7 @@ test('looks where the compass says, stands once each, and the lions are two pair
 });
 
 test('every model is there in three levels, each lighter', () => {
-  for (const [file, name] of [['lion', 'lion']] as const) {
+  for (const [file, name] of [['lion', 'lion'], ['figure-pan', 'pan'], ['garland-plinth', 'garland-plinth']] as const) {
     const glb = readFileSync(`public/models/props/${file}.glb`);
     const json = JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)).toString('utf8')) as { meshes: { name: string; primitives: { indices: number }[] }[]; accessors: { count: number }[] };
     const [near, mid, far] = ['near', 'mid', 'far'].map((l) => json.accessors[json.meshes.find((m) => m.name === `${name}.${l}`)!.primitives[0]!.indices]!.count / 3);
@@ -38,10 +38,20 @@ test('every model is there in three levels, each lighter', () => {
 });
 
 test('the simple one goes wherever a new one stands', () => {
-  const boxes = finish.schloss.find((f) => f.switch === 'statues')!.cut!;
-  expect(boxes).toHaveLength(statues.length);
-  for (const { at } of statues) {
-    const [x, y, z] = [at[0] - 100, at[1] + 0.5, at[2] + 900]; // the frame of the landmark
-    expect(boxes.filter((b) => [x, y, z].every((v, i) => v > b.min[i]! && v < b.max[i]!))).toHaveLength(1);
+  for (const name of ['statues', 'gardenFigures'] as const) {
+    const boxes = finish.schloss.find((f) => f.switch === name)!.cut!;
+    const works = statues.filter((s) => (s.switch ?? 'statues') === name && s.model !== 'garland-plinth');
+    expect(boxes).toHaveLength(works.length);
+    for (const { at } of works) {
+      const [x, y, z] = [at[0] - 100, at[1] + 0.5, at[2] + 900]; // the frame of the landmark
+      expect(boxes.filter((b) => [x, y, z].every((v, i) => v > b.min[i]! && v < b.max[i]!))).toHaveLength(1);
+    }
   }
+});
+
+test('every figure in the garden stands on a plinth of its own', () => {
+  const figures = statues.filter((s) => s.switch === 'gardenFigures');
+  const plinths = figures.filter((s) => s.model === 'garland-plinth');
+  expect(plinths).toHaveLength(figures.length / 2);
+  for (const p of plinths) expect(figures.filter((s) => s !== p && s.at.every((v, i) => v === p.at[i]) && s.front === p.front)).toHaveLength(1);
 });
