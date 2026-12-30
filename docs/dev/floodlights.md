@@ -5,7 +5,7 @@ Switch `floodlightFromBelow`. Code: `src/world/floodlights.ts`, used by the glas
 A model stores one strength per lit wall. Shown as it is, a wall glows evenly, as if lit from inside. For a landmark named in `floodlights.json` the shader works out the strength per pixel from the lamps instead:
 
 - **Direction.** Only a wall that faces a lamp gets its light. Undersides of ledges catch it, tops do not.
-- **Fading.** One over the distance, times a beam that is aimed upward. One over the square of the distance left the upper half of the tower black; in photos it is a few times darker than the foot, no more.
+- **Fading.** One over the distance to the power of 1.5, times a beam that is aimed upward. A power of 1 looks nearly even in the game, because the picture's tone curve pulls bright values together; a power of 2 leaves the upper half almost black.
 - **Shade above ledges.** `ledges` holds upper edge and overhang. The ray from the lamp is followed to that height; if it passes closer to the wall than the overhang, the spot is in shade. Other shadows (porch, trees) are not worked out.
 - **Spill.** A small even share for what comes back from ground and houses.
 

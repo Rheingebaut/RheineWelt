@@ -40,6 +40,8 @@ const NEAR = 330;
 const GONE = 380;
 /** Light of a globe on the paving, metres. */
 const POOL = 10;
+/** A floodlight in the paving shines at the wall, not at the ground: only what comes back, and eight patches overlap. */
+const FLOOD_SHARE = 0.42;
 /** Parasols open and shut by the clock only from this distance on, metres. */
 const OPENS = 120;
 /** At high water nobody sits on the wide steps lower than this, metres above sea level. */
@@ -81,8 +83,8 @@ export class Part {
     return o;
   }
 
-  /** A round patch of warm light under each of the lamps, where there is `ground`. */
-  protected shine(lamps: readonly { x: number; z: number }[], ground: (x: number, z: number) => number | null): THREE.Mesh {
+  /** A round patch of warm light under each of the lamps, where there is `ground`. `share`: a weaker lamp, its patch is smaller too. */
+  protected shine(lamps: readonly { x: number; z: number; share?: number }[], ground: (x: number, z: number) => number | null): THREE.Mesh {
     const [p, fall, seed, index]: [number[], number[], number[], number[]] = [[], [], [], []];
     const [ROUND, OUT] = [24, 7];
     for (const o of lamps) {
@@ -90,12 +92,12 @@ export class Part {
       const base = fall.length;
       const there: boolean[] = [];
       for (let j = 0; j <= OUT; j++) for (let i = 0; i < ROUND; i++) {
-        const [t, r] = [(i / ROUND) * 2 * Math.PI, (POOL * j) / OUT];
+        const [t, r] = [(i / ROUND) * 2 * Math.PI, (POOL * (o.share === undefined ? 1 : 0.65) * j) / OUT];
         const [x, z] = [o.x + Math.cos(t) * r, o.z + Math.sin(t) * r];
         const y = ground(x, z);
         there.push(y !== null && Number.isFinite(y));
         p.push(x - this.origin.x, (y !== null && Number.isFinite(y) ? y : this.origin.y) + 0.035 - this.origin.y, z - this.origin.z);
-        fall.push((1 - j / OUT) ** 0.55);
+        fall.push((o.share ?? 1) * (1 - j / OUT) ** 0.55);
         seed.push(255 * (0.1 + 0.4 * seedAt(o.x, o.z)));
       }
       for (let j = 0; j < OUT; j++) for (let i = 0; i < ROUND; i++) {
@@ -307,7 +309,7 @@ class Court extends Part {
     const floods = pavingLamps().filter((l) => this.area.inside(l.x, l.z));
     for (const l of floods) halos.push(...this.back([l.x, (this.area.heightAt(l.x, l.z) ?? l.y) + 0.12, l.z]));
     const shining = own.filter((t) => t[0] === 'globe' || t[0] === 'mast').map((t) => ({ x: t[1], z: t[2] }));
-    this.near.push(this.add(new THREE.Mesh(m.geometry(), this.paint.body), 'cafes', 'both', LAYER_DETAIL), this.heads(halos), this.shine([...shining, ...floods], (x, z) => this.area.heightAt(x, z)));
+    this.near.push(this.add(new THREE.Mesh(m.geometry(), this.paint.body), 'cafes', 'both', LAYER_DETAIL), this.heads(halos), this.shine([...shining, ...floods.map((l) => ({ ...l, share: FLOOD_SHARE }))], (x, z) => this.area.heightAt(x, z)));
     this.physics.addObstacles(this.group.name, [...this.cafes.flatMap((c) => furniture(c, c.items)), ...benchSolids(this.area, taken), ...thingSolids(own, (x, z) => this.area.heightAt(x, z))]);
   }
 

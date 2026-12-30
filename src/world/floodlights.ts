@@ -79,7 +79,7 @@ float floodAt(vec3 at, vec3 n) {
       // how far from the wall the ray passes the ledge: closer than its edge = shade
       if (over > 0. && below > 0.) open *= smoothstep(.75, 1.25, face * over / ((over + below) * uFloodLedge[k].y));
     }
-    sum += uFlood[i].w * open * beam * face / (off * max(off, .7)); // 1 / distance, not squared: the narrow beam makes up for some of it
+    sum += uFlood[i].w * open * beam * face / (off * pow(max(off, .7), 1.5)); // distance to the power of 1.5, not 2: the narrow beam makes up for some of it
   }
   return sum;
 }`;

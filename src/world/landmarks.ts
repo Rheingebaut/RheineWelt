@@ -50,6 +50,7 @@ function glassMaterial(night: { value: number }, name: string): THREE.Material {
   const flood = floodUniforms(name);
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.05, vertexColors: true });
   mat.name = 'landmark-glass';
+  mat.userData.flood = flood; // for measuring in a test: a count of 0 = lamps out
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, flood);
     s.uniforms.uNight = night;
