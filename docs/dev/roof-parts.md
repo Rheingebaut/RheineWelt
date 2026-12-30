@@ -45,7 +45,7 @@ from the roof around it" threw out nearly all coolers on roofs full of coolers, 
 | Benrath, two blocks: 45 dormers | 26 | 29 |
 | Harbour block: 33 units and heads | 6 | 9 |
 
-Of 99 written dormers picked by lot nearly every one lies on a real dormer in the city's picture; of 45 units and heads about 35 are clearly one. What is still missing is mostly
+Of 99 written dormers picked by lot nearly every one lies on a real dormer in the city's picture; of 45 units and heads about 38 are clearly one. What is still missing is mostly
 there in the city's model but has no like roof in the baked house (other pitch or height), so it cannot be set on it.
 
 Not read: roof windows and solar panels (`photoRoofs` shows them), chimneys, roofs under trees. Nothing is filled in by rule.
