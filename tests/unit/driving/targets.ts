@@ -1,8 +1,7 @@
 // Where driving should get to: typical figures of real compact cars, and the direction in which every other class differs.
 // The ranges are ours, set round published single figures (sources beside each); no make is meant.
-import type { numbers } from './bench';
+import type { Numbers } from './bench';
 
-export type Numbers = ReturnType<typeof numbers>;
 export interface Target {
   what: string;
   range: [number, number];

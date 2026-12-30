@@ -9,6 +9,7 @@ One page per part, for whoever works on it. Where a page and the code differ, th
 | [line-job-interface.md](line-job-interface.md) | build a vehicle that runs a bus or tram line with the player at the controls |
 | [pursuit.md](pursuit.md) | want the police to react to something, or build a job they should excuse |
 | [crash.md](crash.md) | need the health of a vehicle, repair it, take a parked car, or change what a hit costs |
+| [driving.md](driving.md) | change how a vehicle pulls, brakes, holds or rides over things, or want its numbers |
 | [cheats.md](cheats.md) | need a vehicle or a place quickly in a play test, or add a kind of vehicle |
 | [pubs.md](pubs.md) | work on the breweries, ordering there, or the round through them |
 | [boulevard.md](boulevard.md) | work on the avenue with its moat: shop fronts, the store's windows, the Triton fountain |
