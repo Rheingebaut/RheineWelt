@@ -12,6 +12,7 @@ import { measureBounds } from '../../core/bounds';
 import type { GroundAt, Manifest, ObjectCollision } from '../../core/types';
 import { isCleared } from '../clearings';
 import type { Still } from '../levels';
+import { LEFT_BEHIND, until } from '../give-up';
 import { breathe } from '../tiles/pace';
 import type { CarCatalogue, CarModel, Placed, StreetCatalogue } from './catalogue';
 import { graveItems, graveModels } from './grave-look';
@@ -100,8 +101,10 @@ export class DressingPlanner {
   readonly ms: Record<string, number> = {};
   private worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
   readonly signs: Promise<SignBook | null>;
-  private asked = new Map<string, { answer: Promise<TilePart>; resolve(p: TilePart): void; reject(e: Error): void }>();
+  private asked = new Map<string, { answer: Promise<TilePart>; resolve(p: TilePart): void; reject(e: unknown): void }>();
   private queue: string[] = [];
+  /** With the worker, and nobody waits for them any more; so many answers of each are thrown away. */
+  private left = new Map<string, number>();
   /** Asked for by somebody who waits. */
   private urgent = new Set<string>();
   private failed = new Map<string, number>();
@@ -113,7 +116,11 @@ export class DressingPlanner {
     this.worker.onmessage = (e: MessageEvent<PlanAnswer>) => {
       const a = e.data;
       this.working--;
-      if ('error' in a) this.asked.get(a.id)?.reject(new Error(a.error));
+      const left = this.left.get(a.id);
+      if (left) {
+        if (left > 1) this.left.set(a.id, left - 1);
+        else this.left.delete(a.id);
+      } else if ('error' in a) this.asked.get(a.id)?.reject(new Error(a.error));
       else {
         this.ms[a.id] = a.ms;
         this.asked.get(a.id)?.resolve(a.part);
@@ -154,6 +161,28 @@ export class DressingPlanner {
     this.pump();
   }
 
+  /** Somebody has passed these tiles: their plans are not made, or not to the end. */
+  leave(ids: Iterable<string>): void {
+    for (const id of ids) {
+      const q = this.asked.get(id);
+      if (!q || id in this.ms) continue;
+      this.urgent.delete(id);
+      this.asked.delete(id);
+      const n = this.queue.indexOf(id);
+      if (n >= 0) this.queue.splice(n, 1);
+      else {
+        this.left.set(id, (this.left.get(id) ?? 0) + 1);
+        this.send({ leave: id });
+      }
+      q.reject(LEFT_BEHIND);
+    }
+  }
+
+  /** Tiles whose plans are not there yet. */
+  open(): string[] {
+    return [...this.asked.keys()].filter((id) => !(id in this.ms));
+  }
+
   private sort(after: readonly string[]): void {
     const queued = new Set(this.queue);
     this.queue = [...new Set([...this.urgent, ...after])].filter((id) => queued.has(id));
@@ -175,11 +204,12 @@ export class DressingPlanner {
   private ask(id: string): Promise<TilePart> {
     const known = this.asked.get(id);
     if (known) return known.answer;
-    let [resolve, reject] = [(_: TilePart): void => undefined, (_: Error): void => undefined];
+    let [resolve, reject] = [(_: TilePart): void => undefined, (_: unknown): void => undefined];
     const answer = new Promise<TilePart>((yes, no) => ([resolve, reject] = [yes, no]));
     answer.then(
       () => this.urgent.delete(id),
-      () => {
+      (e: unknown) => {
+        if (e === LEFT_BEHIND) return; // may have been asked for again already
         this.urgent.delete(id);
         const n = (this.failed.get(id) ?? 0) + 1;
         this.failed.set(id, n);
@@ -328,16 +358,27 @@ export class Dressing {
     this.planner?.want(ids.filter((id) => !this.parts!.has(id)));
   }
 
-  /** Waits for the plan of a tile; null (with a warning) when it could not be made: the tile then has bare streets. */
-  async ready(id: string): Promise<TilePart | null> {
+  /** Somebody has passed these tiles. */
+  leave(passed: (id: string) => boolean): void {
+    this.planner?.leave(this.planner.open().filter(passed));
+  }
+
+  private inTime(plan: Promise<TilePart>): Promise<TilePart> {
+    return new Promise((yes, no) => {
+      const timer = setTimeout(() => no(new Error('not planned in time')), PLAN_WAIT);
+      void plan.then(yes, no).finally(() => clearTimeout(timer));
+    });
+  }
+
+  /** Waits for the plan of a tile; null (with a warning) when it could not be made: the tile then has bare streets. Null too when it is given up (`signal`). */
+  async ready(id: string, signal?: AbortSignal): Promise<TilePart | null> {
     try {
-      const late = new Promise<never>((_, no) => setTimeout(() => no(new Error('not planned in time')), PLAN_WAIT));
-      const p = this.parts!.get(id) ?? withoutCleared(await Promise.race([this.planner!.get(id), late]));
+      const p = this.parts!.get(id) ?? withoutCleared(await until(this.inTime(this.planner!.get(id)), signal));
       this.parts!.set(id, p);
       this.noteSigns(p.objects);
       return p;
     } catch (e) {
-      console.warn(`world: tile ${id} without street kit`, e);
+      if (e !== LEFT_BEHIND) console.warn(`world: tile ${id} without street kit`, e);
       return null;
     }
   }

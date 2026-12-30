@@ -5,9 +5,10 @@
 import * as THREE from 'three';
 import { pushTo } from './lines';
 import type { AreaShape, KerbLine, PointObject } from '../core/types';
-import { partInside } from './clip';
-import { cutGeometry, inside, type Outline } from './openings';
+import { Sheet, partInside } from './clip';
+import { boxOf, cutGeometry, inside, meet, type Outline } from './openings';
 import type { Surface } from './seams';
+import type { Rest } from './tiles/pace';
 
 /** A stretch of kerb where buses stop: its line in the direction of travel, and how deep people stand behind it. */
 export interface Stand {
@@ -151,8 +152,8 @@ function strips({ line, out }: Stand, from: (q: number) => number, to: (q: numbe
 }
 export const groundOf = (s: Stand): Outline[] => strips(s, () => 0, (q) => s.deep[q]!);
 
-/** Turns the grass of the stands into slabs, in place: gives the new pieces, to be laid like the pavement. The whole stand is a kind of its own, without the trenches and patches of other pavements. */
-export function paveStands(surfaces: readonly Surface[], stands: readonly Stand[], trees: readonly { x: number; z: number }[]): Surface[] {
+/** Turns the grass of the stands into slabs, in place: gives the new pieces, to be laid like the pavement. The whole stand is a kind of its own, without the trenches and patches of other pavements. `rest` lets a picture through in between. */
+export async function paveStands(surfaces: readonly Surface[], stands: readonly Stand[], trees: readonly { x: number; z: number }[], rest: Rest = () => undefined): Promise<Surface[]> {
   const verges = surfaces.filter((s) => /^(verge_|bank_grass|pave_slabs$)/.test(s.kind));
   const all = stands.filter((s) => !s.bank).flatMap(groundOf);
   if (!verges.length || !all.length) return [];
@@ -164,10 +165,13 @@ export function paveStands(surfaces: readonly Surface[], stands: readonly Stand[
   const made: Surface[] = [];
   for (const { geometry, kind } of verges) {
     if (kind.endsWith('_edge')) continue;
+    const sheet = new Sheet(geometry);
     for (const o of all) {
-      const part = partInside(geometry, o);
+      await rest();
+      const part = partInside(sheet, o);
       if (!part) continue;
-      for (const pit of kind === 'pave_slabs' ? [] : pits) {
+      const own = kind === 'pave_slabs' ? [] : pits.filter((p) => meet(boxOf(p), boxOf(o)));
+      for (const pit of own) {
         const kept = partInside(part, pit);
         if (kept) made.push({ geometry: kept, kind });
       }
@@ -175,13 +179,16 @@ export function paveStands(surfaces: readonly Surface[], stands: readonly Stand[
         made.push({ geometry: part, kind: 'pave_stand' });
         continue;
       }
-      cutGeometry(part, pits);
+      cutGeometry(part, own);
       const M = part.getAttribute('uv1');
       for (let k = 0; M && k < M.count; k++) M.setXY(k, 0.1, 1);
       made.push({ geometry: part, kind: 'pave_stand' });
     }
   }
-  for (const { geometry } of verges) cutGeometry(geometry, all);
+  for (const { geometry } of verges) {
+    await rest();
+    cutGeometry(geometry, all);
+  }
   return made;
 }
 
@@ -216,11 +223,17 @@ export function bankStands(surfaces: readonly Surface[], stands: readonly Stand[
   return made;
 }
 
-/** Guiding stones at the front door, laid into the slabs: a square where one gets in and a strip from there across the pavement. After the slabs have their rows. */
-export function guideStones(surfaces: readonly Surface[], stands: readonly Stand[]): Surface[] {
+/** Guiding stones at the front door, laid into the slabs: a square where one gets in and a strip from there across the pavement. After the slabs have their rows. `rest` lets a picture through in between. */
+export async function guideStones(surfaces: readonly Surface[], stands: readonly Stand[], rest: Rest = () => undefined): Promise<Surface[]> {
+  if (!stands.length) return [];
   const made: Surface[] = [];
   const holes: Outline[] = [];
-  const slabs = surfaces.filter((s) => /^(pave_slabs|pave_stand|pave_blocks|bank_paved)$/.test(s.kind));
+  const slabs: Sheet[] = [];
+  for (const s of surfaces) {
+    if (!/^(pave_slabs|pave_stand|pave_blocks|bank_paved)$/.test(s.kind)) continue;
+    slabs.push(new Sheet(s.geometry));
+    await rest();
+  }
   for (const { line, out, deep, door: q } of stands) {
     const [[x, z], [nx, nz], back] = [line[q]!, out[q]!, deep[q]!];
     if (back < 2) continue;
@@ -231,8 +244,8 @@ export function guideStones(surfaces: readonly Surface[], stands: readonly Stand
     const [door, across] = [box(GUIDE.long / 2, GUIDE.off, GUIDE.off + GUIDE.deep), box(GUIDE.wide / 2, GUIDE.off + GUIDE.deep, back + 0.3)];
     for (const [o, ribs] of [[door, 0], [across, 1]] as const) {
       let laid = false;
-      for (const { geometry } of slabs) {
-        const part = partInside(geometry, o);
+      for (const sheet of slabs) {
+        const part = partInside(sheet, o);
         if (!part) continue;
         laid = true;
         const [P, U, M] = [part.getAttribute('position'), part.getAttribute('uv'), part.getAttribute('uv1')];
@@ -247,9 +260,13 @@ export function guideStones(surfaces: readonly Surface[], stands: readonly Stand
         made.push({ geometry: part, kind: 'guide_slabs' });
       }
       if (laid) holes.push(o);
+      await rest();
     }
   }
-  for (const { geometry } of slabs) cutGeometry(geometry, holes);
+  for (const { geometry } of slabs) {
+    cutGeometry(geometry, holes);
+    await rest();
+  }
   return made;
 }
 
