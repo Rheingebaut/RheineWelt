@@ -91,6 +91,8 @@ export class Levels {
   private street: Uint8Array;
   private sides = new Map<number, Side[]>();
   private still: ReturnType<typeof boxOf>[] = [];
+  /** Answers of `behind` at the corners of the grid, each asked twice while the ground is worked out; let go afterwards. */
+  private corners: ReturnType<Levels['behind']>[] | null;
 
   constructor(q: LevelsInput);
   /** Only for `making`. */
@@ -100,6 +102,7 @@ export class Levels {
     this.plane = new Float32Array(n * n);
     this.heights = q.heights.slice();
     [this.road, this.street, this.free] = [new Uint8Array(n * n), new Uint8Array(n * n), new Float32Array(n * n).fill(1)];
+    this.corners = new Array(n * n);
     if (!later) atOnce(this.levelling());
   }
 
@@ -140,7 +143,7 @@ export class Levels {
       yield;
       for (let i = 0; i < n; i++) {
         const o = j * n + i;
-        const by = this.plane[o]! + this.rise(x0 + i * STEP, z0 + j * STEP);
+        const by = this.plane[o]! + this.rise(x0 + i * STEP, z0 + j * STEP, this.behindCorner(o));
         if (Math.abs(by) < 1e-4) continue;
         this.heights[o] = heights[o]! + by;
         this.stats.most = Math.max(this.stats.most, Math.abs(by));
@@ -149,6 +152,7 @@ export class Levels {
       }
     }
     this.stats.mean = this.stats.moved ? sum / this.stats.moved : 0;
+    this.corners = null;
   }
 
   /** Corners of the grid on carriageways; those on streets as a whole and a cell round them; and how far each may move (0 … 1). */
@@ -156,13 +160,18 @@ export class Levels {
     const { q, n, road, street, free } = this;
     const near = (ax: number, az: number, bx: number, bz: number, r: number, then: (o: number, d: number) => void): void => {
       const [dx, dz] = [bx - ax, bz - az];
+      const long = dx * dx + dz * dz || 1;
+      const most = r * r + 1e-6;
       const [i0, i1] = [Math.max(0, Math.ceil((Math.min(ax, bx) - r - q.x0) / STEP)), Math.min(n - 1, Math.floor((Math.max(ax, bx) + r - q.x0) / STEP))];
       const [j0, j1] = [Math.max(0, Math.ceil((Math.min(az, bz) - r - q.z0) / STEP)), Math.min(n - 1, Math.floor((Math.max(az, bz) + r - q.z0) / STEP))];
       for (let j = j0; j <= j1; j++) {
         for (let i = i0; i <= i1; i++) {
           const [x, z] = [q.x0 + i * STEP, q.z0 + j * STEP];
-          const t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
-          const d = Math.hypot(ax + dx * t - x, az + dz * t - z);
+          const t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / long));
+          const px = ax + dx * t - x;
+          const pz = az + dz * t - z;
+          if (px * px + pz * pz > most) continue; // most corners of the square: seen without the slower exact root
+          const d = Math.hypot(px, pz);
           if (d <= r) then(j * n + i, d);
         }
       }
@@ -191,7 +200,7 @@ export class Levels {
     // the kerb knows better than the width on the map what is carriageway
     for (let o = 0; o < n * n; o++) {
       if (o % n === 0) yield;
-      const d = street[o] ? this.behind(q.x0 + (o % n) * STEP, q.z0 + Math.floor(o / n) * STEP)?.d : undefined;
+      const d = street[o] ? this.behindCorner(o)?.d : undefined;
       if (d !== undefined && d > -3) road[o] = d < -0.2 ? 1 : 0;
     }
     // bridges and tunnels were set by hand: nothing moves at their ends
@@ -218,51 +227,89 @@ export class Levels {
     const { n, q: { heights } } = this;
     const [ramp, bowl] = [bell.map((w, d) => w * (d - R)), bell.map((w, d) => w * (d - R) ** 2)];
     const middle = heights[(n * n - 1) / 2]!;
-    // all sums over the square are made row by row first, then column by column
-    const along = (from: Float64Array, bells: readonly number[], step: number, where: Uint8Array | null): Float64Array => {
-      const out = new Float64Array(n * n);
-      for (let j = 0; j < n; j++) {
-        for (let i = 0; i < n; i++) {
-          const o = j * n + i;
-          if (where && !where[o]) continue;
-          const at = step === 1 ? i : j;
-          let sum = 0;
-          for (let d = Math.max(-R, -at); d <= Math.min(R, n - 1 - at); d++) sum += from[o + d * step]! * bells[d + R]!;
-          out[o] = sum;
-        }
+    // All sums over the square are made row by row first, then column by column. A row of the square without carriageway adds
+    // nothing, and only what a corner of a street asks for is summed at all.
+    const reach = (from: Uint8Array, step: number): Uint8Array => {
+      const out = new Uint8Array(n * n);
+      for (let o = 0; o < n * n; o++) {
+        if (!from[o]) continue;
+        const at = step === 1 ? o % n : Math.floor(o / n);
+        for (let d = Math.max(-R, -at); d <= Math.min(R, n - 1 - at); d++) out[o + d * step] = 1;
       }
       return out;
     };
-    const down = (from: Float64Array, bells: readonly number[]): Float64Array => along(from, bells, n, street);
-    const on = Float64Array.from(road);
-    const high = Float64Array.from(heights, (h, k) => (road[k] ? h - middle : 0));
-    const rows: Float64Array[] = [];
-    for (const [from, bells] of [[on, bell], [on, ramp], [on, bowl], [high, bell], [high, ramp]] as const) {
-      yield;
-      rows.push(along(from, bells, 1, null));
-    }
-    const [m0, m1, m2, h0, h1] = rows as [Float64Array, Float64Array, Float64Array, Float64Array, Float64Array];
-    const sums: Float64Array[] = [];
-    for (const [from, bells] of [[m0, bell], [m1, bell], [m0, ramp], [m2, bell], [m0, bowl], [m1, ramp], [h0, bell], [h1, bell], [h0, ramp]] as const) {
-      yield;
-      sums.push(down(from, bells));
-    }
-    const [s, x, z, xx, zz, xz, h, hx, hz] = sums as [Float64Array, Float64Array, Float64Array, Float64Array, Float64Array, Float64Array, Float64Array, Float64Array, Float64Array];
-    const S = { s, x, z, xx, zz, xz, h, hx, hz };
+    const asked = reach(street, n);
     yield;
+    const there = reach(road, 1);
+    const rows = function* (each: (o: number, from: number, to: number) => void): Steps<void> {
+      for (let o = 0; o < n * n; o++) {
+        if (o % n === 0) yield;
+        if (asked[o] && there[o]) each(o, Math.max(-R, -(o % n)), Math.min(R, n - 1 - (o % n)));
+      }
+    };
+    const [m0, m1, m2, h0, h1] = [new Float64Array(n * n), new Float64Array(n * n), new Float64Array(n * n), new Float64Array(n * n), new Float64Array(n * n)];
+    yield* rows((o, from, to) => {
+      let s0 = 0, s1 = 0, s2 = 0, t0 = 0, t1 = 0;
+      for (let d = from; d <= to; d++) {
+        if (!road[o + d]) continue;
+        const h = heights[o + d]! - middle;
+        s0 += bell[d + R]!;
+        s1 += ramp[d + R]!;
+        s2 += bowl[d + R]!;
+        t0 += h * bell[d + R]!;
+        t1 += h * ramp[d + R]!;
+      }
+      m0[o] = s0;
+      m1[o] = s1;
+      m2[o] = s2;
+      h0[o] = t0;
+      h1[o] = t1;
+    });
+    const weight = new Float64Array(n * n);
     const by = new Float64Array(n * n);
     for (let o = 0; o < n * n; o++) {
-      const s = S.s[o]!;
-      if (!street[o] || s < 0.05) continue;
-      const [mx, mz, mh] = [S.x[o]! / s, S.z[o]! / s, S.h[o]! / s];
-      const [vxx, vzz, vxz] = [S.xx[o]! / s - mx * mx + PINCH, S.zz[o]! / s - mz * mz + PINCH, S.xz[o]! / s - mx * mz];
-      const [chx, chz] = [S.hx[o]! / s - mx * mh, S.hz[o]! / s - mz * mh];
+      if (o % n === 0) yield;
+      if (!street[o]) continue;
+      const j = Math.floor(o / n);
+      let s = 0, x = 0, z = 0, xx = 0, zz = 0, xz = 0, h = 0, hx = 0, hz = 0;
+      for (let d = Math.max(-R, -j); d <= Math.min(R, n - 1 - j); d++) {
+        const k = o + d * n;
+        if (!m0[k]) continue;
+        const [b0, b1, b2] = [bell[d + R]!, ramp[d + R]!, bowl[d + R]!];
+        s += m0[k]! * b0;
+        x += m1[k]! * b0;
+        z += m0[k]! * b1;
+        xx += m2[k]! * b0;
+        zz += m0[k]! * b2;
+        xz += m1[k]! * b1;
+        h += h0[k]! * b0;
+        hx += h1[k]! * b0;
+        hz += h0[k]! * b1;
+      }
+      weight[o] = s;
+      if (s < 0.05) continue;
+      const [mx, mz, mh] = [x / s, z / s, h / s];
+      const [vxx, vzz, vxz] = [xx / s - mx * mx + PINCH, zz / s - mz * mz + PINCH, xz / s - mx * mz];
+      const [chx, chz] = [hx / s - mx * mh, hz / s - mz * mh];
       const det = vxx * vzz - vxz * vxz;
       by[o] = middle + mh - ((chx * vzz - chz * vxz) / det) * mx - ((chz * vxx - chx * vxz) / det) * mz - heights[o]!;
     }
-    yield;
-    const odd = down(along(by.map((v, o) => (road[o] ? Math.abs(v) : 0)), bell, 1, null), bell);
-    for (let o = 0; o < n * n; o++) odd[o] = S.s[o]! < 0.05 ? 1 : odd[o]! / S.s[o]!;
+    // how far the carriageway round each corner is off, by the same bell
+    const off = new Float64Array(n * n);
+    yield* rows((o, from, to) => {
+      let sum = 0;
+      for (let d = from; d <= to; d++) if (road[o + d]) sum += Math.abs(by[o + d]!) * bell[d + R]!;
+      off[o] = sum;
+    });
+    const odd = new Float64Array(n * n).fill(1);
+    for (let o = 0; o < n * n; o++) {
+      if (o % n === 0) yield;
+      if (weight[o]! < 0.05) continue;
+      const j = Math.floor(o / n);
+      let sum = 0;
+      for (let d = Math.max(-R, -j); d <= Math.min(R, n - 1 - j); d++) sum += off[o + d * n]! * bell[d + R]!;
+      odd[o] = sum / weight[o]!;
+    }
     return { by, odd };
   }
 
@@ -298,11 +345,17 @@ export class Levels {
           let [s, sx, sz, sxx, szz, sxz, sh, shx, shz] = [0, 0, 0, 0, 0, 0, 0, 0, 0];
           [near, agree] = [0, 0];
           for (let k = 0; k < found.length; k += 4) {
-            const [a, b, v, bellHere] = [found[k]!, found[k + 1]!, found[k + 2]!, found[k + 3]!];
+            const a = found[k]!;
+            const b = found[k + 1]!;
+            const v = found[k + 2]!;
+            const bellHere = found[k + 3]!;
             const off = (v - h - gx * a - gz * b) / wide;
             const fits = 1 / (1 + off * off) ** 2;
             // what lies on another level altogether is another street
-            if (Math.abs(v) < LEVEL) [near, agree] = [near + bellHere, agree + bellHere * fits];
+            if (Math.abs(v) < LEVEL) {
+              near += bellHere;
+              agree += bellHere * fits;
+            }
             const w = bellHere * fits;
             s += w; sx += w * a; sz += w * b; sxx += w * a * a; szz += w * b * b; sxz += w * a * b; sh += w * v; shx += w * a * v; shz += w * b * v;
           }
@@ -317,7 +370,7 @@ export class Levels {
         if (!near) continue;
         const by = own + h - heights[o]!;
         const off = Math.abs(by);
-        const bank = off > BANK[0] && !road[o] ? smooth(...BANK, off) * (1 - smooth(...FOOT, this.behind(x0 + i * STEP, z0 + j * STEP)?.d ?? 0)) : 0;
+        const bank = off > BANK[0] && !road[o] ? smooth(...BANK, off) * (1 - smooth(...FOOT, this.behindCorner(o)?.d ?? 0)) : 0;
         plane[o] = by * Math.max(smooth(...AGREED, agree / near), 1 - smooth(NOISE, SHAPE, off)) * (1 - bank) * rim * free[o]!;
       }
     }
@@ -363,9 +416,18 @@ export class Levels {
     return side && { d: Math.sqrt(best) * (on ? 1 : -1), deep: side.d0 + (side.d1 - side.d0) * (at / side.l) };
   }
 
+  /** The same at a corner of the grid. */
+  private behindCorner(o: number): ReturnType<Levels['behind']> {
+    const known = this.corners?.[o];
+    if (known !== undefined) return known;
+    const { n, q } = this;
+    const k = this.behind(q.x0 + (o % n) * STEP, q.z0 + Math.floor(o / n) * STEP);
+    if (this.corners) this.corners[o] = k;
+    return k;
+  }
+
   /** Rise of the ground behind a kerb. The baked pavement lies 12 cm above it at the kerb and less behind: together they fall by 2 %. */
-  private rise(x: number, z: number): number {
-    const k = this.behind(x, z);
+  private rise(x: number, z: number, k = this.behind(x, z)): number {
     if (!k || k.d <= 0 || k.deep < 0.5) return 0;
     const d = Math.min(k.d, 5);
     const rim = smooth(RIM[0], RIM[1], Math.min(x - this.q.x0, z - this.q.z0, this.q.x0 + this.q.size - x, this.q.z0 + this.q.size - z));

@@ -46,7 +46,7 @@ describe('things of a tile', () => {
   it.each([['with', true], ['without', false]])('%s the street kit are those of the whole world', (_, kit) => {
     const layers = from.map((t) => {
       const l = {
-        id: t.id, species: t.species, roads: t.data?.roads ?? [], buildings: t.data?.buildings ?? [], areas: t.data?.areas ?? [], barriers: t.data?.barriers ?? [],
+        id: t.id, species: t.species, roads: t.data?.roads ?? [], buildings: t.data?.buildings ?? [], areas: t.data?.areas ?? [], water: t.data?.water ?? [], barriers: t.data?.barriers ?? [],
         points: (t.data?.points ?? []).filter((p) => !p.modelled), trees: t.near!.trees, shrubs: t.near!.shrubs, invented: t.near!.invented,
       };
       return t.near!.fences ? handOver(l, t.near!.fences) : l;

@@ -12,7 +12,7 @@ export interface SiteTile {
   invented: PointObject[];
   barriers: BarrierLine[];
   roads: RoadLine[];
-  buildings: { fn?: string; ring: number[] }[];
+  buildings: { fn?: string; h?: number; ring: number[] }[];
   areas?: AreaShape[];
   /** Shops, offices, markets: `type` is the value of the map's tag. */
   pois?: readonly { type?: string; x: number; z: number }[];
@@ -224,6 +224,20 @@ export class Site {
       }
     }
     return false;
+  }
+
+  /** Heights of the roads on all decks over or under a point; the deck that carries the way `but` is left out. */
+  decksOver(x: number, z: number, r: number, but: string | null = null): number[] {
+    const out: number[] = [];
+    for (const [n, d] of this.decks.entries()) {
+      const b = this.deckBoxes[n]!;
+      if (x < b.x0 - r || x > b.x1 + r || z < b.z0 - r || z > b.z1 + r || (but && d.ways.includes(but))) continue;
+      for (let i = 0; i + 1 < d.line.length; i++) {
+        const [a, c] = [d.line[i]!, d.line[i + 1]!];
+        if (pointToSegment(x, z, a[0], a[2], c[0], c[2]) < d.half + r) out.push(Math.min(a[1], c[1]));
+      }
+    }
+    return out;
   }
 
   /** A lowered kerb in front (crossing, driveway, garage): people and cars pass here. */

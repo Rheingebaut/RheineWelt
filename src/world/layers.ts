@@ -1,6 +1,8 @@
 // Readers for the binary plant layers of a tile (contract: docs/contracts/world.md,
 // `trees.bin` and `shrubs.bin`). Pure: no three.js, used by the game and by tests.
 
+import { straightenRows } from './tree-rows';
+
 export const TREE_BROADLEAF = 0;
 export const TREE_CONIFER = 1;
 export const TREE_UNKNOWN = 2;
@@ -40,8 +42,12 @@ function records<T>(buf: ArrayBuffer, size: number, name: string, read: (view: D
   return Array.from({ length: count }, (_, n) => read(view, 4 + size * n));
 }
 
+/** Side of a tile, metres. */
+const SIDE = 500;
+const clamp = (v: number, from: number, to: number): number => Math.min(to, Math.max(from, v));
+
 export function parseTrees(buf: ArrayBuffer, x0: number, z0: number): TreeRecord[] {
-  return records(buf, 16, 'trees.bin', (view, o) => ({
+  const trees = records(buf, 16, 'trees.bin', (view, o) => ({
     x: x0 + view.getUint16(o, true) / 100,
     z: z0 + view.getUint16(o + 2, true) / 100,
     y: view.getFloat32(o + 4, true),
@@ -53,6 +59,9 @@ export function parseTrees(buf: ArrayBuffer, x0: number, z0: number): TreeRecord
     room: (view.getUint8(o + 14) >> 2) * 0.2 || Infinity,
     seed: view.getUint8(o + 15),
   }));
+  // a row is evened tile by tile: no tree of it may leave the tile it is planted with
+  for (const t of straightenRows(trees)) [t.x, t.z] = [clamp(t.x, x0, x0 + SIDE), clamp(t.z, z0, z0 + SIDE)];
+  return trees;
 }
 
 export function parseShrubs(buf: ArrayBuffer, x0: number, z0: number): ShrubRecord[] {
