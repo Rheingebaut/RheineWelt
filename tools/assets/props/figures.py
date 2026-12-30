@@ -9,7 +9,7 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from lion import eyes, whole_only  # noqa: E402
+from lion import whole_only  # noqa: E402
 from sculpt import Clay, finish  # noqa: E402
 from shapes import Part, export, rough  # noqa: E402
 
@@ -107,8 +107,8 @@ class Body:
         self.ball(e + away * 0.020, 0.052, 0.03)
         self.bend([e, e + (h - e) * 0.30, h], [0.070, 0.080, 0.046], 0.03)
 
-    def hand(self, at, ahead, back, curl=0.3, w=1.0):
-        """`ahead` = from the wrist to the fingers, `back` = the back of the hand; `curl` 0 = flat, 1 = a fist."""
+    def hand(self, at, ahead, back, curl=0.3, w=1.0, first=1.0):
+        """`ahead` = from the wrist to the fingers, `back` = the back of the hand; `curl` 0 = flat, 1 = a fist; `first` = share of it at the knuckles."""
         f, n, p = unit(ahead), unit(back), np.array(at, float)
         n = unit(n - f * (n @ f))
         q = np.cross(f, n)
@@ -116,11 +116,11 @@ class Body:
         for i in range(4):
             o = p + q * (0.037 - 0.0247 * i) * w + f * 0.045 * w
             a, line = 0.0, [o - f * 0.05 * w + n * 0.004 * w, o + n * 0.004 * w]
-            for length in (0.047, 0.034, 0.026):
-                a += curl * 1.45
+            for k, length in enumerate((0.047, 0.034, 0.026)):
+                a += curl * 1.45 * (first if k == 0 else 1)
                 o = o + (f * math.cos(a) - n * math.sin(a)) * length * w * (1 - 0.08 * abs(i - 1.5))
                 line.append(o)
-            self.limb(line, [0.013 * w, 0.0155 * w, 0.0150 * w, 0.0140 * w, 0.0120 * w], 0.005)
+            self.limb(line, [0.0115 * w, 0.0126 * w, 0.0124 * w, 0.0118 * w, 0.0102 * w], 0.002)
         return p, q, n, f
 
 
@@ -142,7 +142,7 @@ def pan(step=0.0085):
     b.foot((0.055, 0.490, 0.180), (0.050, 0.420, 0.110), (0.125, 0.365, 0.480), (-0.020, 0.370, 0.420))
     b.arm((0.325, 1.785, -0.150), (0.205, 1.480, 0.060), (-0.120, 1.675, 0.085))
     b.arm((-0.300, 1.840, -0.310), (-0.430, 1.500, -0.415), (-0.434, 1.165, -0.280))
-    b.hand((-0.195, 1.735, 0.075), (-0.80, 0.58, -0.10), (-0.10, 0.10, 1.0), 0.80, 1.55)
+    b.hand((-0.195, 1.735, 0.075), (-0.80, 0.58, -0.10), (-0.10, 0.10, 1.0), 0.90, 1.50, 0.35)
     b.hand((-0.460, 1.075, -0.235), (-0.55, -0.70, 0.35), (-0.35, 0.80, 0.30), 0.35, 1.5)
     limb([(0.045, 1.880, -0.215), (0.022, 2.080, -0.120)], [0.098, 0.090], 0.05)
     goatskin(b)
@@ -275,12 +275,13 @@ def pan_hair(b, on):
     mid = np.array((0, 0.040, -0.030))
     locks = []
     for s in (-1, 1):                                                         # combed back from the brow and the temples to the wreath
+        b.small.append((on(0.090 * s, 0.075, 0.050), 0.062, 380))
         for i in range(8):
             a0 = math.radians(6 + 13.5 * i)
-            foot = np.array((s * 0.105 * math.sin(a0), 0.105 * math.cos(a0) + 0.028, 0.075 - 0.062 * math.sin(a0) ** 2))
+            foot = np.array((s * 0.100 * math.sin(a0), 0.082 * math.cos(a0) + 0.028, 0.082 - 0.062 * math.sin(a0) ** 2))
             goal = mid + 0.135 * (np.array((s, 0, 0)) * math.sin(a0) + e * math.cos(a0))
             pts = [foot + (goal - foot) * t + np.array((0.007 * math.sin(6 * t + i), 0.006 * math.sin(5 * t + 2 * i), 0)) for t in np.linspace(0, 1, 5)]
-            locks.append(([lay(q, 0.009) for q in pts], (0.006, 0.0110, 0.0130, 0.0125, 0.012)))
+            locks.append(([lay(q, 0.008) for q in pts], (0.005, 0.0100, 0.0115, 0.0115, 0.011)))
     for i in range(64):                                                      # short curls above and behind the wreath
         w = rng.normal(size=3)
         w /= np.linalg.norm(w)
@@ -302,12 +303,13 @@ def pan_hair(b, on):
         d = p - m0
         h, far = d @ n0, math.hypot(d @ e0, d @ s0)
         wreath = np.clip((far - 0.122) / 0.016, 0, 1) * np.clip((0.085 - abs(h - 0.015)) / 0.02, 0, 1)
-        return max(wreath, 0.45 * np.clip(h / 0.05, 0, 1) * (np.linalg.norm(d) < 0.21))  # the hair behind it is grey too
+        return max(wreath, 0.28 * np.clip(h / 0.05, 0, 1) * (np.linalg.norm(d) < 0.21))  # the hair behind it is grey too
     b.old = old
     for i in range(19):                                                       # broken bundles of reed, three and three
         a = math.tau * (i + 0.5) / 19
         out = unit(ring(a, 0.1) - ring(a))
-        tilt = unit(out + n * rng.uniform(0.15, 0.50) + np.cross(n, out) * rng.uniform(-0.30, 0.30))
+        lean = e - out * (e @ out)                                            # they lie along the head, their ends towards the brow
+        tilt = unit(out * 0.62 + n * rng.uniform(0.10, 0.35) + lean * 0.62 + np.cross(n, out) * rng.uniform(-0.18, 0.18))
         across = unit(np.cross(tilt, n))
         for k in (-1, 0, 1):
             tall = rng.uniform(0.040, 0.062)
@@ -341,13 +343,17 @@ def head(b, eyes, yaw, pitch):
         c.ball(e - out * 0.021, 0.0235, 0.004)
         b.eyes.append((e - out * 0.021, out, unit(np.cross(up, out)), up))
     skin = lambda s, u, o=0.0: c.onto(on(s, u, 0.02), f, True) + f * o  # noqa: E731
-    lips = [skin(q, v) for q, v in ((-0.050, -0.078), (-0.026, -0.092), (0, -0.096), (0.026, -0.092), (0.050, -0.078))]
-    c.limb([q + up * 0.007 for q in lips], [0.004, 0.0085, 0.0095, 0.0085, 0.004], 0.004)
-    c.limb([q - up * 0.012 for q in lips[1:4]], [0.0085, 0.0125, 0.0085], 0.004)
-    c.limb([q - up * 0.003 + f * 0.006 for q in lips], [0.006, 0.0105, 0.0120, 0.0105, 0.006], 0.002, cut=True)
-    b.small.append((lips[2] - up * 0.003, 0.058, 850))
+    lips = [skin(q, v) for q, v in ((-0.058, -0.071), (-0.031, -0.086), (0, -0.092), (0.031, -0.086), (0.058, -0.071))]
+    c.limb([q + up * 0.0065 for q in lips], [0.002, 0.0070, 0.0072, 0.0070, 0.002], 0.004)
+    c.limb([q - up * h for q, h in zip(lips, (0.001, 0.0095, 0.0125, 0.0095, 0.001))], [0.002, 0.0082, 0.0100, 0.0082, 0.002], 0.004)
+    c.limb([skin(-0.030, -0.119, 0.004), skin(0, -0.124, 0.004), skin(0.030, -0.119, 0.004)], [0.003, 0.0050, 0.003], 0.012, cut=True)  # the hollow over the chin
+    for s in (-1, 1):                                                         # the corners go in, drawn up
+        c.ball(lips[0 if s < 0 else 4] + f * 0.003 + up * 0.002, 0.0045, 0.006, cut=True)
+    b.mouth = [q - up * 0.002 + f * 0.004 for q in lips]                      # a little open
+    c.limb(b.mouth, [0.003, 0.0058, 0.0068, 0.0058, 0.003], 0.002, cut=True)
+    b.small.append((lips[2] - up * 0.003, 0.066, 850))
     for s in (-1, 1):                                                         # the fold from the nose round the smile
-        c.limb([skin(0.030 * s, -0.052, 0.004), skin(0.056 * s, -0.076, 0.004), skin(0.060 * s, -0.100, 0.005)], [0.004, 0.0065, 0.003], 0.010, cut=True)
+        c.limb([skin(0.030 * s, -0.052, 0.004), skin(0.064 * s, -0.070, 0.004), skin(0.071 * s, -0.096, 0.005)], [0.003, 0.0050, 0.003], 0.012, cut=True)
     return on
 
 
@@ -380,9 +386,10 @@ def block(profile, step, seed=1):
     return np.array(pts), np.array(faces)
 
 
-def weathered(green=None, old=None):
+def weathered(green=None, old=None, mouth=None):
     """White paint after the photos of 2012: grey where rain stands, dark in the creases, fine dark runs below knees, elbows and breast;
-    `green` = (place, reach) where orange lichen sits; `old(p)` = 0..1, how far a place has lost its paint, as the wreath."""
+    `green` = (place, reach) where orange lichen sits; `old(p)` = 0..1, how far a place has lost its paint, as the wreath; `mouth` = the line between the lips, which stays dark."""
+    line = np.array(mouth) if mouth else None
     paint, tint, dirt = np.array((0.80, 0.780, 0.715)), np.array((0.40, 0.375, 0.325)), np.array((0.10, 0.095, 0.075))
 
     def at(p, n, free):
@@ -390,18 +397,27 @@ def weathered(green=None, old=None):
         rain = max(0, n[1]) ** 1.5 * free
         low = np.clip(1 - (p[1] - SLAB) / 0.10, 0, 1)
         c = paint * (1 + 0.03 * rough(p, 6, 1))
-        c = c + (tint - c) * min(0.50, 0.30 * rain * fine + 0.36 * low * fine)
+        c = c + (tint - c) * min(0.62, 0.30 * rain * fine + 0.36 * low * fine)
+        fleck = np.clip(3.0 * rough(p, 24, 31) + 0.9 * rough(p, 7, 32) - 0.05, 0, 1) * np.clip(n[1] * 1.3 + 0.35, 0, 1)
+        c = c + (np.array((0.19, 0.18, 0.13)) - c) * 0.62 * fleck * np.clip(1.3 - 0.6 * free, 0.5, 1)  # where rain dries: knees, shoulders, feet
         run = max(0, rough((p[0] * 34, p[1] * 1.8, p[2] * 34), 1, 7) - 0.15) * np.clip(-n[1] * 1.6 + 0.35, 0, 1)
         c = c + (dirt * 1.8 - c) * min(0.62, 1.25 * run)
         if old:
-            c = c + (np.array((0.215, 0.205, 0.160)) * (0.70 + 0.6 * fine) - c) * 0.90 * old(np.array(p))
+            c = c + (np.array((0.160, 0.152, 0.108)) * max(0.35, 0.95 + 1.5 * rough(p, 17, 14)) - c) * 0.92 * old(np.array(p))
         hollow = np.clip((0.95 - free) / 0.52, 0, 1)
         c = c + (np.array((0.205, 0.215, 0.165)) - c) * 0.5 * np.clip((0.62 - free) / 0.3, 0, 1) * np.clip(0.5 + rough(p, 8, 9), 0, 1)
-        under = max(0, -n[1]) * np.clip(1.15 - free, 0, 1)
-        c = c + (dirt - c) * min(0.88, 0.84 * hollow + 0.30 * under)
+        chin = np.clip(2.2 - math.dist(p, np.array(green[0]) - (0, 0.115, 0)) / 0.075, 0, 1) if green else 0
+        under = np.clip(-n[1] * (1.5 + 1.3 * chin) - 0.05 + 0.25 * chin, 0, 1)                           # under chin, wrist and arm a dark fringe in upright stripes, which rain never washes
+        fringe = under * np.clip(0.70 + 2.2 * rough((p[0] * 46, p[1] * 5, p[2] * 46), 1, 21), 0.08 + 0.77 * chin, 1) * np.clip(1.5 + 0.4 * chin - 0.7 * free, 0, 1)
+        c = c + (np.array((0.070, 0.074, 0.038)) - c) * (0.80 + 0.14 * chin) * min(1, fringe)
+        if line is not None:
+            a, d = line[:-1], line[1:] - line[:-1]
+            t = np.clip(((np.array(p) - a) * d).sum(1) / (d * d).sum(1), 0, 1)
+            c = c + (dirt * 0.6 - c) * 0.92 * np.clip((0.0085 - np.linalg.norm(a + d * t[:, None] - p, axis=1).min()) / 0.004, 0, 1)
+        c = c + (dirt - c) * min(0.90, 0.88 * hollow)
         if green:
             near = np.clip(1.4 - math.dist(p, green[0]) / green[1], 0, 1) * max(0, n[1] + 0.2) * max(0, rough(p, 26, 5) + 0.05)
-            c = c + (np.array((0.44, 0.27, 0.05)) - c) * min(0.55, 1.3 * near)
+            c = c + (np.array((0.44, 0.27, 0.05)) - c) * min(0.75, 3.2 * near)
         return (*c, 0.9)
     return at
 
@@ -412,19 +428,30 @@ def ball_of(middle, reach):
 
 
 def small_eyes(places, fine):
-    """The lion's lids and balls (tools/assets/props/lion.py), at a person's size."""
-    pts, faces, k = [], [], 0.0245 / 0.0465
+    """A person's open eyes: the ball shows in an almond between two lids, the upper one with a fold over it. Exact pieces, no thinning blunts them."""
+    pts, faces, R = [], [], 0.0250
+
+    def sheet(rows):
+        base, n = len(pts), len(rows[0])
+        pts.extend(q for r in rows for q in r)
+        faces.extend((base + i * n + k, base + i * n + k + 1, base + (i + 1) * n + k + 1, base + (i + 1) * n + k) for i in range(len(rows) - 1) for k in range(n - 1))
     for o, out, a, up in places:
-        p, f = eyes([(np.zeros(3), out, a, up)], fine)
-        faces.append(f + sum(map(len, pts)))
-        pts.append(p * k + o)
-    return np.concatenate(pts), np.concatenate(faces)
+        on = lambda q, h, r: o + R * r * (out * math.cos(q) * math.cos(h) + a * math.sin(q) * math.cos(h) * 1.12 + up * math.sin(h))  # noqa: B023
+        xs = np.linspace(-1, 1, 13 if fine else 7)
+        turn = [math.radians(62) * x for x in xs]
+        top = [math.radians(37) * max(0, 1 - abs(x) ** 2.3) ** 0.8 for x in xs]
+        low = [-math.radians(25) * max(0, 1 - abs(x) ** 2.2) ** 0.8 for x in xs]
+        sheet([[on(q, b + (t - b) * k, 1.0) for q, t, b in zip(turn, top, low)] for k in np.linspace(-0.15, 1.15, 6 if fine else 3)])
+        d = math.radians
+        sheet([[on(q, t + d(h), r) for q, t in zip(turn, top)] for h, r in (((-1, 0.98), (0, 1.13), (10, 1.17), (19, 1.10), (25, 1.13), (40, 0.94)) if fine else ((-1, 0.98), (4, 1.16), (36, 0.94)))])
+        sheet([[on(q, b - d(h), r) for q, b in zip(turn, low)] for h, r in reversed(((-1, 0.98), (1, 1.09), (9, 1.11), (30, 0.92)) if fine else ((-1, 0.98), (4, 1.11), (28, 0.92)))])
+    return np.array(pts), np.array(faces)
 
 
 FIGURES = {  # clay, face, parts with a number of triangles of their own: (middle, reach, number), and the number for the rest
     'pan': (pan, (-0.085, 2.135, 0.055),
-            (((-0.078, 2.125, 0.060), 0.118, 2000), ((0.0, 2.20, -0.06), 0.26, 2900), ((-0.48, 0.84, -0.03), 0.24, 1500), ((-0.255, 1.82, 0.03), 0.16, 650),
-             ((-0.50, 1.02, -0.19), 0.14, 350), ((0.055, 0.42, 0.40), 0.15, 520), ((0.26, 0.30, -0.18), 0.16, 420), ((-0.19, 0.48, 0.02), 0.24, 750), ((0, 0.20, 0.40), 0.34, 850)), 2050),
+            (((-0.060, 2.020, 0.030), 0.075, 480), ((-0.078, 2.125, 0.060), 0.118, 1750), ((0.0, 2.20, -0.06), 0.26, 2550), ((-0.48, 0.84, -0.03), 0.24, 1250), ((-0.255, 1.82, 0.03), 0.16, 800),
+             ((-0.50, 1.02, -0.19), 0.14, 350), ((0.055, 0.42, 0.40), 0.15, 520), ((0.26, 0.30, -0.18), 0.16, 420), ((-0.19, 0.48, 0.02), 0.24, 500), ((0, 0.20, 0.40), 0.34, 650)), 2580),
 }
 
 
@@ -440,14 +467,14 @@ def build(name):
         gone = ((np.abs(top[..., 0]) < 0.53) & (np.abs(top[..., 2]) < 0.53) & (top[..., 1] < SLAB - 0.012)).all(1)
         return skin, (skin[0], skin[1][~gone]), b
 
-    (closed, fine, b), parts = body(0.0068), []
-    places, colour = b.eyes, weathered((face, 0.20), b.old)
-    for level, share, step in (('near', 0.90, 0.14), ('mid', 0.25, 0.28), ('far', 0.062, 1.2)):
+    (closed, fine, b), parts = body(0.0056), []
+    places, colour = b.eyes, weathered((face, 0.20), b.old, getattr(b, 'mouth', None))
+    for level, share, step in (('near', 0.865, 0.14), ('mid', 0.25, 0.28), ('far', 0.062, 1.2)):
         part, skin = Part(f'{name}.{level}'), fine
         if level == 'far':
             finish(part, None, 700, colour, closed, around=[whole], soft=0.022, lift=0.005)
         else:
-            finish(part, None, round(rest * share), colour, closed, around=[whole], soft=0.0058, lift=0.005, keep=lambda p: ~((np.abs(p[:, 0]) < 0.53) & (np.abs(p[:, 2]) < 0.53) & (p[:, 1] < SLAB - 0.012)), shares=[(ball_of(m, r), round(n * share)) for m, r, n in (*b.small, *own)])
+            finish(part, None, round(rest * share), colour, closed, around=[whole], soft=0.0050, lift=0.004, keep=lambda p: ~((np.abs(p[:, 0]) < 0.53) & (np.abs(p[:, 2]) < 0.53) & (p[:, 1] < SLAB - 0.012)), shares=[(ball_of(m, r), round(n * share)) for m, r, n in (*b.small, *own)])
             finish(part, None, 10 ** 9, colour, small_eyes(places, level == 'near'), around=[skin], sure=True)
         finish(part, None, 10 ** 9, colour, slab(step), around=[skin], sure=True, crisp=True)
         parts.append(part)
@@ -456,8 +483,8 @@ def build(name):
 
 PLINTH = ((0.615, 0.0), (0.630, -0.012), (0.630, -0.094), (0.594, -0.100), (0.575, -0.125), (0.545, -0.165), (0.540, -0.196), (0.562, -0.204), (0.568, -0.220),
           (0.560, -0.238), (0.528, -0.248), (0.524, -0.262), (0.517, -0.877), (0.532, -0.884), (0.545, -0.925), (0.590, -0.975), (0.612, -0.985), (0.614, -1.000),
-          (0.636, -1.008), (0.641, -1.026), (0.636, -1.044), (0.638, -1.197), (0.655, -1.204), (0.672, -1.245), (0.728, -1.286), (0.737, -1.300), (0.737, -1.509),
-          (0.748, -1.516), (0.750, -1.750))  # half its width and height under the figure's slab, measured in two photos; the last piece stands in the ground
+          (0.636, -1.008), (0.641, -1.026), (0.636, -1.044), (0.638, -1.197), (0.655, -1.204), (0.672, -1.245), (0.710, -1.286), (0.718, -1.300), (0.718, -1.509),
+          (0.719, -1.516), (0.719, -1.750))  # half its width and height under the figure's slab, measured in two photos (the foot 0.737, here 0.719: its corners reach out of the baked solid body, an octagon of 0.75); the last piece stands in the ground
 
 
 def garland(step=0.007):
@@ -500,7 +527,7 @@ def garland(step=0.007):
 
 def stepped(colour):
     """The plinth's own weather: cap and steps have lost their paint and are grey and green, most where they lie flat and near the ground."""
-    grey, moss = np.array((0.235, 0.228, 0.190)), np.array((0.115, 0.130, 0.060))
+    grey, moss = np.array((0.150, 0.146, 0.118)), np.array((0.070, 0.082, 0.034))
 
     def at(p, n, free):
         c = np.array(colour(p, n, free)[:3])

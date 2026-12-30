@@ -81,5 +81,9 @@ Switch `gardenFigures`, script `tools/assets/props/figures.py` (`blender -b -noa
   came out with a third of its triangles. A mesh made from the thinned object brings the old group along: clear the groups after it is swapped in, not before.
 - **Narrow grooves stay pale** if the search for light starts too far over the skin (`lift`): 3 to 5 mm for lips and fruit, not 12.
 - **Cut stone keeps its edges** (`crisp`, and a sheet of its own from edge to edge in `block`). With normals shared over the edge, steps look melted.
+- **Eyes of people need their own pieces** (`small_eyes`): the ball open in an almond, a fold over the upper lid. The lion's lids at a person's size read as closed eyes, the face as a mask.
 - **When a detail is missing, look at the clay before blaming the thinning.** The goat's eyes lay behind its ears, and its curls stood so close that they were one ridge.
 - **Strands need a groove**: some 2 cm apart, hardly blended, and no thinner than two steps of the clay.
+- **Dirt sits where rain never washes**: a dark fringe in upright stripes under chin, wrist and arm, and in the hollows; feet and caps of plinths are bare and grey-green.
+- **Measure dirt, do not judge it by eye**: compare the mean brightness of the same patch (jaw, neck, wreath, chest, knee) in the photograph and in a picture through the same camera. Dark stripes finer than the triangles
+  blend to a pale grey: darken the whole patch, or give it more triangles. Fine flecks on the wide triangles of arms and knees cannot be carried by vertex colour at all.
