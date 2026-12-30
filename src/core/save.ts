@@ -36,6 +36,8 @@ export interface SaveSections {
   pubs: unknown;
   /** History boards found and read, and the titles for it (src/game/history/). */
   history: unknown;
+  /** Who the player plays: `woman`, `man` or `nonbinary` (src/avatar/). Missing = not asked yet. */
+  avatar: { who: string };
 }
 
 const KEY = REGION.saveKey ?? `rheinewelt.save.v1.${REGION.id}`;

@@ -128,6 +128,8 @@ export interface RailLine extends MapLine {
   embedded?: true;
   /** `siding`, `spur`, `yard` or `crossover`: no running line. */
   service?: string;
+  /** `contact_line`, `rail` or `no`, as the map has it. */
+  electrified?: string;
 }
 /** A watercourse has `line`, a water surface has `rings`. */
 export interface WaterShape {
@@ -146,6 +148,7 @@ export interface WaterShape {
 export interface AreaShape {
   id: string;
   kind: string;
+  surface?: string;
   /** Of platforms: what stops there. */
   lines?: { mode: string; ref: string }[];
   name?: string;

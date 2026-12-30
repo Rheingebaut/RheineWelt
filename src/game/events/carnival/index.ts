@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import openingDef from '@region/content/carnival/opening.json';
 import paradeDef from '@region/content/carnival/parade.json';
 import streetDef from '@region/content/carnival/street.json';
+import { worded } from '../../../avatar/words';
 import { standing } from '../../../people/street';
 import { warmUp } from '../../../world/night/dark';
 import type { EventPart, EventRun } from '../../calendar';
@@ -258,7 +259,7 @@ export class Carnival implements EventPart {
     const to = this.clear ?? { x: def.carsTo.x, z: def.carsTo.z, heading: (-def.carsTo.to * Math.PI) / 180 + Math.PI };
     events.emit('screen.dip', {});
     player.teleport(to.x, to.z, to.heading + Math.PI);
-    events.emit('toast', { text: def.text.steward, seconds: 6 });
+    events.emit('toast', { text: worded(def.text.steward), seconds: 6 });
   }
 
   private parade(dt: number, waits: boolean): void {
