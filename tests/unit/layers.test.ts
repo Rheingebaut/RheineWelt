@@ -52,9 +52,11 @@ describe('plant layers', () => {
         expect(p.h).toBeGreaterThan(0.2);
         expect(p.h).toBeLessThan(50);
       }
-      const off = t.trees.map((p) => Math.abs(p.y - world.field.groundAt(p.x, p.z)!));
-      expect(Math.max(...off)).toBeLessThan(0.5);
     }
+    // rows are evened after the reading, so the height that counts is the one a tree is planted at
+    const off = planted.placements.filter((p) => !p.along).map((p) => Math.abs(p.y - world.field.groundAt(p.x, p.z)!));
+    expect(off.length).toBeGreaterThan(1000);
+    expect(Math.max(...off)).toBeLessThan(0.05);
   });
 
   it('refuses a file cut short', () => {

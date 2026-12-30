@@ -129,6 +129,8 @@ const LOOKS: Record<string, Look> = {
   worn_earth: like('soil', { colour: [0.078, 0.071, 0.058], lo: 0.9, hi: 1.1, hue: 0 }),
   // where people wait for a bus (stops.ts)
   pave_stand: hard('paved', 1.8, [0.265, 0.255, 0.235]),
+  // … and where the map gives the platform a paving of its own, in grey and pale fields
+  pave_check: hard('asphalt_new', 2.1, [0.2, 0.193, 0.18]),
   pave_drive: hard('asphalt_new', 2.1, [0.15, 0.143, 0.13]),
   // the paving of yards (LAID_STONES in paving.ts) where it goes up to a pavement
   yard_paving: hard('asphalt_new', 2.1, [0.205, 0.199, 0.187], { order: 2, bump: 0.4 }),
@@ -288,7 +290,7 @@ function makeMaterial(part: StreetPart, photo: THREE.Texture, rect: THREE.Vector
         ${varies ? 'sBump = vec3( nn.xy * tint.w, nn.z );' : `vec3 nn = texture( uKitN, uvw ).rgb;
         sBump = vec3( ( nn.xy * 2.0 - 1.0 ) * vec2( 1.0, -1.0 ) * tint.w, nn.z );`}
       }
-      ${real ? PAVING(KINDS.indexOf('kerb'), KINDS.indexOf('guide_slabs'), ['pave_slabs', 'pave_stand'].map((k) => KINDS.indexOf(k)), ['pave_slabs', 'pave_blocks', 'bank_paved'].map((k) => KINDS.indexOf(k)), KINDS.flatMap((k, i) => (/^road_/.test(k) && k !== 'road_motorway' && !STONES[k] ? [i] : []))) : ''}
+      ${real ? PAVING(KINDS.indexOf('kerb'), KINDS.indexOf('guide_slabs'), KINDS.indexOf('pave_check'), ['pave_slabs', 'pave_stand'].map((k) => KINDS.indexOf(k)), ['pave_slabs', 'pave_blocks', 'bank_paved'].map((k) => KINDS.indexOf(k)), KINDS.flatMap((k, i) => (/^road_/.test(k) && k !== 'road_motorway' && !STONES[k] ? [i] : []))) : ''}
       ${real ? `if ( vKind == ${KINDS.indexOf('bank_grass')} ) { // the path of a garden goes on up to the pavement
         vec4 path = gardenPath( vXZ, max( fwidth( vXZ.x ), fwidth( vXZ.y ) ) );
         c = mix( c, path.rgb, path.a ); sBump *= 1.0 - path.a;
@@ -850,7 +852,7 @@ export class Streets {
     t.signal?.throwIfAborted();
     const pieces = (roads.scene.children as THREE.Mesh[]).flatMap((o) => banks({ geometry: o.geometry, kind: String(o.userData.kind) }, t.laid?.grown));
     if (real && t.stops) {
-      const stands = standsOf(kerbs, t.stops.areas, t.stops.points);
+      const stands = standsOf(kerbs, t.stops.areas, t.stops.points, t.stops.buildings);
       await breathe();
       const bands = driveways(kerbs, t.stops.roads);
       keepStands(t.id, stands, bands);

@@ -29,7 +29,7 @@ import { breathe as pause, type Rest } from './tiles/pace';
 
 type ChunkInfo = { box: [number[], number[]] | null; nearTris: number; instTris: number; farTris: number; parts: [string, number, number][] };
 type Index = { tile: string; recordBytes: number; chunks: Record<string, ChunkInfo> };
-type MatMeta = WallLook & { size: [number, number]; normalSize: [number, number] };
+export type MatMeta = WallLook & { size: [number, number]; normalSize: [number, number] };
 export type Chunk = { id: string; box: THREE.Box3; near: THREE.Group; far: THREE.Group; swapped?: boolean };
 
 const UV = 256; // texture coordinates are stored in 1/256 m
@@ -45,17 +45,22 @@ export async function loadHouseMaterials(base: string, maxAnisotropy: number): P
   if (isOn('houseFronts')) await loadFronts();
   const out: Record<string, THREE.Material> = {};
   await Promise.all(Object.entries(meta).map(async ([name, m]) => {
-    const mat = await wallMaterial(base, name, m, maxAnisotropy);
-    for (const [t, s] of [[mat.map!, m.size], [mat.normalMap!, m.normalSize]] as const) t.repeat.set(1 / (UV * s[0]), 1 / (UV * s[1]));
-    if (name === 'render') mat.normalScale.set(0.55, 0.55);
-    weather(mat, ['tiles', 'slate', 'gravel', 'bitumen'].includes(name), name);
-    out[name] = mat;
+    out[name] = await houseMaterial(base, name, m, maxAnisotropy, ['tiles', 'slate', 'gravel', 'bitumen'].includes(name));
   }));
   const trim = new THREE.MeshStandardMaterial({ roughness: 0.7, vertexColors: true });
   weather(trim, true);
   out.trim = trim;
   out.far = farMaterial();
   return out;
+}
+
+/** One of them; `roof`: weathers like a roof, without splash dirt and rain streaks. */
+export async function houseMaterial(base: string, name: string, m: MatMeta, maxAnisotropy: number, roof: boolean): Promise<THREE.Material> {
+  const mat = await wallMaterial(base, name, m, maxAnisotropy);
+  for (const [t, s] of [[mat.map!, m.size], [mat.normalMap!, m.normalSize]] as const) t.repeat.set(1 / (UV * s[0]), 1 / (UV * s[1]));
+  if (name === 'render') mat.normalScale.set(0.55, 0.55);
+  weather(mat, roof, name);
+  return mat;
 }
 
 /** Splash dirt at the foot of walls and slow stains, so large faces are not one flat colour. */
@@ -323,7 +328,7 @@ export class Houses {
   private depthMat = kitDepthMaterial();
   private loader = new GLTFLoader();
 
-  constructor(private base: string, private mats: Record<string, THREE.Material>, private passages: Passages | null = null) {
+  constructor(private base: string, readonly mats: Record<string, THREE.Material>, private passages: Passages | null = null) {
     this.casters.name = 'house shadows';
     this.group.add(this.casters);
   }

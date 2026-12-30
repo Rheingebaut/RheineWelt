@@ -36,7 +36,7 @@ export interface Plan {
 }
 
 /** What is asked for a tile of the world under `base`; the page and the join tool ask the same. */
-export function planRequest(base: string, m: Pick<Manifest, 'houses' | 'roads' | 'bridges' | 'tileSize' | 'tiles'>, { id, x0, z0 }: Pick<Manifest['tiles'][number], 'id' | 'x0' | 'z0'>, on: { tidy: boolean; drives: boolean; even: boolean }): PlanRequest {
+export function planRequest(base: string, m: Pick<Manifest, 'houses' | 'roads' | 'bridges' | 'tileSize' | 'tiles'>, { id, x0, z0 }: Pick<Manifest['tiles'][number], 'id' | 'x0' | 'z0'>, on: { tidy: boolean; drives: boolean; even: boolean; ownPaths?: readonly (readonly number[])[] }): PlanRequest {
   const { houses, roads, bridges, tileSize } = m;
   const streets = roads?.tiles.includes(id) ? `${base}/${roads.path}/${id}/roads.glb` : null;
   const q: PlanRequest = { url: `${base}/tiles/${id}`, tidy: on.tidy };
@@ -46,7 +46,7 @@ export function planRequest(base: string, m: Pick<Manifest, 'houses' | 'roads' |
     // only what is asked of the lists of tiles: they are long, and every message copies them
     const round = placesRound(m.tiles, { x0, z0 }, tileSize).map((t) => ({ id: t.id, x0: t.x0, z0: t.z0 }));
     const only = <T extends { tiles: string[] }>(l: T): T => ({ ...l, tiles: l.tiles.filter((t) => round.some((o) => o.id === t)) });
-    q.drives = { base, world: { houses: only(houses), roads: only(roads), tileSize, tiles: round, even: on.even }, tile: { id, x0, z0 } };
+    q.drives = { base, world: { houses: only(houses), roads: only(roads), tileSize, tiles: round, even: on.even, ownPaths: on.ownPaths }, tile: { id, x0, z0 } };
   }
   return q;
 }

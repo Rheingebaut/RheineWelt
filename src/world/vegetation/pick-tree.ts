@@ -133,8 +133,8 @@ export function pickTree(manifest: VegetationManifest, t: RealTree, setting: Set
   near?.add(id, t.x, t.z, v.id);
   const scale = t.h / v.height;
   const spread = Math.min(1.2, Math.max(0.8, t.r / (v.crownRadius * scale)));
-  // lighter and darker, yellower and bluer trees
-  const [light, hue] = varied() ? [0.17, 0.24] : [0.1, 0.12];
+  // lighter and darker trees, and a little yellower and bluer: beside each other they are of one family of greens
+  const [light, hue] = varied() ? [0.15, 0.1] : [0.1, 0.12];
   const k = 1 - light + 2 * light * hash(`${t.id}k`);
   const w = hue * (hash(`${t.id}w`) - 0.5);
   return { species: id, variant, x: t.x, y: t.y, z: t.z, rotation: hash(`${t.id}a`) * 6.283, scale, spread, tint: [k * (1 + w), k, k * (1 - w)] };
