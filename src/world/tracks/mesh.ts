@@ -1,20 +1,13 @@
 // Tools of the tracks: strips and boxes with the corners that streets.ts wants, things found by their place, and
 // the surfaces of a tile asked for at a point. Pure geometry.
 import * as THREE from 'three';
+import { atOnce, type Steps } from '../tiles/pace';
 import { geometryOf } from '../meshes';
+export { atOnce as now, type Steps };
 
 export interface Surface {
   geometry: THREE.BufferGeometry;
   kind: string;
-}
-/** Long work in steps of a few milliseconds: whoever runs it can pause at each. */
-export type Steps<T> = Generator<void, T>;
-/** All steps at once. */
-export function now<T>(steps: Steps<T>): T {
-  for (;;) {
-    const s = steps.next();
-    if (s.done) return s.value;
-  }
 }
 /** How low the bare ground has to lie below a track (`part` 1 = all of it, less towards the sides), or it would stick out of the bed. */
 export type Floor = (x: number, z: number) => { y: number; part: number } | null;
