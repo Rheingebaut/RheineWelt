@@ -1,0 +1,117 @@
+// Steps before house doors (switch `doorSteps`). The baked ones stand on the ground of the survey and are single
+// blocks up to 42 cm high; the ground that is drawn may lie half a metre lower (levels.ts). Here every door gets a flight that ends on the ground before
+// it, made of the kit's single step: boxes one behind the other, each with its foot 30 cm in the ground. Pure, no three.js.
+
+/** Bytes of one fitting in `instances.bin` (docs/contracts/world.md, houses/). */
+const RECORD = 32;
+/** The highest a single step may be, metres; a sill nearer to the ground than `FLUSH` needs none. */
+const RISER = 0.19;
+const FLUSH = 0.06;
+/** How deep the top step is and each one below it, metres. */
+const TOP = 0.5;
+const TREAD = 0.28;
+/** A flight that would reach farther from the wall goes down along it instead, from a landing this deep. */
+const REACH = 1.65;
+const LANDING = 1;
+/** Higher than this is no flight of steps: a door over a yard or a ditch keeps what was baked. */
+const MOST = 2.2;
+/** How much wider than its door a flight is, metres. */
+const WIDER = 0.5;
+
+export type PartRange = readonly [name: string, start: number, count: number];
+export interface Box {
+  /** Middle, metres along the wall to the right as seen from outside. */
+  along: number;
+  wide: number;
+  high: number;
+  deep: number;
+}
+
+/** The steps for a sill `rise` metres above the ground, the lowest first. `side`: to which hand a long flight goes down. */
+export function flight(rise: number, wide: number, side: 1 | -1 = 1): Box[] {
+  if (rise < FLUSH) return [];
+  const n = Math.ceil(rise / RISER - 1e-6);
+  const straight = TOP + (n - 1) * TREAD <= REACH;
+  return Array.from({ length: n }, (_, i) => {
+    const below = (n - 1 - i) * TREAD;
+    const high = (rise * (i + 1)) / n;
+    return straight ? { along: 0, wide, high, deep: TOP + below } : { along: (side * below) / 2, wide: wide + below, high, deep: LANDING };
+  });
+}
+
+interface Fitting {
+  part: string;
+  at: number;
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  w: number;
+}
+
+const DOOR = /^(door\d|shop)$/;
+const STEP = /^step\d$/;
+/** What stands at the foot of a wall or opens there: a flight along the wall goes the other way. */
+const INWAY = /^(door\d|shop|garage\d|bin|planter)$/;
+
+/** Records of one part, to be drawn like those of the file. */
+export interface Steps {
+  part: string;
+  file: DataView;
+  count: number;
+}
+
+/**
+ * The steps of one chunk made anew; the other fittings stay as they are. `ground`: the open ground as it is drawn; where it is
+ * not known a door keeps its baked steps, and so do steps that lead to no door.
+ */
+export function stepsOnGround(file: DataView, parts: readonly PartRange[], ground: (x: number, z: number) => number | null): Steps[] {
+  const read = (what: RegExp): Fitting[] => parts.filter(([part]) => what.test(part)).flatMap(([part, start, count]) => Array.from({ length: count }, (_, i): Fitting => {
+    const at = (start + i) * RECORD;
+    return { part, at, x: file.getFloat32(at, true), y: file.getFloat32(at + 4, true), z: file.getFloat32(at + 8, true), yaw: file.getInt16(at + 12, true) / 1e4, w: file.getUint16(at + 16, true) / 1000 };
+  }));
+  const [baked, inway] = [new Set(read(STEP)), read(INWAY)];
+  const made = new Map<string, Uint8Array[]>();
+  const copy = (part: string, at: number): DataView => {
+    const one = new Uint8Array(file.buffer, file.byteOffset + at, RECORD).slice();
+    made.set(part, [...(made.get(part) ?? []), one]);
+    return new DataView(one.buffer);
+  };
+  for (const d of inway) {
+    if (!DOOR.test(d.part)) continue;
+    const [nx, nz] = [Math.sin(d.yaw), Math.cos(d.yaw)];
+    const old = [...baked].find((s) => Math.hypot(s.x - d.x, s.z - d.z) < 0.35 && Math.abs(s.yaw - d.yaw) < 0.02);
+    const wide = Math.max(d.w + WIDER, old?.w ?? 0);
+    const rise = (off: number): number => d.y - (ground(d.x + nx * off, d.z + nz * off) ?? NaN);
+    // the ground may fall away under the flight
+    const near = rise(TOP);
+    const high = Math.max(near, rise(flight(near, wide)[0]?.deep ?? TOP));
+    if (Number.isNaN(high) || high > MOST) continue;
+    if (old) baked.delete(old);
+    const taken = (side: 1 | -1): number => inway.filter((o) => {
+      const along = ((o.x - d.x) * nz - (o.z - d.z) * nx) * side;
+      return along > 0.1 && along - o.w / 2 < wide / 2 + (high / RISER) * TREAD && Math.abs((o.x - d.x) * nx + (o.z - d.z) * nz) < 1;
+    }).length;
+    let low = d.y - high;
+    for (const box of flight(high, wide, taken(1) <= taken(-1) ? 1 : -1)) {
+      // each one begins on the one below it
+      const top = d.y - high + box.high;
+      const one = copy('step1', old?.at ?? d.at);
+      one.setFloat32(0, d.x + nz * box.along, true);
+      one.setFloat32(4, low, true);
+      one.setFloat32(8, d.z - nx * box.along, true);
+      one.setInt16(12, Math.round(d.yaw * 1e4), true);
+      [box.wide, top - low, box.deep].forEach((v, i) => one.setUint16(16 + i * 2, Math.round(v * 1000), true));
+      low = top;
+    }
+  }
+  for (const s of baked) copy(s.part, s.at);
+  return [...made].map(([part, list]) => {
+    const all = new Uint8Array(list.length * RECORD);
+    list.forEach((one, i) => all.set(one, i * RECORD));
+    return { part, file: new DataView(all.buffer), count: list.length };
+  });
+}
+
+/** Is this part one that `stepsOnGround` makes anew? */
+export const isStep = (part: string): boolean => STEP.test(part);

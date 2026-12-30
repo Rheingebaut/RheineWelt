@@ -5,6 +5,7 @@
 // Light and shadows come from look.ts by themselves; `userData.shadow` says who casts.
 import { isOn } from '../core/switches';
 import { covered, NONE } from './boulevard/covers';
+import { isStep, stepsOnGround } from './door-steps';
 import { behindArcade, hiddenByArcade } from './arcade-house/plan';
 import { behindFront, covered as behindFrontHere } from './street-fronts/plan';
 import { covered as behindShop } from './shop-rows/plan';
@@ -314,6 +315,8 @@ export class Houses {
   group = new THREE.Group();
   /** Where a tile's meshes go while it is being loaded piece by piece; null = straight into `group`. */
   into: THREE.Group | null = null;
+  /** The open ground as it is drawn, for the steps before the doors (door-steps.ts); without it they stay as they were baked. */
+  ground: ((x: number, z: number) => number | null) | null = null;
   /** Simple copies of every house, drawn only into the far shadow bands (always "visible"). */
   private casters = new THREE.Group();
   private casterMat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
@@ -392,9 +395,15 @@ export class Houses {
       const box = new THREE.Box3(lo, hi);
       if (bin) this.triangles += info.nearTris + info.instTris;
       const ch: Chunk = { id: `${book}/${c}`, box, near: new THREE.Group(), far: new THREE.Group() };
-      if (bin) for (const [part, start, count] of info.parts) {
-        await breathe();
-        ch.near.add(this.instances(part, new DataView(bin), start, count, index.recordBytes, box));
+      if (bin) {
+        const file = new DataView(bin);
+        const onGround = isOn('doorSteps') && this.ground;
+        for (const [part, start, count] of info.parts) {
+          if (onGround && isStep(part)) continue;
+          await breathe();
+          ch.near.add(this.instances(part, file, start, count, index.recordBytes, box));
+        }
+        if (onGround) for (const s of stepsOnGround(file, info.parts, onGround)) ch.near.add(this.instances(s.part, s.file, 0, s.count, index.recordBytes, box));
       }
       map.set(c, ch);
       this.chunks.push(ch);

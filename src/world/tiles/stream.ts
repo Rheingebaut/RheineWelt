@@ -560,6 +560,7 @@ export class TileStream {
     this.landmarks.push(...marks.map((entry) => new Landmark(base, entry, looks!, host.night, this.bridges?.passages)));
     if (m.houses) {
       this.houses = new Houses(`${base}/${m.houses.path}`, looks!, this.bridges?.passages);
+      this.houses.ground = (x, z) => level.now?.groundAt(x, z) ?? this.host.field.exactAt(x, z);
       this.houses.night = host.night;
     }
     await Promise.all([this.houses?.loadKit(), ...this.landmarks.map(async (mark) => {
