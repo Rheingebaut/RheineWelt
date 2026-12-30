@@ -116,10 +116,10 @@ async function read(base: string, m: Manifest, t: Manifest['tiles'][number], fen
     const dir = m.roads?.tiles.includes(t.id) ? `${base}/${m.roads.path}/${t.id}` : null;
     const [mapped, edged] = [layer(base, m, t, fences, whole, railings, rings), dir ? fetchOk(`${dir}/edges.json`).then((r) => r.json() as Promise<StreetEdges>) : null];
     const line = straight && edged ? Promise.all([edged, mapped]).then(([e, map]) => new EvenKerbs(e.kerbs, e.parking, map.buildings, { x0: t.x0, z0: t.z0, size: m.tileSize, fixed: fixedBy(map) })) : null;
-    const garages = drives ? drivesOfTile(base, { ...m, even: straight }, t).catch(() => []) : Promise.resolve([]);
+    const garages = drives ? drivesOfTile(base, { ...m, even: straight, land }, t).catch(() => []) : Promise.resolve([]);
     const file = dir ? bytes(`${dir}/roads.glb`) : null;
     // the same pavements as in the picture (tiles/worker.ts)
-    const streets = tidy && file && edged ? Promise.all([file, edged, mapped]).then((all) => stillNeeded(t.id).then(() => all)).then(([f, e, map]) => mended({ file: f, hide: new Uint8Array((m.tileSize / 2) ** 2 / 4) }, e.kerbs, map.buildings, { x0: t.x0, z0: t.z0, size: m.tileSize }, { roads: map.roads, areas: map.areas ?? [], buildings: map.buildings, pois: map.pois }).file) : file;
+    const streets = tidy && file && edged ? Promise.all([file, edged, mapped, land ? landOf(t.x0, t.z0) : undefined]).then((all) => stillNeeded(t.id).then(() => all)).then(([f, e, map, own]) => mended({ file: f, hide: new Uint8Array((m.tileSize / 2) ** 2 / 4) }, e.kerbs, map.buildings, { x0: t.x0, z0: t.z0, size: m.tileSize }, { roads: map.roads, areas: map.areas ?? [], buildings: map.buildings, pois: map.pois }, own).file) : file;
     // the same reasons for laid ground as in the picture (tiles/worker.ts)
     const why = tidy && gardens ? Promise.all([mapped, streets, land ? landOf(t.x0, t.z0) : undefined]).then(([map, made, own]): Reasons => ({ x0: t.x0, z0: t.z0, land: own, streets: made, areas: map.areas ?? [], buildings: map.buildings, roads: map.roads, pois: map.pois })) : null;
     for (const p of [streets, why]) p?.catch(() => undefined); // told where they are awaited, which may be later
