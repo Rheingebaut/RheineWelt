@@ -555,7 +555,7 @@ const NEEDS: Partial<Record<SwitchName, SwitchName>> = { streetReasons: 'streetK
 const ADDRESS: Address = { on: fromAddress('on'), off: fromAddress('off'), only: search?.has('only') ? fromAddress('only') : null };
 /** With these choices of the page "Bausteine", after the next start. Only who plays has choices: node and a driven browser without `?as=player` ignore them. */
 export const withChoices = (choices: Readonly<States>): States => settle(DEFAULTS, NEEDS, ADDRESS, PLAYER ? choices : {});
-const state = withChoices(PLAYER ? readChoices() : {});
+const state = withChoices(PLAYER ? readChoices(DEFAULTS) : {});
 
 /** For the page "Bausteine" (src/ui/parts-page.ts). */
 export const switchDefaults: Readonly<States> = DEFAULTS;

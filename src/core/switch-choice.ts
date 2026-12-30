@@ -42,15 +42,15 @@ export function settle(defaults: Readonly<States>, needs: Readonly<Partial<Recor
 
 type Store = Parameters<typeof readSettings>[0];
 
-/** The stored choices: only what differs from the default is in there. */
-export function readChoices(store?: Store): States {
-  const raw = recordOf(readSettings(store).switches);
-  return Object.fromEntries(Object.entries(raw).filter((e): e is [string, boolean] => typeof e[1] === 'boolean'));
-}
+const differing = (choices: Readonly<Record<string, unknown>>, defaults: Readonly<States>): States =>
+  Object.fromEntries(Object.entries(choices).filter((e): e is [string, boolean] => typeof e[1] === 'boolean' && e[0] in defaults && defaults[e[0]] !== e[1]));
+
+/** The stored choices that differ from the default of today: one stored before a default changed may say the same as it now, and is no choice then. */
+export const readChoices = (defaults: Readonly<States>, store?: Store): States => differing(recordOf(readSettings(store).switches), defaults);
 
 /** Keeps the choices; those that say the same as the default, or name no switch, are left out. Returns what is stored now. */
 export function writeChoices(choices: Readonly<States>, defaults: Readonly<States>, store?: Store): States {
-  const kept = Object.fromEntries(Object.entries(choices).filter(([name, is]) => name in defaults && defaults[name] !== is));
+  const kept = differing(choices, defaults);
   writeSettings({ switches: Object.keys(kept).length ? kept : undefined }, store);
-  return readChoices(store);
+  return readChoices(defaults, store);
 }

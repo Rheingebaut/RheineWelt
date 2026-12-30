@@ -55,8 +55,14 @@ describe('the stored choices', () => {
     expect(readSettings(store)).toEqual({ quality: 'low' });
   });
   it('an old or broken entry counts as no choice', () => {
-    for (const raw of ['{}', '{"quality":"high"}', '{"switches":[true]}', '{"switches":"x"}', 'nonsense']) expect(readChoices(memory({ [SETTINGS_KEY]: raw })), raw).toEqual({});
-    expect(readChoices(memory({ [SETTINGS_KEY]: '{"switches":{"a":false,"b":"yes"}}' }))).toEqual({ a: false });
+    for (const raw of ['{}', '{"quality":"high"}', '{"switches":[true]}', '{"switches":"x"}', 'nonsense']) expect(readChoices(DEFAULTS, memory({ [SETTINGS_KEY]: raw })), raw).toEqual({});
+    expect(readChoices(DEFAULTS, memory({ [SETTINGS_KEY]: '{"switches":{"kit":false,"signs":"yes","gone":true}}' }))).toEqual({ kit: false });
+  });
+  it('a choice that became the default is no longer marked as changed, and goes with the next one', () => {
+    const store = memory({ [SETTINGS_KEY]: '{"switches":{"tool":false,"trains":false}}' }); // stored while `tool` was on by default
+    expect(readChoices(DEFAULTS, store)).toEqual({ trains: false });
+    writeChoices({ ...readChoices(DEFAULTS, store), kit: false }, DEFAULTS, store);
+    expect(readSettings(store)).toEqual({ switches: { trains: false, kit: false } });
   });
 });
 
@@ -76,10 +82,10 @@ describe('the texts', () => {
       for (const other of t.needs ?? []) expect(ids, id).toContain(other);
     }
   });
-  it('tools are hidden; what is off for players too is behind "Alle zeigen"', () => {
+  it('tools are hidden; what is off for players too is behind "Alle zeigen", or its line says that it is unfinished', () => {
     expect(ids.filter((id) => textOf(id).settings === 'hidden').sort()).toEqual(['perf', 'tileLoading']);
     const code = readFileSync('src/core/switches.ts', 'utf8');
-    for (const [, id] of code.matchAll(/^ {2}(\w+): false,/gm)) expect(textOf(id!).settings, id).not.toBe('player');
+    for (const [, id] of code.matchAll(/^ {2}(\w+): false,/gm)) if (textOf(id!).settings === 'player') expect(textOf(id!).line, id).toMatch(/\(noch in Arbeit\)$/);
   });
   it('what a player sees does not need a part that is hidden', () => {
     for (const id of ids) for (const other of [switchNeeds(id), ...(textOf(id).needs ?? [])]) if (other) expect(textOf(other).settings, `${id} needs ${other}`).not.toBe('hidden');
@@ -95,7 +101,7 @@ describe('the list on the page', () => {
     expect(listed('', true).length).toBe(ids.length - 2);
   });
   it('finds by name, line and id, without regard to capitals and dots, and says what it holds back', () => {
-    expect(listed('OBERLEIT')).toEqual(['tramWires']);
+    expect(listed('OBERLEIT')).toEqual(['tramWires', 'railWires']);
     expect(listed('tramwires')).toEqual(['tramWires']);
     expect(listed('baume winter')).toEqual(['winterTrees']);
     expect(findParts(ids, 'ganze stadt', false)).toMatchObject({ groups: [], more: 1 });

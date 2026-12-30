@@ -144,7 +144,7 @@ export function partsPanel(reload: () => void = () => location.reload()): { el: 
   return {
     el,
     open: () => {
-      choices = readChoices();
+      choices = readChoices(switchDefaults);
       draw();
     },
   };
