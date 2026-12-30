@@ -76,7 +76,8 @@ export function photoFrontShader(s: { uniforms: Record<string, THREE.IUniform>; 
         vec4 photo = texture2D( uFronts, vFrontPhoto.xy );
         // vViewPosition: from the wall to the camera, so this is the true distance, height included
         float k = step( 0.0, vFrontPhoto.z ) * smoothstep( 0.4, 0.6, photo.a ) * smoothstep( ${PHOTO_FROM[0]}.0, ${PHOTO_FROM[1]}.0, length( vViewPosition ) ) * ( 1.0 - uDark );
-        diffuseColor.rgb = mix( diffuseColor.rgb, photo.rgb, k );
+        // the picture holds the pattern of the front, 0.5 = its wall: laid on the colour the house wears here
+        diffuseColor.rgb = mix( diffuseColor.rgb, min( vColor.rgb * photo.rgb * 2.0, vec3( 1.0 ) ), k );
         farGlass *= 1.0 - k;
       }
       #include <emissivemap_fragment>`);

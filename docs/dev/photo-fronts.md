@@ -13,7 +13,9 @@ Switch `photoFronts`, off. Houses far away show the city's own photos of their f
 - **Never the lowest 5 m** above the ground in front of the wall: people, cars, number plates and most shop signs are there.
 - **No lettering, no logos, no posters** above that. Each new tile is looked at by eye, the whole picture enlarged; each place goes into `regions/<id>/tools/photo-fronts/paint.json` and is painted over with the colour round it. Unreadable but recognisable writing counts too. On factory land the names are metres high.
 - Walls of which the city's model shows less than 60 % stay as they are drawn; gaps up to 1.5 m are filled from their rim.
-- Fronts in the shade are lifted towards the light ones and lose some of their blue (`SHADE`); the game brings its own shade. Those in half shade are still bluish.
+- **Its colours are not the photo's own.** The photos were taken in one light: half the fronts stood in blue shade. So the picture holds only the pattern of a front, how much lighter, darker or warmer each spot is than the wall round it (`level` in the bake; 0.5 = the wall). The game lays that on the colour the house wears there, so photo houses and plain ones of one block belong together, also after `houseFamilies` has repainted them. A house whose sunlit fronts were seen moves half the way to their colour, by 1.3 times at most (`TINT`, `TINT_MOST`).
+- `<tile>.fronts.json` has numbers per front: mean colour and blue over red, before and after. No front should be bluer than the plain houses are.
+- Hard shadows of a house opposite stay as dark patches where they are wider than about 5 m.
 
 ## Making a tile
 
