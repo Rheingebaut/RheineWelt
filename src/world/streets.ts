@@ -51,6 +51,7 @@ import { StreetWear, paintLoss, type Way } from './street-wear/rule';
 import { WEAR_ASPHALT, WEAR_PAINT, WEAR_PARS, WEAR_VERTEX, WEAR_VERTEX_PARS } from './street-wear/shader';
 import { warmUp } from './night/dark';
 import { nowhere } from './weather/warm';
+import { onlyOnCard } from './on-card';
 import { dressing, dressTracks, Fittings, growOn, sinkGround, TRACK_KINDS, trackGlsl, type Near, type TrackTile } from './tracks';
 import { DELIGHT_FN, SURFACE_LOOK, detailTexture, loadStack, type GroundKit, type SurfaceClass } from './surfaces';
 
@@ -561,7 +562,7 @@ function fitter(material: THREE.Material, rails: readonly RailLine[], leaveOut: 
       return tris.length ? [{ geometry, kind, tris, rust: kind === BALLAST ? rustOf(P, rails) : null }] : [];
     });
     if (!pieces.length) return null;
-    const mesh = partMesh('solid', -1, mergePieces(pieces), material, name);
+    const mesh = onlyOnCard(partMesh('solid', -1, mergePieces(pieces), material, name));
     mesh.layers.set(LAYER_DETAIL);
     return mesh;
   };
@@ -974,7 +975,7 @@ export class Streets {
           this.cover.paint(book, p.geometry, p.tris, coverOf(KINDS[p.kind]!));
           await breathe();
         }
-        const mesh = partMesh(part, order, await paced(merging(pieces), breathe), mats[part], `street ${part} ${t.id}/${i}`);
+        const mesh = onlyOnCard(partMesh(part, order, await paced(merging(pieces), breathe), mats[part], `street ${part} ${t.id}/${i}`));
         mesh.layers.set(LAYER_DETAIL);
         box.union(mesh.geometry.boundingBox!);
         group.add(mesh);
