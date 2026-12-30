@@ -8,7 +8,7 @@ import { GAME_DATA } from '../paths.mjs';
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 export const PORT = Number(process.env.PORT) || 5181;
-const DIST = join(ROOT, process.env.PERF_DIST || 'dist/perf');
+export const DIST = join(ROOT, process.env.PERF_DIST || 'dist/perf');
 if (!DIST.startsWith(join(ROOT, 'dist') + sep)) throw new Error('PERF_DIST must be a folder below dist/: it is deleted before each build');
 
 /** Every switch of src/core/switches.ts with its value at the start. */

@@ -1,5 +1,37 @@
 # Measuring what the switches cost
 
+## Is it still smooth?
+
+`pnpm smooth` answers one question: does this version run as smoothly as the last accepted one, and if not, where? Run it before every version, and before and after merging a batch of contributions.
+
+```sh
+pnpm smooth                                 # plays the scenes, compares with the stored reference
+pnpm smooth -- --against=playable-192       # builds and plays that git state first, then this one, and compares the two
+pnpm smooth -- --rides=2 --accept           # stores the result as the new reference (commit the file)
+pnpm smooth -- --rig --world=<name>         # the same on a second machine, see below
+```
+
+It ends with 0 (as smooth), 1 (worse) or 2 (no clear answer: the run failed or a scene did not play as planned). The last lines say it in words; `test-results/perf/smooth.html` has the same table in colour and two pictures of each scene, at its start and at its end.
+
+@TIME@ Never run it twice at once, and nothing else with a browser beside it: the two would measure each other.
+
+**What is played.** Thirteen short scenes with what players get, always from the same places, in fair weather at the same hour, with the same dice: the start of a new game, a walk and slow drives in the old town and past the shops, a main street and the motorway at 100 and 150 km/h, a helicopter, a race, the shops again on low and on high quality, and a jump of several kilometres. The places are in `regions/<id>/perf/smooth.json`.
+
+**What is judged.** The table of numbers, with the noise each is allowed, is `tools/perf/smooth-budgets.json`. A number is `WORSE` when it is further from the reference than that noise.
+
+- **Counters always count:** draw calls, triangles, megabytes fetched, megabytes to the graphics card in the worst picture, shader programs built while playing, files, memory, how much of the way the tile under and 300 m ahead of the player was whole, errors and failed requests (none are allowed).
+- **Times count only from a quiet machine:** long pictures, seconds until the start, until a place is whole, seconds of work in the workers. Quiet means: an empty page gets 60 pictures a second, and other programs keep less than a fifth of the processors busy, before and during the scene. Otherwise the table says "not judged, machine busy". Times are never compared between two different machines either.
+- The shares of whole tiles are treated as counters, though they are not quite: on a very busy machine tiles come later. If they alone are worse and the times were not judged, run again when it is quiet.
+@NOISE@
+
+**The reference** is one small file per kind of machine in `tools/perf/smooth-reference/`, checked in. Without one for this machine the counters are compared with another machine's. After a change of the scenes, or of the world, accept a new one.
+
+**On a second machine.** `--rig` sends the tree to a rig and plays there; the judging happens here. `RIG_RUN` names the script that does the sending (called with `--tree --world --no-server --limit --out -- <command>`), `--world` or `RIG_WORLD` the world as it is called there.
+
+**What it cannot see.** It is one drive on one kind of machine: a stutter in another place, with another vehicle, at night, in rain or after an hour of play stays unseen. Shaders are translated once per machine and then kept, so the wait a new player has at a shader's first use does not show; that a program was built does. Sound, the feel of the steering and the evenness of pictures below 33 ms are not judged.
+
+## The single tools
+
 - `?on=perf` in the game: read-out at the left (pictures a second, draw calls, triangles, milliseconds by system). Off, it costs nothing.
 - `pnpm perf -- --all` or `--on=traffic,barriers`: each switch alone and all together at fixed places, a drive, the pictures a second at every quality. `--quality=`, `--rounds=`, `--spots=`, `--alone=no`, `--drive=no`.
 - `pnpm perf:ride -- --all --speeds=100,180,250`: fast through the larger world: long pictures and their cause (`--profile`), metres of road that are ready ahead, memory after every ride. `--drop=signs,traffic` repeats it without each of them.
