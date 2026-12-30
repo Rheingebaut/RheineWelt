@@ -14,6 +14,7 @@ import { PROFILES, type CarProfile, type Frame, type Point } from './profiles';
 import { FIXED_DT, G_ALL, G_BARRIER, G_BUILDING, G_CAR, G_KERB_FACE, G_WALKER, Physics, RAPIER, groups } from './physics';
 import { AxleLock } from './tyres';
 import { roadTyres, ROAD, type RoadTyres } from '../vehicles/road-feel/tyres';
+import { BITE, KerbBite } from '../vehicles/road-feel/kerbs';
 import { solidOf } from '../vehicles/solids';
 import { isOn } from '../core/switches';
 
@@ -346,6 +347,8 @@ export class Car {
   private rearGround = 1;
   /** Real tyres and brakes instead of the profile's (switch `roadTyres`); null = as the profile says. */
   protected readonly road: RoadTyres | null;
+  /** Kerbs cost speed and lift the corner (switch `roadKerbs`). */
+  private bite = BITE.on ? new KerbBite() : null;
   /** Mean grip of the ground under all wheels in the last step, for the brakes of `road`. */
   private ground = 1;
 
@@ -515,7 +518,29 @@ export class Car {
     this.ground = under;
     // wheel rays must not hit the person standing next to (or "in") the car, nor drive up an invisible barrier
     this.vehicle.updateVehicle(dt, undefined, groups(G_ALL, G_ALL & ~G_WALKER & ~G_CAR & ~G_BARRIER & ~G_KERB_FACE));
+    this.feelKerbs(dt);
     this.hold(engine === 0 && brake >= this.brakes.hand || (this.handbrake && engine === 0));
+  }
+
+  /** A step under a wheel: some speed goes, and the corner above it is thrown up. */
+  private feelKerbs(dt: number): void {
+    if (!this.bite) return;
+    const speed = this.speed();
+    const { mass, wheels } = this.profile;
+    const q = this.body.rotation();
+    const p = this.body.translation();
+    for (let i = 0; i < 4; i++) {
+      const at = this.vehicle.wheelContactPoint(i);
+      const n = this.vehicle.wheelContactNormal(i);
+      const bite = this.bite.step(i, at && n && this.vehicle.wheelIsInContact(i) ? { at, n } : null, this.profile.wheelRadius, speed, dt);
+      if (!bite) continue;
+      const v = this.body.linvel();
+      this.body.setLinvel({ x: v.x * (1 - bite.slows), y: v.y, z: v.z * (1 - bite.slows) }, true);
+      const w = wheels[i]!;
+      const [tx, ty, tz] = [2 * (q.y * w.z - q.z * w.y), 2 * (q.z * w.x - q.x * w.z), 2 * (q.x * w.y - q.y * w.x)];
+      const corner = { x: p.x + w.x + q.w * tx + q.y * tz - q.z * ty, y: p.y + w.y + q.w * ty + q.z * tx - q.x * tz, z: p.z + w.z + q.w * tz + q.x * ty - q.y * tx };
+      this.body.applyImpulseAtPoint({ x: 0, y: (mass / 4) * bite.lifts, z: 0 }, corner, true);
+    }
   }
 
   /** Wheels lose their air, or get it back with the repair. */

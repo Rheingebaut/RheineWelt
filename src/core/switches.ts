@@ -314,6 +314,8 @@ const DEFAULTS = {
   longSlides: PLAYER,
   /** Tyres and brakes of real road cars: less grip in bends, brakes that ask the ground (src/vehicles/road-feel/tyres.ts). Changes the feel for everybody: off until approved. */
   roadTyres: false,
+  /** A kerb costs speed and throws the corner up (src/vehicles/road-feel/kerbs.ts). Changes the feel for everybody: off until approved. */
+  roadKerbs: false,
   /** Tyre smoke, tyre marks, dust, and a denser spray on wet roads, in free roam and races (src/vehicles/tyre-effects.ts). */
   tyreEffects: PLAYER,
   /** Gear changes one hears, late under full gas and early without, and tyre sound that follows the slide (src/audio/world/rules.ts). */

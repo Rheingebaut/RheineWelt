@@ -3,6 +3,7 @@
 import { EASY, LONG, type Car, type CarControls } from '../../../src/player/car';
 import { FIXED_DT, G_ALL, G_GROUND, Physics, RAPIER, groups } from '../../../src/player/physics';
 import { ROAD } from '../../../src/vehicles/road-feel/tyres';
+import { BITE } from '../../../src/vehicles/road-feel/kerbs';
 import { kindOf } from '../../../src/vehicles/kinds';
 import { ArticulatedBus } from '../../../src/vehicles/truck';
 import { Water } from '../../../src/vehicles/water';
@@ -45,6 +46,7 @@ export class Rig {
     EASY.on = o.easy ?? true;
     LONG.on = true;
     ROAD.on = UNDER_TEST.has('tyres');
+    BITE.on = UNDER_TEST.has('kerbs');
     this.physics.world.timestep = this.dt;
     this.physics.world.createCollider(RAPIER.ColliderDesc.cuboid(30000, 1, 30000).setTranslation(0, -1, 0).setFriction(1).setCollisionGroups(groups(G_GROUND, G_ALL)));
     this.physics.openTile(TILE);
@@ -140,6 +142,7 @@ export class Rig {
     EASY.on = false;
     LONG.on = false;
     ROAD.on = false;
+    BITE.on = false;
   }
 }
 
