@@ -13,6 +13,7 @@ BESIDE = 1.3  # so far to the side the next line may begin
 TURN = 0.7  # least cosine between the two directions
 EASE = 8.0  # each line moves over to the joint within so many metres, at most half its length
 STEP = 0.5
+ROUND = 4.0  # the corner that is left at the joint is drawn round over so many metres on either side
 
 
 def resampled(line):
@@ -55,7 +56,16 @@ def eased(line, to):
     return out
 
 
-def thinned(line, off=0.03):
+def rounded(line, at):
+    """The corner at `at` drawn round: points near it move towards the middle of their neighbours, the nearer the more."""
+    line = resampled(line)
+    pull = [max(0.0, 1 - math.dist(p, at) / ROUND) / 2 for p in line]
+    for _ in range(40):
+        line = [p if not 0 < i < len(line) - 1 else tuple(c + (((a + b) / 2) - c) * pull[i] for a, c, b in zip(line[i - 1], p, line[i + 1])) for i, p in enumerate(line)]
+    return line
+
+
+def thinned(line, off=0.015):
     """Without the points that lie on the way between their neighbours."""
     if len(line) < 3:
         return line
@@ -92,7 +102,7 @@ def join_lanes(lanes):
             break
         _, i, k, u, v = best
         m = (u[-1][0] + v[0][0]) / 2, (u[-1][1] + v[0][1]) / 2
-        line = eased(u, m) + eased(v[::-1], m)[::-1][1:]
+        line = rounded(eased(u, m) + eased(v[::-1], m)[::-1][1:], m)
         first = parts[i][0]
         parts = [p for n, p in enumerate(parts) if n not in (i, k)] + [(first, line)]
     out = []

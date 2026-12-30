@@ -24,7 +24,7 @@ class JoinLines(unittest.TestCase):
         p = points(got[0])
         self.assertEqual((p[0], p[-1]), ((247.12, -545.86), (248.19, -577.48)))
         turn = [abs((math.atan2(c[0] - b[0], b[1] - c[1]) - math.atan2(b[0] - a[0], a[1] - b[1]) + math.pi) % (2 * math.pi) - math.pi) for a, b, c in zip(p, p[1:], p[2:])]
-        self.assertLess(math.degrees(max(turn)), 10)
+        self.assertLess(math.degrees(max(turn)), 4)
 
     def test_ways_that_run_against_each_other(self):
         back = lane(*points(self.B)[::-1], way="w2")
