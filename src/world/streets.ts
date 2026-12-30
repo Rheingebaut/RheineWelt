@@ -39,6 +39,7 @@ import type { EvenKerbs } from './kerb-line';
 import { GARDEN_PATH, gardenGround } from './dressing/gardens/ground';
 import { refine } from './street-refine';
 import { driveways, layDriveways } from './driveways';
+import { promenadeIn } from './koenigsallee/tile';
 import { bankStands, guideStones, keepStands, paveStands, standsOf } from './stops';
 import type { Levels } from './levels';
 import { StreetCover, coverOf } from './street-cover';
@@ -865,6 +866,7 @@ export class Streets {
       if (heightAt) pieces.push(...bankStands(pieces, stands, heightAt));
       await breathe();
       pieces.push(...(await layDriveways(pieces, bands, breathe)));
+      pieces.push(...(await layDriveways(pieces, promenadeIn(t.id), breathe, /^(pave_(?!drive)|verge_|bank_)/)));
       pieces.push(...(await guideStones(pieces, stands, breathe)));
     }
     if (real && t.drives?.length) pieces.push(...(await crossVerges(pieces, t.drives, breathe)));

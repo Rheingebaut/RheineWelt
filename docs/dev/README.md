@@ -12,6 +12,7 @@ One page per part, for whoever works on it. Where a page and the code differ, th
 | [cheats.md](cheats.md) | need a vehicle or a place quickly in a play test, or add a kind of vehicle |
 | [pubs.md](pubs.md) | work on the breweries, ordering there, or the round through them |
 | [boulevard.md](boulevard.md) | work on the avenue with its moat: shop fronts, the store's windows, the Triton fountain |
+| [koenigsallee.md](koenigsallee.md) | work on the moat of the avenue, its bridges, trees and promenade, or the arcades with the glass tower |
 | [street-fronts.md](street-fronts.md) | design the house fronts of one street, house by house |
 | [history.md](history.md) | add or change a history board, its card, or the titles for reading |
 | [hud.md](hud.md) | draw something on the screen while the game runs |

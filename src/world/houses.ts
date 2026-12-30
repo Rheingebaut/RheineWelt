@@ -5,7 +5,8 @@
 // Light and shadows come from look.ts by themselves; `userData.shadow` says who casts.
 import { isOn } from '../core/switches';
 import { covered, NONE } from './boulevard/covers';
-import { behindFront, covered as behindStreetFront } from './street-fronts/plan';
+import { behindArcades, hiddenByArcades } from './koenigsallee/walls';
+import { behindFront, covered as behindFrontHere } from './street-fronts/plan';
 import { LAMP_NOW, dark } from './night/dark';
 import { EVENING, FAR_GLOW, HOME_ROOM, WHERE, WHO, setEvening } from './night/evening';
 import * as THREE from 'three';
@@ -277,7 +278,11 @@ function kitDepthMaterial(): THREE.Material {
   return m;
 }
 
-/** Takes out the fittings behind a front of `streetFronts`. */
+/** Is a fitting of a house behind a front that was designed by hand (switches `streetFronts`, `koenigsallee`)? */
+const behindStreetFront = (x: number, z: number, y: number): boolean => (isOn('streetFronts') && behindFrontHere(x, z, y)) || (isOn('koenigsallee') && hiddenByArcades(x, z, y));
+const newFronts = (): boolean => isOn('streetFronts') || isOn('koenigsallee');
+
+/** Takes out the fittings behind such a front. */
 function hideBehindStreetFronts(chunks: readonly Chunk[]): void {
   const m = new THREE.Matrix4();
   const zero = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -298,6 +303,7 @@ const atRiver = new Set(Object.values(SECTIONS).flatMap((walls) => walls.map((w)
 function handMade({ id, ring }: { id: string; ring: number[] }): boolean {
   if (isOn('riverside') && atRiver.has(id)) return true;
   if (isOn('streetFronts') && behindFront(ring)) return true;
+  if (isOn('koenigsallee') && behindArcades(ring)) return true;
   if (!isOn('boulevard')) return false;
   return ring.some((x, i) => i % 2 === 0 && covered((x + ring[(i + 2) % ring.length]!) / 2, -Infinity, (ring[i + 1]! + ring[(i + 3) % ring.length]!) / 2));
 }
@@ -430,7 +436,7 @@ export class Houses {
     if (data && layered?.size) await dressFronts(data, [...map.values()], this.kitMat, breathe);
     signal?.throwIfAborted();
     // the passes above add windows, balconies and ledges of their own, also to walls that are not drawn
-    if (isOn('streetFronts')) hideBehindStreetFronts([...map.values()]);
+    if (newFronts()) hideBehindStreetFronts([...map.values()]);
   }
 
   /** Lets go of a tile's books; whoever set `into` frees its meshes. */
@@ -447,7 +453,7 @@ export class Houses {
     const size = new Float32Array(count * 4), t1 = new Float32Array(count * 4), t2 = new Float32Array(count * 4);
     const mesh = new THREE.InstancedMesh(g, part === 'stain' ? this.dirtMat : this.kitMat, count);
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), c = new THREE.Color();
-    const [skinned, streetSkinned] = [isOn('boulevard'), isOn('streetFronts')];
+    const [skinned, streetSkinned] = [isOn('boulevard'), newFronts()];
     const tilted = part === 'roofwin' || part === 'solar';
     for (let i = 0; i < count; i++) {
       const o = (start + i) * bytes;
