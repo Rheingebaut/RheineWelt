@@ -25,7 +25,7 @@ OVER = {3: [(1.86, .5), (1.86, .74), (2.12, .885), (3.98, .885), (4.3, .74), (4.
 
 
 # ------------------------------------------------------------------ what the years leave on it
-FILM, RUST, SOOT, DULL = (lin(c) for c in ("#5b4a3c", "#5e3d2a", "#4d4a45", "#6a6762"))
+FILM, RUST, SOOT, DULL = (lin(c) for c in ("#8b7862", "#6e4a33", "#57524b", "#8d867a"))
 def ease(a, b, v): t = min(1, max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t)
 def cloud(*q):
     """Soft patches, 0 to 1."""
@@ -42,11 +42,12 @@ class Dirt:
         x, y, z = p
         k = cloud(z + s.seed, y * .8 + s.side * 4)
         if y > 3.2:  # dust of the carbon strips, most around the collector
-            return over(c, DULL, .5 * ease(.35, .8, cloud(z * .8 + s.seed, x * 2.2))) if y > 3.26 else over(c, SOOT, .16 * k)
+            return over(c, DULL, .22 + .5 * ease(.3, .8, cloud(z * .8 + s.seed, x * 2.2))) if y > 3.26 else over(c, SOOT, .12 + .3 * k)
         front = ease(-5.9, -6.7, z)
-        c = over(c, FILM, (.16 + .55 * k) * (1 - ease(.72, 1.62, y)) * (1 - .45 * front))
+        # dry dust is paler than the red and darker than the white: thick on the skirt, thin up to the windows
+        c = over(c, FILM, ((.3 + .5 * k) * (1 - ease(.8, 1.4, y)) + (.1 + .22 * k) * (1 - ease(1.2, 2.05, y))) * (1 - .4 * front))
         near = max(math.exp(-((z - b) / 1.25) ** 2) for b in (-3, 7))
-        c = over(c, RUST, .5 * near * (.5 + .7 * k) * (1 - ease(.78, 1.3, y)))
+        c = over(c, RUST, .75 * near * (.55 + .6 * k) * (1 - ease(.8, 1.5, y)))
         run = max([r * max(0, 1 - abs(-z - a) / w) * ease(v - l, v, y) for a, v, l, w, r in s.runs if y <= v + .001 and z > -6.2] or [0])
         return over(c, SOOT, run)
 
@@ -63,9 +64,9 @@ def runs_of(side, seed):
     """Where water runs down one side: (along, from, length, half width, strength)."""
     out, r = [], np.random.default_rng(int(seed * 10) + (3 if side > 0 else 8))
     for a, b in WINDOWS:
-        for e in (-b + .07, -a - .07): out.append((e + r.uniform(-.03, .03), SILL - .035, r.uniform(.22, .52), r.uniform(.03, .055), r.uniform(.22, .42)))
-        if r.random() < .7: out.append((r.uniform(-b + .3, -a - .3), SILL - .035, r.uniform(.12, .3), .035, .22))
-    for _ in range(9): out.append((r.uniform(-6.6, 5.3), 3.15, r.uniform(.1, .28), r.uniform(.03, .07), r.uniform(.2, .4)))
+        for e in (-b + .07, -a - .07): out.append((e + r.uniform(-.03, .03), SILL - .035, r.uniform(.3, .62), r.uniform(.03, .06), r.uniform(.38, .66)))
+        if r.random() < .7: out.append((r.uniform(-b + .3, -a - .3), SILL - .035, r.uniform(.15, .36), .035, .34))
+    for _ in range(9): out.append((r.uniform(-6.6, 5.3), 3.15, r.uniform(.14, .34), r.uniform(.03, .07), r.uniform(.3, .55)))
     return out
 
 
@@ -129,7 +130,9 @@ def wing(k):
     for deep in (.026, .062):
         S = Side(f.at(1), -b, -a, 1.03, 2.84, lambda *_: WINE); S.nose = math.inf
         leaf(S, a, b, NEAR, deep=deep)
+        for y in (1.2, 1.4, 1.6): S.cut((-b, y), (-a, y))
         q = Geo(); S.build(q)
+        if deep < .03: soiled(q, 0, Dirt(1, [], 5.1))
         for s, bag in q.bags.items():
             if deep > .03 and s == "glass": continue
             for p, n, c, uv in bag: g.bags.setdefault(s, []).append((p, n, c, uv) if deep < .03 else (p[::-1], tuple(-m for m in n), c[::-1], uv[::-1]))
@@ -165,10 +168,12 @@ def door(S, g, f, side, d, level, slim=False):
     # the skirt opens for the steps
     S.add(rect(-d - w, f.y0, -d + w, .97), SEAM if level == FAR else "#1a1214", depth=.0 if level == FAR else .16, wall=SEAM)
     if level == FAR: return
-    x = side * f.W
+    x, start = side * f.W, len(g.bags.get("paint", []))
     for y, out in ((.58, .02), (.79, -.05)):
         g.box(x + side * out - (.2 if side > 0 else 0), y - .035, d - w + .02, x + side * out + (0 if side > 0 else .2), y, d + w - .02, "#4b4d4e")
         if level == NEAR: g.box(x + side * (out + .004) - .012, y - .03, d - w + .02, x + side * (out + .004) + .012, y + .004, d + w - .02, "#b59a3a")
+    # feet and brakes leave their dust on the steps
+    soiled(g, start, lambda p, c: over(c, FILM, .3 + .35 * cloud(p[2] * 3, p[1] * 9)))
     if slim: return
     for e in (-1, 1):
         q = -d + e * .78
@@ -402,7 +407,7 @@ def half(end, level, seats):
     bogie(g, -3, level)
     if end == "front": bogie(g, HALF, level)
     # brake dust, thickest beside the wheels
-    soiled(g, start, lambda p, c: over(c, RUST, .5 * cloud(p[2] * 2, p[1] * 5) * ease(.3, .9, abs(p[0]))))
+    soiled(g, start, lambda p, c: over(c, RUST, .85 * cloud(p[2] * 2, p[1] * 5) * ease(.3, .9, abs(p[0]))))
     # the coupling, its hoses
     g.box(-.12, .5, -6.95, .12, .7, -5.9, "#3b3e40")
     g.box(-.26, .44, -7.0, .26, .8, -6.78, "#62676a", bevel=0 if far else .03)
