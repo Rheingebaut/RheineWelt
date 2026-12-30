@@ -34,42 +34,28 @@ const key = (x: number, z: number): number => (Math.floor(x / CELL) + 40000) * 1
 const KERB = 12;
 const STEP = 4;
 
-/** Null where the tile has no such street and no such shops. */
-export function townOf(m: TownMap): Town | null {
-  const ways = m.roads.filter((r) => r.class === 'pedestrian' && !r.tunnel && !r.bridge && LAID.test(r.surface ?? 'sett'));
-  const houses = new RingIndex(m.buildings.map((b) => b.ring));
-  const shops = ROWS.filter(({ frame }) => {
-    const p = frame.at(frame.long / 2, -1);
-    return houses.has(p.x, p.z);
-  });
-  if (!ways.length && !shops.length) return null;
-  const stalls = (m.pois ?? []).filter((p) => p.type === 'marketplace');
-  const squares = stalls.length ? m.areas.filter((a) => a.kind === 'square' && a.rings[0]).map((a) => new RingIndex([a.rings[0]!])) : [];
-  const market = squares.filter((s) => stalls.some((p) => s.has(p.x, p.z)));
-  const along = (r: Way, step: number, visit: (x: number, z: number, nx: number, nz: number) => void): void => {
-    for (let i = 0; i + 3 < r.line.length; i += 2) {
-      const [ax, az, bx, bz] = [r.line[i]!, r.line[i + 1]!, r.line[i + 2]!, r.line[i + 3]!];
-      const l = Math.hypot(bx - ax, bz - az);
-      for (let s = 0; s < l; s += step) visit(ax + ((bx - ax) * s) / l, az + ((bz - az) * s) / l, -(bz - az) / l, (bx - ax) / l);
-    }
-  };
-  const cars = new Set<number>();
+type Laid = Set<number>;
+const along = (r: Way, step: number, visit: (x: number, z: number, nx: number, nz: number) => void): void => {
+  for (let i = 0; i + 3 < r.line.length; i += 2) {
+    const [ax, az, bx, bz] = [r.line[i]!, r.line[i + 1]!, r.line[i + 2]!, r.line[i + 3]!];
+    const l = Math.hypot(bx - ax, bz - az);
+    for (let s = 0; s < l; s += step) visit(ax + ((bx - ax) * s) / l, az + ((bz - az) * s) / l, -(bz - az) / l, (bx - ax) / l);
+  }
+};
+/** Where cars drive. */
+function drivenIn(m: TownMap): Laid {
+  const cars: Laid = new Set();
   for (const r of m.roads) if (DRIVEN.test(r.class ?? '')) along(r, CELL, (x, z, nx, nz) => {
     for (let o = -(r.width ?? 5) / 2; o <= (r.width ?? 5) / 2; o += CELL) cars.add(key(x + nx * o, z + nz * o));
   });
-  const town = new Set<number>();
-  for (const w of ways) along(w, 1, (x, z) => {
-    for (let a = 0; a < RAYS; a++) {
-      const [dx, dz] = [Math.cos((a / RAYS) * 2 * Math.PI), Math.sin((a / RAYS) * 2 * Math.PI)];
-      for (let d = 0; d < FAR; d += 0.4) {
-        const [px, pz] = [x + dx * d, z + dz * d];
-        const k = key(px, pz);
-        if (cars.has(k) || (!town.has(k) && houses.has(px, pz))) break;
-        town.add(k);
-      }
-    }
-  });
-  for (const { frame } of shops) for (let t = 0; t <= frame.long; t += 0.4) {
+  return cars;
+}
+const shopsIn = (houses: RingIndex): typeof ROWS => ROWS.filter(({ frame }) => {
+  const p = frame.at(frame.long / 2, -1);
+  return houses.has(p.x, p.z);
+});
+function layShops(town: Laid, houses: RingIndex, cars: Laid): void {
+  for (const { frame } of shopsIn(houses)) for (let t = 0; t <= frame.long; t += 0.4) {
     let kerb = STEP;
     for (let d = 0.2; d < KERB; d += 0.3) {
       const p = frame.at(t, d);
@@ -83,5 +69,35 @@ export function townOf(m: TownMap): Town | null {
       if (!houses.has(p.x, p.z)) town.add(key(p.x, p.z));
     }
   }
+}
+/** Only the pavement before rows of shops. */
+export function beforeShops(m: TownMap): Town {
+  const laid: Laid = new Set();
+  layShops(laid, new RingIndex(m.buildings.map((b) => b.ring)), drivenIn(m));
+  return (x, z) => laid.has(key(x, z));
+}
+
+/** Null where the tile has no such street and no such shops. */
+export function townOf(m: TownMap): Town | null {
+  const ways = m.roads.filter((r) => r.class === 'pedestrian' && !r.tunnel && !r.bridge && LAID.test(r.surface ?? 'sett'));
+  const houses = new RingIndex(m.buildings.map((b) => b.ring));
+  if (!ways.length && !shopsIn(houses).length) return null;
+  const stalls = (m.pois ?? []).filter((p) => p.type === 'marketplace');
+  const squares = stalls.length ? m.areas.filter((a) => a.kind === 'square' && a.rings[0]).map((a) => new RingIndex([a.rings[0]!])) : [];
+  const market = squares.filter((s) => stalls.some((p) => s.has(p.x, p.z)));
+  const cars = drivenIn(m);
+  const town = new Set<number>();
+  for (const w of ways) along(w, 1, (x, z) => {
+    for (let a = 0; a < RAYS; a++) {
+      const [dx, dz] = [Math.cos((a / RAYS) * 2 * Math.PI), Math.sin((a / RAYS) * 2 * Math.PI)];
+      for (let d = 0; d < FAR; d += 0.4) {
+        const [px, pz] = [x + dx * d, z + dz * d];
+        const k = key(px, pz);
+        if (cars.has(k) || (!town.has(k) && houses.has(px, pz))) break;
+        town.add(k);
+      }
+    }
+  });
+  layShops(town, houses, cars);
   return (x, z) => town.has(key(x, z)) && !market.some((s) => s.has(x, z));
 }

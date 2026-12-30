@@ -77,7 +77,6 @@ import { Graffiti } from '../motorway/graffiti';
 import { Weeds } from '../motorway/weeds';
 import { LEFT_BEHIND, resting, until } from '../give-up';
 import type { Cancel } from '../files';
-import { inSquare } from '../shop-rows/plan';
 import { Uploads } from '../uploads';
 import { atOnce, breathe, breathe as pause, hurry, nextPicture, picture, setStreaming, SOON, sliceBefore, tidy, tidyLater, tidyMore, type Steps } from './pace';
 import { inStrips, writeStrips } from './strips';
@@ -1397,9 +1396,7 @@ export class TileStream {
     // baked plans still lay a path to the door of a house that has a model with a path of its own
     const { x0, z0 } = this.byId.get(id)!;
     const ownPath = isOn('houseModels') && HOUSES.some(({ at: [x, , z] }) => x! >= x0 && x! < x0 + this.size && z! >= z0 && z! < z0 + this.size);
-    // … and lawn before the windows of a row of shops (town.ts)
-    const shops = inSquare(x0, z0, this.size);
-    const fits = file && !ownPath && !shops && baked.version === BAKED_VERSION && this.tidy === BAKED_SWITCHES.tidy && isOn('garageDrives') === BAKED_SWITCHES.drives;
+    const fits = file && !ownPath && baked.version === BAKED_VERSION && this.tidy === BAKED_SWITCHES.tidy && isOn('garageDrives') === BAKED_SWITCHES.drives;
     return fits ? { baked: new URL(`${this.base}/${baked.path}/${file}`, location.href).href } : {};
   }
 

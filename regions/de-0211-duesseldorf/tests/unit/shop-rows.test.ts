@@ -4,6 +4,9 @@ import { make } from '../../../../src/world/shop-rows/make';
 import { covered, doorOf, isShopHouse, ROWS, solidsOf, thingsOf, THING_SIZE } from '../../../../src/world/shop-rows/plan';
 import { OWN, place } from '../../../../src/world/shop-rows/words';
 
+import { paveShops } from '../../../../src/world/shop-rows/ground';
+import { beforeShops, townOf } from '../../../../src/world/town';
+
 const units = ROWS.flatMap((r) => r.units);
 
 describe('rows of shops', () => {
@@ -65,5 +68,26 @@ describe('rows of shops', () => {
       }
       expect(solidsOf(r, things, () => r.ground)).toHaveLength(1 + things.length);
     });
+  });
+
+  it('paves the ground from the shops to the street, also in a plan that is older', () => {
+    const r = ROWS.find((o) => o.id === 's371')!;
+    const wall = (d: number): number[] => [r.frame.at(-1, d), r.frame.at(r.frame.long + 1, d)].flatMap((p) => [p.x, p.z]);
+    const behind = [r.frame.at(r.frame.long + 1, -10), r.frame.at(-1, -10)].flatMap((p) => [p.x, p.z]);
+    const map = { roads: [{ class: 'tertiary', width: 4, line: wall(9) }], areas: [], buildings: [{ ring: [...wall(0), ...behind] }] };
+    const at = (d: number): [number, number] => [r.frame.at(r.frame.long / 2, d).x, r.frame.at(r.frame.long / 2, d).z];
+    for (const laid of [beforeShops(map), townOf(map)!]) {
+      expect([1, 4, 6.5].map((d) => laid(...at(d)))).toEqual([true, true, true]);
+      expect([-1, 9, 11.5].map((d) => laid(...at(d)))).toEqual([false, false, false]);
+    }
+    const n = 128;
+    const metres = 0.5;
+    const [x0, z0] = [at(0)[0] - 32, at(0)[1] - 32];
+    const g = { classes: new Uint8Array(n * n).fill(4), drawn: new Uint8Array(n * n).fill(4), angle: new Uint8Array(n * n), distance: new Uint8Array(n * n) };
+    const px = (d: number): number => Math.floor((at(d)[1] - z0) / metres) * n + Math.floor((at(d)[0] - x0) / metres);
+    expect(paveShops(g, map, x0, z0, metres)).toBeGreaterThan(200);
+    expect([g.classes[px(3)], g.drawn[px(3)], g.classes[px(11)]]).toEqual([2, 2, 4]);
+    expect(g.distance[px(3.5)]).toBeGreaterThan(200);
+    expect(paveShops(g, map, x0, z0, metres)).toBe(0);
   });
 });
