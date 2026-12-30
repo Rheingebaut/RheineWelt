@@ -29,6 +29,7 @@ import { Forecast, dateOf, seasonOf, type CalendarStart, type DatedSky, type For
 import { Hollows } from './hollows';
 import { Lens } from './lens';
 import { WIND, WeatherLight, smooth } from './light';
+import { gutter, poolDepth, toKerb } from './pools';
 import { Puffs } from './puffs';
 import { Shelter } from './shelter';
 import { nowhere, warmTwin } from './warm';
@@ -126,6 +127,8 @@ export interface Weather {
   grip(surface: SurfaceClass): number;
   /** The same for a spot in the world; dry under roofs and bridges. Comes on top of `world.gripAt`, which stays the ground's own. */
   gripAt(x: number, z: number, y?: number): number;
+  /** Metres of water in the puddle that the picture shows there, 0 = none (pools.ts); true to the picture only with the switch `puddleSpray`. */
+  poolAt(x: number, z: number, y?: number): number;
   /** How far somebody can see who sees `clear` metres in clear weather. */
   sight(clear: number): number;
   /** What people on the street want to do. */
@@ -146,6 +149,9 @@ export interface WeatherWorld extends Pick<WorldApi, 'groundAt' | 'gripAt'> {
   readonly group: THREE.Object3D;
   readonly vegetation: Vegetation | null;
   surfaceAt(x: number, z: number, y?: number): number;
+  standAt?(x: number, z: number): number | null;
+  /** Above 0 on a carriageway. */
+  roadLiftAt?(x: number, z: number): number;
 }
 export interface WeatherPlayer {
   readonly mode: 'foot' | 'car';
@@ -221,6 +227,7 @@ class LiveWeather implements Weather {
   private breath = 0;
   private spray = 0;
   private dense = isOn('tyreEffects');
+  private flat = isOn('flatPuddles');
   private sinceSave = 0;
   private quality: Quality | null = null;
   private leafSun = new THREE.Color();
@@ -364,6 +371,17 @@ class LiveWeather implements Weather {
     if (!this.world || (v.wet < 0.01 && v.snowCover < 0.01)) return 1;
     if (this.dryAt(x, z, y)) return 1;
     return this.grip(SURFACE_CLASSES[this.world.surfaceAt(x, z, y)] ?? 'unknown');
+  }
+
+  poolAt(x: number, z: number, y?: number): number {
+    const v = this.sim.now;
+    const { world } = this;
+    if (!world || v.snowCover > 0.4 || v.puddles < 0.01) return 0;
+    const name = SURFACE_CLASSES[world.surfaceAt(x, z, y)] ?? 'unknown';
+    const street = (world.roadLiftAt?.(x, z) ?? 0) > 0;
+    if (!street && !HOLDS_WATER.has(name)) return 0;
+    const depth = poolDepth({ x, z, full: this.sim.grows ? spread(v.puddles) : v.puddles, hollow: this.hollows?.depthAt(x, z) ?? 0, gutter: street && world.standAt ? gutter(toKerb(x, z, (a, b) => world.standAt!(a, b))) : 0, street, flat: this.flat });
+    return depth > 0 && !this.dryAt(x, z, y) ? depth : 0;
   }
 
   /** Under a roof or a bridge, by the physics; remembered per square metre for a while. */
@@ -613,6 +631,9 @@ class LiveWeather implements Weather {
   }
 }
 
+/** Grown ground lets the water in: no puddle is drawn there. */
+const HOLDS_WATER = new Set<string>(['unknown', 'asphalt', 'paved', 'gravel', 'sports', 'soil']);
+
 /** G_BUILDING of src/player/physics.ts: houses and bridges. */
 const G_ROOF = 0x0002;
 
@@ -642,6 +663,9 @@ class NoWeather implements Weather {
   }
   gripAt(): number {
     return 1;
+  }
+  poolAt(): number {
+    return 0;
   }
   sight(clear: number): number {
     return clear;

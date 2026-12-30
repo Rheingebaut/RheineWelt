@@ -1,0 +1,76 @@
+// A few people wait at the bus stops near the player (switch `wetWalkers`): close to the kerb, looking at the road. They are
+// walkers who stand at a place of their own (`Walkers.stand`), count in the same budget and step aside for cars.
+import type { TileData, WorldApi } from '../core/types';
+
+interface Place {
+  id: string;
+  x: number;
+  z: number;
+}
+interface Waiters {
+  stand(id: string, spots: readonly { x: number; z: number; heading: number }[]): void;
+  standDown(id: string): void;
+  room(x: number, z: number, y: number, boxes: readonly never[]): boolean;
+}
+type Ground = Pick<WorldApi, 'standAt' | 'roadLiftAt' | 'nearestRoad'>;
+
+/** Metres from the player at which they come and go. */
+const [COMES, GOES] = [95, 135];
+/** Metres along the road from the middle of the stop; metres from the lane: out of the way of a car that keeps to it (`dangerFrom`), within reach of its water. */
+const ALONG = [-3.4, -1.1, 0.5, 2.9];
+const OFF = 1.1;
+
+/** Stops and shelters, each once. */
+export function stopsOf(tiles: readonly TileData[]): Place[] {
+  const out: Place[] = [];
+  for (const t of tiles) for (const p of t.points ?? []) {
+    if (p.kind !== 'bus_stop' && !(p.kind === 'shelter' && p.type === 'public_transport')) continue;
+    if (!out.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < 18)) out.push({ id: `stop ${p.id}`, x: p.x, z: p.z });
+  }
+  return out;
+}
+
+/** Their places on the pavement; none where the stop lies away from a road or its ground is not there yet. */
+export function spotsAt(world: Ground, free: Waiters['room'], at: { x: number; z: number }): { x: number; z: number; heading: number }[] {
+  const road = world.nearestRoad(at.x, at.z, { for: 'car', maxDistance: 16 });
+  if (!road) return [];
+  const [dx, dz] = [at.x - road.x, at.z - road.z];
+  const [fx, fz] = [-Math.sin(road.heading), -Math.cos(road.heading)];
+  const k = dx * -fz + dz * fx >= 0 ? 1 : -1;
+  const [ox, oz] = [-fz * k, fx * k];
+  const middle = dx * fx + dz * fz;
+  return ALONG.flatMap((a, i) => {
+    const [bx, bz] = [road.x + fx * (middle + a), road.z + fz * (middle + a)];
+    for (let side = 1; side < 14; side += 0.25) {
+      if (world.roadLiftAt(bx + ox * side, bz + oz * side) > 0) continue;
+      const out = side + OFF + (i % 2) * 0.35;
+      const [x, z] = [bx + ox * out, bz + oz * out];
+      const y = world.standAt(x, z);
+      if (y !== null && world.roadLiftAt(x, z) === 0 && free(x, z, y, [])) return [{ x, z, heading: Math.atan2(ox, oz) + ((i % 3) - 1) * 0.35 }];
+    }
+    return [];
+  });
+}
+
+export class Waiting {
+  private here = new Set<string>();
+  private next = 0;
+  private stops: Place[] | null = null;
+
+  constructor(private world: Ground & { readonly mapTiles: readonly TileData[] }) {}
+
+  update(dt: number, player: { x: number; z: number }, walkers: Waiters | null): void {
+    if (!walkers || (this.next -= dt) > 0) return;
+    this.next = 1;
+    this.stops ??= stopsOf(this.world.mapTiles);
+    for (const s of this.stops) {
+      const d = Math.hypot(s.x - player.x, s.z - player.z);
+      if (this.here.has(s.id)) {
+        if (d > GOES) this.here.delete(s.id), walkers.standDown(s.id);
+      } else if (d < COMES) {
+        const spots = spotsAt(this.world, (x, z, y, b) => walkers.room(x, z, y, b), s);
+        if (spots.length) this.here.add(s.id), walkers.stand(s.id, spots);
+      }
+    }
+  }
+}

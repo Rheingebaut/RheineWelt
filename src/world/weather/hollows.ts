@@ -125,6 +125,18 @@ export class Hollows {
     }
   }
 
+  /** What the shader reads there: 0 = no hollow, 1 = `FULL_DEPTH`. */
+  depthAt(x: number, z: number): number {
+    const { x: x0, y: z0 } = wx.wxHollowAt.value;
+    const n = HOLLOW_SIZE;
+    const [u, v] = [x - x0 - 0.5, z - z0 - 0.5];
+    const [i, j] = [Math.floor(u), Math.floor(v)];
+    if (i < 0 || j < 0 || i + 1 >= n || j + 1 >= n) return 0;
+    const d = this.texture.image.data as Uint8Array;
+    const [a, b] = [u - i, v - j];
+    return ((d[j * n + i]! * (1 - a) + d[j * n + i + 1]! * a) * (1 - b) + (d[(j + 1) * n + i]! * (1 - a) + d[(j + 1) * n + i + 1]! * a) * b) / 255;
+  }
+
   dispose(): void {
     this.texture.dispose();
   }

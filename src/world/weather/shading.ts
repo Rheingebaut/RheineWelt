@@ -5,6 +5,7 @@
 //
 // In clear weather the block is one comparison per pixel.
 import * as THREE from 'three';
+import { CELL_GLSL, POOL } from './pools';
 import { isOn } from '../../core/switches';
 import { dropsShader } from './drops';
 import { LAST_PICTURE, SHELTER_GLSL, wx } from './uniforms';
@@ -89,13 +90,15 @@ vec4 wxMirrored( vec3 from, vec3 dir ) {
 
 /** Puddles on level ground too, in patches some metres across with a clean edge, and none that glares from afar (switch `flatPuddles`). */
 const FLAT = isOn('flatPuddles');
-const FLAT_PARS = /* glsl */ `
-float wxValue( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f *= f * ( 3.0 - 2.0 * f ); return mix( mix( wxHash( i ), wxHash( i + vec2( 1.0, 0.0 ) ), f.x ), mix( wxHash( i + vec2( 0.0, 1.0 ) ), wxHash( i + 1.0 ), f.x ), f.y ); }
+/** The car asks where they are (pools.ts): then their pattern hangs on whole numbers, which come out alike everywhere (switch `puddleSpray`). */
+const HASH = isOn('puddleSpray') ? 'wxCell' : 'wxHash';
+const FLAT_PARS = /* glsl */ `${HASH === 'wxCell' ? CELL_GLSL : ''}
+float wxValue( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f *= f * ( 3.0 - 2.0 * f ); return mix( mix( ${HASH}( i ), ${HASH}( i + vec2( 1.0, 0.0 ) ), f.x ), mix( ${HASH}( i + vec2( 0.0, 1.0 ) ), ${HASH}( i + 1.0 ), f.x ), f.y ); }
 float wxSunk( vec2 p ) { return ( wxValue( p ) * 4.0 + wxValue( p * 2.13 + 7.7 ) * 2.0 + wxValue( p * 4.37 + 3.1 ) ) / 7.0; }`;
 /** `less`: how much rarer they are; open ground lets water in. In steady rain a tenth of a level road is under water. */
 const flatPool = (less: number): string => /* glsl */ `
-      float sunk = mix( 0.86, 0.61, wxGround.y ) + ${less.toFixed(2)};
-      wxPool = max( wxPool, smoothstep( sunk, sunk + 0.045, wxSunk( wxP.xz * 0.19 + 3.7 ) + ( n1.r - 0.5 ) * 0.05 ) * smoothstep( 0.994, 0.9985, wxN.y ) * ( 1.0 - veg ) * smoothstep( 0.25, 0.6, open ) );
+      float sunk = mix( ${f(POOL.sunk[0])}, ${f(POOL.sunk[1])}, wxGround.y ) + ${f(less)};
+      wxPool = max( wxPool, smoothstep( sunk, sunk + 0.045, wxSunk( wxP.xz * ${f(POOL.scale)} + ${f(POOL.shift)} ) + ( n1.r - 0.5 ) * ${f(POOL.ragged)} ) * smoothstep( 0.994, 0.9985, wxN.y ) * ( 1.0 - veg ) * smoothstep( 0.25, 0.6, open ) );
       // what stands round it is mirrored near by only (wxMirrored): farther off a puddle would show nothing but bright sky, like snow
       wxPool *= 1.0 - 0.8 * smoothstep( 20.0, 55.0, d );`;
 /** The sky itself, without the trees and houses before it, is brighter than what a puddle shows at that slant. */
@@ -131,8 +134,8 @@ function block(k: Kind, standard: boolean, shine: string | null, street: boolean
       float d = length( vViewPosition );
       vec2 hu = ( wxP.xz - wxHollowAt.xy ) * wxHollowAt.z;
       float deep = all( greaterThan( hu, vec2( 0.0 ) ) ) && all( lessThan( hu, vec2( 1.0 ) ) ) ? texture2D( wxHollow, hu ).r : 0.0;
-      deep = deep * 0.85 + ( n1.r - 0.5 ) * 0.3 + ( n2.a - 0.5 ) * 0.22 ${street ? '+ vMask.x * 0.42' : ''};
-      float line = mix( 0.95, 0.24, wxGround.y );
+      deep = deep * ${f(POOL.hollow)} + ( n1.r - 0.5 ) * ${f(POOL.fine)} + ( n2.a - 0.5 ) * ${f(POOL.broad)} ${street ? `+ vMask.x * ${f(POOL.gutter)}` : ''};
+      float line = mix( ${f(POOL.line[0])}, ${f(POOL.line[1])}, wxGround.y );
       wxPool = smoothstep( line, line + 0.09, deep ) * smoothstep( 0.965, 0.992, wxN.y ) * ( 1.0 - 0.75 * veg ) * smoothstep( 0.25, 0.6, open );
       ${FLAT ? flatPool(street ? 0 : 0.025) : ''}
       diffuseColor.rgb *= 1.0 - 0.35 * wxPool;
