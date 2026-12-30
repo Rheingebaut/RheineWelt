@@ -10,14 +10,15 @@ import build
 from build import FAR, FARGLASS, Form, GLASS, MID, NEAR, RUBBER, around, crate, ends, mirror, seat, window
 from skin import Geo, Side, disc, lin, rect, write_glb
 
-WINE, SEAM, WHITE, ROOF = "#96162a", "#5f0d1a", "#dcdbd6", "#45494c"
+WINE, SEAM, WHITE, ROOF = "#96162a", "#5f0d1a", "#dcdbd6", "#303336"
 DUST, CAST, GEAR = "#5d564c", "#494540", "#33373a"
 HALF, SILL, HEAD, BAR = 7.0, 1.9, 2.77, 2.46
 DOORS = [-1.1, 3.3]
 #: The narrow door behind the driver, on the right only.
 SLIM = -5.08
 WINDOWS = [(-4.62, -3.36), (-3.24, -1.98), (-.22, 1.04), (1.16, 2.42), (4.18, 5.5)]
-CLOTH = ("#4a3338", "#573d43")
+#: Dark, for the lit cabin at night shows every colour one and a half times as bright.
+CLOTH = ("#25282e", "#2f3239")
 HOLE = "none"
 
 
@@ -158,8 +159,8 @@ def saloon(g, f, level, win, doors, z0, z1, seats):
     """Inside: pale walls, two rows of light, blue-grey poles, seats two and two, a panel beside each entrance."""
     fl, ce, x, near = f.floor, 3.02, f.W - .07, level == NEAR
     wall, low, pole = "#a19c8c", "#837f73", "#5d6f86"
-    build.YELLOW = pole  # the handles on the seats
-    g.quad((-x, fl, z0), (x, fl, z0), (x, fl, z1), (-x, fl, z1), "#454a4c", "room", (0, 0, 0))
+    build.YELLOW = "#2b333d"  # the handles on the seats
+    g.quad((-x, fl, z0), (x, fl, z0), (x, fl, z1), (-x, fl, z1), "#2c3032", "room", (0, 0, 0))
     g.quad((-x, ce, z0), (x, ce, z0), (x, ce, z1), (-x, ce, z1), "#a9a69a", "room", (0, 9, 0))
     for s in (-1, 1):
         g.box(s * .62 - .1, ce - .05, z0 + .1, s * .62 + .1, ce, z1 - .1, "#fff8e4", "room", 0, "t")
@@ -183,7 +184,7 @@ def saloon(g, f, level, win, doors, z0, z1, seats):
                 for i in range(n):
                     z = a + step * (i + .5); way = -1 if i % 2 == 0 else 1
                     for k, off in enumerate((.27, .72)):
-                        seat(g, s * (x - off), fl, z, way, CLOTH, level, "#8a8678")
+                        seat(g, s * (x - off), fl, z, way, CLOTH, level, "#5e5c54")
                         if not k: seats.append([round(s * (x - off), 3), round(fl, 3), round(z, 3), way])
             a = d + w + .1
         for d, w in D:
