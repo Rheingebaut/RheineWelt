@@ -28,15 +28,22 @@ Pictures of places are taken in the game on a local preview branch (state of 28 
 
 ## Pictures changed on 30 December
 
-Taken in the game's photo mode on 28 and 29 December, looked at in full size (3840 x 2160) before they went in.
+Taken in the game's photo mode from 28 to 30 December, looked at in full size (3840 x 2160) before they went in.
+Pictures that show the game carry its mini map at the lower left. The photo mode leaves the display out, so the map comes
+from a picture of the running game with the same camera and is laid over the photo.
 
 | File | Where |
 |---|---|
-| `img/schloss-weiher-abend.jpg`, `img/schloss-weiher-mittag.jpg` | same names, new pictures: stage, tile "Schloss Benrath", press |
-| `img/strasse-benrath.jpg` | tile "Jede Straße" (was `gleise-sommer.jpg`), press |
-| `img/bahn-benrath.jpg` | tile "Der Silberpfeil" (was `silberpfeil.jpg`), press |
-| `img/jan-wellem.jpg` | tile "Jan Wellem" (was `marktplatz-1.jpg`), press |
-| `img/altstadt-rhein.jpg` | tile "Schlossturm" (was empty), press |
+| `img/schloss-weiher-abend.jpg` | stage, no map: the headline stands there |
+| `img/schloss-abend-karte.jpg` | press |
+| `img/schloss-weiher-mittag.jpg` | tile "Schloss Benrath", press; with map |
+| `img/bahn-karte.jpg` | tile "Echter Verkehr", press; with map |
+| `img/regen-nacht.jpg` | tile "Großartige Grafik", press; with map, 3:2 |
+| `img/strasse-benrath.jpg` | tile "Jede Straße", press; with map |
+| `img/marktplatz-nacht.jpg`, `img/regen-bus.jpg`, `img/jan-wellem-karte.jpg`, `img/altstadt-karte.jpg` | press; with map |
+| `img/bahn-benrath.jpg`, `img/jan-wellem.jpg`, `img/altstadt-rhein.jpg` | upright tiles "Nur in Düsseldorf", no map: the crop would cut it |
+
+A tile with a map has the class `mk`: the picture stands still, sits at the lower left, and the caption starts beside the map (on a phone every caption stands below its picture).
 
 ## The map
 

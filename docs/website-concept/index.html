@@ -94,9 +94,13 @@ h2{font-size:clamp(34px,5vw,68px);line-height:1;letter-spacing:-.03em;margin:0 0
 .tile .cap{position:absolute;left:14px;bottom:14px;right:14px;padding:12px 16px;color:#fff;border-radius:16px}
 .tile .cap b{display:block;font-size:19px}
 .tile .cap span{font-size:14.5px;opacity:.9}
+/* Bild mit Minikarte: steht still und links unten fest, damit die Karte ganz bleibt; der Text beginnt rechts daneben */
+.tile.mk img{object-position:0 100%;animation:none}.tile.mk:hover img{transform:none}
+.tile.mk .cap{left:78px}.tile.mk.tall .cap{left:108px}
 .t7{grid-column:span 7}.t5{grid-column:span 5}.t4{grid-column:span 4}
 .tall{min-height:440px}
 @media(max-width:900px){.split{grid-template-columns:1fr}.t7,.t5,.t4{grid-column:span 12}}
+@media(max-width:900px){.tile,.tile.tall{min-height:0;background:#0f4a5c}.tile img{position:static;display:block;height:auto;aspect-ratio:3/2}.tile .cap{position:static;border:0;border-radius:0;box-shadow:none;background:none;backdrop-filter:none;-webkit-backdrop-filter:none}}
 .modes{display:flex;flex-wrap:wrap;gap:10px;margin-top:26px}
 .modes span{padding:9px 16px;border-radius:999px;font-size:15px}
 
@@ -252,7 +256,7 @@ footer a{color:inherit}
 .pb-h{font-size:24px;letter-spacing:-.02em;margin:56px 0 6px}.pb-p{margin:0 0 18px;color:#4b5a63;font-size:15px}
 .pb{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
 .pb a{display:block;text-decoration:none;color:inherit;border:1px solid #e6e2d8;border-radius:16px;overflow:hidden;background:#fff}
-.pb img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover}
+.pb img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;object-position:0 100%}
 .pb span{display:flex;justify-content:space-between;gap:10px;padding:11px 14px;font-size:14px}.pb i{font-style:normal;font-weight:600;color:#0f4a5c;white-space:nowrap}
 @media(max-width:800px){.pb{grid-template-columns:1fr 1fr}}@media(max-width:520px){.pb{grid-template-columns:1fr}}
 .ev.bild{background-size:cover;background-position:center;min-height:190px;display:flex;flex-direction:column;justify-content:flex-end;border-radius:18px;padding:16px 18px;border:1px solid rgba(255,255,255,.18)}
@@ -264,7 +268,7 @@ footer a{color:inherit}
 </head>
 <body>
 
-<div class="note">Konzept · Bilder aus dem Spiel, Stand 29.12.2026, werden nach und nach ersetzt · Texte und Zahlen sind Platzhalter <button onclick="print()">Drucken / PDF</button></div>
+<div class="note">Konzept · Bilder aus dem Spiel, Stand 30.12.2026, werden nach und nach ersetzt · Texte und Zahlen sind Platzhalter <button onclick="print()">Drucken / PDF</button></div>
 
 <a class="stuetze" href="https://rheinewelt.de/#bauen">Entwicklung unterstützen</a>
 
@@ -306,10 +310,10 @@ footer a{color:inherit}
       <h2>Grafik &amp; Gameplay</h2>
     </div>
     <div class="tiles">
-      <div class="tile t7 tall clip"><img src="img/schloss-weiher-mittag.jpg" alt="Schloss Benrath spiegelt sich mittags im Schlossweiher"><div class="cap glass"><b>Schloss Benrath</b><span>Park, Weiher und Museumsshop, begehbar</span></div></div>
-      <div class="tile t5 tall clip"><img src="img/bahn-benrath.jpg" alt="Straßenbahn in Benrath" style="object-position:38% 50%"><div class="cap glass"><b>Echter Verkehr</b><span>Straßenbahn, Bus, Ampeln nach Düsseldorfer Vorbild</span></div></div>
-      <div class="tile t4 clip"><img src="img/marktplatz-nacht.jpg" alt="Marktplatz mit Jan Wellem im Laternenlicht"><div class="cap glass"><b>Großartige Grafik</b><span>Laternenlicht, Regen, Nebel</span></div></div>
-      <div class="tile t4"><img src="img/strasse-benrath.jpg" alt="Straße in Benrath mit Kombi, Gelenkbus und Litfaßsäule unter alten Bäumen"><div class="cap glass"><b>Jede Straße</b><span>Erkunde deine Stadt oder bau sie weiter.</span></div></div>
+      <div class="tile t7 tall mk"><img src="img/schloss-weiher-mittag.jpg" alt="Schloss Benrath spiegelt sich mittags im Schlossweiher"><div class="cap glass"><b>Schloss Benrath</b><span>Park, Weiher und Museumsshop, begehbar</span></div></div>
+      <div class="tile t5 tall mk"><img src="img/bahn-karte.jpg" alt="Silberne Straßenbahn der Linie 701 in Benrath, links eine zweite Bahn"><div class="cap glass"><b>Echter Verkehr</b><span>Straßenbahn, Bus, Ampeln nach Düsseldorfer Vorbild</span></div></div>
+      <div class="tile t4 mk"><img src="img/regen-nacht.jpg" alt="Haltestelle Orangerie bei Nacht und Regen, in der Pfütze spiegelt sich ein Haus mit hellen Fenstern"><div class="cap glass"><b>Großartige Grafik</b><span>Laternenlicht, Regen, Nebel</span></div></div>
+      <div class="tile t4 mk"><img src="img/strasse-benrath.jpg" alt="Straße in Benrath mit Haltestelle, Gelenkbus der Linie 817 und Litfaßsäule unter alten Bäumen"><div class="cap glass"><b>Jede Straße</b><span>Erkunde deine Stadt oder bau sie weiter.</span></div></div>
       <div class="tile t4"><img src="img/allee-mittag.jpg" alt=""><div class="cap glass"><b>Dein Viertel</b><span>Spiele einzigartige Missionen in deinem Viertel.</span></div></div>
     </div>
   </div>
@@ -447,12 +451,15 @@ footer a{color:inherit}
     <h3 class="pb-h" id="pressebilder">Bilder für die Presse</h3>
     <p class="pb-p">Frei verwendbar mit der Angabe „RheineWelt“.</p>
     <div class="pb">
-      <a href="img/schloss-weiher-abend.jpg" download="rheinewelt-schloss-weiher-abend.jpg"><img src="img/schloss-weiher-abend.jpg" alt="Schloss Benrath und die Kavaliersflügel spiegeln sich abends im Schlossweiher" loading="lazy"><span><b>Schloss Benrath am Abend</b><i>Herunterladen</i></span></a>
-      <a href="img/schloss-weiher-mittag.jpg" download="rheinewelt-schloss-weiher-mittag.jpg"><img src="img/schloss-weiher-mittag.jpg" alt="Schloss Benrath spiegelt sich mittags im Schlossweiher" loading="lazy"><span><b>Schloss Benrath am Mittag</b><i>Herunterladen</i></span></a>
-      <a href="img/jan-wellem.jpg" download="rheinewelt-jan-wellem.jpg"><img src="img/jan-wellem.jpg" alt="Reiterdenkmal Jan Wellem auf dem Marktplatz, davor die Spielfigur, dahinter das Rathaus" loading="lazy"><span><b>Jan Wellem vor dem Rathaus</b><i>Herunterladen</i></span></a>
-      <a href="img/altstadt-rhein.jpg" download="rheinewelt-altstadt-rhein.jpg"><img src="img/altstadt-rhein.jpg" alt="St. Lambertus und Schlossturm am Rheinufer, davor zwei Ausflugsschiffe" loading="lazy"><span><b>Altstadt vom Rhein</b><i>Herunterladen</i></span></a>
-      <a href="img/bahn-benrath.jpg" download="rheinewelt-bahn-benrath.jpg"><img src="img/bahn-benrath.jpg" alt="Silberne Straßenbahn der Linie 701 am Schlossweiher, links eine zweite Bahn" loading="lazy"><span><b>Straßenbahn in Benrath</b><i>Herunterladen</i></span></a>
-      <a href="img/strasse-benrath.jpg" download="rheinewelt-strasse-benrath.jpg"><img src="img/strasse-benrath.jpg" alt="Straße in Benrath mit Kombi, Gelenkbus und Litfaßsäule unter alten Bäumen" loading="lazy"><span><b>Straße in Benrath</b><i>Herunterladen</i></span></a>
+      <a href="img/schloss-abend-karte.jpg" download="rheinewelt-schloss-benrath-abend.jpg"><img src="img/schloss-abend-karte.jpg" alt="Schloss Benrath und die Kavaliersflügel spiegeln sich abends im Schlossweiher" loading="lazy"><span><b>Schloss Benrath am Abend</b><i>Herunterladen</i></span></a>
+      <a href="img/schloss-weiher-mittag.jpg" download="rheinewelt-schloss-benrath-mittag.jpg"><img src="img/schloss-weiher-mittag.jpg" alt="Schloss Benrath spiegelt sich mittags im Schlossweiher" loading="lazy"><span><b>Schloss Benrath am Mittag</b><i>Herunterladen</i></span></a>
+      <a href="img/jan-wellem-karte.jpg" download="rheinewelt-jan-wellem.jpg"><img src="img/jan-wellem-karte.jpg" alt="Reiterdenkmal Jan Wellem auf dem Marktplatz, davor die Spielfigur, dahinter das Rathaus" loading="lazy"><span><b>Jan Wellem vor dem Rathaus</b><i>Herunterladen</i></span></a>
+      <a href="img/marktplatz-nacht.jpg" download="rheinewelt-marktplatz-nacht.jpg"><img src="img/marktplatz-nacht.jpg" alt="Marktplatz mit Jan Wellem und Rathaus am späten Abend, die roten Laternen brennen" loading="lazy"><span><b>Marktplatz im Laternenlicht</b><i>Herunterladen</i></span></a>
+      <a href="img/altstadt-karte.jpg" download="rheinewelt-altstadt-rhein.jpg"><img src="img/altstadt-karte.jpg" alt="St. Lambertus und Schlossturm am Rheinufer, davor zwei Ausflugsschiffe" loading="lazy"><span><b>Altstadt vom Rhein</b><i>Herunterladen</i></span></a>
+      <a href="img/regen-nacht.jpg" download="rheinewelt-regen-nacht.jpg"><img src="img/regen-nacht.jpg" alt="Haltestelle Orangerie bei Nacht und Regen, in der Pfütze spiegelt sich ein Haus mit hellen Fenstern" loading="lazy"><span><b>Regennacht in Benrath</b><i>Herunterladen</i></span></a>
+      <a href="img/regen-bus.jpg" download="rheinewelt-regen-bus.jpg"><img src="img/regen-bus.jpg" alt="Bus der Linie 730 an der Orangerie bei Nacht, seine Rücklichter spiegeln sich in der Pfütze" loading="lazy"><span><b>Bus im Regen</b><i>Herunterladen</i></span></a>
+      <a href="img/bahn-karte.jpg" download="rheinewelt-bahn-benrath.jpg"><img src="img/bahn-karte.jpg" alt="Silberne Straßenbahn der Linie 701 am Schlossweiher, links eine zweite Bahn" loading="lazy"><span><b>Straßenbahn in Benrath</b><i>Herunterladen</i></span></a>
+      <a href="img/strasse-benrath.jpg" download="rheinewelt-strasse-benrath.jpg"><img src="img/strasse-benrath.jpg" alt="Straße in Benrath mit Haltestelle, Gelenkbus der Linie 817 und Litfaßsäule unter alten Bäumen" loading="lazy"><span><b>Straße in Benrath</b><i>Herunterladen</i></span></a>
     </div>
   </div>
 </section>
