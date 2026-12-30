@@ -693,7 +693,7 @@ export class TileStream {
       yield;
     }
     if (isOn('levelStreets') && f.road && t.data && !streetEdit(t.id)) {
-      f.levels = yield* Levels.making({ x0: t.x0, z0: t.z0, size: m.tileSize, heights: f.heights.heights, roads: t.data.roads, kerbs: f.kerbs, still: host.openings?.all ?? [] });
+      f.levels = yield* Levels.making({ x0: t.x0, z0: t.z0, size: m.tileSize, heights: f.heights.heights, roads: t.data.roads, kerbs: f.kerbs, still: host.openings?.all ?? [], pits: host.openings?.pits });
       f.heights = { ...f.heights, heights: f.levels.heights };
       yield;
       f.road.solid = { ...f.road.solid, vertices: f.levels.lift(f.road.solid.vertices) };

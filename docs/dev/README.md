@@ -15,6 +15,7 @@ One page per part, for whoever works on it. Where a page and the code differ, th
 | [canal-street.md](canal-street.md) | work on a street with a canal down its middle: banks, bridges, trees and promenade |
 | [arcade-house.md](arcade-house.md) | work on the shopping arcade with the glass tower |
 | [street-fronts.md](street-fronts.md) | design the house fronts of one street, house by house |
+| [shop-rows.md](shop-rows.md) | give a street its small shops: boards, curtains, lanterns, things on the pavement |
 | [history.md](history.md) | add or change a history board, its card, or the titles for reading |
 | [hud.md](hud.md) | draw something on the screen while the game runs |
 | [tram-wires.md](tram-wires.md) | change the overhead line of the trams, or put masts and wires along something else |
