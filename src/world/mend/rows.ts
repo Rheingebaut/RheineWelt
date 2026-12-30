@@ -23,6 +23,9 @@ const enum Is {
   /** Paths, drives, tracks. */
   other = 5,
 }
+const NOTHING: ReadonlySet<Is> = new Set([Is.none]);
+/** Behind a pavement that ends at the plots the garden may lie higher than the foot of its slope: the ground goes on under it, or one looks in below the lawn. */
+const BARE: ReadonlySet<Is> = new Set([Is.none, Is.bank]);
 const isOf = (kind: string): Is =>
   /_edge$/.test(kind) ? Is.none : kind.startsWith('pave_') ? Is.paved : kind.startsWith('verge_') ? Is.verge : kind.startsWith('bank_') ? Is.bank : /^(road|gutter|kerb)/.test(kind) ? Is.street : Is.other;
 
@@ -292,7 +295,7 @@ export function mendRows({ sheets, kerbs, buildings, limits }: MendInput): { she
   const touched: [number, number][][] = [];
   kerbs.forEach((k, i) => k.behind === 'pavement' && along(k, limits?.[i] ?? null));
   if (!report.mended.length) return null;
-  return { sheets: write(g), touched, covered: (x, z) => g.whatAt(x, z) !== Is.none, report };
+  return { sheets: write(g), touched, covered: (x, z) => !(limits ? BARE : NOTHING).has(g.whatAt(x, z)), report };
 
   function along(k: KerbLine, most: readonly number[] | null): void {
     const at = [0];

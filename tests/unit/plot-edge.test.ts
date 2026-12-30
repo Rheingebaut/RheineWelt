@@ -58,5 +58,8 @@ it('takes the paving and the verge off the front plots and leaves a walk', () =>
     expect(lies(m.sheets, /^pave_blocks/, x, 101), `walk at ${x}`).toBe(true);
     expect(lies(m.sheets, /^(pave|verge)_/, x, 102.6), `plot at ${x}`).toBe(false);
   }
+  // the garden may lie higher than the slope behind the walk: the open ground goes on under it
+  expect(lies(m.sheets, /^bank_/, 115.2, 101.7)).toBe(true);
+  expect([101, 101.7].map((z) => m.covered(115.2, z))).toEqual([true, false]);
   expect(mendRows({ sheets, kerbs: [kerb], buildings: [house] })?.report.mended.some((q) => q.what === 'ends at the plot') ?? false).toBe(false);
 });
