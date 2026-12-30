@@ -6,7 +6,7 @@
 // `--title=<seconds>`: so long at the title before the start; also says how long the page stood still there and in the first 10 s of play.
 // Result: test-results/perf/ride.json. The car is set along the route at a steady speed, whatever stands in its way.
 import { writeFileSync } from 'node:fs';
-import { args, gpu, launch, open, outFile, serve, stand, throughQueues } from './lib.mjs';
+import { args, gpu, held, launch, open, outFile, serve, stand, throughQueues } from './lib.mjs';
 
 throughQueues('tools/perf/ride.mjs');
 const o = args();
@@ -110,23 +110,6 @@ const ride = (page, { to, kmh }) =>
       worst: f.map((x, i) => ({ ...x, was: f[i - 1]?.made ?? x.made })).sort((a, b) => b.ms - a.ms).slice(0, 8).map((x) => ({ t: x.t, ms: Math.round(x.ms), script: Math.round(x.script), newPrograms: x.made.programs - x.was.programs, newTextures: x.made.textures - x.was.textures, coming: x.coming, going: x.going, x: x.x, z: x.z, systems: Object.fromEntries(Object.entries(x.systems).filter(([, v]) => v > 3).map(([n, v]) => [n, Math.round(v)])) })),
     };
   }, { to, kmh });
-
-const held = (page) =>
-  page.evaluate(async () => {
-    globalThis.gc?.();
-    await new Promise((r) => setTimeout(r, 300));
-    const [bytes, names] = [window.__gpuBytes.textures, window.__gpuBytes.names];
-    const was = window.__textureNames ?? {};
-    const is = (window.__textureNames = {});
-    for (const [t, n] of names) {
-      const e = (is[n.replace(/[-_]?\d+_-?\d+/g, '#')] ??= { n: 0, MB: 0 });
-      e.n++;
-      e.MB += (bytes.get(t) ?? 0) / 1e6;
-    }
-    const grown = Object.entries(is).map(([k, e]) => [k, e.n - (was[k]?.n ?? 0), Math.round((e.MB - (was[k]?.MB ?? 0)) * 10) / 10]).filter(([, n, mb]) => n > 0 && (mb >= 1 || n > 4)).sort((a, b) => b[2] - a[2]).slice(0, 14);
-    const sum = (m) => Math.round([...m.values()].reduce((a, b) => a + b, 0) / 1e6);
-    return { heapMB: Math.round(performance.memory.usedJSHeapSize / 1e6), textureMB: sum(window.__gpuBytes.textures), textures: window.__gpuBytes.textures.size, geometryMB: sum(window.__gpuBytes.buffers), solids: window.__game.player.physics.world.colliders.len(), tiles: window.__game.world.stream.stats().loaded.length, grown };
-  });
 
 /** What each long picture was busy with: own time by function, from samples taken all along. */
 function busy(profile, r) {

@@ -143,8 +143,9 @@ function newShaders(digits) {
 /**
  * A page with the game started and its time held. `notes` collects what went wrong: page errors, console
  * errors and warnings, failed requests, and data files answered with the start page (they are missing).
+ * `address`: the query of the page instead of the list of switches, e.g. `as=player`.
  */
-export async function open(browser, names, { quality = null, weather = 'rain', before = null, fresh = false, title = null } = {}) {
+export async function open(browser, names, { quality = null, weather = 'rain', before = null, fresh = false, title = null, address = null } = {}) {
   const page = await browser.newPage({ viewport: { width: 1512, height: 895 }, deviceScaleFactor: 2 });
   const notes = new Map();
   const bytes = {};
@@ -166,7 +167,7 @@ export async function open(browser, names, { quality = null, weather = 'rain', b
   await before?.(page);
   const off = Object.entries(switches()).filter(([n, on]) => on && !names.includes(n)).map(([n]) => n);
   const t0 = Date.now();
-  await page.goto(`http://127.0.0.1:${PORT}/?start=schloss&on=${['perf', ...names].join(',')}&off=${off.join(',')}`);
+  await page.goto(`http://127.0.0.1:${PORT}/?${address ?? `start=schloss&on=${['perf', ...names].join(',')}&off=${off.join(',')}`}`);
   await page.waitForFunction(() => window.__game?.isReady(), null, { timeout: 300_000, polling: 100 });
   const readyMs = Date.now() - t0;
   const atReady = { ...bytes };
@@ -229,6 +230,24 @@ export async function stand(page, { x, z, deg, pitch = 0.08 }) {
   await page.evaluate(() => void window.__game.advance(4)); // traffic and people fill the place
   await page.waitForTimeout(1200); // their models arrive
 }
+
+/** Memory after the rubbish is out, megabytes. */
+export const held = (page) =>
+  page.evaluate(async () => {
+    globalThis.gc?.();
+    await new Promise((r) => setTimeout(r, 300));
+    const [bytes, names] = [window.__gpuBytes.textures, window.__gpuBytes.names];
+    const was = window.__textureNames ?? {};
+    const is = (window.__textureNames = {});
+    for (const [t, n] of names) {
+      const e = (is[n.replace(/[-_]?\d+_-?\d+/g, '#')] ??= { n: 0, MB: 0 });
+      e.n++;
+      e.MB += (bytes.get(t) ?? 0) / 1e6;
+    }
+    const grown = Object.entries(is).map(([k, e]) => [k, e.n - (was[k]?.n ?? 0), Math.round((e.MB - (was[k]?.MB ?? 0)) * 10) / 10]).filter(([, n, mb]) => n > 0 && (mb >= 1 || n > 4)).sort((a, b) => b[2] - a[2]).slice(0, 14);
+    const sum = (m) => Math.round([...m.values()].reduce((a, b) => a + b, 0) / 1e6);
+    return { heapMB: Math.round(performance.memory.usedJSHeapSize / 1e6), textureMB: sum(window.__gpuBytes.textures), textures: window.__gpuBytes.textures.size, geometryMB: sum(window.__gpuBytes.buffers), solids: window.__game.player.physics.world.colliders.len(), tiles: window.__game.world.stream.stats().loaded.length, grown };
+  });
 
 export const outFile = (name) => {
   const d = join(ROOT, 'test-results/perf');
