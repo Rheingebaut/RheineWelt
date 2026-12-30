@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import type { KerbLine } from '../core/types';
 import { geometryOf } from './meshes';
+import type { Steps } from './tiles/pace';
 
 type HeightAt = (x: number, z: number) => number | null;
 
@@ -114,15 +115,17 @@ class Mesh {
 const LEANS = 0.015;
 
 /** Stones and gutter of all kerbs of a tile. `behind`: how high the paving lies, so that every stone is seen in its full width. u = metres across, v = stones (kerb) or metres (gutter) along. */
-export function kerbstones(kerbs: readonly KerbLine[], heightAt: HeightAt, behind: (x: number, z: number) => number = () => -Infinity): { kind: string; geometry: THREE.BufferGeometry }[] {
+export function* kerbstones(kerbs: readonly KerbLine[], heightAt: HeightAt, behind: (x: number, z: number) => number = () => -Infinity): Steps<{ kind: string; geometry: THREE.BufferGeometry }[]> {
   const [stones, gutter] = [new Mesh(), new Mesh()];
   for (const k of kerbs) {
+    yield;
     const c = courseOf(k);
     if (!c) continue;
     const cuts = cutsOf(c);
     let count = Math.floor(seed(c.x[0]!, c.z[0]!) * 200);
     let before: number[] | null = null;
     for (let s = 0; s + 1 < cuts.length; s++, count++) {
+      if (s % 100 === 99) yield;
       const [a, b] = [cuts[s]!, cuts[s + 1]!];
       const long = Math.hypot(c.x[b]! - c.x[a]!, c.z[b]! - c.z[a]!) || 1;
       // laid by hand: a few millimetres in height and line from stone to stone

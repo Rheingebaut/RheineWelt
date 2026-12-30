@@ -23,6 +23,7 @@ import type { SignBook } from './sign-facts';
 import { STREET, Site, readDecks, type Area, type Deck, type KeepFree, type SiteTile } from './site';
 import type { SurfaceMap } from './surface-map';
 import { dressingParts, type DressingParts } from './switches';
+import { planTramWires, type TramWires } from '../tram-wires/plan';
 
 export interface DressingStats {
   kit: KitStats;
@@ -54,6 +55,8 @@ export interface DressingPlan {
   pits: PitPlan | null;
   /** Carports (../carports/); empty = switched off. */
   carports: Carport[];
+  /** Overhead line of the trams (../tram-wires/); null = switched off. Its masts are among the objects. */
+  tramWires: TramWires | null;
   /** Outlines of buildings that are drawn as bus shelters instead. */
   shelters: number[][];
   stats: DressingStats;
@@ -93,13 +96,16 @@ export function planDressing(input: PlanInput, on: DressingParts = dressingParts
   }
   const plan = placeKit(site, input.kit, shelters, { ...on, signs: input.signs ?? null });
   // on pavements by the one rule, on the carriageway and where cars stand by the other
+  const tramWires = on.tramWires ? planTramWires(site, input.tiles, plan.placed, input.own ?? null) : null;
+  // a mast that takes the place of a lamp carries its light
+  if (tramWires) plan.placed = [...plan.placed.filter((o) => !tramWires.lamps.includes(o.id)), ...tramWires.masts];
   if (on.wear && on.fineWeeds) plan.decals.push(...placeWear(site, on.reasons ? [] : input.edges.parking));
   if (on.wear && on.reasons) plan.decals.push(...causeMarks(site, input.edges.parking, input.signs?.facts.stops));
   const cars = on.parked ? placeCars(site, input.edges.parking, input.cars, on.reasons) : null;
   const bicycles = on.parked ? placeBicycles(site, plan, input.kit) : [];
   const objects = [...plan.placed, ...bicycles];
   const quarter = quarterOf(site, input.tiles);
-  const gardens = on.gardens && input.own ? designGardens({ site, tiles: input.tiles, own: input.own, doors: input.tiles.flatMap((t) => t.doors ?? []), classAt: classesOf(input.tiles, input.own), onePaving: on.onePaving, streetFronts: on.streetFronts, slabs: input.slabs, groups: on.groups }) : null;
+  const gardens = on.gardens && input.own ? designGardens({ site, tiles: input.tiles, own: input.own, doors: input.tiles.flatMap((t) => t.doors ?? []), classAt: classesOf(input.tiles, input.own), onePaving: on.onePaving, streetFronts: on.streetFronts, shopRows: on.shopRows, houseModels: on.houseModels, slabs: input.slabs, groups: on.groups }) : null;
   const carports = on.carports ? chooseCarports(input.tiles, new Set(shelters.values()), input.own ?? null) : [];
   const own = input.own ?? input.area ?? null;
   const pits = on.pits ? placePits(site, input.tiles, (input.own && classesOf(input.tiles, input.own)) ?? undefined, gardens?.paint ?? null) : null;
@@ -119,6 +125,7 @@ export function planDressing(input: PlanInput, on: DressingParts = dressingParts
     gardens,
     pits,
     carports,
+    tramWires,
     shelters: [...shelters.values()],
     stats: { kit: plan.stats, cars: cars?.stats ?? null, bicycles: bicycles.length, decals: plan.decals.length, placeMs: performance.now() - t0 },
   };

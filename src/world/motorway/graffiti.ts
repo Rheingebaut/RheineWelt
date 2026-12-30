@@ -135,15 +135,16 @@ export class Graffiti {
     return this.tiles.has(id);
   }
 
-  fetch(id: string): Promise<GraffitiTile> | null {
+  fetch(id: string, signal?: AbortSignal): Promise<GraffitiTile> | null {
     if (!this.has(id)) return null;
     let p = this.files.get(id);
     if (!p) {
-      p = fetch(`${this.base}/${id}.json`).then((r) => {
+      p = fetch(`${this.base}/${id}.json`, signal && { signal }).then((r) => {
         if (!r.ok) throw new Error(`graffiti ${id}: ${r.status}`);
         return r.json() as Promise<GraffitiTile>;
       });
-      p.catch(() => this.files.delete(id));
+      const mine = p;
+      p.catch(() => this.files.get(id) === mine && this.files.delete(id));
       this.files.set(id, p);
     }
     return p;
@@ -160,8 +161,8 @@ export class Graffiti {
     return this.look;
   }
 
-  async bring(id: string): Promise<void> {
-    const file = this.fetch(id);
+  async bring(id: string, signal?: AbortSignal): Promise<void> {
+    const file = this.fetch(id, signal);
     if (!file) return;
     const [t, look] = await Promise.all([file, this.looks()]);
     if (!this.files.has(id) || this.there.has(id)) return;

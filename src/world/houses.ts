@@ -5,7 +5,9 @@
 // Light and shadows come from look.ts by themselves; `userData.shadow` says who casts.
 import { isOn } from '../core/switches';
 import { covered, NONE } from './boulevard/covers';
-import { behindFront, covered as behindStreetFront } from './street-fronts/plan';
+import { behindArcade, hiddenByArcade } from './arcade-house/plan';
+import { behindFront, covered as behindFrontHere } from './street-fronts/plan';
+import { covered as behindShop } from './shop-rows/plan';
 import { LAMP_NOW, dark } from './night/dark';
 import { EVENING, FAR_GLOW, HOME_ROOM, WHERE, WHO, setEvening } from './night/evening';
 import * as THREE from 'three';
@@ -17,16 +19,18 @@ import { kitDepth, shadeBelow, wallDepth } from './house-depth/look';
 import { depthKit } from './house-depth/parts';
 import { dressFronts, onTheList, type FrontData } from './fronts';
 import { kitPictures, loadFronts, wallLayers } from './fronts/look';
-import { calmHouses, type Around } from './house-families';
+import { calmFar, calmHouses, type Around } from './house-families';
 import { LAYER_DETAIL } from './look';
 import { farCaster, meshesOf, wallMaterial, type WallLook } from './meshes';
 import type { Passages } from './passages';
+import { lightBook } from './streets';
 import { surfaceClock } from './surfaces';
-import { breathe } from './tiles/pace';
+import { LEFT_BEHIND, follow, readModel, resting } from './give-up';
+import { breathe as pause, type Rest } from './tiles/pace';
 
 type ChunkInfo = { box: [number[], number[]] | null; nearTris: number; instTris: number; farTris: number; parts: [string, number, number][] };
 type Index = { tile: string; recordBytes: number; chunks: Record<string, ChunkInfo> };
-type MatMeta = WallLook & { size: [number, number]; normalSize: [number, number] };
+export type MatMeta = WallLook & { size: [number, number]; normalSize: [number, number] };
 export type Chunk = { id: string; box: THREE.Box3; near: THREE.Group; far: THREE.Group; swapped?: boolean };
 
 const UV = 256; // texture coordinates are stored in 1/256 m
@@ -42,17 +46,22 @@ export async function loadHouseMaterials(base: string, maxAnisotropy: number): P
   if (isOn('houseFronts')) await loadFronts();
   const out: Record<string, THREE.Material> = {};
   await Promise.all(Object.entries(meta).map(async ([name, m]) => {
-    const mat = await wallMaterial(base, name, m, maxAnisotropy);
-    for (const [t, s] of [[mat.map!, m.size], [mat.normalMap!, m.normalSize]] as const) t.repeat.set(1 / (UV * s[0]), 1 / (UV * s[1]));
-    if (name === 'render') mat.normalScale.set(0.55, 0.55);
-    weather(mat, ['tiles', 'slate', 'gravel', 'bitumen'].includes(name), name);
-    out[name] = mat;
+    out[name] = await houseMaterial(base, name, m, maxAnisotropy, ['tiles', 'slate', 'gravel', 'bitumen'].includes(name));
   }));
   const trim = new THREE.MeshStandardMaterial({ roughness: 0.7, vertexColors: true });
   weather(trim, true);
   out.trim = trim;
   out.far = farMaterial();
   return out;
+}
+
+/** One of them; `roof`: weathers like a roof, without splash dirt and rain streaks. */
+export async function houseMaterial(base: string, name: string, m: MatMeta, maxAnisotropy: number, roof: boolean): Promise<THREE.Material> {
+  const mat = await wallMaterial(base, name, m, maxAnisotropy);
+  for (const [t, s] of [[mat.map!, m.size], [mat.normalMap!, m.normalSize]] as const) t.repeat.set(1 / (UV * s[0]), 1 / (UV * s[1]));
+  if (name === 'render') mat.normalScale.set(0.55, 0.55);
+  weather(mat, roof, name);
+  return mat;
 }
 
 /** Splash dirt at the foot of walls and slow stains, so large faces are not one flat colour. */
@@ -270,7 +279,11 @@ function kitDepthMaterial(): THREE.Material {
   return m;
 }
 
-/** Takes out the fittings behind a front of `streetFronts`. */
+/** Is a fitting of a house behind a front of ours (switches `streetFronts`, `arcadeHouse`, `shopRows`)? */
+const behindStreetFront = (x: number, z: number, y: number): boolean => (isOn('streetFronts') && behindFrontHere(x, z, y)) || (isOn('arcadeHouse') && hiddenByArcade(x, z, y)) || (isOn('shopRows') && behindShop(x, z, y));
+const newFronts = (): boolean => isOn('streetFronts') || isOn('arcadeHouse') || isOn('shopRows');
+
+/** Takes out the fittings behind such a front. */
 function hideBehindStreetFronts(chunks: readonly Chunk[]): void {
   const m = new THREE.Matrix4();
   const zero = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -291,6 +304,7 @@ const atRiver = new Set(Object.values(SECTIONS).flatMap((walls) => walls.map((w)
 function handMade({ id, ring }: { id: string; ring: number[] }): boolean {
   if (isOn('riverside') && atRiver.has(id)) return true;
   if (isOn('streetFronts') && behindFront(ring)) return true;
+  if (isOn('arcadeHouse') && behindArcade(ring)) return true;
   if (!isOn('boulevard')) return false;
   return ring.some((x, i) => i % 2 === 0 && covered((x + ring[(i + 2) % ring.length]!) / 2, -Infinity, (ring[i + 1]! + ring[(i + 3) % ring.length]!) / 2));
 }
@@ -315,7 +329,7 @@ export class Houses {
   private depthMat = kitDepthMaterial();
   private loader = new GLTFLoader();
 
-  constructor(private base: string, private mats: Record<string, THREE.Material>, private passages: Passages | null = null) {
+  constructor(private base: string, readonly mats: Record<string, THREE.Material>, private passages: Passages | null = null) {
     this.casters.name = 'house shadows';
     this.group.add(this.casters);
   }
@@ -334,23 +348,51 @@ export class Houses {
     this.boxShadows = finer.size > 0;
   }
 
-  /** `buildings`: the outlines of the tile's houses; without them the fronts stay as they were baked. `roads`: for the fronts that go by the street.
+  /** `light`: the simple houses only (src/world/tiles/level.ts); their chunks go by `lightBook`.
+   *  `buildings`: the outlines of the tile's houses; without them the fronts stay as they were baked. `roads`: for the fronts that go by the street.
    *  `round`: buildings of the tiles beside and the streets here and there, for the colours of the rows; without it the houses keep the baked ones. */
-  async loadTile(id: string, buildings?: readonly { id: string; fn: string; h: number; ring: number[] }[], roads: FrontData['roads'] = [], round?: Omit<Around, 'own'>): Promise<void> {
+  private files = new Map<string, { files: ReturnType<Houses['read']>; stop: AbortController }>();
+
+  /** Asks for the files of a tile ahead of `loadTile`, which then finds them on their way. */
+  ahead(id: string, light = false): void {
+    const book = light ? lightBook(id) : id;
+    if (this.files.has(book)) return;
+    const stop = new AbortController();
+    const files = this.read(id, light, stop.signal);
+    files.catch(() => this.files.get(book)?.stop === stop && this.files.delete(book)); // told to `loadTile`, which asks again
+    this.files.set(book, { files, stop });
+  }
+
+  /** Lets go of what was asked for ahead and is not wanted any more; what is still being read is not unpacked. */
+  keepAhead(wanted: ReadonlySet<string>): void {
+    for (const [book, { stop }] of this.files) if (!wanted.has(book.split(' ')[0]!) && this.files.delete(book)) stop.abort(LEFT_BEHIND);
+  }
+
+  private read(id: string, light: boolean, signal: AbortSignal) {
     const dir = `${this.base}/${id}`;
-    const [index, near, far, bin] = await Promise.all([
-      fetch(`${dir}/index.json`).then((r) => r.json() as Promise<Index>),
-      this.loader.loadAsync(`${dir}/near.glb`), this.loader.loadAsync(`${dir}/far.glb`),
-      fetch(`${dir}/instances.bin`).then((r) => r.arrayBuffer()),
+    return Promise.all([
+      fetch(`${dir}/index.json`, { signal }).then((r) => r.json() as Promise<Index>),
+      light ? null : readModel(this.loader, `${dir}/near.glb`, signal), readModel(this.loader, `${dir}/far.glb`, signal),
+      light ? null : fetch(`${dir}/instances.bin`, { signal }).then((r) => r.arrayBuffer()),
     ]);
+  }
+
+  async loadTile(id: string, buildings?: readonly { id: string; fn: string; h: number; ring: number[] }[], roads: FrontData['roads'] = [], round?: Omit<Around, 'own'>, light = false, signal?: AbortSignal): Promise<void> {
+    const breathe = resting(pause, signal);
+    this.ahead(id, light);
+    const book = light ? lightBook(id) : id;
+    const { files, stop } = this.files.get(book)!;
+    follow(signal, stop);
+    this.files.delete(book); // the geometry goes into the scene: it is read once
+    const [index, near, far, bin] = await files;
     const map = new Map<string, Chunk>();
     for (const [c, info] of Object.entries(index.chunks)) {
       if (!info.box) continue;
       const [lo, hi] = info.box.map((v) => new THREE.Vector3(v[0], v[1], v[2]));
       const box = new THREE.Box3(lo, hi);
-      this.triangles += info.nearTris + info.instTris;
-      const ch: Chunk = { id: `${id}/${c}`, box, near: new THREE.Group(), far: new THREE.Group() };
-      for (const [part, start, count] of info.parts) {
+      if (bin) this.triangles += info.nearTris + info.instTris;
+      const ch: Chunk = { id: `${book}/${c}`, box, near: new THREE.Group(), far: new THREE.Group() };
+      if (bin) for (const [part, start, count] of info.parts) {
         await breathe();
         ch.near.add(this.instances(part, new DataView(bin), start, count, index.recordBytes, box));
       }
@@ -359,7 +401,7 @@ export class Houses {
       (this.into ?? this.group).add(ch.near, ch.far);
     }
     for (const [gltf, level] of [[near, 'near'], [far, 'far']] as const) {
-      for (const o of [...gltf.scene.children] as THREE.Mesh[]) {
+      for (const o of [...(gltf?.scene.children ?? [])] as THREE.Mesh[]) {
         const [c, mat] = o.name.split('_') as [string, string];
         const material = this.mats[mat];
         const chunk = map.get(c);
@@ -383,14 +425,19 @@ export class Houses {
         }
       }
     }
+    if (light) {
+      if (isOn('houseFamilies')) await calmFar([...map.values()].flatMap((c) => c.far.children as THREE.Mesh[]), breathe);
+      return;
+    }
     // first: what follows reads the colours of the walls
-    if (buildings && round && isOn('houseFamilies')) await calmHouses([...map.values()], { own: buildings, ...round });
+    if (buildings && round && isOn('houseFamilies')) await calmHouses([...map.values()], { own: buildings, ...round }, breathe);
     const data = buildings && { buildings, roads };
     const layered = data && isOn('houseFronts') ? onTheList(data) : null;
-    if (buildings && isOn('deepFronts')) await deepenFronts([...map.values()], buildings, { parts: this.kit, material: this.kitMat, dirt: this.dirtMat, depth: this.depthMat }, (b) => handMade(b) || !!layered?.has(b.id), isOn('houseFamilies'));
-    if (data && layered?.size) await dressFronts(data, [...map.values()], this.kitMat);
+    if (buildings && isOn('deepFronts')) await deepenFronts([...map.values()], buildings, { parts: this.kit, material: this.kitMat, dirt: this.dirtMat, depth: this.depthMat }, (b) => handMade(b) || !!layered?.has(b.id), isOn('houseFamilies'), breathe);
+    if (data && layered?.size) await dressFronts(data, [...map.values()], this.kitMat, breathe);
+    signal?.throwIfAborted();
     // the passes above add windows, balconies and ledges of their own, also to walls that are not drawn
-    if (isOn('streetFronts')) hideBehindStreetFronts([...map.values()]);
+    if (newFronts()) hideBehindStreetFronts([...map.values()]);
   }
 
   /** Lets go of a tile's books; whoever set `into` frees its meshes. */
@@ -407,7 +454,7 @@ export class Houses {
     const size = new Float32Array(count * 4), t1 = new Float32Array(count * 4), t2 = new Float32Array(count * 4);
     const mesh = new THREE.InstancedMesh(g, part === 'stain' ? this.dirtMat : this.kitMat, count);
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), c = new THREE.Color();
-    const [skinned, streetSkinned] = [isOn('boulevard'), isOn('streetFronts')];
+    const [skinned, streetSkinned] = [isOn('boulevard'), newFronts()];
     const tilted = part === 'roofwin' || part === 'solar';
     for (let i = 0; i < count; i++) {
       const o = (start + i) * bytes;
@@ -436,7 +483,7 @@ export class Houses {
   }
 
   /** Takes the buildings on these outlines out (bus shelters that have a model of their own); `tile`: only in this one. */
-  async cut(rings: readonly number[][], keep: (vertices: Float32Array, indices: ArrayLike<number>) => Uint32Array, inside: (x: number, z: number) => boolean, tile?: string): Promise<void> {
+  async cut(rings: readonly number[][], keep: (vertices: Float32Array, indices: ArrayLike<number>) => Uint32Array, inside: (x: number, z: number) => boolean, tile?: string, breathe: Rest = pause): Promise<void> {
     const near = this.chunks.filter((c) => (tile === undefined || c.id.startsWith(`${tile}/`)) && rings.some((r) => r.some((x, i) => i % 2 === 0 && x > c.box.min.x - 2 && x < c.box.max.x + 2 && r[i + 1]! > c.box.min.z - 2 && r[i + 1]! < c.box.max.z + 2)));
     const v = new THREE.Vector3();
     const zero = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -475,7 +522,7 @@ export class Houses {
   /** The far level everywhere for a moment (the picture in a mirror), and back. */
   simple(on: boolean): void {
     for (const c of this.chunks) {
-      if (on === c.near.visible) c.swapped = on;
+      if (c.near.children.length && on === c.near.visible) c.swapped = on;
       if (!c.swapped) continue;
       c.near.visible = !on;
       c.far.visible = on;
@@ -488,7 +535,7 @@ export class Houses {
    * (tools/bake/facade_gen.py, build_canopy) makes such a roof from its top, the same points 20 cm lower, and posts.
    * `others` = outlines of the roofs that stay; their posts stay too.
    */
-  async cutCanopies(rings: readonly number[][], others: readonly number[][], inside: (x: number, z: number, ring: readonly number[]) => boolean, tile?: string): Promise<void> {
+  async cutCanopies(rings: readonly number[][], others: readonly number[][], inside: (x: number, z: number, ring: readonly number[]) => boolean, tile?: string, breathe: Rest = pause): Promise<void> {
     /** Metres from an outline, 0 inside. */
     const away = (x: number, z: number, ring: readonly number[]): number => {
       if (inside(x, z, ring)) return 0;
@@ -567,7 +614,7 @@ export class Houses {
   update(eye: THREE.Vector3, near = 220): void {
     setEvening(this.night.value);
     for (const c of this.chunks) {
-      c.near.visible = c.box.distanceToPoint(eye) < near;
+      c.near.visible = c.near.children.length > 0 && c.box.distanceToPoint(eye) < near; // a light tile has the simple ones only
       c.far.visible = !c.near.visible;
     }
   }

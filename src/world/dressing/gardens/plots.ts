@@ -7,7 +7,9 @@ import { townOf } from '../../town';
 import { STREET, type Area, type Site, type SiteTile } from '../site';
 import { Surface } from '../surface-map';
 import { insideRing } from '../../lines';
+import { HOUSES } from '../../house-models/plan';
 import { behindFront as behindStreetFront } from '../../street-fronts/plan';
+import { isShopHouse } from '../../shop-rows/plan';
 
 /** Metres of ground looked at round a square, and round it the homes that have a say. */
 const MARGIN = 100;
@@ -131,6 +133,10 @@ export interface PlotsInput {
   onePaving?: boolean;
   /** Houses behind a front of `streetFronts` stand on the pavement: no garden. */
   streetFronts?: boolean;
+  /** The same for houses with a row of `shopRows`. */
+  shopRows?: boolean;
+  /** Houses with a model of their own lay out their front garden themselves. */
+  houseModels?: boolean;
 }
 
 /** Fills an outline: every cell whose middle lies inside. */
@@ -186,7 +192,7 @@ export const pick = (seed: number, k: number): number => {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 };
 
-export function findPlots({ site, tiles, own, doors = [], classAt, onePaving, streetFronts }: PlotsInput): Plots {
+export function findPlots({ site, tiles, own, doors = [], classAt, onePaving, streetFronts, shopRows, houseModels }: PlotsInput): Plots {
   const n = own.x1 - own.x0 + 2 * MARGIN;
   const p: Plots = { x0: own.x0 - MARGIN, z0: own.z0 - MARGIN, n, owner: new Uint16Array(n * n), cell: new Uint8Array(n * n), homes: [] };
   const { cell, owner } = p;
@@ -224,6 +230,7 @@ export function findPlots({ site, tiles, own, doors = [], classAt, onePaving, st
     }
     for (const r of t.rails ?? []) if (!r.tunnel) for (const o of [-2, 0, 2]) trace(p, beside(r.line, o), shut);
   }
+  if (houseModels) for (const h of HOUSES) fill(p, [h.front], shut);
   // an allotment lies inside a larger park now and then: its own ground stays open
   const garden = new Uint8Array(allotments.length ? n * n : 0);
   for (const rings of allotments) fill(p, rings, (k) => void (garden[k] = 1));
@@ -251,6 +258,7 @@ export function findPlots({ site, tiles, own, doors = [], classAt, onePaving, st
       const hut = HUT.test(b.fn ?? '');
       if (!hut && !HOME.test(b.fn ?? '')) continue;
       if (streetFronts && behindStreetFront(b.ring)) continue;
+      if (shopRows && isShopHouse(b.id)) continue;
       const m = measure(b.ring);
       if (!near(m.x, m.z) || (!hut && m.area < LEAST)) continue;
       if (hut && !(garden.length && garden[at(p, m.x, m.z)])) continue;
