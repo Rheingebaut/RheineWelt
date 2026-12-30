@@ -5,10 +5,11 @@
 `pnpm smooth` answers one question: does this version run as smoothly as the last accepted one, and if not, where? Run it before every version, and before and after merging a batch of contributions.
 
 ```sh
-pnpm smooth                                 # plays the scenes, compares with the stored reference
+pnpm smooth                                 # plays the scenes on the test rig, compares with the stored reference
 pnpm smooth -- --against=playable-192       # builds and plays that git state first, then this one, and compares the two
 pnpm smooth -- --rides=2 --accept           # stores the result as the new reference (commit the file)
-pnpm smooth -- --rig --world=<name>         # the same on a second machine, see below
+pnpm smooth -- --against=<ref> --against-world=<its world> --world=<world>   # each side with its own world
+pnpm smooth -- --judge                      # plays nothing, judges the last result again
 ```
 
 It ends with 0 (as smooth), 1 (worse) or 2 (no clear answer: the run failed or a scene did not play as planned). The last lines say it in words; `test-results/perf/smooth.html` has the same table in colour and two pictures of each scene, at its start and at its end.
@@ -26,7 +27,9 @@ It ends with 0 (as smooth), 1 (worse) or 2 (no clear answer: the run failed or a
 
 **The reference** is one small file per kind of machine in `tools/perf/smooth-reference/`, checked in. Without one for this machine the counters are compared with another machine's. After a change of the scenes, or of the world, accept a new one.
 
-**On a second machine.** `--rig` sends the tree to a rig and plays there; the judging happens here. `RIG_RUN` names the script that does the sending (called with `--tree --world --no-server --limit --out -- <command>`), `--world` or `RIG_WORLD` the world as it is called there.
+**Where it plays.** On the test rig, a second machine: the tree is sent there, played, and the judging happens here. `RIG_RUN` names the script that does the sending (called with `--tree --world --no-server --limit --out -- <command>`; default `tools/mini-run.sh` in the data folder). `--world` or `RIG_WORLD` is the world's name on the rig; without either it is the world of the stored reference. `--here` plays on this machine instead, for contributors without a rig; `--world` is then a folder, by default `public/world-full`. On the maintainer's laptop nothing is played unless the owner asks for it.
+
+**What the times mean.** They compare version with version on the same quiet machine. They are no promise of how smooth the game is on the owner's laptop or anybody else's.
 
 **What it cannot see.** It is one drive on one kind of machine: a stutter in another place, with another vehicle, at night, in rain or after an hour of play stays unseen. Shaders are translated once per machine and then kept, so the wait a new player has at a shader's first use does not show; that a program was built does. Sound, the feel of the steering and the evenness of pictures below 33 ms are not judged.
 

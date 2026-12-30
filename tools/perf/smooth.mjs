@@ -2,9 +2,9 @@
 //   pnpm smooth                      plays the scenes, compares with the stored reference; ends with 1 if something is worse
 //   pnpm smooth -- --accept          stores the result as the new reference
 //   pnpm smooth -- --against=<ref>   builds and plays that git state first and compares with it instead
-//   … --world=<world> --against-world=<world>   a world for each side: a folder, or with --rig a name on the rig
-// Options: --scenes=walk,race  --rides=2 (the better of two)  --rig (on the test rig: RIG_RUN, RIG_WORLD)
-//          --label=<name of the version>  --no-build  --judge (nothing is played, the last result is judged again)
+//   … --world=<world> --against-world=<world>   a world for each side: its name on the rig, or with --here a folder
+// It plays on the test rig (RIG_RUN names the script that sends a tree there); --here plays on this machine instead.
+// Options: --scenes=walk,race  --rides=2 (the better of two)  --label=<name of the version>  --no-build  --judge (nothing is played, the last result is judged again)
 // Ends with 0 = as smooth, 1 = worse, 2 = no result.
 import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -26,6 +26,12 @@ const nothing = (why) => {
   process.exit(2);
 };
 
+/** The rig's world on which the stored reference was played. */
+function lastWorld() {
+  const all = readdirSync(REFERENCES).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(readFileSync(join(REFERENCES, f), 'utf8')));
+  return all.sort((a, b) => b.at.localeCompare(a.at))[0]?.worldName;
+}
+
 /** Plays the scenes with the code of a tree, here or on the rig; result and pictures end up in `into`. */
 function measure(tree, into, world = o.world) {
   const options = ['scenes', 'rides', 'no-build'].filter((k) => o[k] !== undefined).map((k) => (o[k] === true ? `--${k}` : `--${k}=${o[k]}`));
@@ -33,10 +39,10 @@ function measure(tree, into, world = o.world) {
   for (const old of [join(from, RESULT), join(from, 'smooth')]) rmSync(old, { recursive: true, force: true });
   rmSync(into, { recursive: true, force: true });
   mkdirSync(into, { recursive: true });
-  if (o.rig) {
+  if (!o.here) {
     const run = process.env.RIG_RUN || join(GAME_DATA, 'tools/mini-run.sh');
-    world ||= process.env.RIG_WORLD;
-    if (!existsSync(run)) nothing(`no rig: ${run} is missing (RIG_RUN=<script>)`);
+    world ||= process.env.RIG_WORLD || lastWorld();
+    if (!existsSync(run)) nothing(`no rig: ${run} is missing (RIG_RUN=<script>). --here plays on this machine: it needs a quiet one`);
     if (!world) nothing('say which world of the rig to use: --world=<name> or RIG_WORLD=<name>');
     const fetched = join(into, 'rig');
     const r = spawnSync(run, ['--tree', tree, '--world', world, '--no-server', '--limit', '2700', '--out', fetched, '--', 'node', 'tools/perf/smooth-measure.mjs', ...options], { stdio: 'inherit' });
@@ -51,7 +57,7 @@ function measure(tree, into, world = o.world) {
     renameSync(join(from, RESULT), join(into, RESULT));
     renameSync(join(from, 'smooth'), join(into, 'smooth'));
   }
-  return JSON.parse(readFileSync(join(into, RESULT), 'utf8'));
+  return { ...JSON.parse(readFileSync(join(into, RESULT), 'utf8')), worldName: o.here ? null : world };
 }
 
 /** A tree of another git state with this state's measuring tools and the same world. */
@@ -112,12 +118,14 @@ const lines = [
 ];
 const about = `This: ${now.label}. Compared with: ${reference?.label ?? 'nothing'}. ${now.machine.name}, ${now.rides === 1 ? 'one ride' : `the better of ${now.rides} rides`}, ${now.at.slice(0, 16).replace('T', ' ')} UTC. Other programs kept ${now.busyBefore} of ${now.machine.processors} processors busy before it.`;
 
+const meaning = `Times compare version with version on the same quiet machine (${now.machine.name}). They are no promise of how smooth it is on another one, the owner's laptop for example.`;
+
 let text = '';
 for (const [id, s] of Object.entries(now.scenes)) {
   text += `\n${s.title} (${s.seconds} s, ${s.metres} m, ${s.ends.join(', ')})\n`;
   for (const r of rows.filter((r) => r.scene === id)) text += `  ${r.name.padEnd(48)}${show(r.was).padStart(9)}${show(r.now).padStart(9)}${((r.difference > 0 ? '+' : '') + show(r.difference)).padStart(9)}  ${r.verdict}\n`;
 }
-console.log(`${text}\n${lines.join('\n')}\n${about}`);
+console.log(`${text}\n${lines.join('\n')}\n${about}\n${meaning}`);
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const pictures = (id) => [1, 2].flatMap((n) => [[here, 'this version'], ...(beside ? [[beside, 'before']] : [])].filter(([d]) => existsSync(join(d, 'smooth', `${id}-${n}.jpg`))).map(([d, who]) => `<figure><a href="${basename(d)}/smooth/${id}-${n}.jpg"><img loading="lazy" src="${basename(d)}/smooth/${id}-${n}.jpg" alt=""></a><figcaption>${n === 1 ? 'at the start' : 'at the end'}, ${who}</figcaption></figure>`));
@@ -128,7 +136,7 @@ h1{font-size:24px}h2{font-size:18px;margin:36px 0 8px}p{max-width:75ch}ul{paddin
 table{border-collapse:collapse;width:100%}td,th{padding:3px 10px;border-bottom:1px solid #e3e5e8;text-align:right}td:first-child,th:first-child{text-align:left}
 .good td:last-child{color:#1a6e34}.bad{background:#fde7e4}.bad td:last-child{color:#a3150a;font-weight:600}.open td:last-child{color:#6b7178}
 .pictures{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}figure{margin:0}img{width:100%;display:block}figcaption{font-size:13px;color:#6b7178}
-</style><h1>${esc(lines[0])}</h1><ul>${lines.slice(1).map((l) => `<li>${esc(l)}</li>`).join('')}</ul><p>${esc(about)}</p>
+</style><h1>${esc(lines[0])}</h1><ul>${lines.slice(1).map((l) => `<li>${esc(l)}</li>`).join('')}</ul><p>${esc(about)}</p><p><strong>${esc(meaning)}</strong></p>
 ${Object.entries(now.scenes).map(([id, s]) => `<h2>${esc(s.title)}</h2><div class="pictures">${pictures(id).join('')}</div><table><tr><th>${s.seconds} s, ${s.metres} m</th><th>before</th><th>now</th><th>difference</th><th>verdict</th></tr>${rows.filter((r) => r.scene === id).map((r) => `<tr class="${colour(r)}"><td>${esc(r.name)}</td><td>${show(r.was)}</td><td>${show(r.now)}</td><td>${r.difference > 0 ? '+' : ''}${show(r.difference)}</td><td>${esc(r.verdict)}</td></tr>`).join('')}</table>`).join('\n')}</html>`);
 console.log(`Page: ${outFile('smooth.html')}`);
 
