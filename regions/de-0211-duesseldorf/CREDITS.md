@@ -13,6 +13,7 @@ These rows of it are about files of this folder:
 | `content/races/` | OpenStreetMap; heights Geobasis NRW; `hand.json` set by hand | "Race courses" (World data) |
 | `content/market/places.json` | set by hand, kept clear of mapped things | "Places of the Christmas markets" (World data) |
 | `content/street-fronts/` | OpenStreetMap; walls Geobasis NRW; facades after free photographs, not contained | "The house fronts of the Kasernenstraße" (World data) |
+| `content/shop-rows/` | OpenStreetMap; walls Geobasis NRW; looks after free photographs, not contained | "The shops of the Immermannstraße" (World data) |
 | `content/traffic/city-lines.json` | OpenStreetMap | "Bus lines for the traffic of the whole city" (World data) |
 | `content/traffic/tram-lines.json` | OpenStreetMap; heights Geobasis NRW | "Tram lines of the north" (World data) |
 | `content/traffic/lines.json` | OpenStreetMap | "Bus and tram lines with stops" (Models, sounds, fonts) |

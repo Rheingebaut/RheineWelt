@@ -1,4 +1,4 @@
-// Two bridges over the moat, after photographs: the footbridge of steel arches between stone piers, and the road bridge with
+// Two bridges over the canal: the footbridge of steel arches between stone piers, and the road bridge with
 // its low stone arch, balustrade and lamp columns. Built in a frame of their own: x along the bridge to the east, z to the
 // south, y above the sea.
 import * as THREE from 'three';
@@ -70,10 +70,10 @@ const rolled = (x: number, y: number, z: number): THREE.Matrix4 => new THREE.Mat
 const inFrame = (f: Form, line: Line, what: () => void): void => f.at(line.middle[0], 0, line.middle[1], line.turn, what);
 
 export function buildFootbridge(f: Form): BoxCollision[] {
-  const { half, deck, water, over } = STREET.foot;
+  const { half, deck, water, over, pier, abutment: abut } = STREET.foot;
   const L = FOOT.long / 2;
   const solids: BoxCollision[] = [];
-  const [pier, abut, end] = [6.35, 9.7, L + over];
+  const end = L + over;
   inFrame(f, FOOT, () => {
     // deck: paving, stone cornice, underside
     f.quad([-end, deck, half], [end, deck, half], [end, deck, -half], [-end, deck, -half], PAVING);
@@ -185,11 +185,11 @@ function balustrade(f: Form, x0: number, x1: number, z: number, y: (x: number) =
 }
 
 export function buildRoadBridge(f: Form): BoxCollision[] {
-  const { north, south, seam, deck, water, arch: half, columns } = STREET.road;
+  const { north, south, seam, deck, water, arch: half, columns, northEdge: [edge, rise] } = STREET.road;
   const L = ROAD.long / 2;
   const solids: BoxCollision[] = [];
   // the world's deck rises in the middle of its northern edge
-  const up = (x: number): number => 36.95 + 0.78 * Math.max(0, 1 - (x / (L + 2)) ** 2);
+  const up = (x: number): number => edge + rise * Math.max(0, 1 - (x / (L + 2)) ** 2);
   const flat = (): number => deck + 0.06;
   inFrame(f, ROAD, () => {
     f.quad([-L, deck, south], [L, deck, south], [L, deck, seam], [-L, deck, seam], PAVING);

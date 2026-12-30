@@ -56,6 +56,7 @@ the picture a player gets, and writes the measurements to `report.json`.
 
 1. The game stands still. The view is laid out with more detail (`PHOTO_DETAIL`: full models and plants further out) until
    nothing new comes in. The far view takes what has come at once instead of a few tiles per second (`Overview.hurry`).
+   Landmarks that a photo shows in detail and the game does not are fetched now (`markMissing` in `stream.ts`).
 2. Everything that follows the camera is stopped (`world.hold`), so that all pieces show the same.
 3. A few pictures of the whole view give the glow and the mirror image for wet ground. The glow is as wide as on a screen
    1920 pixels across.

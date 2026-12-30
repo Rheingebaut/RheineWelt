@@ -72,6 +72,7 @@ export interface GardenInput {
   /** A home with a garage has the paving of its drive everywhere. */
   onePaving?: boolean;
   streetFronts?: boolean;
+  shopRows?: boolean;
   /** Houses with a model of their own bring the bushes of their front garden (src/world/house-models/). */
   houseModels?: boolean;
   /** Drives: part of the ground already, nothing is painted over them. */
