@@ -42,6 +42,8 @@ export interface Stock {
   readonly braking: boolean;
   /** Which one of its kind it is: chooses the numbers it carries. Buses have none. */
   readonly fleet?: number;
+  /** Indicators lit just now: −1 left, 1 right as it travels. */
+  readonly blinks?: -1 | 0 | 1;
   /** What its display says. */
   readonly display: string;
 }

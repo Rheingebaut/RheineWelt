@@ -1,6 +1,7 @@
 // The player in the cab of a tram or of the S-Bahn. It stays the one of the timetable: it keeps to its track by
 // itself and the next one keeps its distance; only the lever is his (Vehicle.hand in sim.ts). For the
 // player it is something else than his legs that moves him (Player.mover).
+import { boards } from '../stock/tram-doors';
 import type { Vec3 } from '../../core/types';
 import type { LineTurn, LineVehicle } from '../../game/street/jobs/line';
 import { boxDistance } from '../sim';
@@ -120,7 +121,7 @@ export class Cab implements LineVehicle {
   wait(dt: number, x: number, z: number, y?: number): void {
     for (const t of this.world.trains()) {
       if (t.v > 1) this.waited.delete(t);
-      if (t.line.kind !== 'tram' || t.staying <= 0 || t.staying > LAST || elsewhere(t, y) || t.away(x, z) > NEAR) continue;
+      if (t.line.kind !== 'tram' || t.staying <= 0 || t.staying > LAST || !boards(t) || elsewhere(t, y) || t.away(x, z) > NEAR) continue;
       const waited = this.waited.get(t) ?? 0;
       if (waited >= (boxDistance(t.boxes()[0]!, x, z) > NEAR ? PASSES : WAITS)) continue;
       this.waited.set(t, waited + dt);

@@ -9,7 +9,7 @@ import { prompt } from '../../../core/actions';
 import type { MenuItem, MenuSpec } from '../../../game/menu';
 import type { Mover, Player } from '../../../player/player';
 import type { Coach } from './coach';
-import { doorAt } from '../../stock/tram-doors';
+import { boards, doorAt, SHUTS } from '../../stock/tram-doors';
 import { duck, share } from '../low';
 import { Train } from '../train';
 import { Seat, type Carrier, type Halt, type SeatWorld } from './seat';
@@ -30,8 +30,8 @@ const ALONG = 0.25;
 const DOWN_THERE = 0.45;
 const NEXT_STOP = `position:absolute;left:50%;top:18px;transform:translateX(-50%);padding:9px 24px;${LABEL}${PILL_PLATE}font-size:21px;white-space:nowrap;pointer-events:none`;
 
-/** Seconds before it leaves its stop at which it waits for him to choose. */
-const CHOOSES = 3;
+/** Seconds before it leaves its stop at which it waits for him to choose: its doors are still open then. */
+const CHOOSES = SHUTS + 1;
 
 type Action = { hint: string; run: () => void };
 type Host = Pick<Player, 'mover' | 'mode' | 'cam' | 'walker' | 'carried'>;
@@ -113,7 +113,7 @@ export class Rider implements Mover, Aboard {
     const { walker, mover, mode } = this.player;
     if (!walker || mover || mode !== 'foot') return null;
     const found = this.seat.offer(walker.curr);
-    if (!found) return null;
+    if (!found) return this.seat.offer(walker.curr, true) && { hint: 'Türen geschlossen', run: () => {} };
     // a car with buttons at its doors: one is pressed first
     const at = found.train instanceof Train ? doorAt(found.train, walker.curr) : null;
     if (at && at.door.open < 0.6) {
@@ -185,7 +185,7 @@ export class Rider implements Mover, Aboard {
 
   /** It still stands there with open doors. */
   private still(v: Carrier): boolean {
-    return this.world.vehicles().includes(v) && v.staying > 0 && !v.hand;
+    return this.world.vehicles().includes(v) && boards(v) && !v.hand;
   }
 
   private late(): void {

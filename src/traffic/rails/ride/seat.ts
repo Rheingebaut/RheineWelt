@@ -4,6 +4,7 @@ import type { Vec3 } from '../../../core/types';
 import type { Bus } from '../../bus';
 import { boxDistance, type Box } from '../../sim';
 import { Train } from '../train';
+import { boards } from '../../stock/tram-doors';
 import { samePlatform } from '../../../world/stations/plan';
 
 /** Metres from the side of any coach at which one can get in, and metres the rail may be above or below him: most platforms are not raised, some track lies on a bank. Less than from a street under the bridge. */
@@ -66,14 +67,14 @@ export class Seat {
 
   constructor(private world: SeatWorld) {}
 
-  /** What stands at a stop beside him, and the body nearest to him. */
-  offer(at: Vec3): { train: Carrier; body: number } | null {
+  /** What stands at a stop beside him, and the body nearest to him; `shut` = one that has just shut its doors. */
+  offer(at: Vec3, shut = false): { train: Carrier; body: number } | null {
     if (this.train) return null;
     let best: { train: Carrier; body: number } | null = null;
     let least = ACROSS;
     for (const train of this.world.vehicles()) {
       const rail = train.kind.rail;
-      if (train.hand || train.loose || train.v > STILL || train.staying <= 0 || this.haltOf(train)?.last) continue;
+      if (train.hand || train.loose || train.v > STILL || train.staying <= 0 || boards(train) === shut || this.haltOf(train)?.last) continue;
       train.boxes().forEach((b, body) => {
         const d = boxDistance(b, at.x, at.z);
         if (d >= least || !b.solid || Math.abs((b.y ?? at.y) - at.y) > LEVEL || (rail ? d >= REACH && !this.across(at, b) : d >= AT_BUS)) return;
@@ -110,7 +111,8 @@ export class Seat {
   }
 
   mayLeave(): boolean {
-    return !!this.halt()?.here;
+    const h = this.halt();
+    return !!h?.here && (h.last || boards(this.train!));
   }
 
   /** At the last stop everybody gets out, before the train goes on to turn; also when it is gone from the street. */

@@ -84,6 +84,11 @@ export const foldShape = (id: PartId, level: TramLevel): TramShape | undefined =
 /** The arms of the collector, where they are a piece of their own. */
 export const armsShape = (id: PartId, level: TramLevel): TramShape | undefined => (id === 'u_front' ? shapes.get(`u_arms ${level}`) : undefined);
 
+/** What lights up over the amber lamp on the side of a U car; its lens itself is a part of the body. */
+export const blinkShape = (): THREE.BufferGeometry | undefined => shapes.get('u_blink near')?.lamp;
+/** Where it sits: so far out, so high and so far along the body as it is drawn, on its right and on its left (lightrail.py). */
+export const BLINK = { 1: { x: 1.302, y: 2.07, z: -5.47 }, [-1]: { x: -1.325, y: 2.07, z: -4.69 } } as const;
+
 /** Leaves of the doors, and the ring round a button, where they are pieces of their own: only near by. */
 export const doorShape = (piece: 'wing_a' | 'wing_b' | 'ring'): TramShape | undefined => shapes.get(`u_${piece} near`);
 

@@ -14,7 +14,8 @@ export const LEAF = { out: 1.262, from: 0.655, wide: (80 * Math.PI) / 180 };
 /** Seconds a leaf needs, seconds a door stays open, and seconds before the train leaves at which all shut. */
 const MOVES = 1.1;
 const STAYS = 9;
-const SHUTS = 1.8;
+export const SHUTS = 3.5;
+const STILL = 0.3;
 /** Metres from which one reaches a button, and up or down from the floor he stands on to the rail. */
 const REACH = 1.5;
 const LEVEL = 2;
@@ -55,9 +56,14 @@ export function doorsOf(p: Part): readonly (Readonly<Door> & { light: Light })[]
   return s.doors.map((d) => ({ ...d, light: d.left > 0 ? 'open' : s.free[d.side] ? 'free' : 'locked' }));
 }
 
+/** Can one still get in and out? The one answer for the buttons and their rings, the prompt of whoever wants to ride (rails/ride/),
+ * the driver who waits for somebody (rails/cab.ts) and the indicators, which say that it is over (rails/turns.ts).
+ * Trains without such doors take people until they leave. */
+export const boards = (t: Standing): boolean => t.v <= STILL && t.staying > (t.parts[0] && hasDoors(t.parts[0]) ? SHUTS : 0);
+
 /** Moves the doors of a train on. `side` = where the platform is as the train travels; undefined = both sides are free. */
 export function stepDoors(t: Standing, dt: number, side?: 'left' | 'right'): void {
-  const free = t.v < 0.3 && t.staying > SHUTS;
+  const free = boards(t);
   for (const p of t.parts) {
     if (!hasDoors(p)) continue;
     const s = stateOf(p);

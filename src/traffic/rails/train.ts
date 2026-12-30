@@ -46,6 +46,8 @@ export class Train extends Vehicle implements Stock {
   /** Goes on with the tram of the other direction when it turns round. */
   fleet = this.id;
   readonly display: string;
+  /** Its indicators, lit just now: −1 left, 1 right as it travels (turns.ts). */
+  blinks: -1 | 0 | 1 = 0;
 
   constructor(
     readonly line: RailLine,

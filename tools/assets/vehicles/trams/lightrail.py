@@ -146,6 +146,21 @@ def wing(k):
     return g
 
 
+#: The indicators, z on the right side and on the left; the real car has none on its face.
+BLINKS = {1: -5.47, -1: -4.69}
+
+
+def lens(g, surface, colour, more, x=0., z=0., s=1, y=None):
+    """The amber glass of an indicator: a flat dome one sees from before and behind as well. `more` = so much larger, for the light over it."""
+    y = (2.07 if x else 0.) if y is None else y
+    rows = [(.0, .036, .092), (.024, .036, .092), (.038, .022, .076)]
+    ring = [[np.array((x + s * (o + more), y + b * (h + more), z + a * (w + more))) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))] for o, w, h in rows]
+    mid = np.array((x - s * .1, y, z))
+    for p, q in zip(ring, ring[1:]):
+        for i in range(4): g.quad(p[i], p[(i + 1) % 4], q[(i + 1) % 4], q[i], colour, surface, mid)
+    g.quad(*ring[-1], colour, surface, mid)
+
+
 def ring():
     """What lights up round a button on the right side, outside and inside."""
     g, f = Geo(), Car()
@@ -361,7 +376,9 @@ def half(end, level, seats):
                     y = 1.925 + i * .82 / n
                     S.add(rect(4.825, y, 5.075, y + .82 / n * .62), "#a01a2c", depth=-.012 if near else 0, wall=SEAM)
         if not far:
-            S.add(rect(4.655 if s < 0 else 5.44, 1.98, 4.725 if s < 0 else 5.5, 2.16, .02, 2), "#d9730e", depth=-.02 if near else 0, wall="#7a3c08")
+            z = BLINKS[s]
+            if near: S.add(rect(-z - .05, 1.965, -z + .05, 2.175, .02, 2), "#1c1b1a", depth=-.006, wall="#1c1b1a")
+            lens(g, "paint", "#c8640c", 0, f.at(s)(-z, 2.07)[0], z, s)
             # the sign over a window
             S.add(rect(-1.64, 2.825, -.56, f.v(3.03), .02, 1), RUBBER, depth=-.012 if near else 0)
             at = f.at(s)
@@ -471,6 +488,7 @@ if __name__ == "__main__":
         nodes[f"u_arms.{name}"], nodes[f"rib_u_f.{name}"] = arms(level), rib(level)
         if level == NEAR:
             nodes["u_wing_a.near"], nodes["u_wing_b.near"], nodes["u_ring.near"] = wing(0), wing(1), ring()
+            g = nodes["u_blink.near"] = Geo(); lens(g, "lamp", "#ffffff", .003)
             print("leaf", nodes["u_wing_a.near"].count(), "ring", nodes["u_ring.near"].count())
         print(name, "arms", nodes[f"u_arms.{name}"].count(), "fold", nodes[f"rib_u_f.{name}"].count())
     write_glb(o.out, nodes, {"seats": seats})

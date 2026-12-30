@@ -10,7 +10,7 @@ const { PAIR } = await import('../../src/traffic/rails/train');
 const { LENGTH, part } = await import('../../src/traffic/stock/parts');
 const { StockView, facePlate } = await import('../../src/traffic/stock/view');
 const { BUTTON, DOORS, LEAF, doorAt, doorsOf, stepDoors } = await import('../../src/traffic/stock/tram-doors');
-const { armsShape, doorShape, foldShape, seatsBehind, takeTrams, tramShape } = await import('../../src/traffic/stock/tram-models');
+const { armsShape, BLINK, blinkShape, doorShape, foldShape, seatsBehind, takeTrams, tramShape } = await import('../../src/traffic/stock/tram-models');
 
 const HALVES = ['u_front', 'u_rear'] as const;
 const MOST = { near: 26000, mid: 8000, far: 2000 };
@@ -106,4 +106,33 @@ it('has leaves that close the opening, turn inwards, and a ring at the button', 
   const r = box(doorShape('ring')!.lamp!);
   expect(Math.abs((r.min.y + r.max.y) / 2 - 1.56)).toBeLessThan(0.01);
   expect(Math.abs(r.max.x - BUTTON.out)).toBeLessThan(0.04);
+});
+
+it('has its indicators on both sides, the light just over the amber glass, on the side it turns to', () => {
+  const glow = box(blinkShape()!);
+  for (const id of HALVES) for (const side of [1, -1] as const) {
+    const { x, y, z } = BLINK[side];
+    // the outermost of the body there is the glass, and the light hides it
+    const p = tramShape(id, 'near').paint!.getAttribute('position');
+    let out = 0;
+    for (let i = 0; i < p.count; i++) if (Math.abs(p.getZ(i) - z) < 0.04 && Math.abs(p.getY(i) - y) < 0.1 && p.getX(i) * side > 0) out = Math.max(out, Math.abs(p.getX(i)));
+    const lit = Math.abs(x) + glow.max.x;
+    expect(lit - out, `${id} ${side}`).toBeGreaterThan(0.001);
+    expect(lit - out).toBeLessThan(0.006);
+  }
+  const view = new StockView(new THREE.Scene());
+  const camera = new THREE.PerspectiveCamera(75, 1.6, 0.1, 2000);
+  camera.position.set(45, 3, 0);
+  camera.lookAt(0, 1, 0);
+  let at = -21;
+  const parts = PAIR.bodies.map((b) => { const p = Object.assign(part(b.id as PartId, b.back), { z: at }); at += 14; return p; });
+  const lit = (blinks: -1 | 0 | 1): number[] => {
+    view.update([{ id: 1, parts, braking: false, display: 'U78 Hbf', blinks }], camera);
+    const mesh = (view.group.children as THREE.InstancedMesh[]).find((m) => m.geometry === blinkShape());
+    const m = new THREE.Matrix4();
+    return Array.from({ length: mesh?.count ?? 0 }, (_, i) => (mesh!.getMatrixAt(i, m), Math.sign(m.elements[12]!)));
+  };
+  expect(lit(0)).toEqual([]);
+  expect(lit(1)).toEqual([1, 1, 1, 1]); // travelling to -z, right is +x
+  expect(lit(-1)).toEqual([-1, -1, -1, -1]);
 });

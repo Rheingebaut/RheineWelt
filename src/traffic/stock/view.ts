@@ -14,7 +14,7 @@ import { LENGTH, type Part, type PartId, type Stock } from './parts';
 import { lightRailShapes } from './lightrail';
 import { sbahnShapes } from './sbahn';
 import { BUTTON, doorsOf, hasDoors, INSIDE, LEAF, type Light } from './tram-doors';
-import { armsShape, doorShape, foldShape, folds, loadTrams, tramFile, tramLevel, tramShape, type TramLevel, type TramSurface } from './tram-models';
+import { armsShape, BLINK, blinkShape, doorShape, foldShape, folds, loadTrams, tramFile, tramLevel, tramShape, type TramLevel, type TramSurface } from './tram-models';
 import { tramShapes } from './trams';
 
 export const SHAPES: Readonly<Record<PartId, (far?: boolean) => Shape>> = { ...tramShapes, ...lightRailShapes, ...sbahnShapes, ...busShapes };
@@ -120,6 +120,8 @@ const MOST_FOLDS = 240;
 /** The ring round a door button; the lamp's colours are not toned down. */
 const RINGS: Readonly<Record<Light, THREE.Color>> = { locked: new THREE.Color(0.05, 0.06, 0.06), free: new THREE.Color(0.08, 0.95, 0.22), open: new THREE.Color(1.1, 1.1, 1) };
 const HIGH = [NO_AXLE, HIGH_SCREEN];
+/** An indicator while it is lit; not toned down either. */
+const AMBER = new THREE.Color(1.6, 0.56, 0.03);
 /** Most leaves and rings in one picture. */
 const MOST_DOORS = 192;
 const UNLIT = new THREE.Color(0.22, 0.23, 0.24);
@@ -338,6 +340,18 @@ export class StockView {
     }
   }
 
+  /** The lit indicator of a U car on this side as it travels: one at the outer end of each half. */
+  private blinks(part: Part, way: -1 | 1): void {
+    const g = blinkShape();
+    if (!g) return;
+    const side = part.back ? (-way as -1 | 1) : way;
+    const { x, y, z } = BLINK[side];
+    const mesh = this.mesh('u blink', g, () => this.lamp, 'none', MOST_DOORS);
+    if (mesh.count >= MOST_DOORS) return;
+    mesh.setMatrixAt(mesh.count, this.w.makeRotationY(side > 0 ? 0 : Math.PI).setPosition(x, y, z).premultiply(this.m));
+    mesh.setColorAt(mesh.count++, AMBER);
+  }
+
   /** The leaves of the doors of a U car as far open as they are, and the rings round its buttons; from `inside` only these. */
   private doors(part: Part, inside = false): void {
     const put = (key: string, g: THREE.BufferGeometry, material: () => THREE.Material, shadow: 'both' | 'receive' | 'none', colour?: THREE.Color): void => {
@@ -414,6 +428,7 @@ export class StockView {
           if (night > 0 && i === 0) this.beams.add(part.back ? this.w.makeRotationY(Math.PI).premultiply(this.m) : this.m, -LENGTH[part.id] / 2, night);
           Object.assign(this.dirty, { id: v.id, back: part.back, axles: part.id.startsWith('u_') ? HIGH : axlesOf(part.id) });
           this.fine(part, level, i, i === v.parts.length - 1, night, v.braking, v.display, numberOf(v, i));
+          if (v.blinks && part.id.startsWith('u_')) this.blinks(part, v.blinks);
           const next = v.parts[i + 1];
           const fold = foldShape(part.id, level)?.paint;
           if (fold && next?.shown && tramLevel(next, this.eye)) folds(part, next, level, (m) => {
