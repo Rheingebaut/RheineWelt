@@ -32,6 +32,8 @@ import type { SolidMesh } from '../../player/physics';
 import { loadBuildings } from '../buildings';
 import { drawWalls, slabs, wallBoxes, wallsHere, wallsOn, withoutSlabs } from '../free-walls';
 import { toRing } from '../free-walls/plan';
+import { still } from '../meshes';
+import { liftDecks, partIds, partsGone, turfOf } from '../bridge-kit';
 import { Bridges, leaveOut } from '../bridges';
 import { clearFronts, HOUSES } from '../house-models/plan';
 import { worldHas } from '../boulevard/covers';
@@ -716,6 +718,7 @@ export class TileStream {
     if (f.walls && rings.length) f.walls.indices = cutOutlines(f.walls.vertices, f.walls.indices, rings);
     const grey = this.slabsIn(t);
     if (f.walls && grey.length) f.walls.indices = withoutSlabs(f.walls.vertices, f.walls.indices, grey);
+    if (f.walls) liftDecks(t.id, f.walls.vertices);
     editTile(t.id, f, t.t);
     clearWalls(t.id, f);
     editCanal(t.id, f, t.t);
@@ -1691,6 +1694,8 @@ export class TileStream {
     }
     const water = buildWater(ground, files.heights, { id: t.id, sink: this.sink });
     if (water) root.add(water);
+    const turf = turfOf(t.id, { x0: t.x0, z0: t.z0, size: m.tileSize }, host.field.groundAt);
+    if (turf) root.add(still(new THREE.Mesh(turf, ground.material), 'turf behind bank walls', 'receive'));
     const pieces = chunkGround(ground, t.x0, t.z0, m.tileSize);
     this.riverGround?.finish(t.id, ground, pieces, m.samples);
     part.add(pieces);
@@ -1700,6 +1705,7 @@ export class TileStream {
       bridges.into = root;
       await bridges.loadTile({ id: t.id, x0: t.x0, z0: t.z0, size: m.tileSize, photo }, streets, [...(host.openings?.clearOf(t.x0, t.z0, m.tileSize) ?? []), ...bridgesGone(t.id)], clearSlope(t.id), signal, (kind) => fabricGone(t.id, kind));
       bridges.into = null;
+      this.sink.addObjects(t.id, [], bridges.boxes.get(t.id) ?? []);
       await breathe();
     }
     step('bridges');
@@ -1709,7 +1715,7 @@ export class TileStream {
       if (this.slabsIn(t).length) {
         // they stay when the tile is raised; only the slabs are cut out of either level (`buildHouses`)
         const near = round.flatMap((o) => o.data?.buildings ?? []);
-        const walls = wallsHere({ own: t.data?.buildings ?? [], near, basins: basinsOf(t), gone: NOTHING, inTile: (x, z) => x >= t.x0 && x < t.x0 + m.tileSize && z >= t.z0 && z < t.z0 + m.tileSize }, host.field.groundAt);
+        const walls = wallsHere({ own: t.data?.buildings ?? [], near, basins: basinsOf(t), gone: partIds(), inTile: (x, z) => x >= t.x0 && x < t.x0 + m.tileSize && z >= t.z0 && z < t.z0 + m.tileSize }, host.field.groundAt);
         root.add(drawWalls(walls, houses.materials));
         this.sink.addObjects(t.id, [], wallBoxes(walls));
         await breathe();
@@ -2002,7 +2008,7 @@ export class TileStream {
 
   /** Outlines of the survey's walls, which are built as walls instead of slabs (switch `freeWalls`). */
   private slabsIn(t: Tile): (readonly number[])[] {
-    return wallsOn() && this.houses ? slabs(t.data?.buildings ?? [], NOTHING, basinsOf(t)) : [];
+    return wallsOn() && this.houses ? slabs(t.data?.buildings ?? [], partIds(), basinsOf(t)) : [];
   }
 
   /** Outlines of bus shelters that touch a tile, and of other houses that have a model instead. */
@@ -2010,7 +2016,7 @@ export class TileStream {
     let rings = this.shelters.get(t.id);
     if (!rings) {
       rings = isOn('streetKit') ? touching(sheltersOf(neighbourhood(this.tiles, t, this.size)), t, this.size) : [];
-      rings = [...rings, ...housesGone(t.id), ...touching(roofsGone(t.id), t, this.size)];
+      rings = [...rings, ...housesGone(t.id), ...touching(roofsGone(t.id), t, this.size), ...partsGone(t.id, t.data?.buildings ?? [])];
       this.shelters.set(t.id, rings);
     }
     return rings;
