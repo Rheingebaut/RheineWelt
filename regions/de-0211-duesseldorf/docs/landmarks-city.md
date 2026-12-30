@@ -40,8 +40,14 @@ Photos lie in `game-data/reference-photos/landmarks/<name>/` (reference only, ne
 | 31 | Bezirksregierung, Cecilienallee 2, with the wing to the president's house | -14_-20, -13_-20 | -6472, -9643 | there | near + far done, no lettering (none on the real front), no arms in the gable, addition on 3l |
 | 32 | Ratinger Tor, the two guard houses and the curved wall | -13_-18 | -6171, -8725 | there | near + far done |
 | 33 | Kaiser-Wilhelm-Denkmal | -12_-17 | -5892, -8089 | there | near + far done |
-| 34 | K20 on the Grabbeplatz, with the hall of 2010 and the open passage to the Paul-Klee-Platz | -13_-18 | -6285, -8575 | there | near + far done; the front of its office wing on the avenue is assumed, no posters, no lettering |
+| 34 | K20 on the Grabbeplatz, with the hall of 2010 and the open passage to the Paul-Klee-Platz | -13_-18 | -6285, -8575 | there | near + far done; no posters, no lettering |
 | 35 | Opera house | -13_-17 | -6155, -8463 | there | near + far done with the open arcade; the rear is simplified, the lettering is the plain word OPERNHAUS |
+| 36 | Former Reichsbank, Heinrich-Heine-Allee 8-9, and no. 7 beside it | -13_-18 | -6243, -8611 | there | near + far done; sides and rear simplified, no coats of arms |
+| 37 | Kunsthalle with its steps to the Grabbeplatz | -13_-17 | -6299, -8469 | there | near + far done; the bronze net is an own drawing, no posters, no sculpture, only the word KUNSTHALLE |
+| 38 | Heinrich-Heine-Allee 12 (offices with the round corner) and 14 | -13_-17 | -6256, -8474 | there | near + far done; yard and rear simplified |
+| 39 | Carsch-Haus | -13_-17 | -6292, -8228 | there | near + far done; own simple carvings, no shop lettering |
+| 40 | Music pavilion at the Carsch-Haus with the low walls round it | -13_-17 | -6266, -8226 | there | near + far done; heights of the low walls estimated from photos |
+| 41 | Steel columns along the Heinrich-Heine-Allee, bed at the Grabbeplatz | -13_-17 | -6225, -8393 | there | near + far done; the state's model has them as square houses |
 
 ## How one is made
 

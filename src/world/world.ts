@@ -10,6 +10,7 @@ import { overFlood } from '../water/depth';
 import { drawnWater } from '../water/flat-water';
 import { level } from '../water/level';
 import { isOn } from '../core/switches';
+import { worldHas } from './boulevard/covers';
 import { loadBuildings } from './buildings';
 import { Houses, loadHouseMaterials } from './houses';
 import { Landmark } from './landmarks';
@@ -352,6 +353,7 @@ export class World implements WorldApi {
     const texLoader = new THREE.TextureLoader();
     const maxAniso = this.renderer?.capabilities.getMaxAnisotropy() ?? 1;
     const wallMaterial = makeWallMaterial();
+    worldHas(manifest.landmarks ?? []);
     const bridges = manifest.bridges ? await Bridges.create(`${base}/${manifest.bridges.path}`, manifest.bridges, dataUrl('/textures/buildings'), Math.min(8, maxAniso), this.openings?.doors) : null;
     bridges?.passages.add(wallMaterial); // passages through houses
     const vegetationModels = manifest.tiles.some((t) => 'trees.bin' in t.files) ? loadVegetation() : Promise.resolve(null);

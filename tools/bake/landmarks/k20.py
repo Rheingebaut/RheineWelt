@@ -20,7 +20,6 @@ WEST = [(-6333.4, -8600.1), (-6328.2, -8580.0), (-6327.0, -8579.9), (-6327.9, -8
 NEW = [(-6277.2, -8597.4), (-6289.9, -8659.5), (-6314.4, -8654.6), (-6302.9, -8598.6)]  # the hall of 2010
 LINK = [(-6302.9, -8598.6), (-6305.1, -8609.0), (-6333.4, -8600.6), (-6333.2, -8600.1)]
 RAMP = [(-6274.8, -8603.9), (-6280.1, -8629.4), (-6283.6, -8628.7), (-6278.4, -8603.2)]
-WING = [(-6236.7, -8589.6), (-6236.0, -8617.0), (-6249.8, -8617.6), (-6250.6, -8596.1), (-6250.5, -8590.3)]  # offices on the avenue
 PASSAGE = [(-6278.0, -8556.0), (-6277.0, -8599.0), (-6266.3, -8599.0), (-6267.2, -8556.0)]
 GRANITE = [lin(c) for c in ("#242323", "#272524", "#222121", "#2A2726", "#201F20", "#2D2927")]
 JOINT, STEEL, CLOTH, PANEL = lin("#3E3B39"), lin("#E6E6DE"), lin("#EDEDE8"), lin("#D6D8D6")
@@ -134,38 +133,22 @@ def post_on(m, line, s, w, y0, y1, n0, n1, col=STEEL):
     box(m, "trim", f, -w / 2, w / 2, y0, y1, n0, n1, col, "flr")
 
 
-def shed(m, a, b, y0, y1, deep, far):
+def shed(m, a, b, y0, y1, deep, far, cloth=CLOTH):
     """One row of skylights from a (west) to b (east): closed white slope to the south, glass to the north."""
     f, L = Frame.edge(np.array(a, float), np.array(b, float), 0)
     P = lambda t, y, n: f(t, y, n)  # noqa: E731
     lo, hi = y0, y1
     T = [P(0, lo, 0), P(L, lo, 0), P(L, hi, -.55 * deep), P(0, lo, 0), P(L, hi, -.55 * deep), P(0, hi, -.55 * deep)]
-    m.add("trim", T, CLOTH)
+    m.add("trim", T, cloth)
     T = [P(L, lo, -deep), P(0, lo, -deep), P(0, hi, -.55 * deep), P(L, lo, -deep), P(0, hi, -.55 * deep), P(L, hi, -.55 * deep)]
     m.add("glass", T, PANES[2], uv=lit(6, WHITE, -.12))
     for t, tri in ((0, [(lo, -deep), (lo, 0), (hi, -.55 * deep)]), (L, [(lo, 0), (lo, -deep), (hi, -.55 * deep)])):
-        m.add("trim", [P(t, y, n) for y, n in tri], shade(CLOTH, .9))
+        m.add("trim", [P(t, y, n) for y, n in tri], shade(cloth, .9))
     if far:
         return
     for t in np.arange(1.2, L - .3, 1.2):  # seams of the sheets
         q = [P(t - .03, lo, .02), P(t + .03, lo, .02), P(t + .03, hi, -.55 * deep + .02), P(t - .03, lo, .02), P(t + .03, hi, -.55 * deep + .02), P(t - .03, hi, -.55 * deep + .02)]
-        m.add("trim", q, shade(CLOTH, .72))
-
-
-def plain(m, ring, y0, y1, far, rng, mat, col, rows=(), wide=2.6, w=1.2, tall=1.7):
-    """Walls of the offices: upright windows in even rows."""
-    for r in rings_of(Polygon(ring)):
-        for a, b in zip(r, np.roll(r, -1, 0)):
-            f, L = Frame.edge(a, b, 0)
-            rect(m, mat, f, 0, L, y0, y1, 0, col)
-            k = int(L / wide)
-            for y in rows if k else ():
-                for i in range(k):
-                    t = L * (i + .5) / k
-                    if not far:
-                        rect(m, "trim", f, t - w / 2 - .1, t + w / 2 + .1, y - .1, y + tall + .1, .03, STEEL)
-                    for u, v in ((t - w / 2, t - .04), (t + .04, t + w / 2)):
-                        m.add("glass", f([u, v, v, u, v, u], [y, y, y + tall, y, y + tall, y + tall], .05), PANES[rng.integers(4)], uv=lit(6, WARM, -(rng.uniform(.4, 1) if rng.random() < .3 else .03)))
+        m.add("trim", q, shade(cloth, .72))
 
 
 def build(far, ground, lod):
@@ -265,23 +248,13 @@ def build(far, ground, lod):
     for i in range(7):
         c = np.array([-6278.4, -8603.6]) + d * (4 + 7.7 * i)
         shed(m, c + np.array([-19.6, 3.9]), c + np.array([-2.6, .4]), NEW_TOP - .05, NEW_TOP + 1.5, 3.2, far)
-    # ---- offices on the avenue; their front is assumed
-    plain(m, WING, BASE, 40.6, far, rng, "stone", SOCLE, (37.6,))
-    plain(m, WING, 40.6, WING_TOP, far, rng, "render", PLASTER, (41.6, 45.0, 48.4, 51.8))
-    flat(m, "slate", Polygon(WING), WING_TOP, shade(GRAVEL, .7))
-    if not far:
-        for r in rings_of(Polygon(WING)):
-            for a, b in zip(r, np.roll(r, -1, 0)):
-                f, L = Frame.edge(a, b, 0)
-                box(m, "stone", f, -.1, L + .1, WING_TOP - .35, WING_TOP + .05, 0, .35, SOCLE, "ftd")
-                box(m, "stone", f, 0, L, 40.5, 40.8, 0, .12, SOCLE, "ftd")
     # ---- solids
     cut = Polygon(PASSAGE)
     low = old.difference(cut)
     for g in getattr(low, "geoms", [low]):
         cx.solid(g.simplify(.15), BASE, UNDER)
     cx.solid(old.simplify(.15), UNDER, TOP - .5)
-    for ring, y in ((NEW, NEW_TOP), (LINK, 46.8), (RAMP, 43.9), (WING, WING_TOP)):
+    for ring, y in ((NEW, NEW_TOP), (LINK, 46.8), (RAMP, 43.9)):
         cx.solid(Polygon(ring), BASE, y)
     cx.replaced += ["DENW20AL0000" + i for i in ("9SkI", "wEqs", "9Skh", "9SkB")]
     return cx
@@ -291,5 +264,5 @@ NOTES = {"farDistance": 320}
 CREDITS = """K20, art collection of the state on the Grabbeplatz, with the extension of 2010. Own model, built in code (tools/bake/landmarks/k20.py).
 Plan and heights: building model LoD2, terrain model DGM1, aerial photo DOP of Geobasis NRW, Datenlizenz Deutschland - Zero - 2.0.
 Divisions and colours after open photos from Wikimedia Commons (list: game-data/reference-photos/landmarks/k20/CREDITS.txt); no photo is part of the model.
-The front of the office wing on the avenue is assumed. No lettering and no posters of the museum.
+No lettering and no posters of the museum.
 """

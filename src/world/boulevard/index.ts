@@ -13,7 +13,7 @@ import { ORIGIN } from './cut';
 import { clock, looks, type Looks } from './look';
 import { allWords, type Job, type Made } from './make';
 import { People } from './people';
-import { APRON, FRONTS, left, solid, STORE_FRONTS, things, type Frame, type Taken } from './plan';
+import { APRON, FRONTS, left, solid, stands, STORE_FRONTS, things, type Frame, type Taken } from './plan';
 
 /** Metres at which goods come and go. */
 const NEAR = 120;
@@ -65,7 +65,7 @@ class Part {
   readonly far: Hung;
   readonly near: Hung;
 
-  constructor(readonly id: string, readonly x: number, readonly z: number, readonly reach: number, order: Order, far: () => Job, near: () => Job) {
+  constructor(readonly id: string, readonly x: number, readonly z: number, readonly reach: number, order: Order, far: () => Job, near: () => Job, readonly wanted: () => boolean = () => true) {
     this.group.name = `boulevard ${id}`;
     this.far = new Hung(this.group, order, far);
     this.near = new Hung(this.group, order, near);
@@ -116,12 +116,12 @@ export class Boulevard {
     };
     this.worker.onerror = (e) => console.error('boulevard: the worker failed,', e.message);
 
-    const part = (id: string, f: Frame, far: Job['what'], near: Job['what'], more: () => Partial<Job> = () => ({})): Part => {
+    const part = (id: string, f: Frame, far: Job['what'], near: Job['what'], more: () => Partial<Job> = () => ({}), wanted?: () => boolean): Part => {
       const p = f.at(f.long / 2);
       const job = (what: Job['what']) => (): Job => ({ what, id, christmas: this.christmas, ...more() });
-      return new Part(id, p.x, p.z, f.long / 2, this.order, job(far), job(near));
+      return new Part(id, p.x, p.z, f.long / 2, this.order, job(far), job(near), wanted);
     };
-    this.shops = FRONTS.map((f) => part(f.id, f.frame, 'front', 'goods'));
+    this.shops = FRONTS.map((f) => part(f.id, f.frame, 'front', 'goods', undefined, () => stands(f)));
     this.stores = STORE_FRONTS.map((f) => part(f.id, f.frame, 'store', 'windows', () => ({ ground: f.bays.map((b) => {
       const p = f.frame.at((b.from + b.to) / 2, 1.5);
       return ground(p.x, p.z);
@@ -184,7 +184,7 @@ export class Boulevard {
       this.christmas = open;
       for (const s of this.stores) s.renew();
     }
-    for (const p of this.parts) p.update(eye, this.world.isLoaded(p.x, p.z));
+    for (const p of this.parts) p.update(eye, p.wanted() && this.world.isLoaded(p.x, p.z));
     const here = this.shops.some((s) => !s.near.idle);
     if (here && this.street.idle) this.furnish();
     else if (!here && !this.street.idle) this.street.drop(), this.physics.addObstacles('boulevard', []);
