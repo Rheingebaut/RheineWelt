@@ -163,6 +163,8 @@ const DEFAULTS = {
   japanDay: PLAYER,
   /** Carnival: the opening on the market square on 11 November and the Monday parade (src/game/events/carnival/). */
   carnival: PLAYER,
+  /** The small setts of the castle square and the quays in flat bows and one calm grey (src/world/riverside/look.ts). */
+  calmSetts: PLAYER,
   /** The casemates: the river wall below the promenade with its vaulted bars, stairs, quay and ship (src/world/riverside/). */
   riverside: PLAYER,
   /** Long-term campers at the Unterbach lake: caravans, gardens, people on both camp sites (src/world/campers/). */
