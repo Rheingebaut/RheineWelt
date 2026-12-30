@@ -11,6 +11,8 @@ const FLUSH = 0.06;
 /** How deep the top step is and each one below it, metres. */
 const TOP = 0.5;
 const TREAD = 0.28;
+/** … and at least, where a flight straight out would just miss its place. */
+const TIGHT = 0.24;
 /** A flight that would reach farther from the wall goes down along it instead, from a landing this deep. */
 const REACH = 1.65;
 const LANDING = 1;
@@ -42,9 +44,9 @@ export function flight(rise: number, wide: number, side: 1 | -1 = 1, room = Infi
 }
 
 /** The same, straight ahead whatever lies there. */
-function straight(rise: number, wide: number): Box[] {
+function straight(rise: number, wide: number, tread = TREAD): Box[] {
   const n = rise < FLUSH ? 0 : Math.ceil(rise / RISER - 1e-6);
-  return Array.from({ length: n }, (_, i) => ({ along: 0, wide, high: (rise * (i + 1)) / n, deep: TOP + (n - 1 - i) * TREAD }));
+  return Array.from({ length: n }, (_, i) => ({ along: 0, wide, high: (rise * (i + 1)) / n, deep: TOP + (n - 1 - i) * tread }));
 }
 
 interface Fitting {
@@ -151,19 +153,22 @@ export function stepsOnGround(file: DataView, parts: readonly PartRange[], groun
         return Math.min(u, long);
       };
       const deeper = Math.max(near, rise(straight(near, wide)[0]?.deep ?? TOP));
-      const far = deeper <= MOST ? straight(deeper, wide) : [];
-      const end = far[0]?.deep ?? 0;
       const open = (off: number): boolean => [-wide / 2, 0, wide / 2].every((u) => {
         const [x, z] = [d.x + nx * off + nz * u, d.z + nz * off - nx * u];
         return !isPublic(x, z) && !isWall(x, z) && !isRoad(x, z);
       });
-      const foot = [d.x + nx * (end + ONWARD), d.z + nz * (end + ONWARD)] as const;
       const [right, left] = [free(1), free(-1)];
       const [laidRight, laidLeft] = [1, -1].map((s) => (s > 0 ? right : left) >= long && isLaid(d.x + nz * (long + ONWARD) * s + nx * 0.8 * LANDING, d.z - nx * (long + ONWARD) * s + nz * 0.8 * LANDING));
       // the path of a garden, which nobody knows here, is laid straight out from the door as well
-      let off = end && !isPublic(...foot) && (isLaid(...foot) || !(laidRight || laidLeft)) ? CLEAR : Infinity;
-      while (off < end && open(off)) off += 0.1;
-      if (off >= end && off < Infinity) [boxes, high] = [far, deeper];
+      const far = (deeper <= MOST ? [TREAD, TIGHT] : []).map((tread) => straight(deeper, wide, tread)).find((all) => {
+        const end = all[0]?.deep ?? 0;
+        const foot = [d.x + nx * (end + ONWARD), d.z + nz * (end + ONWARD)] as const;
+        if (!end || isPublic(...foot) || !(isLaid(...foot) || !(laidRight || laidLeft))) return false;
+        let off = CLEAR;
+        while (off < end && open(off)) off += 0.1;
+        return off >= end;
+      });
+      if (far) [boxes, high] = [far, deeper];
       else {
         const side = laidRight !== laidLeft ? (laidRight ? 1 : -1) : right === left ? (taken(1) <= taken(-1) ? 1 : -1) : right > left ? 1 : -1;
         boxes = flight(high, wide, side, room);

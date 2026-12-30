@@ -110,6 +110,7 @@ describe('steps before house doors', () => {
     expect(end(nowhere, nowhere, shallow)).toBe('left'); // away from the bin
     expect(end(nowhere)).toBe('ahead'); // a garden: its path will be laid straight out from the door
     expect(end((x) => Math.abs(x - 5) < 0.6)).toBe('ahead'); // the path of a garden
+    expect(end(nowhere, nowhere, (x, z) => z > 2 && Math.abs(x - 5) > 0.5)).toBe('ahead'); // with narrower treads up to the pavement, where a path leaves it
     expect(end((x) => x > 5.6)).toBe('right');
     expect(end(() => true)).toBe('ahead');
     // not onto a road or the pavement of the street
