@@ -50,6 +50,7 @@ here **before** the asset or library is used.
 | The avenue with its moat (`regions/de-0211-duesseldorf/content/boulevard/`): fronts measured from the city model; shop fronts, goods, toy animals, fountain figures, and all pictures and letters are made in code (`src/world/boulevard/`). Photos looked at: `regions/de-0211-duesseldorf/docs/koenigsallee.md` | building model LoD2 and ground: Land NRW, https://www.bezreg-koeln.nrw.de/geobasis-nrw | dl-de/zero-2-0 |
 | Banks, bridges, promenade and arcades of the avenue (`regions/de-0211-duesseldorf/content/koenigsallee/`): water's edge, bridges and trees © OpenStreetMap contributors, ODbL 1.0; walls, heights and aerial photo looked at: Geobasis NRW, dl-de/zero-2-0; everything drawn is made in code (`src/world/koenigsallee/`). Photos looked at: `regions/de-0211-duesseldorf/docs/koenigsallee.md` |
 | The house fronts of the Kasernenstraße (`regions/de-0211-duesseldorf/content/street-fronts/`): walls and heights measured from the city model, addresses and uses from OpenStreetMap, storeys, materials and window rhythm read off free photographs on Wikimedia Commons (listed with authors and licences in `regions/de-0211-duesseldorf/docs/kasernenstrasse.md`); no photograph is contained | OpenStreetMap (ODbL 1.0); Geobasis NRW (dl-de/zero-2-0); own work |
+| The shops of the Immermannstraße (`regions/de-0211-duesseldorf/content/shop-rows/`): which kind of shop stands where from OpenStreetMap, walls and heights from the city model; names invented, fronts, goods and lettering made in code (`src/world/shop-rows/`), looks after free photographs on Wikimedia Commons (listed with authors and licences in `regions/de-0211-duesseldorf/docs/immermannstrasse.md`); no photograph is contained | OpenStreetMap (ODbL 1.0); Geobasis NRW (dl-de/zero-2-0); own work |
 | Names and outlines of districts, quarters, parks, woods and neighbouring towns (`regions/de-0211-duesseldorf/content/districts.json`, made by `tools/districts/bake.py`; quarters marked `real: false` have an outline derived from mapped points) | © OpenStreetMap contributors, extract by Geofabrik, https://download.geofabrik.de | ODbL 1.0 |
 | Levels of the Rhine (`regions/de-0211-duesseldorf/content/water/levels.json`, `docs/rhine-levels.md`): gauge zero and characteristic values of the gauge Düsseldorf; the days of flood and low water are invented | Wasserstraßen- und Schifffahrtsverwaltung des Bundes, PEGELONLINE, https://www.pegelonline.wsv.de; list of extremes: https://www.duesseldorf.de/rheinpegel.html (facts) | Datenlizenz Deutschland – Zero – Version 2.0 |
 | Where the river gets to, its bed, roads under water and barriers (`regions/de-0211-duesseldorf/content/water/river.json`, `roads.json`), made by `tools/water/river.py` from the baked world; the bed is a rule, not a sounding | Geobasis NRW (terrain); © OpenStreetMap contributors, https://www.openstreetmap.org/copyright (roads, water) | Datenlizenz Deutschland – Zero – Version 2.0; ODbL 1.0 |
@@ -196,6 +197,10 @@ menus, display while playing, maps.
 
 Copyright 2017 The Barlow Project Authors, https://github.com/jpt/barlow — SIL Open Font License 1.1, ships as
 `public/fonts/OFL-Barlow.txt`.
+
+Japanese signs on shops: Noto Serif JP Black (`public/fonts/shop-signs-jp.woff2`), changed: cut down to the signs used.
+Copyright 2017-2024 Adobe, with Reserved Font Name 'Source', https://github.com/notofonts/noto-cjk — SIL Open Font License 1.1,
+ships as `public/fonts/OFL-NotoSerifJP.txt`.
 
 ## Landmark models (`<world>/landmarks/`)
 

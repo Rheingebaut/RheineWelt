@@ -3,15 +3,15 @@
 import { REACH } from '../ground-plan';
 import { crest, paved, ROAD } from './plan';
 
-interface Layers {
+export interface Layers {
   classes: Uint8Array;
   drawn?: Uint8Array;
   angle?: Uint8Array;
   distance?: Uint8Array;
 }
-const PAVED = 2;
+export const PAVED = 2;
 const BUILT = new Set([1, 2, 9, 11]);
-const GROWN = new Set([3, 4, 5, 6, 7]);
+export const GROWN = new Set([3, 4, 5, 6, 7]);
 
 /** `x0`, `z0`: corner of the tile, `metres`: size of a pixel. Changes the layers it is given. */
 export function pave(g: Layers, x0: number, z0: number, metres: number): number {
@@ -34,7 +34,13 @@ export function pave(g: Layers, x0: number, z0: number, metres: number): number 
       touched.push(k);
     }
   }
-  // the way to the border of laid ground, round what has changed
+  borders(g, touched, metres);
+  return touched.length;
+}
+
+/** The way to the border of laid ground, worked out anew round the pixels that have changed. */
+export function borders(g: Layers, touched: readonly number[], metres: number): void {
+  const n = Math.sqrt(g.classes.length);
   if (g.distance && touched.length) {
     const seen = g.drawn ?? g.classes;
     const R = Math.ceil(REACH / metres);
@@ -56,5 +62,4 @@ export function pave(g: Layers, x0: number, z0: number, metres: number): number 
       g.distance[k] = Math.round(128 + ((own ? 1 : -1) * near * 127) / REACH);
     }
   }
-  return touched.length;
 }

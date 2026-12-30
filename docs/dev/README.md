@@ -14,6 +14,7 @@ One page per part, for whoever works on it. Where a page and the code differ, th
 | [boulevard.md](boulevard.md) | work on the avenue with its moat: shop fronts, the store's windows, the Triton fountain |
 | [koenigsallee.md](koenigsallee.md) | work on the moat of the avenue, its bridges, trees and promenade, or the arcades with the glass tower |
 | [street-fronts.md](street-fronts.md) | design the house fronts of one street, house by house |
+| [shop-rows.md](shop-rows.md) | give a street its small shops: boards, curtains, lanterns, things on the pavement |
 | [history.md](history.md) | add or change a history board, its card, or the titles for reading |
 | [hud.md](hud.md) | draw something on the screen while the game runs |
 | [tram-wires.md](tram-wires.md) | change the overhead line of the trams, or put masts and wires along something else |

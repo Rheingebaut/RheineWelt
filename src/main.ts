@@ -99,6 +99,8 @@ import { Koenigsallee } from './world/koenigsallee';
 import { clear as avenueClear, STREET as AVENUE } from './world/koenigsallee/plan';
 import { ARCADES } from './world/koenigsallee/walls';
 import { StreetFronts } from './world/street-fronts';
+import { ShopRows } from './world/shop-rows';
+import { keepFree as shopGround } from './world/shop-rows/plan';
 import { HouseModels } from './world/house-models';
 import { HOUSES as houseModelPlaces, keepFree as houseModelGround } from './world/house-models/plan';
 import { keepFree as streetFrontGround, skybridgeCarves } from './world/street-fronts/plan';
@@ -270,6 +272,7 @@ async function boot(): Promise<void> {
   const koenigsallee = isOn('koenigsallee') ? new Koenigsallee(scene, world, player.physics) : null;
   const houseModels = isOn('houseModels') ? new HouseModels(scene, world, player.physics, Math.min(8, renderer.capabilities.getMaxAnisotropy())) : null;
   const streetFronts = isOn('streetFronts') ? new StreetFronts(scene, world, player.physics) : null;
+  const shopRows = isOn('shopRows') ? new ShopRows(scene, world, player.physics) : null;
   const stations = isOn('stations') ? new Stations(scene, world, player.physics) : null;
   const underground = isOn('underground') ? new Underground(scene, world, player.physics, 4, models.figures) : null;
   const mainStation = isOn('mainStation') && stations && underground ? new MainStation(scene, world, player.physics, 4, models.figures) : null;
@@ -502,6 +505,7 @@ async function boot(): Promise<void> {
     campers?.update(dt, camera, look.quality === 'low' ? 0.6 : 1);
     boulevard?.update(dt, camera);
     streetFronts?.update(camera.position);
+    shopRows?.update(camera.position);
     koenigsallee?.update(camera.position);
     houseModels?.update(camera.position);
     stations?.update(camera.position);
@@ -662,6 +666,7 @@ async function boot(): Promise<void> {
       perf.watch('campers', campers, 'update');
       perf.watch('boulevard', boulevard, 'update');
       perf.watch('street fronts', streetFronts, 'update');
+      perf.watch('shop rows', shopRows, 'update');
       perf.watch('koenigsallee', koenigsallee, 'update');
       perf.watch('house models', houseModels, 'update');
       perf.watch('pubs', pubs, 'update', 'draw');
@@ -820,6 +825,8 @@ async function boot(): Promise<void> {
     boulevard,
     /** House fronts designed one by one (switch `streetFronts`): `state()`; or null. */
     streetFronts,
+    /** Shops by rule along a street (switch `shopRows`): `state()`; or null. */
+    shopRows,
     /** The avenue's moat, bridges and houses (switch `koenigsallee`): `state()`; or null. */
     koenigsallee,
     /** Single houses with a model of their own (switch `houseModels`): `state()`; or null. */
@@ -1033,6 +1040,7 @@ async function boot(): Promise<void> {
   if (campers) world.keepFree.push(...pitchGround());
   if (boulevard) world.keepFree.push(...boulevardGround());
   if (streetFronts) world.keepFree.push(...streetFrontGround());
+  if (shopRows) world.keepFree.push(...shopGround());
   if (houseModels) {
     world.keepFree.push(...houseModelGround());
     world.drawnElsewhere.push(...houseModelPlaces.map((h) => h.instead));

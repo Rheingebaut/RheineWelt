@@ -7,6 +7,7 @@ import { isOn } from '../core/switches';
 import { covered, NONE } from './boulevard/covers';
 import { behindArcades, hiddenByArcades } from './koenigsallee/walls';
 import { behindFront, covered as behindFrontHere } from './street-fronts/plan';
+import { covered as behindShop } from './shop-rows/plan';
 import { LAMP_NOW, dark } from './night/dark';
 import { EVENING, FAR_GLOW, HOME_ROOM, WHERE, WHO, setEvening } from './night/evening';
 import * as THREE from 'three';
@@ -278,9 +279,9 @@ function kitDepthMaterial(): THREE.Material {
   return m;
 }
 
-/** Is a fitting of a house behind a front that was designed by hand (switches `streetFronts`, `koenigsallee`)? */
-const behindStreetFront = (x: number, z: number, y: number): boolean => (isOn('streetFronts') && behindFrontHere(x, z, y)) || (isOn('koenigsallee') && hiddenByArcades(x, z, y));
-const newFronts = (): boolean => isOn('streetFronts') || isOn('koenigsallee');
+/** Is a fitting of a house behind a front that was of ours (switches `streetFronts`, `koenigsallee`, `shopRows`)? */
+const behindStreetFront = (x: number, z: number, y: number): boolean => (isOn('streetFronts') && behindFrontHere(x, z, y)) || (isOn('koenigsallee') && hiddenByArcades(x, z, y)) || (isOn('shopRows') && behindShop(x, z, y));
+const newFronts = (): boolean => isOn('streetFronts') || isOn('koenigsallee') || isOn('shopRows');
 
 /** Takes out the fittings behind such a front. */
 function hideBehindStreetFronts(chunks: readonly Chunk[]): void {
