@@ -1,4 +1,4 @@
-"""Dormers for ordinary houses: templates for public/models/roofs/roof-kit.glb. Original work, drawn after freely licensed photographs.
+"""Dormers for ordinary houses, and with plant.py the other parts of roofs: templates for public/models/roofs/roof-kit.glb. Original work, drawn after freely licensed photographs.
 
     blender -b -noaudio --python tools/assets/roofs/dormers.py [-- name …]
 """
@@ -9,6 +9,7 @@ import sys
 sys.path.insert(0, os.path.dirname(__file__))
 from mathutils import noise, Vector  # noqa: E402
 
+import plant  # noqa: E402
 from template import DUST, HIP, MOSS, SOOT, SUNK, Template, tube, write  # noqa: E402
 
 OUT = os.path.join(os.path.dirname(__file__), '..', '..', '..', 'public', 'models', 'roofs', 'roof-kit.glb')
@@ -370,7 +371,7 @@ PAINT = {'shed-a': dict(side=(0.32, 0.09, 0.05)), 'shed-c': dict(edge=(0.07, 0.0
 
 if __name__ == '__main__':
     want = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
-    made = [f() for f in ALL if not want or f.__name__.replace('_', '-') in want]
+    made = [f() for f in ALL + plant.ALL if not want or f.__name__.replace('_', '-') in want]
     for t in made:
         t.shade()
         print(f'  {t.name}: {t.triangles(1)} triangles with one window, {t.triangles(3)} with three')

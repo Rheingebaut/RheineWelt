@@ -3,8 +3,9 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { fit, loadRoofKit, openings, type Kit, type Paint, type Stand } from '../../src/world/roof-kit';
 
 const grey = [0.5, 0.5, 0.5] as const;
-const paint: Paint = { front: grey, side: grey, edge: grey, metal: grey, roof: grey, frame: grey };
+const paint: Paint = { front: grey, side: grey, edge: grey, metal: grey, roof: grey, frame: grey, wall: grey };
 const LOOKS = ['gable-a', 'gable-b', 'gable-c', 'shed-a', 'shed-b', 'shed-c', 'flat-a', 'flat-b', 'flat-c'];
+const PLANT = ['unit-a', 'unit-b', 'unit-c', 'head-a', 'head-b', 'dome-a', 'chimney-a', 'chimney-b', 'chimney-c', 'pipe-a', 'dish-a', 'mast-a', 'hatch-a', 'snow-a'];
 let kit: Kit;
 beforeAll(async () => {
   const file = readFileSync('public/models/roofs/roof-kit.glb');
@@ -22,7 +23,7 @@ const points = (name: string, p: Stand, windows = 1): [number, number, number][]
 
 describe('roof kit', () => {
   it('holds three looks of each kind of dormer, light enough for a whole street', () => {
-    expect([...kit.keys()].sort()).toEqual([...LOOKS].sort());
+    expect([...kit.keys()].sort()).toEqual([...LOOKS, ...PLANT].sort());
     for (const name of LOOKS) expect(fit(kit.get(name)!, stand(name), 1, paint, [0, 0, 0]).reduce((n, f) => n + f.index.length / 3, 0)).toBeLessThan(220);
   });
 
@@ -65,8 +66,21 @@ describe('roof kit', () => {
     }
   });
 
+  it.each(PLANT)('%s keeps to its size and stands on the roof', (name) => {
+    for (const rise of /^(chimney|dish|hatch|snow)/.test(name) ? [0.5, 1.2] : [0]) {
+      const p: Stand = { x: 0, y: 0, z: 0, yaw: 0, w: 2, h: 1.5, deep: 1.4, rise, more: 0 }, all = points(name, p, 2);
+      for (const [x, y, z] of all) {
+        expect(Math.abs(x)).toBeLessThan(1.35);
+        expect(Math.abs(z)).toBeLessThan(1.2);
+        expect(y).toBeLessThan(2.3);
+      }
+      // it reaches the roof: nothing floats
+      expect(Math.min(...all.map(([, y, z]) => y + rise * z))).toBeLessThan(0.06);
+    }
+  });
+
   it('gives whole numbers for every point and faces that look out', () => {
-    for (const name of LOOKS) for (const f of fit(kit.get(name)!, stand(name, { yaw: 0.7 }), 1, paint, [0, 0, 0])) {
+    for (const name of [...LOOKS, ...PLANT]) for (const f of fit(kit.get(name)!, stand(name, { yaw: 0.7 }), 1, paint, [0, 0, 0])) {
       for (const a of [f.position, f.normal, f.colour, f.uv]) expect(a.every(Number.isFinite)).toBe(true);
       expect(f.colour.length / 4).toBe(f.position.length / 3);
       if (f.surface === 'top') for (let i = 1; i < f.normal.length; i += 3) if (!name.startsWith('shed-c')) expect(f.normal[i]).toBeGreaterThan(0);

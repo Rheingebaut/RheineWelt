@@ -7,10 +7,10 @@ import { dataUrl } from '../core/base';
 
 export type Rgb = readonly [number, number, number];
 /** Who gives a point its paint; the order is that of ROLE in tools/assets/roofs/template.py. `own`: the colour in the file. */
-export const ROLES = ['own', 'front', 'side', 'edge', 'metal', 'roof', 'frame'] as const;
+export const ROLES = ['own', 'front', 'side', 'edge', 'metal', 'roof', 'frame', 'wall'] as const;
 export type Paint = Record<Exclude<(typeof ROLES)[number], 'own'>, Rgb>;
-/** `trim`: painted or metal; `top`: what its roof is covered with; `clad`: slates or shingles on its sides. */
-export type Surface = 'trim' | 'top' | 'clad';
+/** `trim`: painted or metal; `top`: what its roof is covered with; `clad`: slates or shingles on its sides; `brick` and `wall` (render) as on the houses. */
+export type Surface = 'trim' | 'top' | 'clad' | 'brick' | 'wall';
 
 /** Where a part stands and how large it is. A `RoofPart` fits. */
 export interface Stand {
@@ -26,6 +26,8 @@ export interface Stand {
   rise: number;
   /** Gable: how much higher its ridge is than its eaves. Shed: rise of its top, metres a metre. */
   more: number;
+  /** Plant: its size out of the front. */
+  deep?: number;
 }
 
 interface Layer {
@@ -34,7 +36,7 @@ interface Layer {
   bay: boolean;
   /** Six numbers a point: metres right, up and out; share of the width; share of the height; share of the way back to the roof. */
   rule: Float32Array;
-  /** What the height of a point goes by: 0 its own share, 1 the top of the dormer, 2 the roof of the house, 3 that roof where the top runs into it. */
+  /** What the height of a point goes by: 0 its own share, 1 the top of the dormer, 2 the roof of the house, 3 that roof where the top runs into it; plant: 4 its own share, 5 the roof of the house. */
   ride: Uint8Array;
   shade: Float32Array;
   role: Uint8Array;
@@ -108,7 +110,10 @@ export function fit(t: Template, p: Stand, windows: number, paint: Paint, origin
         // the slope sideways only: at the back a hipped gable is a plain one
         const across = t.name.startsWith('gable') ? p.h + p.more * (1 - Math.abs(x) / (p.w / 2)) : p.h;
         let y = oy + ay * p.h, z = oz - (back * y) / p.rise;
-        if (ride === 1) {
+        if (ride > 3) {
+          z = oz + back * (p.deep ?? 1);
+          y = ride === 4 ? oy + ay * p.h : oy - p.rise * z;
+        } else if (ride === 1) {
           z = oz - (back * (across + oy)) / steep;
           y = topOf(t.name, p, x, z) + oy;
         } else if (ride > 1) {
@@ -166,6 +171,19 @@ export function lookOf(kind: 'gable' | 'shed' | 'flat', p: Stand, roof: Rgb, own
   return r < 0.42 ? 'flat-a' : r < 0.65 ? 'flat-b' : 'flat-c';
 }
 
+/** How many of a part's repeated pieces stand side by side: fans, domes, pots, lengths of a grating. */
+export const piecesIn = (look: string, w: number): number =>
+  Math.max(1, Math.round(w / (look === 'unit-a' ? 1.35 : look === 'dome-a' ? 1.25 : look === 'chimney-a' ? 0.42 : 1.05)));
+
+/** Which unit or head stands on a flat roof: small low ones are outdoor units, long ones are boxes with a duct. */
+export function plantOf(kind: 'unit' | 'head', p: Stand, own: number): string {
+  const r = again(own, 13.7), deep = p.deep ?? 1;
+  if (kind === 'head') return p.w > 6 || r < 0.5 ? 'head-b' : 'head-a';
+  if (p.h < 0.75 && p.w < 5) return 'dome-a';
+  if (p.h < 1.25 && deep < 1.5) return 'unit-c';
+  return p.w > 2.4 && r < 0.5 ? 'unit-b' : 'unit-a';
+}
+
 /** Its paint: the roof in the colour of the house's roof, the rest as such dormers are painted. */
 export function paintOf(look: string, roof: Rgb, own: number): Paint {
   const [a, b] = [again(own, 29.3), again(own, 7.9)];
@@ -173,7 +191,12 @@ export function paintOf(look: string, roof: Rgb, own: number): Paint {
   // shingles in the colour of the tiles or in slate
   const side = look === 'shed-a' && roof[0] > 0.15 ? mix(roof, [0.2, 0.08, 0.05], 0.35) : mix(SLATE, [0.2, 0.2, 0.19], a * 0.45);
   const felt = mix(roof, [0.16, 0.165, 0.17], 0.75);
-  const base = { front: render, side, edge: wood, metal, roof, frame: b < 0.8 ? WHITE : ([0.6, 0.57, 0.5] as const) };
+  const wall: Rgb = [0.75 + 0.25 * a, 0.75 + 0.25 * a, 0.75 + 0.25 * a];
+  const base = { front: render, side, edge: wood, metal, roof, frame: b < 0.8 ? WHITE : ([0.6, 0.57, 0.5] as const), wall };
+  if (/^(unit|head|dome|dish|mast)/.test(look)) {
+    const sheet = mix([0.4, 0.41, 0.41], b < 0.5 ? [0.55, 0.55, 0.52] : [0.27, 0.29, 0.3], a);
+    return { ...base, metal: sheet, side: sheet, edge: mix(ZINC, sheet, 0.4), roof: felt };
+  }
   if (look === 'flat-b') return { ...base, front: metal, side: metal, roof: felt };
   if (look.startsWith('flat')) return { ...base, front: look === 'flat-a' ? mix(wood, SLATE, 0.5) : render, roof: felt };
   if (look === 'shed-b' || look === 'gable-b') return { ...base, edge: render };

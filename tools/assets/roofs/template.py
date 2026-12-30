@@ -6,10 +6,13 @@ A dormer has a width, a height and a roof of its own, so it is not kept as a fin
   ride 1   y = the dormer's own top at that place + offset
   ride 2   y = the roof of the house at that place + offset
   ride 3   the same along the line where the dormer's top runs into that roof
+  ride 4   y = ay * height + offset, z = offset + back * depth: plant, from the middle of its foot
+  ride 5   the same place, but y = the roof of the house there + offset
   back     0 at the front, 1 where that point's own height meets the roof of the house
 `place` here and `fit` in src/world/roof-kit.ts are the same rule. Faces that share no points stay flat, others are round.
 Colours are shades: how dirty, mossy and hidden from the sky a point is; the game brings the paint (ROLE).
 """
+import copy
 import json
 import math
 import random
@@ -19,15 +22,15 @@ import numpy as np
 from mathutils import Vector, noise
 from mathutils.bvhtree import BVHTree
 
-ROLE = {'own': 0, 'front': 1, 'side': 2, 'edge': 3, 'metal': 4, 'roof': 5, 'frame': 6}
+ROLE = {'own': 0, 'front': 1, 'side': 2, 'edge': 3, 'metal': 4, 'roof': 5, 'frame': 6, 'wall': 7}
 HIP = 0.55  # metres from the front to the point of a hipped gable's ridge
 SUNK = 0.2
 
 
 class Size:
-    def __init__(self, kind, w=1.5, h=1.45, rise=0.9, more=None):
-        self.kind, self.w, self.h, self.rise = kind, w, h, rise
-        self.more = more if more is not None else {'gable': 0.75, 'hip': 0.75, 'shed': 0.26, 'flat': 0.0}[kind]
+    def __init__(self, kind, w=1.5, h=1.45, rise=0.9, more=None, deep=1.0):
+        self.kind, self.w, self.h, self.rise, self.deep = kind, w, h, rise, deep
+        self.more = more if more is not None else {'gable': 0.75, 'hip': 0.75, 'shed': 0.26, 'flat': 0.0}.get(kind, 0.0)
         self.lean = self.more if kind == 'shed' else 0.0
 
     def top(self, x, z):
@@ -40,6 +43,9 @@ class Size:
         ox, oy, oz, ax, ay, back, ride = p
         field = self.w / bays
         x = ox + ax * (self.w if bay is None else field) + (0 if bay is None else (bay + 0.5) * field - self.w / 2)
+        if ride >= 4:
+            z = oz + back * self.deep
+            return Vector((x, oy + ay * self.h if ride == 4 else oy - self.rise * z, z))
         if ride == 1:
             foot = -(self.top(x, 0) + oy) / max(self.rise - self.lean, 0.1) if self.kind != 'hip' else -(self.h + self.more * (1 - abs(x) / (self.w / 2)) + oy) / self.rise
             z = oz + back * foot
@@ -78,8 +84,8 @@ MOSS, SOOT, DUST = (0.52, 0.56, 0.36), (0.55, 0.53, 0.5), (0.8, 0.78, 0.73)
 
 
 class Template:
-    def __init__(self, name, kind):
-        self.name, self.kind, self.pieces = name, kind, {}
+    def __init__(self, name, kind, size=None):
+        self.name, self.kind, self.pieces, self.size = name, kind, {}, size or Size(kind)
 
     def __getitem__(self, surface):
         return self.pieces.setdefault(surface, Piece())
@@ -95,8 +101,9 @@ class Template:
 
     def shade(self, rays=72, reach=0.7, seed=3):
         """Light from the sky at every point, then grime where water stands and runs."""
-        size = Size(self.kind)
-        wide = Size(self.kind, size.w * 3)  # what repeats is looked at in the middle of three, without the corners
+        size = self.size
+        wide = copy.copy(size)
+        wide.w *= 3  # what repeats is looked at in the middle of three, without the corners
 
         def stands(size, bays):
             verts, faces = [], []
@@ -131,7 +138,7 @@ class Template:
             col = []
             for i, p in enumerate(at):
                 m = normal[i].normalized() if normal[i].length else Vector((0, 1, 0))
-                o = p.lerp(middle[i], 0.06) + m * 0.012
+                o = p.lerp(middle[i], 0.06) + m * 0.004
                 got = whole = 0.0
                 for d in sky:
                     d = d if d.dot(m) > 0 else -d
@@ -189,6 +196,8 @@ def write(path, templates, extras):
 
     for t in templates:
         for s, piece in t.pieces.items():
+            if not piece.f:
+                continue
             n = len(piece.p)
             at = np.zeros((n, 4), np.int16)
             at[:, :3] = np.round(np.array([p[:3] for p in piece.p]) * 1000)
