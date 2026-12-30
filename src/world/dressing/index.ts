@@ -12,6 +12,7 @@ import { measureBounds } from '../../core/bounds';
 import type { GroundAt, Manifest, ObjectCollision } from '../../core/types';
 import { isCleared } from '../clearings';
 import type { Still } from '../levels';
+import { LEFT_BEHIND, until } from '../give-up';
 import { breathe } from '../tiles/pace';
 import type { CarCatalogue, CarModel, Placed, StreetCatalogue } from './catalogue';
 import { graveItems, graveModels } from './grave-look';
@@ -56,6 +57,8 @@ import { carportBodies } from '../carports/place';
 import type { PlanAnswer, PlanRequest } from './worker';
 import { isPost, markPost } from '../finer/posts';
 import { finerLampShapes, withFinerLamps } from '../finer/lamps';
+import { withTramMasts } from '../tram-wires/mast-model';
+import { addMasts, warmTramWires, wireMesh } from '../tram-wires/look';
 import { finerBinShapes, finerLook, withFinerBins } from '../finer/bins';
 
 const STREET = dataUrl('/models/street');
@@ -74,7 +77,7 @@ interface Maker {
   items(p: Part, lift: Lift, name: string): Iterable<LayerItem>;
 }
 const catalogues = (): Promise<[StreetCatalogue, CarCatalogue]> =>
-  Promise.all([fetchOk(`${STREET}/street.json`).then(async (r) => withFinerBins(withFinerLamps(withSignModels((await r.json()) as StreetCatalogue)))), fetchOk(`${CARS}/parked.json`).then(async (r) => withNewCars((await r.json()) as CarCatalogue))]);
+  Promise.all([fetchOk(`${STREET}/street.json`).then(async (r) => withTramMasts(withFinerBins(withFinerLamps(withSignModels((await r.json()) as StreetCatalogue))), isOn('tramWires'))), fetchOk(`${CARS}/parked.json`).then(async (r) => withNewCars((await r.json()) as CarCatalogue))]);
 
 /** What the traffic signs need; null when they are switched off or their files are missing (then the kit's simple signs stand). */
 const signBook = async (base: string): Promise<SignBook | null> =>
@@ -100,8 +103,10 @@ export class DressingPlanner {
   readonly ms: Record<string, number> = {};
   private worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
   readonly signs: Promise<SignBook | null>;
-  private asked = new Map<string, { answer: Promise<TilePart>; resolve(p: TilePart): void; reject(e: Error): void }>();
+  private asked = new Map<string, { answer: Promise<TilePart>; resolve(p: TilePart): void; reject(e: unknown): void }>();
   private queue: string[] = [];
+  /** With the worker, and nobody waits for them any more; so many answers of each are thrown away. */
+  private left = new Map<string, number>();
   /** Asked for by somebody who waits. */
   private urgent = new Set<string>();
   private failed = new Map<string, number>();
@@ -113,7 +118,11 @@ export class DressingPlanner {
     this.worker.onmessage = (e: MessageEvent<PlanAnswer>) => {
       const a = e.data;
       this.working--;
-      if ('error' in a) this.asked.get(a.id)?.reject(new Error(a.error));
+      const left = this.left.get(a.id);
+      if (left) {
+        if (left > 1) this.left.set(a.id, left - 1);
+        else this.left.delete(a.id);
+      } else if ('error' in a) this.asked.get(a.id)?.reject(new Error(a.error));
       else {
         this.ms[a.id] = a.ms;
         this.asked.get(a.id)?.resolve(a.part);
@@ -154,6 +163,28 @@ export class DressingPlanner {
     this.pump();
   }
 
+  /** Somebody has passed these tiles: their plans are not made, or not to the end. */
+  leave(ids: Iterable<string>): void {
+    for (const id of ids) {
+      const q = this.asked.get(id);
+      if (!q || id in this.ms) continue;
+      this.urgent.delete(id);
+      this.asked.delete(id);
+      const n = this.queue.indexOf(id);
+      if (n >= 0) this.queue.splice(n, 1);
+      else {
+        this.left.set(id, (this.left.get(id) ?? 0) + 1);
+        this.send({ leave: id });
+      }
+      q.reject(LEFT_BEHIND);
+    }
+  }
+
+  /** Tiles whose plans are not there yet. */
+  open(): string[] {
+    return [...this.asked.keys()].filter((id) => !(id in this.ms));
+  }
+
   private sort(after: readonly string[]): void {
     const queued = new Set(this.queue);
     this.queue = [...new Set([...this.urgent, ...after])].filter((id) => queued.has(id));
@@ -175,11 +206,12 @@ export class DressingPlanner {
   private ask(id: string): Promise<TilePart> {
     const known = this.asked.get(id);
     if (known) return known.answer;
-    let [resolve, reject] = [(_: TilePart): void => undefined, (_: Error): void => undefined];
+    let [resolve, reject] = [(_: TilePart): void => undefined, (_: unknown): void => undefined];
     const answer = new Promise<TilePart>((yes, no) => ([resolve, reject] = [yes, no]));
     answer.then(
       () => this.urgent.delete(id),
-      () => {
+      (e: unknown) => {
+        if (e === LEFT_BEHIND) return; // may have been asked for again already
         this.urgent.delete(id);
         const n = (this.failed.get(id) ?? 0) + 1;
         this.failed.set(id, n);
@@ -202,7 +234,7 @@ export class DressingPlanner {
 
 /** Nothing: what is there when the tiles come one by one. */
 const NONE: DressingPlan = {
-  objects: [], cars: [], decals: [], hedges: [], graves: [], weeds: null, graffiti: [], posters: [], gardens: null, pits: null, carports: [], shelters: [],
+  objects: [], cars: [], decals: [], hedges: [], graves: [], weeds: null, graffiti: [], posters: [], gardens: null, pits: null, carports: [], tramWires: null, shelters: [],
   stats: { kit: { placed: {}, mapped: 0, invented: 0, moved: {}, dropped: {}, notDrawn: {} }, cars: null, bicycles: 0, decals: 0, placeMs: 0 },
 };
 
@@ -213,6 +245,9 @@ export function unlight(g: THREE.BufferGeometry): void {
   for (let i = 0; i < at.count; i++) if (Math.floor(colour.getW(i) * 4 + 0.5) === GLOWS && at.getY(i) > 2) colour.setXYZW(i, 0.01, 0.01, 0.01, 0);
   colour.needsUpdate = true;
 }
+
+/** Milliseconds a tile waits for its plan; after that it comes with bare streets and nothing waits for ever. */
+const PLAN_WAIT = 90_000;
 
 export class Dressing {
   readonly group = new THREE.Group();
@@ -230,6 +265,8 @@ export class Dressing {
   private felled = new Set<string>();
   private patches = new Map<string, { tile: string; key: string; from: number; count: number }>();
   private lightMaterial = lampLightMaterial(this.night);
+  /** The overhead line of the trams, one mesh for a tile. */
+  private wires = new Map<string, THREE.Mesh>();
   /** The modelled shelters have a light under the roof. */
   private litShelters = false;
   /** What stands in each tile planned so far, when the tiles come and go; null = everything is there. */
@@ -315,6 +352,10 @@ export class Dressing {
     }
     await this.bringCarports('', this.plan.carports);
     this.carports.get('')?.layer.reveal('');
+    if (this.plan.tramWires?.wires.length) {
+      this.addWires('', Float32Array.from(this.plan.tramWires.wires));
+      this.wires.get('')!.visible = true;
+    }
     if (this.plan.weeds) this.weeds?.add('', this.plan.weeds);
     this.weeds?.reveal('');
   }
@@ -325,15 +366,27 @@ export class Dressing {
     this.planner?.want(ids.filter((id) => !this.parts!.has(id)));
   }
 
-  /** Waits for the plan of a tile; null (with a warning) when it could not be made: the tile then has bare streets. */
-  async ready(id: string): Promise<TilePart | null> {
+  /** Somebody has passed these tiles. */
+  leave(passed: (id: string) => boolean): void {
+    this.planner?.leave(this.planner.open().filter(passed));
+  }
+
+  private inTime(plan: Promise<TilePart>): Promise<TilePart> {
+    return new Promise((yes, no) => {
+      const timer = setTimeout(() => no(new Error('not planned in time')), PLAN_WAIT);
+      void plan.then(yes, no).finally(() => clearTimeout(timer));
+    });
+  }
+
+  /** Waits for the plan of a tile; null (with a warning) when it could not be made: the tile then has bare streets. Null too when it is given up (`signal`). */
+  async ready(id: string, signal?: AbortSignal): Promise<TilePart | null> {
     try {
-      const p = this.parts!.get(id) ?? withoutCleared(await this.planner!.get(id));
+      const p = this.parts!.get(id) ?? withoutCleared(await until(this.inTime(this.planner!.get(id)), signal));
       this.parts!.set(id, p);
       this.noteSigns(p.objects);
       return p;
     } catch (e) {
-      console.warn(`world: tile ${id} without street kit`, e);
+      if (e !== LEFT_BEHIND) console.warn(`world: tile ${id} without street kit`, e);
       return null;
     }
   }
@@ -457,6 +510,7 @@ export class Dressing {
       await breathe();
     }
     await this.bringCarports(id, p.carports);
+    if (p.tramWires) this.addWires(id, p.tramWires);
     if (p.weeds) this.weeds?.add(id, p.weeds);
     if (p.gardens) {
       this.beds?.add(id, p.gardens.beds);
@@ -466,6 +520,15 @@ export class Dressing {
     for (const o of this.gone) this.show(o, false);
     if (this.away) for (const c of p.cars) if (this.away(c)) this.show(c.id, false);
     if (this.night.value > 0) await this.lightTile(id, p.objects);
+  }
+
+  /** Hidden until its tile is revealed. */
+  private addWires(id: string, list: Float32Array): void {
+    if (this.wires.has(id)) return;
+    const mesh = wireMesh(list, list[0]!, list[2]!);
+    mesh.visible = false;
+    this.wires.set(id, mesh);
+    this.group.add(mesh);
   }
 
   private async bringCarports(id: string, list: readonly Carport[]): Promise<void> {
@@ -486,6 +549,8 @@ export class Dressing {
     if (!this.parts?.has(id)) return;
     this.shown.add(id);
     for (const l of this.layers) l.reveal(id);
+    const wires = this.wires.get(id);
+    if (wires) wires.visible = true;
     this.weeds?.reveal(id);
     this.beds?.reveal(id);
     for (const m of this.light.get(id) ?? []) m.visible = this.night.value > 0;
@@ -497,6 +562,10 @@ export class Dressing {
     // when it comes back, everything stands again
     if (this.felled.size) for (const o of this.parts?.get(id)?.objects ?? []) this.felled.delete(o.id);
     for (const l of this.layers) l.remove(id);
+    const wires = this.wires.get(id);
+    wires?.removeFromParent();
+    wires?.geometry.dispose();
+    this.wires.delete(id);
     this.weeds?.remove(id);
     this.beds?.remove(id);
     liftPaint(id);
@@ -554,6 +623,10 @@ export class Dressing {
       this.signs ? this.addSigns(this.signs, anisotropy) : null,
     ]);
     for (const [name, g] of [...lamps, ...finerBins]) kitMeshes.set(name, g);
+    if (on.tramWires) {
+      addMasts(kitMeshes);
+      warmTramWires();
+    }
     if (isOn('finerProps')) for (const [name, g] of kitMeshes) if (isPost(name)) markPost(g);
     const bins = carLook && isOn('mouldedBins') ? await binModels(carLook.opaque) : null;
     // without `signals` nobody lights the lamps of the modelled ones: the kit's have theirs painted on

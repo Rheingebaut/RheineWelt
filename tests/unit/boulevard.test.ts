@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { wrongMoments } from '../../src/game/events/shared/crowd/moves';
-import { FRONTS, STORE_FRONTS, carves, covered, left, paneGone, ROOF_NAME, roofLetter, solid, storeName, things } from '../../src/world/boulevard/plan';
+import { FRONTS, STORE_FRONTS, carves, covered, left, paneGone, ROOF_NAME, roofLetter, solid, storeName, things, worldHas } from '../../src/world/boulevard/plan';
 import { setSwitch } from '../../src/core/switches';
 import { useRealNames } from '../../src/core/names';
 import { insideRing } from '../../src/world/lines';
@@ -91,6 +91,20 @@ describe('the name on the roof', () => {
     for (const t of [15.42, 27, 39.58]) for (const y of [73.86, 76.5]) expect(roofLetter(f.at(t, -10.7).x, y, f.at(t, -10.7).z)).toBe(true);
     expect(roofLetter(f.at(27, -1.6).x, 62, f.at(27, -1.6).z)).toBe(false);
     expect(roofLetter(f.at(27, -0.35).x, 38, f.at(27, -0.35).z)).toBe(false);
+  });
+});
+
+describe('the house on the square', () => {
+  it('has our fronts only in a world without a model of its own for it', () => {
+    const f = FRONTS.find((q) => q.side === 'square')!;
+    const p = f.frame.at(5, 0.1);
+    const ours = (): boolean => carves().some((c) => c.structure === `boulevard ${f.id}`);
+    expect([ours(), covered(p.x, 45, p.z)]).toEqual([true, true]);
+    worldHas([{ name: 'kaufhof' }, { name: 'carsch_haus' }]);
+    expect([ours(), covered(p.x, 45, p.z)]).toEqual([false, false]);
+    expect(carves().some((c) => c.structure === `boulevard ${FRONTS[0]!.id}`)).toBe(true);
+    worldHas([]);
+    expect(ours()).toBe(true);
   });
 });
 

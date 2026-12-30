@@ -32,6 +32,6 @@
     "finish": "Ziel",
     "banner": "Radschläger-Turnier",
     "calls": { "good": "Rund!", "early": "Zu früh", "late": "Zu spät", "wrong": "Falsche Seite", "missed": "Takt verpasst", "fell": "Umgefallen. Aufstehen!" },
-    "places": ["Gewonnen. Der Pokal geht an einen Erwachsenen, die Kinder sind empört.", "Zweiter. Eine Wurst gibt es trotzdem.", "Dritter. Bronze am Band.", "Vierter. Knapp daneben.", "Fünfter. Dir ist jetzt schwindelig.", "Letzter. Die Kinder trösten dich."]
+    "places": ["Gewonnen. Der Pokal geht an einen Erwachsenen, die Kinder sind empört.", "Eine Wurst gibt es trotzdem.", "Bronze am Band.", "Knapp daneben.", "Dir ist jetzt schwindelig.", "Die Kinder trösten dich."]
   }
 }

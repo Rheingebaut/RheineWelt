@@ -29,6 +29,9 @@ export interface GrassWorld {
   color: THREE.Texture; colorScale: THREE.Vector2; colorOffset: THREE.Vector2
 }
 
+/** Metres between two pictures that only a jump covers: a picture at 200 km/h would have to take over a second. */
+const JUMP = 60
+
 /**
  * Metres. `edge`: width of the strip along other ground over which the grass gets shorter and thinner. `layMs`: time per
  * picture for laying out new chunks. `near`, `middle`: up to where blades have three pieces and two. `knee`: where half of
@@ -320,8 +323,10 @@ export class Grass extends THREE.Group {
     if (!this.waiting && still) return false
     this.unread.forget()
     const t0 = performance.now(); let laid = 0; this.waiting = false
-    // after a jump (start, teleport) everything at once: one long picture instead of bare ground for seconds
-    const budget = p.distanceTo(this.last) > 12 ? Infinity : GRASS.layMs
+    // after a jump (start, teleport) everything at once: one long picture instead of bare ground for seconds. A fast car
+    // is no jump: at 200 km/h a slow picture moves the eye further than 12 m, and laying everything then made the
+    // next picture slower still
+    const budget = p.distanceTo(this.last) > JUMP ? Infinity : GRASS.layMs
     this.last.copy(p); this.lastDir.copy(dir)
     uReach.value.set(GRASS.radius, GRASS.radius * GRASS.knee)
     const S = GRASS.chunk, r = Math.ceil(GRASS.radius / S), cx = Math.floor(p.x / S), cz = Math.floor(p.z / S)
