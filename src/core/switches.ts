@@ -429,6 +429,8 @@ const DEFAULTS = {
   rainDrops: PLAYER,
   /** Puddles on level roads as well as in hollows, by day too (src/world/weather/shading.ts); needs `weather`. */
   flatPuddles: PLAYER,
+  /** Below a roof or a tree the edge between wet and dry ground follows the outline, soft, instead of a ragged line (src/world/weather/shading.ts). */
+  softWet: PLAYER,
   /** Fields, woods, towns and water to the horizon instead of haze at the end of the far view, windows and worn roofs on the far houses by day (src/world/overview/land.ts); needs `overview`. */
   farLand: PLAYER,
   /** The monument to Jan Wellem on the Marktplatz, modelled after photographs, in place of the rider in the town hall's model; the map's fence
