@@ -40,6 +40,8 @@ Photos lie in `game-data/reference-photos/landmarks/<name>/` (reference only, ne
 | 31 | Bezirksregierung, Cecilienallee 2, with the wing to the president's house | -14_-20, -13_-20 | -6472, -9643 | there | near + far done, no lettering (none on the real front), no arms in the gable, addition on 3l |
 | 32 | Ratinger Tor, the two guard houses and the curved wall | -13_-18 | -6171, -8725 | there | near + far done |
 | 33 | Kaiser-Wilhelm-Denkmal | -12_-17 | -5892, -8089 | there | near + far done |
+| 34 | K20 on the Grabbeplatz, with the hall of 2010 and the open passage to the Paul-Klee-Platz | -13_-18 | -6285, -8575 | there | near + far done; the front of its office wing on the avenue is assumed, no posters, no lettering |
+| 35 | Opera house | -13_-17 | -6155, -8463 | there | near + far done with the open arcade; the rear is simplified, the lettering is the plain word OPERNHAUS |
 
 ## How one is made
 
@@ -48,6 +50,8 @@ Photos lie in `game-data/reference-photos/landmarks/<name>/` (reference only, ne
 3. `tools/bake/landmarks/preview.py`: pictures without a browser, also at night, from a list of views.
 4. `facade_gen.py --state-tile E_N --landmarks <bridges> <folders>`: house fronts of the square without the replaced buildings.
 5. `tools/bake/landmarks/into_world.py`: writes only the changed files of a finished world into a new folder with FILES.txt.
+   If a way ran through one of the replaced houses, `linings.py --world W --add ADDITION --raw RAW --landmarks <models>/<name>` then takes the
+   old passage (the cut and its concrete lining, drawn and solid) out of the same addition; else it stands inside the model's own passage.
 6. `tools/shots/landmarks.mjs`: pictures from the game at road spots, by day and by night.
 7. `tools/bake/landmarks/roofs.py`: makes the solid shape fit the drawn one from above (a helicopter stands on the roofs, 0.3 m), after
    every new model: `--out` writes the new collision.bin, `--lay` changes only the faces that differ in the tiles of a finished world, so it
