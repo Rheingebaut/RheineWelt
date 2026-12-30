@@ -118,8 +118,7 @@ describe('a mast of the overhead line', () => {
     }
   });
 
-  it('that carries a street lamp goes dark when it falls, and counts as one', () => {
-    expect(whatIs(LAMP_MAST)).toBe('lamp');
-    expect(whatIs(MAST)).toBe('thing');
+  it('counts as a lamp in a crash, so that one with a lamp goes dark when it falls', () => {
+    expect([MAST, LAMP_MAST].map(whatIs)).toEqual(['lamp', 'lamp']);
   });
 });
