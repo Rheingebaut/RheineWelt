@@ -47,6 +47,10 @@ from the roof around it" threw out nearly all coolers on roofs full of coolers, 
 
 Of 99 written dormers picked by lot nearly every one lies on a real dormer in the city's picture; of 45 units and heads about 38 are clearly one. What is still missing is mostly
 there in the city's model but has no like roof in the baked house (other pitch or height), so it cannot be set on it.
+On 12 squares picked by lot over the whole city that is one dormer in five. `--list parts.json` writes every part with the number of its house, and beside it `parts.unset.json` with these bodies
+on the city's own roof: a bake of the houses from the city's roofs can take them from there.
+
+**The whole city.** `--tiles=all` reads every square the fetched part of the city's model covers in full. Without laser points there are dormers, heads and large boxes, but few coolers and no chimneys.
 
 Not read: roof windows and solar panels (`photoRoofs` shows them), chimneys, roofs under trees. Nothing is filled in by rule.
 

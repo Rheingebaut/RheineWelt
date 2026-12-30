@@ -590,13 +590,13 @@ def main():
     a.add_argument("--out", type=Path, required=True)
     a.add_argument("--tiles", required=True, help="squares, or `all`: every square the city's model covers in full")
     a.add_argument("--chimneys", action="store_true", help="also chimneys, by laser and picture")
-    a.add_argument("--list", type=Path, help="also writes every part in map metres, for checks")
+    a.add_argument("--list", type=Path, help="also writes every part in map metres with its house, and beside it (.unset.json) those the drawn roof has no place for")
     a.add_argument("--districts", type=Path, help="districts.json, if it is not beside --out")
     o = a.parse_args()
     o.out.mkdir(parents=True, exist_ok=True)
     districts = json.loads((o.districts or o.out.parent / "districts.json").read_text())["districts"]
     old = unary_union([Polygon(np.cumsum(np.array(r, float).reshape(-1, 2), 0)).buffer(0) for d in districts if d["name"] == OLD_TOWN for r in d["rings"]])
-    listed, done, lost, model = [], [], collections.Counter(), city.Model(o.city) if o.city else None
+    listed, bare, done, lost, model = [], [], [], collections.Counter(), city.Model(o.city) if o.city else None
 
     def ground(ix, iz):
         return E0 + ix * TILE, N0 - (iz + 1) * TILE, E0 + (ix + 1) * TILE, N0 - iz * TILE
@@ -619,18 +619,25 @@ def main():
             if model:  # a house may reach out of its square; one that is not drawn here falls away
                 e0, n0, e1, n1 = ground(ix, iz)
                 bodies, known = model.parts(e0 - MARGIN + 1, n0 - MARGIN + 1, e1 + MARGIN - 1, n1 + MARGIN - 1, lost, sq and on_city_roofs(sq, o.chimneys, lost))
-                found += [p for q in bodies if not old.contains(Point(q["at"][0] - E0, N0 - q["at"][1])) and (p := settle_city(q, drawn, lost))]
+                for q in bodies:
+                    if old.contains(Point(q["at"][0] - E0, N0 - q["at"][1])):
+                        continue
+                    if p := settle_city(q, drawn, lost):
+                        found.append(p)
+                    elif e0 <= q["at"][0] < e1 and n0 <= q["at"][1] < n1:
+                        bare.append({"source": "laser", **q})
             if sq:
                 found += by_laser(sq, x0, z0, known, old, drawn, lost)
             found = [dict(q, own=zlib.crc32(q["house"].encode()) % 256) for q in apart(found, done, lost)]
             found.sort(key=lambda q: (q["chunk"], q["kind"]))
             (o.out / f"{ix}_{iz}.bin").write_bytes(struct.pack("<4sHH", b"ROOF", 1, len(found)) + b"".join(pack(q, x0, z0) for q in found))
             print(f"{ix}_{iz}", len(found), {NAMES[k]: v for k, v in sorted(collections.Counter(q["kind"] for q in found).items())}, "" if not model or not model.over(*ground(ix, iz), missing=True) else "(city's model not complete)", flush=True)
-            listed += [{"kind": NAMES[q["kind"]], "e": round(q["x"] + E0, 2), "n": round(N0 - q["z"], 2), "tile": f"{ix}_{iz}", "source": q.get("source", "laser"),
+            listed += [{"kind": NAMES[q["kind"]], "e": round(q["x"] + E0, 2), "n": round(N0 - q["z"], 2), "tile": f"{ix}_{iz}", "house": q["house"], "source": q.get("source", "laser"),
                         **{k: round(float(q[k]), 2) for k in ("w", "h", "deep", "more", "slope", "yaw", "y")}, "mat": q["mat"]} for q in found]
     print("left out:", {k: round(v) for k, v in lost.most_common()})
     if o.list:
         o.list.write_text(json.dumps(listed, indent=0))
+        o.list.with_suffix(".unset.json").write_text(json.dumps([{k: q[k] if isinstance(q[k], str) else np.round(q[k], 2).tolist() for k in ("house", "kind", "at", "turn", "y", "w", "h", "more", "slope", "source")} for q in bare], indent=0))
 
 
 if __name__ == "__main__":
