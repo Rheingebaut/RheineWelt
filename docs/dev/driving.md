@@ -10,7 +10,7 @@ It drives every vehicle on a level plate in node, with the steering help players
 BENCH=1 pnpm exec vitest run tests/unit/driving/bench.test.ts --maxWorkers=1 --disable-console-intercept
 ```
 
-`BENCH_ALL=1` takes every vehicle, `BENCH_OUT=<file>` keeps the numbers, `BENCH_ON=tyres` turns on parts that are off. Some targets are not met with all parts off; that is why it is not in the ordinary run.
+`BENCH_ALL=1` takes every vehicle, `BENCH_OUT=<file>` keeps the numbers, `BENCH_ON=tyres,kerbs` turns on parts that are off. Some targets are not met with all parts off; that is why it is not in the ordinary run.
 
 ## Road tyres (`roadTyres`)
 
@@ -30,3 +30,15 @@ The lists were set for an arcade racer. `roadTyres()` works out from a profile's
 - While the handbrake is pulled the profile's own grip counts: handbrake turns are for play.
 - Rivals still take bends at 5.2 × grip m/s² (0.58 g for a small car, 0.45 g for a lorry): every car of the player holds at least 15 % more. Lorries and the bus only just match them.
 - With the switch on 15 tests miss their numbers: 13 cars and lorries stop up to 1.6 m shorter than the range in `cars.test.ts` and `heavy.test.ts`, one handbrake turn ends at 59.6 instead of 60°, one slide 1.5 km/h slower.
+
+## Kerbs that count (`roadKerbs`)
+
+A wheel is a single ray: it stepped onto a pavement without the car noticing. `KerbBite` finds the step under a wheel as `src/player/kerbs.ts` does and takes some speed, and gives the corner above it a push upwards. The compact car over 12 cm, before and after:
+
+| | least speed kept | push felt by the body |
+|---|---|---|
+| 15 km/h | 99 → 94 % | 0.6 → 1.5 g |
+| 30 km/h | 99 → 94 % | 0.6 → 2.4 g |
+| 50 km/h | 99 → 92 % | 0.6 → 3.5 g |
+
+Humps are left to the springs: 8 cm on 3.6 m gave 0.5 g at 30, 0.7 g at 50 and 1.1 g at 80 km/h before, and still do.
