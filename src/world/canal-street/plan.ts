@@ -67,6 +67,7 @@ const PAVING = STREET.paving;
 const WIDE = PAVING.wide;
 /** Is the ground paved there, if the picture from the air has it as grown? */
 export function paved(x: number, z: number): boolean {
+  if (onFootbridge(x, z)) return true; // or the grass of the bank grows through its ends
   if (z < PAVING.z[0] || z > PAVING.z[1]) return false;
   if (z > PAVING.square) return insidePlaza(x, z);
   const [e, w] = [x - crest('east', z), crest('west', z) - x];
@@ -124,6 +125,12 @@ export class Line {
 }
 export const FOOT = new Line(STREET.foot.a, STREET.foot.b);
 export const ROAD = new Line(STREET.road.a, STREET.road.b);
+
+function onFootbridge(x: number, z: number): boolean {
+  const [m, [ux, uz], { over, half }] = [FOOT.middle, FOOT.u, STREET.foot];
+  const [dx, dz] = [x - m[0], z - m[1]];
+  return Math.abs(dx * ux + dz * uz) < FOOT.long / 2 + over && Math.abs(dz * ux - dx * uz) < half;
+}
 
 /** Floors of ours: the footbridge, and the southern pavement of the road bridge that the map does not have. */
 export function slabs(): { ring: XZ[]; y: number }[] {

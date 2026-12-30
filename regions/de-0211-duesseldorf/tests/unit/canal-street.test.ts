@@ -29,6 +29,9 @@ describe('the moat', () => {
     expect(paved(edge('east', -7900) + 1, -7900)).toBe(false);
     expect(paved(-6104, -7900)).toBe(false);
     expect(paved(-6119, -7625)).toBe(true);
+    // the ends of the footbridge lie on the bank
+    expect(paved(...FOOT.at(-FOOT.long / 2 - 2, 0))).toBe(true);
+    expect(paved(...FOOT.at(-FOOT.long / 2 - 2, 6))).toBe(false);
   });
   it('has a promenade in pieces that do not overlap, off the roads of both bridges', () => {
     const inside = (x: number, z: number): number => promenade().filter((o) => {
