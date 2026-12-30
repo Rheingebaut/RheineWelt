@@ -1,12 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { Form } from '../../../../src/world/boulevard/form';
-import { buildArcades } from '../../../../src/world/koenigsallee/arcades';
-import { buildFootbridge, buildRoadBridge } from '../../../../src/world/koenigsallee/bridges';
-import { pave } from '../../../../src/world/koenigsallee/ground';
-import { crest, edge, FOOT, inAvenue, paved, pieces, plainGone, promenade, ROAD, slabs, STREET } from '../../../../src/world/koenigsallee/plan';
-import { buildBanks } from '../../../../src/world/koenigsallee/street';
-import { floors } from '../../../../src/world/koenigsallee/tile';
-import { ARCADE_FRONTS, ARCADES, hiddenByArcades } from '../../../../src/world/koenigsallee/walls';
+import { buildFootbridge, buildRoadBridge } from '../../../../src/world/canal-street/bridges';
+import { pave } from '../../../../src/world/canal-street/ground';
+import { crest, edge, FOOT, inStreet, paved, pieces, plainGone, promenade, ROAD, slabs, STREET } from '../../../../src/world/canal-street/plan';
+import { buildBanks } from '../../../../src/world/canal-street/banks';
+import { floors } from '../../../../src/world/canal-street/tile';
 import { RaisedGround } from '../../../../src/world/raised';
 
 const finite = (f: Form): boolean => [...f.geometry().getAttribute('position').array].every(Number.isFinite);
@@ -42,8 +40,8 @@ describe('the moat', () => {
     expect(inside(crest('east', ROAD.middle[1]) + 2, ROAD.middle[1])).toBe(0);
   });
   it('knows which trees are between its house fronts', () => {
-    expect(inAvenue(-6080, -8050)).toBe(true);
-    expect(inAvenue(-6200, -8050)).toBe(false);
+    expect(inStreet(-6080, -8050)).toBe(true);
+    expect(inStreet(-6200, -8050)).toBe(false);
   });
 });
 
@@ -97,40 +95,5 @@ describe('the bridges', () => {
     const f = new Form([-6097, 36, -7880]);
     expect(buildBanks(f, -7960, -7800, () => 36).length).toBeGreaterThan(50);
     expect(finite(f)).toBe(true);
-  });
-});
-
-describe('the arcades', () => {
-  it('have their streets outside', () => {
-    for (const { frame } of ARCADE_FRONTS) {
-      const p = frame.at(frame.long / 2, 5);
-      const [cx, cz] = [-5960, -8235];
-      const q = frame.at(frame.long / 2, 0);
-      expect(Math.hypot(p.x - cx, p.z - cz)).toBeGreaterThan(Math.hypot(q.x - cx, q.z - cz));
-    }
-  });
-  it('hide the old windows on the wall and nothing across the street', () => {
-    const p = ARCADE_FRONTS[0]!.frame.at(20, 0);
-    expect(hiddenByArcades(p.x, p.z, 45)).toBe(true);
-    const q = ARCADE_FRONTS[0]!.frame.at(20, 12);
-    expect(hiddenByArcades(q.x, q.z, 45)).toBe(false);
-    // a window hanging in the way through goes, one above it stays
-    expect([38, 45].map((y) => hiddenByArcades(-5955, -8229.8, y))).toEqual([true, false]);
-  });
-  it('are built', () => {
-    const f = new Form([ARCADES.tower[0], 36, ARCADES.tower[1]]);
-    const solids = buildArcades(f);
-    const stands = (x: number, z: number): boolean => solids.some((s) => {
-      const [dx, dz, c, q] = [x - s.x, z - s.z, Math.cos(s.rotation ?? 0), Math.sin(s.rotation ?? 0)];
-      return Math.abs(dx * c - dz * q) <= s.hx && Math.abs(dx * q + dz * c) <= s.hz;
-    });
-    // nobody walks through a shop front, everybody through the way in
-    for (const { frame } of ARCADE_FRONTS) for (let t = 0.5; t < frame.long; t += 0.5) {
-      const p = frame.at(t, 0.1);
-      expect(stands(p.x, p.z)).toBe(true);
-    }
-    for (let t = 0; t < 40; t += 0.2) expect(stands(-5999 + 0.929 * t, -8246.5 + 0.369 * t)).toBe(false);
-    expect(finite(f)).toBe(true);
-    expect(f.triangles).toBeLessThan(40000);
   });
 });

@@ -5,7 +5,7 @@
 // Light and shadows come from look.ts by themselves; `userData.shadow` says who casts.
 import { isOn } from '../core/switches';
 import { covered, NONE } from './boulevard/covers';
-import { behindArcades, hiddenByArcades } from './koenigsallee/walls';
+import { behindArcade, hiddenByArcade } from './arcade-house/plan';
 import { behindFront, covered as behindFrontHere } from './street-fronts/plan';
 import { LAMP_NOW, dark } from './night/dark';
 import { EVENING, FAR_GLOW, HOME_ROOM, WHERE, WHO, setEvening } from './night/evening';
@@ -278,9 +278,9 @@ function kitDepthMaterial(): THREE.Material {
   return m;
 }
 
-/** Is a fitting of a house behind a front that was designed by hand (switches `streetFronts`, `koenigsallee`)? */
-const behindStreetFront = (x: number, z: number, y: number): boolean => (isOn('streetFronts') && behindFrontHere(x, z, y)) || (isOn('koenigsallee') && hiddenByArcades(x, z, y));
-const newFronts = (): boolean => isOn('streetFronts') || isOn('koenigsallee');
+/** Is a fitting of a house behind a front that was designed by hand (switches `streetFronts`, `arcadeHouse`)? */
+const behindStreetFront = (x: number, z: number, y: number): boolean => (isOn('streetFronts') && behindFrontHere(x, z, y)) || (isOn('arcadeHouse') && hiddenByArcade(x, z, y));
+const newFronts = (): boolean => isOn('streetFronts') || isOn('arcadeHouse');
 
 /** Takes out the fittings behind such a front. */
 function hideBehindStreetFronts(chunks: readonly Chunk[]): void {
@@ -303,7 +303,7 @@ const atRiver = new Set(Object.values(SECTIONS).flatMap((walls) => walls.map((w)
 function handMade({ id, ring }: { id: string; ring: number[] }): boolean {
   if (isOn('riverside') && atRiver.has(id)) return true;
   if (isOn('streetFronts') && behindFront(ring)) return true;
-  if (isOn('koenigsallee') && behindArcades(ring)) return true;
+  if (isOn('arcadeHouse') && behindArcade(ring)) return true;
   if (!isOn('boulevard')) return false;
   return ring.some((x, i) => i % 2 === 0 && covered((x + ring[(i + 2) % ring.length]!) / 2, -Infinity, (ring[i + 1]! + ring[(i + 3) % ring.length]!) / 2));
 }

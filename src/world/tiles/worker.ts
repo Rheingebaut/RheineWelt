@@ -10,7 +10,7 @@ import type { Drive } from '../drives/plan';
 import { painted } from '../ground-picture';
 import type { StreetFiles } from '../mend';
 import { CLASS_N, readClasses, readColours, type ReadPicture } from '../vegetation/ground-info';
-import { pave } from '../koenigsallee/ground';
+import { pave } from '../canal-street/ground';
 import { openPlan } from './baked';
 import { makePlan, mendedStreets, type Plan, type PlanRequest } from './plan';
 

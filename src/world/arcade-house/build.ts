@@ -1,22 +1,24 @@
 // The arcades: two wings of reddish granite with a row of pillars, and in the notch between them a round glass tower that
-// hangs over the entrance and ends below in a cone of glass. After photographs (the region's docs/koenigsallee.md).
+// hangs over the entrance and ends below in a cone of glass. Sizes and colours in the region's content/arcade-house/.
 import type { BoxCollision } from '../../core/types';
 import type { Form } from '../boulevard/form';
 import { letters } from '../boulevard/goods';
 import { paint, POLISHED, quarter } from '../boulevard/look';
 import { rnd } from '../riverside/look';
 import type { Paint, V } from '../riverside/shape';
-import { ARCADE_FRONTS, ARCADES, arcadesName, OUT } from './walls';
+import { FRONTS, HOUSE, houseName, OUT } from './plan';
 
-const GRANITE = paint('granite', '#b7a598');
-const SMOOTH = paint('granite', '#c3b1a4');
-const SHADE = paint('granite', '#82736a');
-const PANEL = paint('granite', '#7d6262');
+const { colours: COLOUR, round: ROUND } = HOUSE;
+
+const GRANITE = paint('granite', COLOUR.stone);
+const SMOOTH = paint('granite', COLOUR.smooth);
+const SHADE = paint('granite', COLOUR.shade);
+const PANEL = paint('granite', COLOUR.panel);
 const FRAME = paint('plain', '#2c3532');
 const METAL = paint('brushed', '#c3c8ca');
 const DARK = paint('plain', '#26282c');
-const COPPER = paint('brushed', '#6f8f84');
-const PANE = '#a9d6cb';
+const COPPER = paint('brushed', COLOUR.visor);
+const PANE = COLOUR.pane;
 
 /** A window: glass that mirrors, with a frame and bars. */
 function glass(f: Form, x0: number, x1: number, y0: number, y1: number, z: number, n: number, bars: number, cross = 0): void {
@@ -39,30 +41,29 @@ function visor(f: Form, x0: number, x1: number, y: number, z: number, out: numbe
 function wing(f: Form, w: number, bays: number, high: number, seed: number): void {
   const bay = w / bays;
   const [back, wall, front] = [0.14, 0.72, OUT];
-  const beam = 13.9;
-  const upper: [number, number] = [15.3, 18.0];
+  const { shop, first, second, beam, attic: upper } = HOUSE.wing;
   for (let i = 0; i < bays; i++) {
     const [x0, x1] = [-w / 2 + i * bay, -w / 2 + (i + 1) * bay];
     const [a, b] = [x0 + 0.42, x1 - 0.42];
     const n = seed + i * 11;
     // shop window, panel, window of the first floor, panel, window of the second floor
     flat(f, a, b, 0, 0.45, back + 0.06, SHADE);
-    f.quad([a, 0.45, back], [b, 0.45, back], [b, 4.3, back], [a, 4.3, back], paint(i % 3 === 1 ? 'shelves' : 'scenes', '#e8dcc6'), 0.35, quarter(n % 4));
-    glassBars(f, a, b, 0.45, 4.3, back);
-    flat(f, a, b, 4.3, 5.3, back + 0.05, DARK);
-    glass(f, a + 0.1, b - 0.1, 5.3, 8.7, back, n + 1, 1, 0.3);
-    flat(f, a, b, 8.7, 10.1, back + 0.05, SHADE);
-    glass(f, a + 0.25, b - 0.25, 10.1, 13.1, back, n + 2, 1, 0.3);
-    flat(f, a, b, 13.1, beam, back + 0.05, SHADE);
-    for (const y of [5.3, 10.1]) f.box((a + b) / 2, y - 0.1, back + 0.12, b - a, 0.12, 0.26, SMOOTH, '');
-    visor(f, x0 + 0.38, x1 - 0.38, 5.35, back, 2.3, 1.45);
-    visor(f, x0 + 0.42, x1 - 0.42, 9.35, back, 1.1, 0.55);
+    f.quad([a, 0.45, back], [b, 0.45, back], [b, shop, back], [a, shop, back], paint(i % 3 === 1 ? 'shelves' : 'scenes', '#e8dcc6'), 0.35, quarter(n % 4));
+    glassBars(f, a, b, 0.45, shop, back);
+    flat(f, a, b, shop, first[0], back + 0.05, DARK);
+    glass(f, a + 0.1, b - 0.1, ...first, back, n + 1, 1, 0.3);
+    flat(f, a, b, first[1], second[0], back + 0.05, SHADE);
+    glass(f, a + 0.25, b - 0.25, ...second, back, n + 2, 1, 0.3);
+    flat(f, a, b, second[1], beam, back + 0.05, SHADE);
+    for (const y of [first[0], second[0]]) f.box((a + b) / 2, y - 0.1, back + 0.12, b - a, 0.12, 0.26, SMOOTH, '');
+    visor(f, x0 + 0.38, x1 - 0.38, first[0] + 0.05, back, 2.3, 1.45);
+    visor(f, x0 + 0.42, x1 - 0.42, first[1] + 0.65, back, 1.1, 0.55);
     // pillar, with a joint every three metres
     for (const x of i === bays - 1 ? [x0, x1] : [x0]) {
       const half = x === x0 && i > 0 ? 0.42 : 0.62;
       f.block(x - half, x + half, 0, front, [0, 0], [beam, beam], GRANITE, 'ub');
       f.block(x - half - 0.05, x + half + 0.05, 0, front + 0.05, [0, 0], [0.7, 0.7], DARK, 'ub');
-      for (const y of [4.4, 9.2]) f.block(x - half - 0.005, x + half + 0.005, 0, front + 0.005, [y, y], [y + 0.03, y + 0.03], SHADE, 'ubt');
+      for (const y of [shop + 0.1, first[1] + 0.5]) f.block(x - half - 0.005, x + half + 0.005, 0, front + 0.005, [y, y], [y + 0.03, y + 0.03], SHADE, 'ubt');
       // a lamp on every pillar
       f.turned(x, front + 0.16, [[0.07, beam - 1.1], [0.09, beam - 1.05], [0.09, beam - 0.75], [0.07, beam - 0.7]], 6, METAL, 0.25);
     }
@@ -121,31 +122,22 @@ function gallery(f: Form, y: number, r0: number, r1: number): void {
 
 /** The tower in a frame whose middle is its axis, y above the pavement. */
 function tower(f: Form): void {
-  const G = '#b4ded4';
-  // the cone that hangs over the entrance
-  f.turned(0, 0, [[0, 9.35], [0.7, 9.3], [1.55, 9.45]], SIDES, METAL);
-  panes(f, 1.55, 9.45, 3.95, 12.1, '#7f9c96', METAL, 0.05, 1);
-  panes(f, 3.95, 12.1, 4.35, 12.75, '#a8c4bd', METAL, 0.04, 2);
-  panes(f, 4.35, 12.75, 4.35, 15.0, '#e6f0f0', METAL, 0.045, 3);
-  panes(f, 4.35, 15.0, 4.35, 16.1, null, METAL, 0.045, 4);
-  // two storeys of offices, the green one, the sloping glass roof
-  for (const [y0, y1, y2, s] of [[16.2, 19.0, 20.1, 5], [20.2, 22.9, 23.8, 6]] as const) {
-    panes(f, 4.15, y0, 4.15, y1, G, DARK, 0.05, s);
-    panes(f, 4.15, y1, 4.15, y2, null, DARK, 0.05, s + 10);
-  }
-  panes(f, 4.2, 23.9, 4.45, 27.3, '#8fdccb', DARK, 0.05, 7);
-  panes(f, 4.45, 27.3, 2.0, 31.4, '#a3dacd', METAL, 0.045, 8);
-  for (const y of [16.1, 20.1, 23.8]) gallery(f, y, 4.1, 5.15);
-  // a hoop of pipe round the foot of the roof
+  f.turned(0, 0, ROUND.cone, SIDES, METAL);
+  // offices have dark bars, what is all glass has bright ones
+  ROUND.glass.forEach(([r0, y0, r1, y1, tint], i) => panes(f, r0, y0, r1, y1, tint, r0 === r1 && tint !== null && i > 3 ? DARK : METAL, 0.05, i + 1));
+  const { y: heights, r: [inner, outer] } = ROUND.galleries;
+  for (const y of heights) gallery(f, y, inner, outer);
+  // hoops of pipe round the foot and the top of the roof, on posts from the uppermost gallery
+  const at = (q: number, [r, y]: readonly [number, number]): V => [Math.sin((q / SIDES) * 2 * Math.PI) * r, y, Math.cos((q / SIDES) * 2 * Math.PI) * r];
+  const [foot, low, high] = ROUND.hoops;
   for (let k = 0; k < SIDES; k++) {
-    const at = (q: number, r: number, y: number): V => [Math.sin((q / SIDES) * 2 * Math.PI) * r, y, Math.cos((q / SIDES) * 2 * Math.PI) * r];
-    f.rod(at(k, 4.95, 27.6), at(k + 1, 4.95, 27.6), 0.05, METAL, 4);
-    f.rod(at(k, 2.5, 31.5), at(k + 1, 2.5, 31.5), 0.04, METAL, 4);
-    if (k % 2 === 0) f.rod(at(k, 5.1, 24.8), at(k, 4.95, 27.6), 0.03, METAL, 4), f.rod(at(k, 4.95, 27.6), at(k, 2.5, 31.5), 0.025, METAL, 4);
+    f.rod(at(k, low), at(k + 1, low), 0.05, METAL, 4);
+    f.rod(at(k, high), at(k + 1, high), 0.04, METAL, 4);
+    if (k % 2 === 0) f.rod(at(k, foot), at(k, low), 0.03, METAL, 4), f.rod(at(k, low), at(k, high), 0.025, METAL, 4);
   }
-  const cap = paint('brushed', '#8a6f62');
-  f.turned(0, 0, [[2.0, 31.4], [1.75, 31.9], [0.85, 34.0], [0.6, 34.15], [0, 34.2]], SIDES, cap);
-  f.rod([0, 34, 0], [0, 40.5, 0], 0.05, METAL, 5);
+  f.turned(0, 0, ROUND.cap, SIDES, paint('brushed', COLOUR.cap));
+  const top = ROUND.cap[ROUND.cap.length - 1]![1];
+  f.rod([0, top - 0.2, 0], [0, ROUND.mast, 0], 0.05, METAL, 5);
 }
 
 /** Panels round the entrance, and which of them (by the middle's angle) are the way in. */
@@ -184,15 +176,15 @@ function entrance(f: Form, from: number, to: number, r: number): void {
       f.rod([e * (w - 0.25), 0, z + 0.2], [e * (w - 0.25), 4.3, z + 0.2], 0.09, METAL, 8);
     }
     f.block(-w + 0.3, w - 0.3, z + 0.1, z + 0.26, [3.55, 3.55], [4.12, 4.12], DARK, '');
-    letters(f, arcadesName().toUpperCase(), 0, 3.83, z + 0.28, 0.46, 2 * w - 1, '#f2dca0', 0.9);
-    letters(f, arcadesName().toUpperCase(), 0, 7.9, -r + 0.35, 0.62, 3.6, '#e9e4dc', 0.35);
+    letters(f, houseName().toUpperCase(), 0, 3.83, z + 0.28, 0.46, 2 * w - 1, '#f2dca0', 0.9);
+    letters(f, houseName().toUpperCase(), 0, 7.9, -r + 0.35, 0.62, 3.6, '#e9e4dc', 0.35);
   });
 }
 
 /** The first metres of the mall behind the way in, before the plain walls of the city model's passage; x and z from the tower's axis. */
 function mall(f: Form): void {
   const high = 4.35;
-  const rows = [[[4.35, -3.0], [6.4, -1.35], [18.6, 4.2]], [[4.35, 2.9], [7.9, 5.0], [17.6, 9.6]]] as const;
+  const rows = HOUSE.mall as [(readonly [number, number])[], (readonly [number, number])[]];
   for (const [side, row] of rows.entries()) for (let i = 0; i < 2; i++) {
     const [a, b] = [row[i]!, row[i + 1]!];
     const n = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 2.6));
@@ -218,10 +210,10 @@ function mall(f: Form): void {
   }
 }
 
-export function buildArcades(f: Form): BoxCollision[] {
+export function buildArcade(f: Form): BoxCollision[] {
   const solids: BoxCollision[] = [];
-  const { ground, tower: [cx, cz], entrance: e } = ARCADES;
-  ARCADE_FRONTS.forEach(({ frame, bays, high }, i) => {
+  const { ground, tower: [cx, cz], entrance: e } = HOUSE;
+  FRONTS.forEach(({ frame, bays, high }, i) => {
     const mid = frame.at(frame.long / 2);
     f.at(mid.x, ground, mid.z, frame.facing, () => wing(f, frame.long, bays, high, i * 997 + 5));
     // the wall behind the pillars, whole: with the baked canopies pieces of the baked wall have gone

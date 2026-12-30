@@ -1,5 +1,5 @@
 {
- "about": "The arcades with the glass tower on the corner (docs/dev/koenigsallee.md). Outlines and heights: Geobasis NRW (dl-de/zero-2-0); look after photographs, see the region's docs/koenigsallee.md. a and b: ends of a front, the street on its right-hand side; bays: windows side by side; high: top of the wall above the pavement.",
+ "about": "The arcades with the glass tower on the corner (docs/dev/arcade-house.md). Outlines and heights: Geobasis NRW (dl-de/zero-2-0); look after photographs, see the region's docs/koenigsallee.md. a and b: ends of a front, the street on its right-hand side; bays: windows side by side; high: top of the wall above the pavement.",
  "name": {
   "invented": "Prinzen Arkaden",
   "name": "Schadow Arkaden"
@@ -26,6 +26,23 @@
   "from": [-5992.6, -8237.9],
   "to": [-5991.7, -8248.4],
   "r": 5.2
+ },
+ "way": { "line": [[-5994.8, -8244.3], [-5939, -8223.9]], "clear": 3.6 },
+ "clear": [[[-5997, -8249], [-5973, -8242], [-5973, -8231], [-5997, -8240.5]]],
+ "mall": [[[4.35, -3.0], [6.4, -1.35], [18.6, 4.2]], [[4.35, 2.9], [7.9, 5.0], [17.6, 9.6]]],
+ "colours": { "stone": "#b7a598", "smooth": "#c3b1a4", "shade": "#82736a", "panel": "#7d6262", "visor": "#6f8f84", "pane": "#a9d6cb", "cap": "#8a6f62" },
+ "wing": { "shop": 4.3, "first": [5.3, 8.7], "second": [10.1, 13.1], "beam": 13.9, "attic": [15.3, 18.0] },
+ "round": {
+  "cone": [[0, 9.35], [0.7, 9.3], [1.55, 9.45]],
+  "glass": [
+   [1.55, 9.45, 3.95, 12.1, "#7f9c96"], [3.95, 12.1, 4.35, 12.75, "#a8c4bd"], [4.35, 12.75, 4.35, 15.0, "#e6f0f0"], [4.35, 15.0, 4.35, 16.1, null],
+   [4.15, 16.2, 4.15, 19.0, "#b4ded4"], [4.15, 19.0, 4.15, 20.1, null], [4.15, 20.2, 4.15, 22.9, "#b4ded4"], [4.15, 22.9, 4.15, 23.8, null],
+   [4.2, 23.9, 4.45, 27.3, "#8fdccb"], [4.45, 27.3, 2.0, 31.4, "#a3dacd"]
+  ],
+  "galleries": { "y": [16.1, 20.1, 23.8], "r": [4.1, 5.15] },
+  "hoops": [[5.1, 24.8], [4.95, 27.6], [2.5, 31.5]],
+  "cap": [[2.0, 31.4], [1.75, 31.9], [0.85, 34.0], [0.6, 34.15], [0, 34.2]],
+  "mast": 40.5
  },
  "gone": [
   [-5943.72, -8185.12, -5942.72, -8186.22, -5940.68, -8184.08, -5941.68, -8182.98],

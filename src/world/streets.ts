@@ -39,7 +39,7 @@ import type { EvenKerbs } from './kerb-line';
 import { GARDEN_PATH, gardenGround } from './dressing/gardens/ground';
 import { refine } from './street-refine';
 import { driveways, layDriveways } from './driveways';
-import { promenadeIn } from './koenigsallee/tile';
+import { promenadeIn } from './canal-street/tile';
 import { bankStands, guideStones, keepStands, paveStands, standsOf } from './stops';
 import type { Levels } from './levels';
 import { StreetCover, coverOf } from './street-cover';
