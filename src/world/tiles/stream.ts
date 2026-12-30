@@ -1307,6 +1307,11 @@ export class TileStream {
     return { who: this.seen.who, y: this.air.y, fast: this.seen.fast, ways: this.courses };
   }
 
+  /** One would be drawn in detail now and is not there yet: a photo waits for it. */
+  get markMissing(): boolean {
+    return isOn('landmarksBySight') && marksToLoad(this.landmarks, { ...this.sight, fast: true, ways: [] }).length > 0;
+  }
+
   private leftMark(mark: Landmark, anchors: readonly Anchor[]): boolean {
     return isOn('landmarksBySight') ? markLeft(mark, this.sight) : this.awayFrom(mark, anchors) > LANDMARK.drop;
   }
