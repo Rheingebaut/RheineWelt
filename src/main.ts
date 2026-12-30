@@ -708,7 +708,7 @@ async function boot(): Promise<void> {
         hold: (on) => world.hold(on),
         loading: () => {
           const s = world.stream?.stats();
-          return (!!s && (!!s.coming || !!s.going)) || !!world.overview?.stats().pending;
+          return (!!s && (!!s.coming || !!s.going)) || !!world.stream?.markMissing || !!world.overview?.stats().pending;
         },
       })
     : null;

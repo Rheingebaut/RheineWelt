@@ -49,6 +49,8 @@ const DEFAULTS = {
   uploadQueue: PLAYER,
   /** Tiles come in light at speed and far away (baked streets, simple houses) and get their details when he is slow and near (src/world/tiles/level.ts). */
   lightTiles: PLAYER,
+  /** The detailed models of the landmarks come shortly before they can be seen, the nearest first, and hardly any at speed (src/world/tiles/near-marks.ts). */
+  landmarksBySight: PLAYER,
   /** Faster than 90 km/h the tiles on the way along the road come first, those left behind are given up (src/world/tiles/rules.ts, `COURSE`). */
   courseFirst: PLAYER,
   /** A tile that is being read or built is given up when he has passed it, by land, water or air, or has jumped away (src/world/give-up.ts). */
