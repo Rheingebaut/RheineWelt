@@ -65,6 +65,10 @@ describe('the mapped stretches', () => {
 });
 
 describe('a lane on the carriageway', () => {
+  it('goes on as one line where two ways of a street meet', () => {
+    const ends = lanes.flatMap((l) => [[l, l.line.slice(0, 2)], [l, l.line.slice(-2)]] as const);
+    for (const [a, [ax, az]] of ends) for (const [b, [bx, bz]] of ends) if (a !== b && a.broken === b.broken) expect(Math.hypot(ax! - bx!, az! - bz!), `${a.way} and ${b.way} at ${ax} ${az}`).toBeGreaterThan(3);
+  });
   it('has a broad line, or strokes and gaps where cars may cross it', () => {
     const line = [0, 0, 20, 0];
     const sum = (broken: boolean): number => strokesOf({ way: 'w', broken, line }).reduce((s, c) => s + (c.to - c.from) * c.width, 0);

@@ -30,6 +30,8 @@ from pyproj import Transformer
 from shapely import STRtree
 from shapely.geometry import LineString, Point, box
 
+from join_lines import join_lanes
+
 pbf, world, tiles, out = sys.argv[1:]
 world, tiles = Path(world), tiles.split(",")
 manifest = json.loads((world / "manifest.json").read_text())
@@ -330,7 +332,7 @@ def lanes(name, tags, line, side):
 
 
 on_road = [s for name, tags, line in found if tags["highway"] in ("primary", "secondary", "tertiary", "residential", "unclassified") for side in (-1, 1) for s in lanes(name, tags, line, side)]
-on_road.sort(key=lambda s: (s["way"], s["line"]))
+on_road = join_lanes(on_road)  # one line where two ways of a street meet
 made = joined(made)
 made.sort(key=lambda s: (s["way"], s["line"]))
 length = lambda s: LineString(np.reshape(s["line"], (-1, 2))).length
