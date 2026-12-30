@@ -63,8 +63,9 @@ export function* dressing(items: readonly Surface[], t: TrackTile = BARE): Steps
 }
 
 /** Puts the bare ground below the beds; what stands on it still asks the ground as it was. */
-export function sinkGround(P: { count: number; getX(i: number): number; getY(i: number): number; getZ(i: number): number; setY(i: number, y: number): unknown }, floors: readonly Floor[]): void {
+export function* sinkGround(P: { count: number; getX(i: number): number; getY(i: number): number; getZ(i: number): number; setY(i: number, y: number): unknown }, floors: readonly Floor[]): Steps<void> {
   for (let i = 0; i < P.count; i++) {
+    if (i % 2000 === 1999) yield;
     for (const floor of floors) {
       const f = floor(P.getX(i), P.getZ(i));
       const y = P.getY(i);

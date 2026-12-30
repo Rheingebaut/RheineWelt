@@ -10,6 +10,7 @@ import { isCleared } from '../clearings';
 import { isOn } from '../../core/switches';
 import { isDriven } from '../drives/driven';
 import { isStand } from '../stops';
+import { inStairsWay } from '../underground/plan';
 import { keepWays } from '../ways-kept';
 import { busNear } from '../line-ways';
 import { railBarriers } from '../roads';
@@ -96,6 +97,7 @@ export function makeThings(id: string, round: readonly ThingsFrom[], o: ThingsRu
       buildings: (d?.buildings ?? []).filter((b) => mine || near(b.ring)),
       areas: (d?.areas ?? []).filter((a) => mine || (a.rings[0] && near(a.rings[0]))),
       trees: (mine ? (t.near?.trees ?? []) : (t.near?.trees ?? []).filter(inside)).filter((p) => !isCleared(p) && !isDriven(p.x, p.z, true)),
+      water: d?.water ?? [],
       barriers: mine ? (d?.barriers ?? []) : [],
       points: mine ? (d?.points ?? []).filter((p) => !p.modelled) : [],
       shrubs: mine ? (t.near?.shrubs ?? []).filter((p) => !isCleared(p) && !isDriven(p.x, p.z) && !town?.(p.x, p.z)) : [],
@@ -113,7 +115,7 @@ export function makeThings(id: string, round: readonly ThingsFrom[], o: ThingsRu
     mine.shrubs = [...mine.shrubs, ...green.shrubs];
   }
   const planted = o.vegetation && plantWorld(layers, o.vegetation, groundAt, o.classAt, id);
-  const fences = own.near?.fences ? planBarriers(own.near.fences, standAt, o.open, isStand) : null;
+  const fences = own.near?.fences ? planBarriers(own.near.fences, standAt, (x, z) => (o.open?.(x, z) ?? false) || inStairsWay(x, z), isStand) : null;
   const [plants, street] = [planted?.tiles[0], furniture.tiles.find((t) => t.id === id)!];
   return {
     posts: [...(plants?.posts ?? []), ...street.posts, ...(fences?.posts ?? [])],

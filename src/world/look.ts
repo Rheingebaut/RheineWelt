@@ -34,6 +34,7 @@ import { NIGHT_EXPOSURE, dark } from './night/dark';
 import { fireShader } from './night/fire-light';
 import { headlightShader } from './night/headlight';
 import { addGroundContact } from './ground-contact';
+import { addDayGrade } from './day-grade';
 import { BANDS, ShadowBands, type BandSpec } from './shadow-bands';
 import { standIns } from './stand-ins';
 import { Glow, Sum } from './still';
@@ -72,13 +73,15 @@ interface QualitySpec extends BandSpec {
   samples: number;
   ao: 'off' | 'half' | 'full';
   bloom: boolean;
+  /** By day the scene picture holds its colours in 32 bits a pixel instead of 64; no alpha, nothing below zero (docs/dev/small-colours.md). */
+  smallColours?: boolean;
 }
 
 const SPECS: Record<Quality, QualitySpec> = {
   low: { pixelRatio: 1, samples: 2, ...BANDS.low, ao: 'off', bloom: false },
   // 1.3 and 2 samples: measured 22 Dec 2026 with trees and streets in, a tree-lined street cost
   // 13 ms at 1.5 / 4 samples on a Retina screen and 9 ms like this (Apple M2 Pro)
-  medium: { pixelRatio: 1.3, samples: 2, ...BANDS.medium, ao: 'half', bloom: true },
+  medium: { pixelRatio: 1.3, samples: 2, ...BANDS.medium, ao: 'half', bloom: true, smallColours: isOn('smallColours') },
   high: { pixelRatio: 1.75, samples: 4, ...BANDS.high, ao: 'half', bloom: true },
 };
 
@@ -567,6 +570,8 @@ export function createLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene): L
     Object.assign(outputPass.material.uniforms, { glowMap, glowNow, glowPlace, gradeNow: grade });
   }
 
+  const dayGrade = addDayGrade(outputPass.material);
+
   const pixelRatio = (): number => (ratioOverride > 0 ? ratioOverride : Math.min(window.devicePixelRatio || 1, spec.pixelRatio));
 
   /** Only while a photo is taken. */
@@ -587,6 +592,11 @@ export function createLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene): L
 
   const pictureTime = (): number => still?.time ?? performance.now();
 
+  /** The scene picture has the small colours now. */
+  let small = false;
+  /** The guide arrows' pure orange lies below zero in the dark (night/unlit.ts): from dusk on the picture needs the format that can hold it. */
+  const nightColours = (isSmall: boolean): boolean => dark.open > (isSmall ? 0.15 : 0.1);
+
   function buildTargets(): void {
     const pr = pixelRatio();
     const w = still ? still.width : Math.max(2, Math.round(cssW * pr));
@@ -598,7 +608,8 @@ export function createLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene): L
 
     sceneTarget?.depthTexture?.dispose();
     sceneTarget?.dispose();
-    sceneTarget = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: spec.samples, depthBuffer: true, stencilBuffer: true });
+    const colours = (small = !still && !!spec.smallColours && !nightColours(small)) ? { type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat } : { type: THREE.HalfFloatType };
+    sceneTarget = new THREE.WebGLRenderTarget(w, h, { ...colours, samples: spec.samples, depthBuffer: true, stencilBuffer: true });
     sceneTarget.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedInt248Type);
     sceneTarget.depthTexture.format = THREE.DepthStencilFormat; // the stencil: night/beams.ts
 
@@ -1033,7 +1044,7 @@ export function createLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene): L
 
   /** Everything up to the finished light; returns where it is. */
   function drawLight(sc: THREE.Scene, camera: THREE.PerspectiveCamera): THREE.WebGLRenderTarget {
-    if (!sceneTarget) buildTargets();
+    if (!sceneTarget || (!still && !!spec.smallColours && small === nightColours(small))) buildTargets();
     if (!csm || csmCamera !== camera) buildShadows(camera);
     const proj = `${camera.fov}|${camera.aspect}|${camera.near}|${camera.far}`;
     if (proj !== csmProjection) {
@@ -1120,6 +1131,7 @@ export function createLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene): L
       glowMap.value = glow.render(renderer, picture.texture);
       clearNow();
     }
+    dayGrade?.(now.dusk, now.night);
     outputPass.render(renderer, null as unknown as THREE.WebGLRenderTarget, picture, 0, false);
     renderer.setRenderTarget(null);
   }
@@ -1242,6 +1254,7 @@ export function createLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene): L
         const lens = outputPass.material.uniforms.wxLens?.value as THREE.Vector4 | undefined;
         if (lens) lens.x = 0;
         renderer.setViewport(0, 0, w, h);
+        dayGrade?.(now.dusk, now.night);
         outputPass.render(renderer, null as unknown as THREE.WebGLRenderTarget, light, 0, false);
         renderer.setViewport(0, 0, renderer.domElement.width, renderer.domElement.height);
         const out = new Uint8Array(w * h * 4);

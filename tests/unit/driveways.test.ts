@@ -21,11 +21,11 @@ const area = (g: THREE.BufferGeometry): number => {
   return sum;
 };
 
-it('a driveway crosses verge and pavement in one straight band, and nothing is laid twice', () => {
+it('a driveway crosses verge and pavement in one straight band, and nothing is laid twice', async () => {
   const bands = driveways([kerb([0, 0, 60, 0], [20, 24])], [{ class: 'service', line: [22, -4, 22, 12] }]);
   expect(bands).toHaveLength(1);
   const surfaces = [{ geometry: plane(0, 1), kind: 'verge_grass' }, { geometry: plane(1, 3), kind: 'pave_slabs' }];
-  const made = layDriveways(surfaces, bands);
+  const made = await layDriveways(surfaces, bands);
   // one direction of rows: across from the kerb, along it from the side of the band
   for (const { geometry: g } of made) {
     const [P, U] = [g.getAttribute('position'), g.getAttribute('uv')];

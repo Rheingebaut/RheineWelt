@@ -31,7 +31,7 @@ describe('the texts', () => {
     }
   });
   it('begin with an invitation, without any condition', () => {
-    expect(MESSAGES[0]).toMatchObject({ from: 'pascalito', text: 'Bruder, langweilig zu Hause am 25.? Lust eine Runde zu drehen?' });
+    expect(MESSAGES[0]).toMatchObject({ from: 'pascalito', text: 'Ey, langweilig zu Hause am 25.? Lust eine Runde zu drehen?' });
     expect(MESSAGES[0]!.when).toBeUndefined();
   });
   it('name only cars a dealer has and messages that exist before them', () => {

@@ -79,6 +79,10 @@ describe('choice', () => {
   type Tiles = Parameters<typeof chooseCarports>[0];
   const choose = (ids: number[], not = new Set<string>()): Carport[] => chooseCarports([street(ids)] as unknown as Tiles, not as unknown as Parameters<typeof chooseCarports>[1]);
 
+  test('puts one carport where the data has the same roof twice', () => {
+    expect(choose([1, 1, 4])).toHaveLength(choose([1, 4]).length);
+  });
+
   test('neighbours differ, and the order of the list changes nothing', () => {
     const list = choose([0, 1, 2, 3, 4, 5]);
     expect(list).toHaveLength(6);
