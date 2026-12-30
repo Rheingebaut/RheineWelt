@@ -1,6 +1,7 @@
 # Roof parts drawn in Blender
 
-Dormers for ordinary houses, in three kinds with three looks each. Script: `tools/assets/roofs/dormers.py` (`template.py` beside it holds what the parts share).
+Dormers for ordinary houses, in three kinds with three looks each, and fourteen parts that stand on roofs: coolers, air boxes, stair and lift heads, light domes, chimneys, vent pipes,
+a dish, a mast, a hatch, snow guards. Scripts: `tools/assets/roofs/dormers.py` and `plant.py` (`template.py` beside them holds what they share).
 File: `public/models/roofs/roof-kit.glb`. Game: `src/world/roof-kit.ts`. The places come from elsewhere: this part only knows how to stand a dormer where it is told.
 
 ```sh
@@ -18,6 +19,8 @@ So a point in the file says how it goes with the dormer: an offset in metres, a 
 | 1 | the dormer's own top at that place: tiles, boards, gutters, ridge caps |
 | 2 | the roof of the house at that place: lead below the front, strips along the sides |
 | 3 | that roof, along the line where the dormer's top runs into it |
+| 4 | plant: share of its height; `back` is a share of its depth |
+| 5 | plant on a slope: the roof of the house at that place |
 
 `back` goes from 0 at the front to 1 where that point's own height meets the roof. A name with `bay` is drawn once for every window. `place` in `template.py` and `fit` in `roof-kit.ts`
 are the same rule in two languages: change both.
