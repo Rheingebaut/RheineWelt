@@ -84,8 +84,16 @@ export class RaisedGround {
       const cell = j * m.nx + i;
       for (let n = m.start[cell]!; n < m.start[cell + 1]!; n++) {
         const k = m.list[n]! * 3;
-        const [a, b, c] = [t[k]! * 3, t[k + 1]! * 3, t[k + 2]! * 3];
-        const [ax, az, bx, bz, cx, cz] = [v[a]!, v[a + 2]!, v[b]!, v[b + 2]!, v[c]!, v[c + 2]!];
+        // one by one, not as lists: this runs thousands of times per picture
+        const a = t[k]! * 3;
+        const b = t[k + 1]! * 3;
+        const c = t[k + 2]! * 3;
+        const ax = v[a]!;
+        const az = v[a + 2]!;
+        const bx = v[b]!;
+        const bz = v[b + 2]!;
+        const cx = v[c]!;
+        const cz = v[c + 2]!;
         const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
         if (Math.abs(d) < 1e-9) continue;
         const u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / d;
