@@ -137,6 +137,9 @@ export class Models {
   readonly fine = new FineBodies();
   private files = new Map<string, Promise<GLTF | null>>();
 
+  /** Every body the player has: beside his own the one in the coach of the fair. */
+  private players = new Set<Figure>();
+
   /** The people pack (switches `figures`, `walkers` and `cyclists`); empty while all are off. */
   readonly figures: FigureLibrary;
 
@@ -157,9 +160,15 @@ export class Models {
     }
   }
 
+  /** The player becomes another figure of the people pack, wherever he is and whatever he does just now. */
+  dressPlayer(id: string): void {
+    for (const f of this.players) f.become(id);
+  }
+
   /** A person. `id` is looked up in the manifest, then "default"; the colour is for the placeholder. */
   person(id: string, color: THREE.ColorRepresentation): PersonModel {
     const figure = isOn('figures') ? this.figures.make(figureOf(id)) : null;
+    if (figure && id === 'player') this.players.add(figure);
     if (figure) return asPersonModel(figure);
     const root = new THREE.Group();
     root.add(makePersonPlaceholder(color));

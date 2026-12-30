@@ -294,6 +294,14 @@ export class MotorwayDisplays {
     }
   }
 
+  /** A box and a lit face, for the warm-up. */
+  examples(): THREE.Object3D[] {
+    const look = (this.look ??= this.makeLook());
+    const face = look.face.clone();
+    face.setAttribute('iRect', new THREE.InstancedBufferAttribute(new Float32Array(4), 4));
+    return [new THREE.InstancedMesh(look.box, look.housing, 1), new THREE.InstancedMesh(face, look.light, 1)];
+  }
+
   private makeLook(): NonNullable<MotorwayDisplays['look']> {
     const light = new THREE.MeshBasicMaterial({ map: lamps(), toneMapped: false });
     light.name = 'motorway display';

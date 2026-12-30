@@ -1,6 +1,7 @@
 // The bird shoot on the screen: he looks through the sight of the rifle on its rest, the others shoot between his turns. Rules: bird.ts.
 import * as THREE from 'three';
 import DEF from '@region/content/feasts/fair.json';
+import { worded } from '../../../avatar/words';
 import { prompt } from '../../../core/actions';
 import type { Events } from '../../../core/events';
 import type { PlayerApi } from '../../../core/types';
@@ -35,7 +36,7 @@ export class ShootScene {
     events.emit('screen.dip', {});
     bird.whole();
     events.emit('arcade.start', {
-      id: 'vogel', name: 'Vogelschießen', rule: 'Der Reihe nach fällt Stück um Stück. Wer den Rumpf herunterholt, ist König.',
+      id: 'vogel', name: 'Vogelschießen', rule: 'Der Reihe nach fällt Stück um Stück. Wer den Rumpf herunterholt, gewinnt und fährt in der Kutsche.',
       keys: [`${prompt('fire')} – schießen`, `${prompt('holdBreath')} – Luft anhalten`, `${prompt('decline')} – aufhören`], world: true,
     });
     events.emit('hud.quiet', { on: true });
@@ -74,7 +75,7 @@ export class ShootScene {
     if (s.falls) this.bird.drop(s.piece);
     const who = this.who(s.by);
     const verb = s.by ? 'holt' : 'holst';
-    this.note = s.falls ? (s.piece === 'body' ? (s.by ? `${who} holt den Rumpf herunter und ist König.` : 'Der Rumpf fällt. Du bist Schützenkönig!') : `${who} ${verb} den ${NAMES[s.piece].replace('rechter', 'rechten').replace('linker', 'linken')}.`)
+    this.note = s.falls ? (s.piece === 'body' ? (s.by ? `${who} holt den Rumpf herunter und ist König.` : worded('Der Rumpf fällt. Du bist {Schützenkönigin|Schützenkönig|die Schützenmajestät}!')) : `${who} ${verb} den ${NAMES[s.piece].replace('rechter', 'rechten').replace('linker', 'linken')}.`)
       : s.worth === 2 ? `${who}: mitten drauf.` : s.worth ? `${who}: Holz splittert.` : `${who}: daneben.`;
   }
 

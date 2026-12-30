@@ -75,6 +75,8 @@ export interface Manifest {
   bridges?: import('../world/bridges').BridgesEntry;
   /** Optional: many small files as few (src/world/bundles.ts, tools/world/bundle.py). */
   bundles?: import('../world/bundles').BundleSpec;
+  /** Ground plans worked out at join time (src/world/tiles/baked.ts). */
+  baked?: import('../world/tiles/baked').BakedSpec;
   /** Optional: power lines and wind turbines along the motorways, `power.json` in the folder `path` (src/world/power.ts); per tile in `tiles` one file with the smooth solids of parapets and tunnel walls. */
   structures?: { path: string; tiles: string[]; bytes: number };
   /** Optional: posts and signs of the motorways, one JSON file per tile and the pictures of the faces (src/world/motorway/, docs/dev/motorway.md). */
@@ -126,6 +128,8 @@ export interface RailLine extends MapLine {
   embedded?: true;
   /** `siding`, `spur`, `yard` or `crossover`: no running line. */
   service?: string;
+  /** `contact_line`, `rail` or `no`, as the map has it. */
+  electrified?: string;
 }
 /** A watercourse has `line`, a water surface has `rings`. */
 export interface WaterShape {
@@ -144,6 +148,7 @@ export interface WaterShape {
 export interface AreaShape {
   id: string;
   kind: string;
+  surface?: string;
   /** Of platforms: what stops there. */
   lines?: { mode: string; ref: string }[];
   name?: string;

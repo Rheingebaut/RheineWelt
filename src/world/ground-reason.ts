@@ -30,12 +30,16 @@ const COURT = 12;
 const YARD = 3;
 /** From so wide a yard is laid in asphalt, not in small stones. */
 const TARRED = 16;
+/** How far a neighbour's file may hold the carriageway at the rim of a tile, metres. */
+const RIM = 4;
 /** Dust and gravel beside tracks, metres. */
 const RAILS = 9;
 
 export interface Reasons {
   /** `roads.glb` of the tile. */
   streets: ArrayBuffer | null;
+  /** `bridges.glb` of the tile: a rebuilt motorway's carriageway is in this file and in no other. */
+  decks?: ArrayBuffer | null;
   areas: readonly { kind: string; rings: number[][]; name?: string }[];
   buildings: readonly { ring: number[]; fn?: string }[];
   roads: readonly { line: readonly number[]; width?: number; bridge?: unknown; class?: string; surface?: string }[];
@@ -59,7 +63,7 @@ const coverOf = (kind: string): Cover =>
 /** … and the class of each for whoever asks. */
 const CLASS = [0, LAWN, SOIL, GRAVEL, BALLAST, ASPHALT];
 
-function covered(file: ArrayBuffer, n: number, metres: number, x0: number, z0: number): Uint8Array {
+function covered(file: ArrayBuffer, n: number, metres: number, x0: number, z0: number, only?: RegExp): Uint8Array {
   const out = new Uint8Array(n * n);
   eachRoadTriangle(file, (kind, t) => {
     if (/_edge$/.test(kind)) return;
@@ -75,7 +79,7 @@ function covered(file: ArrayBuffer, n: number, metres: number, x0: number, z0: n
         if (v > out[y * n + x]!) out[y * n + x] = v;
       }
     }
-  });
+  }, only);
   return out;
 }
 
@@ -171,7 +175,7 @@ export interface Reasoned {
   picture: Uint8Array;
   /** 1 in parks. */
   park: Uint8Array;
-  /** What a street covers there, 0 where nothing does: for whoever asks what the ground is, not how it is drawn. */
+  /** What a street or a carriageway of the structures' file covers there, 0 where nothing does: for whoever asks what the ground is, not how it is drawn. */
   street: Uint8Array;
 }
 
@@ -200,6 +204,19 @@ export function reasonGround(picture: Uint8Array, n: number, metres: number, sla
       const l = Math.hypot(bx - ax, bz - az) || 1;
       const [ox, oz] = [((bz - az) / l) * ((width ?? 6) / 2 + 1), (-(bx - ax) / l) * ((width ?? 6) / 2 + 1)];
       paint([ax + ox, az + oz, bx + ox, bz + oz, bx - ox, bz - oz, ax - ox, az - oz], tagged);
+    }
+  }
+  // carriageways in the structures' file are a reason of their own: else grass grows on the lanes of a motorway far from houses.
+  // `deck` holds what the picture calls laid there, and stays so for whoever asks even where an outline is drawn straight
+  const deck = new Uint8Array(N2);
+  if (r.decks) {
+    const driven = covered(r.decks, n, metres, r.x0, r.z0, /^road_/);
+    // a triangle lies in the file of the square its middle is in: at the rim the carriageway is taken from a little further in
+    const rim = Math.min(Math.round(RIM / metres), (n - 1) >> 1);
+    const inner = (v: number): number => Math.min(n - 1 - rim, Math.max(rim, v));
+    for (let k = 0; k < N2; k++) {
+      if ((picture[k] !== ASPHALT && picture[k] !== PAVED) || !(driven[k] || driven[inner(Math.floor(k / n)) * n + inner(k % n)])) continue;
+      [tagged[k], deck[k]] = [1, picture[k]!];
     }
   }
   const [toHome, toOther] = [distances(n, metres, (k) => home[k] === 1), distances(n, metres, (k) => other[k] === 1)];
@@ -245,5 +262,5 @@ export function reasonGround(picture: Uint8Array, n: number, metres: number, sla
   });
   // below the streets
   spread(out, n, (k) => cover[k]! > 0 && picture[k] !== HOUSE && picture[k] !== WATER, (c) => c !== HOUSE && c !== WATER && c !== SOIL, LAWN);
-  return { picture: out, park, street: cover.map((c) => CLASS[c]!) };
+  return { picture: out, park, street: cover.map((c, k) => CLASS[c]! || deck[k]!) };
 }

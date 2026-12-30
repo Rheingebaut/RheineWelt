@@ -2,6 +2,7 @@
 // is built when the player comes near and thrown away when he leaves. At each brewery he can order from a card of four;
 // what follows is in rules.ts. On the evening of the round (evening.ts) he can try all of them against the clock.
 import * as THREE from 'three';
+import { worded } from '../../../avatar/words';
 import type { Events } from '../../../core/events';
 import type { Models } from '../../../core/models';
 import type { SaveService } from '../../../core/save';
@@ -412,7 +413,8 @@ export class Pubs {
 
   // ---------------------------------------------------------------- words
   /** In the air over a head when the player looks that way, else at the bottom of the picture. */
-  private speak(text: string, from: Vec3, of: Patron | null): void {
+  private speak(line: string, from: Vec3, of: Patron | null): void {
+    const text = worded(line);
     const p = this.c.player.getPosition();
     const d = Math.hypot(from.x - p.x, from.z - p.z);
     if (d > 45) return;
