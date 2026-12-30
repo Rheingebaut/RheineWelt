@@ -80,7 +80,7 @@ export const pavingLamps = (): { x: number; y: number; z: number }[] => inUse().
 /** Lamps under a ceiling. */
 export const ceilingLamps = (): { x: number; y: number; z: number }[] => inUse().flatMap((f) => lampsOf(f, (r) => r.ceiling === true).map(({ at }) => ({ x: at.x, y: at.y, z: at.z })));
 /** Metres from the middle of a trunk to its lamp, on the side away from the tower: there people come from, and photos show the trunk lit there. */
-const BESIDE = 1.25;
+const BESIDE = 1.9;
 export const treeLamps = (): { x: number; y: number; z: number }[] => inUse().flatMap((f) => (f.trees ?? []).map(({ at: [x, z], y }) => {
   const [cx, cz] = f.lamps[0]!.ring;
   const away = Math.hypot(x - cx, z - cz) || 1;
@@ -90,7 +90,7 @@ export const treeLamps = (): { x: number; y: number; z: number }[] => inUse().fl
 /** The same for the bark of the trees (vegetation/foliage.ts): x, y, z and strength, which follows the night. */
 export const uFootLamps = { value: Array.from({ length: MOST.trees }, () => new THREE.Vector4()) };
 /** How strongly bark and leaves take it. */
-export const uFootShare = { value: new THREE.Vector2(6, 2.5) };
+export const uFootShare = { value: new THREE.Vector2(13, 3) };
 export function lightTrees(night: number): void {
   const lamps = treeLamps();
   uFootLamps.value.forEach((v, i) => (lamps[i] ? v.set(lamps[i].x, lamps[i].y, lamps[i].z, night) : v.set(0, 0, 0, 0)));

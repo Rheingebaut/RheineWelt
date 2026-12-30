@@ -108,9 +108,9 @@ float paneNoise(vec3 p) {
             vec3 n = normalize(normal * mat3(viewMatrix));
             diffuseColor.rgb *= 1. - uFloodNow.w * uNight * (1. - .7 * smoothstep(.85, 1., n.y)); // what lies open to the sky keeps its light
             if (vPane.y > 0.) {
-              // the slope of a ledge gets its light back from the wall above it
+              // the slope of a ledge gets its light back from the wall above it, more than its soot takes
               float slope = smoothstep(.2, .6, n.y) * step(.15, length(n.xz)), steep, white;
-              float flood = floodAt(spot, slope > 0. ? normalize(vec3(n.x, 0., n.z)) : n, steep, white) * (1. - .55 * slope), off = length(vViewPosition);
+              float flood = floodAt(spot, slope > 0. ? normalize(vec3(n.x, 0., n.z)) : n, steep, white) * (1. + 1.4 * slope), off = length(vViewPosition);
               if (vPane.x > 7.1) { // stone after photos: relief as long as it is wider than a pixel
                 float near = 1. - smoothstep(9., 30., off);
                 flood *= floodStone(spot, steep, near);
