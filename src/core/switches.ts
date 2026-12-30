@@ -18,10 +18,14 @@ const DEFAULTS = {
   quietPlaces: PLAYER,
   /** People models from the people pack for the player, the clique and the named people. */
   figures: PLAYER,
+  /** The player chooses who to play, a woman, a man or a non-binary person: asked once at the start, changed in the settings (src/avatar/); needs `figures`. */
+  chooseFigure: PLAYER,
   /** Passers-by on the pavements; cars, buses and bicycles stop for them (src/traffic/street.ts). */
   walkers: PLAYER,
   /** Moving cars, taxis, vans and buses. */
   traffic: PLAYER,
+  /** Fuller colours and contrast by day; dusk and night stay as they are (src/world/day-grade.ts). */
+  dayGrade: PLAYER,
   /** Clean twigs without speckles, lean, bark and colours that differ from plant to plant, uneven hedges (src/world/vegetation/variety.ts). */
   plantVariety: PLAYER,
   modelTrees: PLAYER,
@@ -41,6 +45,16 @@ const DEFAULTS = {
   quickStart: PLAYER,
   /** A tile that comes while playing shows its ground with the photo of the streets and is solid before streets and houses are built. */
   groundFirst: PLAYER,
+  /** What comes into the world while playing goes to the graphics card a few megabytes per picture and shows when all of it is there (src/world/uploads/). */
+  uploadQueue: PLAYER,
+  /** Tiles come in light at speed and far away (baked streets, simple houses) and get their details when he is slow and near (src/world/tiles/level.ts). */
+  lightTiles: PLAYER,
+  /** Faster than 90 km/h the tiles on the way along the road come first, those left behind are given up (src/world/tiles/rules.ts, `COURSE`). */
+  courseFirst: PLAYER,
+  /** A tile that is being read or built is given up when he has passed it, by land, water or air, or has jumped away (src/world/give-up.ts). */
+  giveUp: PLAYER,
+  /** A fast car is slowed gently while the ground straight ahead of it is still being laid (src/world/tiles/rules.ts, `speedTowards`). Not yet tried in the game. */
+  waitForGround: false,
   /** The far view of the whole area (display only). */
   overview: PLAYER,
   /** Tall buildings beyond the far view, faint in the haze (src/world/overview/skyline.ts); needs `overview`. Off until the owner has looked at it. */
@@ -155,6 +169,10 @@ const DEFAULTS = {
   boulevard: PLAYER, // not approved yet
   /** House fronts designed one by one for a street: storeys, windows, ground floors, lettering (src/world/street-fronts/). */
   streetFronts: PLAYER,
+  /** The avenue itself: banks, bridges, rows of trees and paving along the moat, houses with a model of their own (src/world/koenigsallee/). */
+  koenigsallee: PLAYER, // not approved yet
+  /** Single houses with a model of their own in place of the baked one, with their front garden (src/world/house-models/). */
+  houseModels: PLAYER,
   /** The children's cartwheel contest on the quay in June (src/game/events/cartwheel/); needs `riverside`. */
   cartwheel: PLAYER, // not approved yet
   /** The fish market below the concert hall on eight Sundays a year (src/game/events/fishmarket/). */
@@ -387,6 +405,8 @@ const DEFAULTS = {
   churchFire: PLAYER,
   /** Clear air: glow only round the sun, lamps and glints, mixed in instead of added, on every quality setting; real blacks (src/world/glow.ts). Off: the old glow with its white veil. */
   clearView: PLAYER,
+  /** On medium the scene is drawn by day with 32 bits of colour a pixel instead of 64, less for the graphics chip to move (src/world/look.ts, docs/dev/small-colours.md). */
+  smallColours: PLAYER,
   /** Clouds with light and shade in them and the colours of the hour in the sky at dusk and dawn (src/vendor/ruhrside/sky/); needs `weather`. Off: the thin clouds of the sky's own shader. */
   fullClouds: PLAYER,
   /** Rain on vehicles: drops on paint and glass, water that runs down the flanks, other drops on the windscreen (src/world/weather/drops.ts); needs `weather`. */
@@ -431,7 +451,7 @@ function fromAddress(key: 'on' | 'off' | 'only'): string[] {
 }
 
 /** A part that cannot work without another: turning the other off turns it off too, unless the address asks for it by name. */
-const NEEDS: Partial<Record<SwitchName, SwitchName>> = { ladders: 'riverside', ruhrsideCars: 'carShade', mirrors: 'insideViews', clearPanes: 'insideViews', brightCabins: 'cabinLook', parachute: 'fliegen', fullClouds: 'weather', rainDrops: 'weather', flatPuddles: 'weather', farLand: 'overview', amphibian: 'swimming', signs: 'streetKit', signals: 'streetKit', parkedCars: 'streetKit', parkedBikes: 'parkedCars', mouldedBins: 'parkedCars', mouldedSignals: 'signals', mouldedStops: 'signs', mouldedSigns: 'signs', cycleSigns: 'signs', mouldedShelters: 'parkedCars', graves: 'streetKit', unkraut: 'streetKit', graffiti: 'streetKit', posters: 'streetKit', gaerten: 'streetKit', treePits: 'streetKit', tramWires: 'streetKit', paintShop: 'blaulicht', arrest: 'blaulicht', tyreShots: 'blaulicht', skyline: 'overview', dentPlace: 'clearDents', crashGlass: 'dentPlace', looseBumper: 'dentPlace', stuntJumps: 'street', trail: 'street', againKey: 'stuntJumps', winch: 'fliegen', jet: 'fliegen', airCockpits: 'airModels', railRide: 'rails', railNetwork: 'rails', calendar: 'clock', japanDay: 'calendar', skiRace: 'calendar', stationBenrath: 'stations', carports: 'streetKit' };
+const NEEDS: Partial<Record<SwitchName, SwitchName>> = { chooseFigure: 'figures', ladders: 'riverside', waitForGround: 'courseFirst', ruhrsideCars: 'carShade', mirrors: 'insideViews', clearPanes: 'insideViews', brightCabins: 'cabinLook', parachute: 'fliegen', fullClouds: 'weather', rainDrops: 'weather', flatPuddles: 'weather', farLand: 'overview', amphibian: 'swimming', signs: 'streetKit', signals: 'streetKit', parkedCars: 'streetKit', parkedBikes: 'parkedCars', mouldedBins: 'parkedCars', mouldedSignals: 'signals', mouldedStops: 'signs', mouldedSigns: 'signs', cycleSigns: 'signs', mouldedShelters: 'parkedCars', graves: 'streetKit', unkraut: 'streetKit', graffiti: 'streetKit', posters: 'streetKit', gaerten: 'streetKit', treePits: 'streetKit', tramWires: 'streetKit', paintShop: 'blaulicht', arrest: 'blaulicht', tyreShots: 'blaulicht', skyline: 'overview', dentPlace: 'clearDents', crashGlass: 'dentPlace', looseBumper: 'dentPlace', stuntJumps: 'street', trail: 'street', againKey: 'stuntJumps', winch: 'fliegen', jet: 'fliegen', airCockpits: 'airModels', railRide: 'rails', railNetwork: 'rails', calendar: 'clock', japanDay: 'calendar', skiRace: 'calendar', stationBenrath: 'stations', carports: 'streetKit' };
 
 const state: Record<string, boolean> = { ...DEFAULTS };
 if (search?.has('only')) for (const name of Object.keys(state)) state[name] = fromAddress('only').includes(name);

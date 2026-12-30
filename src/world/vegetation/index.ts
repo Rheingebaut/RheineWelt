@@ -182,6 +182,13 @@ export class Vegetation extends THREE.Group {
     this.forest.addGroup(tile, plants.map(finerPlace));
   }
 
+  /** Tiles came or went: the trees follow in this picture, before grass and litter, as the far view's own go in it too. */
+  tilesChanged(): void {
+    this.forest.changes++;
+    this.forest.refresh();
+    this.turn = 0;
+  }
+
   /** The streets of a tile have come: what was laid out there before may stand on them. */
   layAgain(b: Bounds): void {
     this.grass.forgetIn(b);

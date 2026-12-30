@@ -1694,6 +1694,29 @@
      }
     }
    }
+  },
+  {
+   "id": "player_alex",
+   "description": "The player's non-binary figure, sixteen: short dark hair with a long fringe, dark red bomber jacket with a grey hood over a light shirt, wide sand cargo trousers, white trainers.",
+   "role": "player",
+   "clips": "clips_m.glb",
+   "heightMetres": 1.76,
+   "speedScale": 0.9803,
+   "lod": {
+    "near": {
+     "file": "player_alex.near.glb",
+     "bytes": 993724,
+     "triangles": 8410,
+     "drawCalls": 3
+    },
+    "far": {
+     "file": "player_alex.far.glb",
+     "bytes": 196560,
+     "triangles": 1987,
+     "drawCalls": 1
+    }
+   },
+   "source": "Microsoft Rocketbox Sports_Female_02 (head) and the body of teen_mo; put together and dyed by tools/assets/people/compose.py"
   }
  ]
 }
