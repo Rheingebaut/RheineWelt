@@ -92,7 +92,7 @@ BLACK, SOFT, DARK = "#0b0c0d", "#1a1b1c", "#050506"
 
 # ------------------------------------------------------------ the wall
 outline = [(float(s), LOW) for s in np.arange(0, wall.end, .03)] + [(wall.end, LOW)] + [tuple(q) for q in RQ[::-1]]
-w = Net(wall, dense(outline, .035), fine=(.09, .011), bend=4.6)
+w = Net(wall, dense(outline, .035), fine=(.09, .011), bend=4.6, lined=.93)
 beside = lambda pts: [(S(z, y), y) for z, y in pts]
 
 # lower edge all round, unpainted
@@ -119,7 +119,7 @@ for p in PANES: w.add(p, None, BLACK, .007)
 def sill(z): return .292
 front_door = [(-.795, sill(0)), (-.830, .42), (-.842, .62), (-.846, .93)] + [(z, rim_y(S(z, 1.2)) - .017) for z in np.linspace(-.80, .206, 24) if rim_y(S(z, 1.2)) - .017 > .95] + [(.206, sill(0))]
 rear_door = [(.206, sill(0)), (.206, rim_y(S(.206, 1.3)) - .017)] + [(z, rim_y(S(z, 1.3)) - .017) for z in np.linspace(.30, .985, 12)] + [(1.012, 1.30), (1.022, 1.0), (1.012, .86)] + [(AXLE + .468 * math.cos(a), HUB + .468 * math.sin(a)) for a in np.linspace(math.radians(118), math.radians(176), 10)] + [(.800, sill(0))]
-for d in (front_door, rear_door): w.seam(rounded(beside(d + d[:1]), .03, closed=False))
+for d in (front_door, rear_door): w.seam(rounded(beside(d + d[:1]), .03, closed=False), depth=.0075)
 # round the wheels: open, with the metal turned in
 for at in (-AXLE, AXLE):
     a = np.linspace(-.42, math.pi + .42, 44)
@@ -156,7 +156,8 @@ light = rounded([R(.560, .742), R(.70, .735), (S(1.955), .752), (S(1.900), .800)
 hatch_line = rounded([(wall.end + .05, .628), R(.52, .628), R(.548, .72), R(.572, .88), R(.612, 1.0), R(.622, 1.10), R(.615, 1.24), R(.590, 1.34), (R(.575, 1.35)[0], 1.44)], .035, closed=False)
 w.seam([(S(1.700), .600), (S(1.90), .632), R(.72, .640), R(.52, .628)], .0045)
 w.seam(hatch_line, .005, .012)
-w.add(light, "light_tail", "#a01214", .002, wall="#120304")
+w.add(light, "trim", "#4a080a", .002, wall="#120304")
+w.add(rounded([R(.574, .757), R(.700, .751), (S(1.950), .766), (S(1.918), .800), R(.715, .812), R(.578, .812)], .014), "light_tail", "#a01214", .004, wall="#160506")
 w.add(rounded([R(.578, .868), R(.690, .866), (S(1.925), .868), (S(1.885), .905), R(.700, .905), R(.590, .905)], .008), "light_ind_r", "#a8611f", .004, wall="#160506")
 w.add(rounded([R(.572, .822), R(.690, .820), R(.715, .858), R(.580, .858)], .008), "light_reverse", "#d9dcdd", .004, wall="#160506")
 w.add(rounded([R(.603, .916), R(.700, .916), (S(1.90, 1.0), .916), (S(1.868, 1.0), 1.004), R(.700, 1.010), R(.634, .990)], .012), "light_brake", "#b01416", .004, wall="#160506")
@@ -172,7 +173,7 @@ print("wall", skin.count(), f"{time.time() - T0:.1f} s")
 
 # ------------------------------------------------------------ the top
 rp = [(float(max(p[0], 0)), float(p[2])) for p in RP]
-t = Net(top, dense(rp, .035), fine=(.09, .011), bend=4.2)
+t = Net(top, dense(rp, .035), fine=(.09, .011), bend=4.2, lined=.93)
 xs = np.linspace(0, 1, 14)
 foot = lambda x: -1.072 + .165 * x * x          # lower edge of the windscreen
 rear_edge = lambda x: foot(x) - .095            # of the bonnet
@@ -226,8 +227,8 @@ Net(wall, amber, fine=(.03, .01), bend=6, base=("light_ind_r", "#b46a22"), depth
 # a bright line along the upper edge of the lamp
 Net(wall, strip(rounded([F(.440, .730), F(.60, .742), F(.735, .752)], .04, closed=False), .006), fine=(.03, .01), base=("chrome", "#c9cdd0"), depth=.012).build(skin)
 p = on_front(*FOG) + np.array((0, 0, .020))
-skin.turned("chrome", p, (.12, 0, -1), [(.047, -.02), (.047, .004), (.042, .008), (.039, .004), (.030, -.014), (.0005, -.022)], "#a9adb0", 26)
-skin.turned("lamp_glass", p, (.12, 0, -1), [(.041, .004), (.03, .009), (.0005, .012)], GLASS, 24)
+skin.turned("chrome", p, (.12, 0, -1), [(.041, -.02), (.041, .002), (.038, .005), (.035, .002), (.027, -.014), (.0005, -.022)], "#6d7275", 26)
+skin.turned("lamp_glass", p, (.12, 0, -1), [(.036, .002), (.027, .006), (.0005, .009)], GLASS, 24)
 
 # ------------------------------------------------------------ fittings of both sides
 for z0 in (.045, .800):
@@ -237,11 +238,11 @@ for z0 in (.045, .800):
     skin.tube("paint", q + np.stack([lift + .002, a * 0, a * 0], 1), .0125 - .004 * np.abs(a) ** 6, (1, 1, 1), 10, 1.0)
 # mirror: a shell with a flat back, on a foot at the corner of the window
 def mirror():
-    c, h = np.array((.893, 1.010, -.610)), np.array((.088, .066, .092))
+    c, h = np.array((.893, 1.012, -.612)), np.array((.090, .062, .078))
     u = np.linspace(0, 1, 9)[:, None]; b = np.linspace(0, 2 * math.pi, 26, endpoint=False)[None]
     s = lambda v, p: np.sign(v) * np.abs(v) ** p
-    r = np.sqrt(1 - (1 - u) ** 2.2 * .999)
-    x, y = s(np.cos(b), .72), s(np.sin(b), .78)
+    r = (1 - (1 - u) ** 2.6 * .9995) ** .42
+    x, y = s(np.cos(b), .52), s(np.sin(b), .60)
     p = np.stack([x * r * h[0] * (1 - .10 * y), y * r * h[1] * (1 - .10 * x), -(1 - u) * h[2] * (1 - .25 * x) * np.ones_like(b) + 0 * b], 2) + c
     skin.net("paint", p, (1, 1, 1), closed=True)
     e = p[-1]; f = c + (e - c) * (.93, .90, 1) + np.array((0, 0, .004)); g = f - np.array((0, 0, .010))
@@ -252,8 +253,9 @@ def mirror():
     skin.tube("trim", [(.800, .985, -.640), (.835, .975, -.632), (.872, .968, -.622), (.890, .975, -.615)], [.030, .024, .021, .018], BLACK, 10, .7)
 mirror()
 for part in skin.bags["paint"][-2:]:  # smooth, and outwards
-    n = (part[0] - np.array((.893, 1.010, -.610))) / np.array((.088, .066, .092)) ** 2
-    part[1][:] = n / np.linalg.norm(n, axis=2, keepdims=True)
+    e = (part[0] - np.array((.893, 1.012, -.612))) / np.array((.090, .062, .078))
+    n = np.sign(e) * np.abs(e) ** np.array((2.3, 2.0, 1.5)) / np.array((.090, .062, .078))
+    part[1][:] = n / np.maximum(np.linalg.norm(n, axis=2, keepdims=True), 1e-9)
     bad = (np.cross(part[0][:, 1] - part[0][:, 0], part[0][:, 2] - part[0][:, 0]) * part[1].sum(1)).sum(1) < 0
     for a in part: a[bad] = a[bad][:, ::-1]
 # a black corner before the front pane, where the mirror stands, is part of the band. Rails on the roof
@@ -293,7 +295,7 @@ def board(y, rear):
     allof.block("trim", (0, y, z), (.267, .062, .0065), "#0b0c0d", power=14, rows=8, cols=28)
     g = Geo(); z += k * .0085; w_, h = .258, .054
     c = np.array([(-w_, -h, 0), (w_, -h, 0), (w_, h, 0), (-w_, h, 0)], float) * (k, 1, 1)
-    uv = np.array([(0, 1), (1, 1), (1, 0), (0, 0)], float)
+    uv = np.array([(.5, .1055), (1, .1055), (1, 0), (.5, 0)], float)  # one of the plates on the picture
     n = np.tile((0, 0, float(k)), (2, 3, 1))
     g.add("plate", np.stack([c[[0, 1, 2]], c[[0, 2, 3]]]), n, (1, 1, 1), np.stack([uv[[0, 1, 2]], uv[[0, 2, 3]]]))
     return (0, y, z), g

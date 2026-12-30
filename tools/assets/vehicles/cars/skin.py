@@ -278,7 +278,8 @@ class Geo:
 # ---------------------------------------------------------------- the net
 class Net:
     """One view of the skin with pieces drawn on it."""
-    def __init__(self, view, outline, fine=(.08, .010), bend=7., base=("paint", (1, 1, 1)), depth=0.):
+    def __init__(self, view, outline, fine=(.08, .010), bend=7., base=("paint", (1, 1, 1)), depth=0., lined=None):
+        self.lined = lined  # height above which one looks at it from inside
         self.view, self.outline, self.fine, self.bend = view, outline, fine, math.radians(bend)
         self.items = []; self.base = (*base, depth, None, None)
 
@@ -333,6 +334,10 @@ class Net:
         for k in np.unique(kind):
             w = what(k); t = f[(kind == k) & ok]
             if w[0]: g.add(w[0], sunk(t, w), n[t], w[1])
+            # seen from the seat too: trim has only one side, and the game lays its cloth on what looks inwards
+            if self.lined is not None and w[0] in ("trim", "plastic") and w[2] < .02:
+                b = t[(p[t][:, :, 1] > self.lined).all(1)]
+                if len(b): g.add(w[0], p[b] - n[b] * .009, -n[b], "#0b0c0d")
         # the edge between a piece and a deeper one
         sides = {}
         for t in np.where(ok)[0]:
