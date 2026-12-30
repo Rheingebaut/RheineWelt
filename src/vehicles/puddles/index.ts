@@ -1,6 +1,6 @@
 // The player's wheels in the puddles that the picture shows (switch `puddleSpray`): each wheel asks the weather how deep the
 // water is where it stands, and throws it to its side. Drawn with the splashes from src/vendor/ruhrside/water/: one mesh,
-// one draw call while there is water in the air, made and drawn once while the game loads.
+// drawn only while there is water in the air, made and drawn once while the game loads.
 import * as THREE from 'three';
 import type { Events } from '../../core/events';
 import type { Car } from '../../player/car';

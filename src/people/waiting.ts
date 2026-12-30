@@ -69,14 +69,15 @@ export function spotsAt(world: Ground, free: Waiters['room'], at: { x: number; z
 export class Waiting {
   private here = new Set<string>();
   private next = 0;
-  private stops: Place[] | null = null;
+  private stops: Place[] = [];
+  private of: readonly TileData[] | null = null;
 
   constructor(private world: Ground & Pick<WorldApi, 'isSolid'> & { readonly mapTiles: readonly TileData[] }) {}
 
   update(dt: number, player: { x: number; z: number }, walkers: Waiters | null): void {
     if (!walkers || (this.next -= dt) > 0) return;
     this.next = 1;
-    this.stops ??= stopsOf(this.world.mapTiles);
+    if (this.of !== this.world.mapTiles) this.stops = stopsOf((this.of = this.world.mapTiles));
     for (const s of this.stops) {
       const d = Math.hypot(s.x - player.x, s.z - player.z);
       if (this.here.has(s.id)) {
