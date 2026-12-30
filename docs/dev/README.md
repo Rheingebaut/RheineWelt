@@ -15,12 +15,14 @@ One page per part, for whoever works on it. Where a page and the code differ, th
 | [street-fronts.md](street-fronts.md) | design the house fronts of one street, house by house |
 | [history.md](history.md) | add or change a history board, its card, or the titles for reading |
 | [hud.md](hud.md) | draw something on the screen while the game runs |
+| [tram-wires.md](tram-wires.md) | change the overhead line of the trams, or put masts and wires along something else |
 | [map.md](map.md) | work on the big map or the small round one |
 | [menu.md](menu.md) | change the start screen or the pause menu |
 | [avatar.md](avatar.md) | write a text that speaks of the player, or change who can be played |
 | [warm-up.md](warm-up.md) | add anything that is drawn, above all what appears only later: its shader has to be there before one plays |
 | [statues.md](statues.md) | build a statue or monument by script from free photographs, or replace a part of a published landmark |
 | [perf.md](perf.md) | want to know what a part costs per frame, or make it cheaper |
+| [small-colours.md](small-colours.md) | write a colour below zero or an alpha into the scene picture, or change its format |
 | [closed-exits.md](closed-exits.md) | change the motorways, the roads beside them or the edge of the world, or the works closures at exits that lead nowhere |
 | [fields.md](fields.md) | change the farm fields: crops, colours, rows, wheel tracks |
 | [ladders.md](ladders.md) | add a ladder on a wall, or change how one climbs |

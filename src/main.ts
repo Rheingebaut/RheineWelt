@@ -96,6 +96,8 @@ import { Campers, clearPitches } from './world/campers';
 import { keepFree as pitchGround } from './world/campers/rules';
 import { Boulevard, keepFree as boulevardGround } from './world/boulevard';
 import { StreetFronts } from './world/street-fronts';
+import { HouseModels } from './world/house-models';
+import { HOUSES as houseModelPlaces, keepFree as houseModelGround } from './world/house-models/plan';
 import { keepFree as streetFrontGround, skybridgeCarves } from './world/street-fronts/plan';
 import { Openings } from './world/openings';
 import { bedUnder } from './world/riverside/low-water';
@@ -262,6 +264,7 @@ async function boot(): Promise<void> {
     const date = game.street?.date();
     return { month: date?.month ?? 12, hour: date ? date.hour + date.minute / 60 : lampOn(0.5) ? 18 : 14, rain: ['rain', 'storm'].includes(weather.getWeather().state) };
   }) : null;
+  const houseModels = isOn('houseModels') ? new HouseModels(scene, world, player.physics, Math.min(8, renderer.capabilities.getMaxAnisotropy())) : null;
   const streetFronts = isOn('streetFronts') ? new StreetFronts(scene, world, player.physics) : null;
   const stations = isOn('stations') ? new Stations(scene, world, player.physics) : null;
   const underground = isOn('underground') ? new Underground(scene, world, player.physics, 4, models.figures) : null;
@@ -495,6 +498,7 @@ async function boot(): Promise<void> {
     campers?.update(dt, camera, look.quality === 'low' ? 0.6 : 1);
     boulevard?.update(dt, camera);
     streetFronts?.update(camera.position);
+    houseModels?.update(camera.position);
     stations?.update(camera.position);
     underground?.update(camera.position, () => traffic?.tunnelRed() ?? null, dt);
     if (underground && !underground.trains && traffic) underground.trains = traffic.departures;
@@ -653,6 +657,7 @@ async function boot(): Promise<void> {
       perf.watch('campers', campers, 'update');
       perf.watch('boulevard', boulevard, 'update');
       perf.watch('street fronts', streetFronts, 'update');
+      perf.watch('house models', houseModels, 'update');
       perf.watch('pubs', pubs, 'update', 'draw');
       perf.watch('history boards', history, 'update');
       perf.watch('stations', stations, 'update');
@@ -809,6 +814,8 @@ async function boot(): Promise<void> {
     boulevard,
     /** House fronts designed one by one (switch `streetFronts`): `state()`; or null. */
     streetFronts,
+    /** Single houses with a model of their own (switch `houseModels`): `state()`; or null. */
+    houseModels,
     /** Breweries and pub lanes (switch `pubs`), or null. */
     pubs,
     /** History boards (switch `historyBoards`), or null. */
@@ -1018,6 +1025,10 @@ async function boot(): Promise<void> {
   if (campers) world.keepFree.push(...pitchGround());
   if (boulevard) world.keepFree.push(...boulevardGround());
   if (streetFronts) world.keepFree.push(...streetFrontGround());
+  if (houseModels) {
+    world.keepFree.push(...houseModelGround());
+    world.drawnElsewhere.push(...houseModelPlaces.map((h) => h.instead));
+  }
   if (stations) {
     world.keepFree.push(...stationGround());
     world.openings = openings();

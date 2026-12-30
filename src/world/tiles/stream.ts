@@ -31,6 +31,7 @@ import { headingToDir } from '../../core/coords';
 import type { SolidMesh } from '../../player/physics';
 import { loadBuildings } from '../buildings';
 import { Bridges, leaveOut } from '../bridges';
+import { clearFronts, HOUSES } from '../house-models/plan';
 import { clearWalls, roofsGone } from '../boulevard/tile';
 import { bridgesGone, clearSlope, editTile, housesGone, plantsAt, streetEdit } from '../riverside/tile';
 import { Dressing, DressingPlanner, cutOutlines } from '../dressing';
@@ -696,6 +697,7 @@ export class TileStream {
     if (f.walls && rings.length) f.walls.indices = cutOutlines(f.walls.vertices, f.walls.indices, rings);
     editTile(t.id, f, t.t);
     clearWalls(t.id, f);
+    if (isOn('houseModels')) clearFronts(f);
     if (f.walls && host.openings) f.walls = host.openings.clearWalls(f.walls, t.x0, t.z0, m.tileSize);
     const land = level.now?.take(f.heights) ?? f.heights;
     host.field.add(land);
@@ -1302,7 +1304,7 @@ export class TileStream {
 
   /** What the picture worker is asked about the ground of a tile. */
   private planOf(t: Entry): Omit<PlanRequest, 'url'> {
-    const on = { tidy: this.tidy, drives: isOn('garageDrives'), even: isOn('realPavements') };
+    const on = { tidy: this.tidy, drives: isOn('garageDrives'), even: isOn('realPavements'), ownPaths: isOn('houseModels') ? HOUSES.map((h) => h.instead) : [] };
     const { url: _, ...q } = planRequest(new URL(this.base, location.href).href, this.manifest, t, on);
     return q;
   }
@@ -1311,7 +1313,10 @@ export class TileStream {
   private bakedOf(id: string): Pick<PictureRequest, 'baked'> {
     const { baked } = this.manifest;
     const file = baked?.tiles[id];
-    const fits = file && baked.version === BAKED_VERSION && this.tidy === BAKED_SWITCHES.tidy && isOn('garageDrives') === BAKED_SWITCHES.drives;
+    // baked plans still lay a path to the door of a house that has a model with a path of its own
+    const { x0, z0 } = this.byId.get(id)!;
+    const ownPath = isOn('houseModels') && HOUSES.some(({ at: [x, , z] }) => x! >= x0 && x! < x0 + this.size && z! >= z0 && z! < z0 + this.size);
+    const fits = file && !ownPath && baked.version === BAKED_VERSION && this.tidy === BAKED_SWITCHES.tidy && isOn('garageDrives') === BAKED_SWITCHES.drives;
     return fits ? { baked: new URL(`${this.base}/${baked.path}/${file}`, location.href).href } : {};
   }
 
