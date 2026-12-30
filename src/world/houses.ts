@@ -6,6 +6,7 @@
 import { isOn } from '../core/switches';
 import { covered, NONE } from './boulevard/covers';
 import { onGround, stepsOnGround } from './door-steps';
+import { insideRing } from './lines';
 import { behindArcade, hiddenByArcade } from './arcade-house/plan';
 import { behindFront, covered as behindFrontHere } from './street-fronts/plan';
 import { covered as behindShop } from './shop-rows/plan';
@@ -400,12 +401,13 @@ export class Houses {
       if (bin) {
         const file = new DataView(bin);
         const ground = isOn('doorSteps') && this.ground;
+        const walls = ground && buildings ? buildings.map((b) => b.ring).filter((r) => r.some((x, i) => i % 2 === 0 && x > lo.x - 20 && x < hi.x + 20 && r[i + 1]! > lo.z - 20 && r[i + 1]! < hi.z + 20)) : [];
         for (const [part, start, count] of info.parts) {
           if (ground && onGround(part)) continue;
           await breathe();
           ch.near.add(this.instances(part, file, start, count, index.recordBytes, box));
         }
-        if (ground) for (const s of stepsOnGround(file, info.parts, ground, this.isPublic)) ch.near.add(this.instances(s.part, s.file, 0, s.count, index.recordBytes, box));
+        if (ground) for (const s of stepsOnGround(file, info.parts, ground, this.isPublic, (x, z) => walls.some((r) => insideRing(x, z, r)))) ch.near.add(this.instances(s.part, s.file, 0, s.count, index.recordBytes, box));
       }
       map.set(c, ch);
       this.chunks.push(ch);

@@ -35,15 +35,16 @@ export interface Box {
  * room before the door. `room`: metres from the wall to the public pavement.
  */
 export function flight(rise: number, wide: number, side: 1 | -1 = 1, room = Infinity): Box[] {
-  if (rise < FLUSH) return [];
-  const n = Math.ceil(rise / RISER - 1e-6);
   const most = Math.max(NARROW, Math.min(REACH, room));
-  const straight = n === 1 || TOP + (n - 1) * TREAD <= most;
-  return Array.from({ length: n }, (_, i) => {
-    const below = (n - 1 - i) * TREAD;
-    const high = (rise * (i + 1)) / n;
-    return straight ? { along: 0, wide, high, deep: Math.min(TOP + below, most) } : { along: (side * below) / 2, wide: wide + below, high, deep: Math.min(LANDING, most) };
-  });
+  const ahead = straight(rise, wide);
+  if (ahead.length < 2 || ahead[0]!.deep <= most) return ahead.map((b) => ({ ...b, deep: Math.min(b.deep, most) }));
+  return ahead.map((b) => ({ ...b, along: (side * (b.deep - TOP)) / 2, wide: wide + b.deep - TOP, deep: Math.min(LANDING, most) }));
+}
+
+/** The same, straight ahead whatever lies there. */
+function straight(rise: number, wide: number): Box[] {
+  const n = rise < FLUSH ? 0 : Math.ceil(rise / RISER - 1e-6);
+  return Array.from({ length: n }, (_, i) => ({ along: 0, wide, high: (rise * (i + 1)) / n, deep: TOP + (n - 1 - i) * TREAD }));
 }
 
 interface Fitting {
@@ -62,8 +63,12 @@ const STEP = /^step\d$/;
 const STANDS = /^(bin|planter)$/;
 /** The middle of such a thing is so far from its wall, metres. */
 const BEFORE = 0.4;
+/** So far before the wall of a door it is asked whether another one stands there, metres. */
+const CLEAR = 0.3;
 /** What stands at the foot of a wall or opens there: a flight along the wall goes the other way. */
 const INWAY = /^(door\d|shop|garage\d|bin|planter)$/;
+
+type Where = (x: number, z: number) => boolean;
 
 /** Records of one part, to be drawn like those of the file. */
 export interface Steps {
@@ -73,11 +78,12 @@ export interface Steps {
 }
 
 /**
- * The steps of one chunk made anew, and its bins and plant tubs on the ground; the other fittings stay as they are. `ground`: the open ground as it is drawn; where it is
- * not known a door keeps its baked steps, and so do steps that lead to no door. `isPublic`: is a place on the pavement of the street?
- * No flight goes farther onto it than `NARROW`.
+ * The steps of one chunk made anew, and its bins and plant tubs on the ground; the other fittings stay as they are. `ground`: the open ground as it is drawn;
+ * where it is not known a door keeps its baked steps, and so do steps that lead to no door. `isPublic`: is a place on the
+ * pavement of the street? No flight goes farther onto it than `NARROW`, unless walls stand on both sides of the door.
+ * `isWall`: does a building stand there? No flight goes down into one.
  */
-export function stepsOnGround(file: DataView, parts: readonly PartRange[], ground: (x: number, z: number) => number | null, isPublic: (x: number, z: number) => boolean = () => false): Steps[] {
+export function stepsOnGround(file: DataView, parts: readonly PartRange[], ground: (x: number, z: number) => number | null, isPublic: Where = () => false, isWall: Where = () => false): Steps[] {
   const read = (what: RegExp): Fitting[] => parts.filter(([part]) => what.test(part)).flatMap(([part, start, count]) => Array.from({ length: count }, (_, i): Fitting => {
     const at = (start + i) * RECORD;
     return { part, at, x: file.getFloat32(at, true), y: file.getFloat32(at + 4, true), z: file.getFloat32(at + 8, true), yaw: file.getInt16(at + 12, true) / 1e4, w: file.getUint16(at + 16, true) / 1000 };
@@ -106,8 +112,19 @@ export function stepsOnGround(file: DataView, parts: readonly PartRange[], groun
       const along = ((o.x - d.x) * nz - (o.z - d.z) * nx) * side;
       return along > 0.1 && along - o.w / 2 < wide / 2 + (high / RISER) * TREAD && Math.abs((o.x - d.x) * nx + (o.z - d.z) * nz) < 1;
     }).length;
+    /** Metres along the wall to the next one that stands out from it, as far as a flight goes. */
+    const long = wide / 2 + (Math.ceil(high / RISER) - 1) * TREAD;
+    const free = (side: 1 | -1): number => {
+      let u = wide / 2;
+      while (u < long && !isWall(d.x + nz * u * side + nx * CLEAR, d.z - nx * u * side + nz * CLEAR)) u += 0.1;
+      return Math.min(u, long);
+    };
+    const [right, left] = [free(1), free(-1)];
+    const side = right === left ? (taken(1) <= taken(-1) ? 1 : -1) : right > left ? 1 : -1;
+    // in a niche there is only one way out
+    const niche = Math.max(right, left) < long;
     let low = d.y - high;
-    for (const box of flight(high, wide, taken(1) <= taken(-1) ? 1 : -1, room)) {
+    for (const box of niche ? straight(high, wide) : flight(high, wide, side, room)) {
       // each one begins on the one below it
       const top = d.y - high + box.high;
       const one = copy('step1', old?.at ?? d.at);

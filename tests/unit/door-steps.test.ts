@@ -75,6 +75,18 @@ describe('steps before house doors', () => {
     }
   });
 
+  it('never goes down into a wall beside the door', () => {
+    // a bay begins 1.25 m to one side, as at Schwarzbachstrasse in Gerresheim
+    for (const side of [1, -1]) {
+      const { file, parts } = chunk([...door(70), { part: 'bin', x: 5 - side * 2, y: 69 }]);
+      const low = read(stepsOnGround(file, parts, () => 68.9, () => true, (x) => (x - 5) * side > 1.25)[0]!)[0]!;
+      expect(Math.sign(low.x - 5)).toBe(-side);
+    }
+    const { file, parts } = chunk(door(70));
+    const niche = read(stepsOnGround(file, parts, () => 68.9, () => true, (x) => Math.abs(x - 5) > 1.25)[0]!);
+    expect(niche.every((s) => Math.abs(s.x - 5) < 0.01)).toBe(true);
+  });
+
   it('puts bins and plant tubs on the ground', () => {
     const { file, parts } = chunk([{ part: 'bin', x: 8, y: 70 }, { part: 'planter', x: 6, y: 70 }]);
     const on = (y: number | null) => stepsOnGround(file, parts, () => y).map((s) => [s.part, +read(s)[0]!.y.toFixed(2)]);
