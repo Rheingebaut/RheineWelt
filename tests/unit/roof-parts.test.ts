@@ -28,10 +28,46 @@ describe('parts on the roofs', () => {
       expect(p.y).toBeGreaterThan(30);
       expect(p.w >= 0.75 && p.h >= 0.5).toBe(true);
       const plant = p.kind === 'unit' || p.kind === 'head';
-      expect(plant ? p.w <= 12.75 && p.h < 6 : p.w <= 8.3 && p.h <= 3.5 && p.rise > 0.4).toBe(true);
+      expect(plant ? p.w <= 12.75 && p.h < 6 : p.w <= 12.05 && p.h <= 3.5 && p.rise > 0.4).toBe(true);
       expect(p.chunk).toMatch(/^[0-3][0-3]$/);
       if (p.kind === 'shed') expect(p.more).toBeLessThan(p.rise);
     }
+  });
+
+  it('has no two parts in one place, also over the edges of the squares', () => {
+    const all = files.flatMap(read);
+    const box = (p: RoofPart): [number, number][] => {
+      const [f, b] = p.kind === 'unit' || p.kind === 'head' ? [p.deep / 2, -p.deep / 2] : [0, -p.deep];
+      return ([[p.w / 2, f], [-p.w / 2, f], [-p.w / 2, b], [p.w / 2, b]] as const).map(([r, o]) => [p.x + Math.cos(p.yaw) * r + Math.sin(p.yaw) * o, p.z - Math.sin(p.yaw) * r + Math.cos(p.yaw) * o]);
+    };
+    const area = (q: readonly [number, number][]): number => Math.abs(q.reduce((s, [x, z], i) => s + x * q[(i + 1) % q.length]![1] - q[(i + 1) % q.length]![0] * z, 0)) / 2;
+    // cuts one outline with the sides of the other
+    const common = (a: [number, number][], b: [number, number][]): number => {
+      const way = Math.sign(b.reduce((s, [x, z], i) => s + x * b[(i + 1) % 4]![1] - b[(i + 1) % 4]![0] * z, 0));
+      let left = a;
+      for (let i = 0; i < 4 && left.length; i++) {
+        const [[x0, z0], [x1, z1]] = [b[i]!, b[(i + 1) % 4]!];
+        const side = ([x, z]: [number, number]): number => way * ((x1 - x0) * (z - z0) - (z1 - z0) * (x - x0));
+        left = left.flatMap((p, k) => {
+          const q = left[(k + 1) % left.length]!, [s, t] = [side(p), side(q)], cut: [number, number][] = s >= 0 ? [p] : [];
+          if (s >= 0 !== t >= 0) cut.push([p[0] + ((q[0] - p[0]) * s) / (s - t), p[1] + ((q[1] - p[1]) * s) / (s - t)]);
+          return cut;
+        });
+      }
+      return left.length ? area(left) : 0;
+    };
+    const cells = new Map<string, RoofPart[]>();
+    const bad: string[] = [];
+    for (const p of all) {
+      const [i, k] = [Math.floor(p.x / 15), Math.floor(p.z / 15)], a = box(p);
+      for (let u = -1; u < 2; u++) for (let v = -1; v < 2; v++) for (const q of cells.get(`${i + u} ${k + v}`) ?? []) {
+        const b = box(q);
+        if (common(a, b) > 0.12 * Math.min(area(a), area(b))) bad.push(`${p.kind} and ${q.kind} at ${p.x.toFixed(1)} ${p.z.toFixed(1)}`);
+      }
+      const key = `${i} ${k}`;
+      cells.set(key, [...(cells.get(key) ?? []), p]);
+    }
+    expect(bad).toEqual([]);
   });
 
   it('has a wall to the street, sides, and a top that ends in the slope', () => {

@@ -2,9 +2,26 @@
 
 Switch `roofParts`. The state's building model has plain roofs: in three square kilometres not one of its 5,348 houses has a dormer. Its laser
 points do show them. A tool measures them and writes one small file for each square, the game sets simple shapes on the houses.
-Tool: `tools/roofs/parts.py`. Game: `src/world/roof-parts.ts`, called by `houses.ts` (`crown`). Files: the region's `content/roof-parts/`.
+The city's own textured model has dormers and stair heads as bodies, so it goes first; the laser fills what it lacks.
+Tool: `tools/roofs/parts.py` with `tools/roofs/city.py`. Game: `src/world/roof-parts.ts`, called by `houses.ts` (`crown`). Files: the region's `content/roof-parts/`.
 
-## Measuring
+## Two readers
+
+**The city's model decides on every house it holds.** Its house names are those of the state's model.
+- A house is a set of flat faces. Small faces that stand over a larger one are a body on it: over a slope a dormer, over a flat roof a box.
+- What its top does says gable, shed or flat; the front is where the body leaves the slope. A front that stands out before the eaves is set back to them.
+- **Two houses side by side often share one gabled dormer**, half of it on each. The halves are put together, or both would be thrown away as crooked.
+- A roof that a dormer cuts in two is two faces: both count as the roof beside it.
+
+**The laser points add** what stands on flat roofs beyond those bodies (coolers, ducts, skylights), and read the houses that the city's model lacks, as before (next section).
+The model's picture keeps greenery out. A unit as large as a car is not written: of 17 such pieces nine were cars or empty bays on parking decks.
+
+**One place, one part.** At the end all parts of all squares are laid over each other: the city's go before the laser's, large before small. A test looks over all files.
+
+**Lessons.** Score what is written, not what the reader sees: placing on the drawn roof loses more than reading. Ask the picture only what it can answer: "does it differ
+from the roof around it" threw out nearly all coolers on roofs full of coolers, "is it green" does not. Trace every counted miss to its rule before turning a number.
+
+## Measuring with the laser
 
 - **Heights over the roof.** For every roof face of the model the points above it are put on a grid of 25 cm. What stands out by more than
   32 cm in one piece is a candidate. Points whose place is green in the air photo are leaves.
@@ -20,10 +37,16 @@ Tool: `tools/roofs/parts.py`. Game: `src/world/roof-parts.ts`, called by `houses
   dormers): the part is left out. The whole old town is left out.
 - **Doubtful means out:** over a hip, wider than 8 m, ragged, a roof that is not the model's. A missing dormer is not noticed, a wrong one is.
 
-**Hit rates.** Of 98 dormers counted by eye in the air photo of four blocks, 62 are written (18 of 27 and 18 of 26 in two blocks of the centre, 19 of 27 and 7 of 18
-in Benrath, where hipped and mixed roofs are left out). Of 64 written dormers picked by lot about 54 are clearly one in the photo; the rest are too dark to tell, a
-part of a larger thing, or wrong (a solar panel, a piece of a cross gable). Of 48 pieces of plant about 35 are real; wrong ones are mostly shrubs on roof terraces and
-rims. Large plant is found in part only: 6 of 33 in a harbour block, where the roofs carry one cluster beside the other.
+**Hit rates**, all with 0.7 m tolerance against the same eye counts in the air photo, of what is written:
+
+| Counted | laser only | both readers |
+|---|---|---|
+| Centre, two blocks: 53 dormers | 36 | 42 |
+| Benrath, two blocks: 45 dormers | 26 | 29 |
+| Harbour block: 33 units and heads | 6 | 9 |
+
+Of 99 written dormers picked by lot nearly every one lies on a real dormer in the city's picture; of 45 units and heads about 35 are clearly one. What is still missing is mostly
+there in the city's model but has no like roof in the baked house (other pitch or height), so it cannot be set on it.
 
 Not read: roof windows and solar panels (`photoRoofs` shows them), chimneys, roofs under trees. Nothing is filled in by rule.
 
@@ -31,8 +54,8 @@ Not read: roof windows and solar panels (`photoRoofs` shows them), chimneys, roo
 
 `ROOF`, version, number of parts, then 20 bytes a part (little endian): kind, chunk (two half bytes, as in the names of the baked meshes),
 x and z in cm from 75 m outside the square's corner, y in cm + 100 m, turn in 1/10000, width and depth in 5 cm, height in 2 cm, pitch in half degrees, rise of its
-own top (1/100), colour of the baked roof, covering, a number of its house. The 27 squares hold 6,710 parts in 134 KB;
-one square takes the tool about ten seconds.
+own top (1/100), colour of the baked roof, covering, a number of its house. The 27 squares hold 8,839 parts in 173 KB;
+one square takes the tool about half a minute.
 
 **In the bake** this would be a step of `facade_gen.py` after the roofs: the measured list goes in, dormers go into `near.glb` and `far.glb` like those of
 `old_town.py`, and the files here go away. Then a dormer costs no work while a tile loads. It means baking the houses of every square again.
