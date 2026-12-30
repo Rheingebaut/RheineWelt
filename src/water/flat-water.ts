@@ -452,7 +452,8 @@ export function drawnWater(x: number, z: number): { level: number; over: number 
   for (const { tile, at } of laid.values()) {
     const { samples: n } = tile;
     const step = tile.size / (n - 1);
-    const [gx, gz] = [(x - tile.x0) / step, (z - tile.z0) / step];
+    const gx = (x - tile.x0) / step;
+    const gz = (z - tile.z0) / step;
     if (!(gx >= 0 && gz >= 0 && gx < n - 1 && gz < n - 1)) continue;
     const [i, j] = [Math.floor(gx), Math.floor(gz)];
     const [fx, fz] = [gx - i, gz - j];
