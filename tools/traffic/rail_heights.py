@@ -12,6 +12,9 @@ a train of its kind does and leaves out as few of the drawn rails as it can. So 
 rails that a culvert or a bank under a bridge pulls down, nor those that lie on a motorway. Outside the world the height at its edge goes
 on. In the tubes of the light rail and along the platforms of the S-Bahn (rails/stations.json has its heights from the lines) the
 height stays as it is.
+rail_held.json lists the places that wait for the bake. With "hold" the lines keep their old height there, as the right one would hide the train
+in ground not dug yet; without it they take the new one all the same. Anywhere else the old height stays too where the new one would lie
+deeper in the ground. Once a new bake has dug a place, take it off the list and run this again on the heights of before.
 With --write also writes tests/fixtures/rail-decks.json: the decks of the bridges each line rides on, for the unit test.
 """
 import json
@@ -51,6 +54,9 @@ BACK = 60  # places
 WIDE = {"tram": 5, "sbahn": 20}  # metres each side over which it is evened
 GAUGE = np.concatenate((np.arange(0.66, 0.87, 0.04),))
 FILES = [("tram", "content/traffic/tram-lines.json"), ("", "content/traffic/rails/lines.json"), ("tram", "content/underground/lines.json")]
+HELD = json.load(open(Path(__file__).with_name("rail_held.json")))
+# Where the new height is deeper in the ground than this and deeper than the old one, the old one stays, and so much to each side (metres)
+BURIED, DEEPER, ASIDE, LIFTED = 0.3, 0.05, 10, 60
 PLATFORMS = [p for s in json.load(open(region / "content/traffic/rails/stations.json"))["stations"] for p in s["platforms"]]
 
 
@@ -146,10 +152,47 @@ def done_here(x, z, dx, dz):
     return together(got, 0.05)
 
 
-def work(ref, kind, P, seen):
+def held(name, x, z, hold):
+    """The places of this line on the list of what waits for the bake."""
+    out = np.zeros(len(x), bool)
+    for p in HELD:
+        if p["hold"] != hold or not name.startswith(tuple(p["lines"])):
+            continue
+        a, b = (np.hypot(x - q[0], z - q[1]) for q in (p["from"], p["to"]))
+        if max(a.min(), b.min()) < 25:
+            i, j = sorted((int(a.argmin()), int(b.argmin())))
+            out[i:j + 1] = True
+    return out
+
+
+def work(ref, to, kind, P, seen):
+    """The new heights; a second time with the old ones kept where the first ones lie deeper in the ground."""
+    at, x, y, _, z = placed = sampled(P)
+    keep, free = (held(f"{ref} {to}", x, z, h) for h in (True, False))
+    for _ in range(4):
+        v = chosen(kind, placed, [(r, d, g, st or bool(k)) for (r, d, g, st), k in zip(seen, keep)])
+        deep = np.array([g is not None and v[i] < g + OVER_GROUND[kind] - BURIED and v[i] < y[i] - DEEPER and not any(abs(h - v[i]) < 0.2 for h in r) for i, (r, _, g, _) in enumerate(seen)])
+        deep &= ~free & ~keep
+        if not deep.any():
+            break
+        for i in np.flatnonzero(deep):
+            keep |= np.abs(at - at[i]) <= ASIDE
+    # an old height that climbs more than a train can: its foot is lifted, so that nothing sinks deeper
+    for i in np.flatnonzero(keep):
+        near = np.abs(at - at[i]) <= LIFTED
+        v[near] = np.maximum(v[near], v[i] - STEEP[kind] * 0.95 * np.abs(at[near] - at[i]))
+    return finished(ref, placed, v, keep)
+
+
+def sampled(P):
     s = along(P)
     at = np.append(np.arange(0, s[-1], STEP), s[-1])
     x, y, z = (np.interp(at, s, P[:, i]) for i in range(3))
+    return at, x, y, None, z
+
+
+def chosen(kind, placed, seen):
+    at, x, y, _, z = placed
     steep = STEEP[kind] * 0.95
     first = np.array([min(r, key=lambda h: abs(h - v)) if r else np.nan for (r, _, _, _), v in zip(seen, y)])
     bad = pulled(at, first, STEEP[kind])
@@ -210,13 +253,17 @@ def work(ref, kind, P, seen):
         far = np.abs(at[:, None] - at[stays][None]).min(1) if stays.sum() < 6000 else far
     w = np.clip(far / (2 * WIDE[kind]), 0, 1)
     w = w * w * (3 - 2 * w)
-    v = y * (1 - w) + v * w
+    return y * (1 - w) + v * w
+
+
+def finished(ref, placed, v, keep):
+    at, x, y, _, z = placed
     for a, b, h in zip(x, z, v):
         DONE[int(a // 2), int(b // 2)].append((a, b, h))
     grade = np.array([(np.interp(q + 10, at, v) - np.interp(q - 10, at, v)) / 20 for q in at[(at > 10) & (at < at[-1] - 10)]])
     worst = int(np.abs(grade).argmax())
     k = int(np.searchsorted(at, at[at > 10][0] + 0)) + worst
-    print(f"{ref:5s} {len(at) * STEP / 1000:5.1f} km, moved by more than 10 cm on {(np.abs(v - y) > 0.1).sum() * STEP:6.0f} m, most {np.abs(v - y).max():5.2f} m, steepest {np.abs(grade).max() * 100:4.1f} % at ({x[k]:.0f}, {z[k]:.0f})", flush=True)
+    print(f"{ref:5s} {len(at) * STEP / 1000:5.1f} km, moved by more than 10 cm on {(np.abs(v - y) > 0.1).sum() * STEP:6.0f} m, most {np.abs(v - y).max():5.2f} m, steepest {np.abs(grade).max() * 100:4.1f} % at ({x[k]:.0f}, {z[k]:.0f}), kept for the bake {keep.sum() * STEP:4.0f} m", flush=True)
     return at, x, y, v, z
 
 
@@ -271,7 +318,7 @@ def main():
                     pickle.dump(seen, open(keep, "wb"))
             if "--look" in args:
                 continue
-            at, x, y, v, z = work(l["ref"], kind, P, seen)
+            at, x, y, v, z = work(l["ref"], l["to"], kind, P, seen)
             profiles[f"{l['ref']} {l['to']}"] = [[round(float(q), 2) for q in row] for row in zip(at, x, z, y, v)], [[[round(h, 2) for h in r], [round(h, 2) for h in d], g and round(g, 2)] for r, d, g, _ in seen]
             for i in range(0, len(at), 5):
                 _, ds, g, stays = seen[i]

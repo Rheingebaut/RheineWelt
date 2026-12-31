@@ -28,4 +28,10 @@ minutes with `--cache`, much longer the first time). It chooses among the drawn 
 or a bank has pulled along. Where a line runs, its stops and its speeds stay, and so do the heights in the tubes and along the platforms.
 The steepest climb over 20 m is 7 % for trams (the ramps here have up to 6 %) and 4.5 % for railways: 4 % is what the railway rules (EBO § 7)
 allow a branch line, the rest is for the ground being known every 2 m only. `tests/unit/rail-heights.test.ts` holds the lines to that, and to the
-decks of their own bridges. Give the tool a new bake and look at the ten worst places by eye before the files go in.
+decks of their own bridges.
+
+`tools/traffic/rail_held.json` lists the places that wait for the bake, each with the reason and what has to be dug or built there. With `"hold":
+true` the lines keep their old height there, as the right one would hide the train in the ground; without it they take the new one all the same.
+Everywhere else the tool keeps the old height by itself where the new one would lie deeper in the ground. Once a place is dug, take it off the
+list and run the tool again on the line files as they were before its first run, not on its own result. Give the tool a new bake and look at the
+ten worst places by eye before the files go in.
