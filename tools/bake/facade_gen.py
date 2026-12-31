@@ -1455,6 +1455,8 @@ class Facade:
         if self.b.id in self.gen.shapes and self.b.kind in MAIN and not self.b.part:
             state = self.b.rng.bit_generator.state
             self.rows_above()
+            if not self.grounded and not self.holes:
+                self.front_on_roof()
             self.b.rng.bit_generator.state = state
 
     def rows_above(self):
@@ -1477,6 +1479,29 @@ class Facade:
                     if w >= 0.5 and self.fits(c, w, a, a + h):
                         self.win(c, w, a, h, main=False, zone=True)
                         self.gen.stats["(windows above the counted storeys)"] += 1
+
+    def front_on_roof(self):
+        """A dormer or bay that stands on the roof with a sloping top. Its cheeks, which run out to nothing at one end, stay blank."""
+        free = self.top - self.low
+        inner = free[len(free) // 10: len(free) - len(free) // 10]
+        peak = int(np.argmax(free)) / max(len(free) - 1, 1)
+        if self.party or not 1.6 <= self.L <= 6 or free.max() < 1.3 or (inner.min() < 1.0 and not 0.25 < peak < 0.75):
+            return
+        k = max(1, int((self.L - 0.3) / 1.75))
+        for i in range(k):
+            c = self.u0 + self.L * (i + 0.5) / k
+            for w in (min(1.4, self.L / k - 0.5), 0.8):
+                m = np.abs(self.us - c) < w / 2 + 0.14
+                a, room = float(self.low[m].max()) + 0.35, float(self.top[m].min()) - 0.25
+                h = min(1.35, room - a)
+                if h < 0.7 or not self.fits(c, w, a, a + h, 0.14, 0.2, 0.05):
+                    continue
+                self.win(c, w, a, h, main=False, zone=True)
+                self.gen.stats["(windows in sloping fronts on the roof)"] += 1
+                b2 = a + 2.7
+                if room - b2 > 0.7 and self.fits(c, w, b2, min(b2 + 1.35, room), 0.14, 0.2, 0.05):
+                    self.win(c, w, b2, min(1.35, room - b2), main=False, zone=True)
+                break
 
     def layout_kind(self):
         k = self.b.kind
