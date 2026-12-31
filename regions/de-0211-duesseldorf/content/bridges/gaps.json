@@ -1,5 +1,5 @@
 {
- "about": "Pieces of deck where two bakes left a bridge open between them (switch deckGaps, src/world/deck-gaps.ts). Rows run across the deck, one after the other along it; every row has as many points [x, height, z], each a bit farther to the right. Heights are those of the two baked decks, between them a straight line; where a baked deck lies over a piece, the piece is 12 mm lower. Shape of the bridge: © OpenStreetMap contributors, ODbL 1.0.",
+ "about": "Pieces of deck where two bakes left a bridge open between them (switch deckGaps, src/world/deck-gaps.ts). Rows run across the deck, one after the other along it; every row has as many points [x, height, z], each a bit farther to the right. Heights are those of the two baked decks, between them a straight line; where a baked deck lies over a piece, the piece is 5 to 12 mm lower. Shape of the bridge: © OpenStreetMap contributors, ODbL 1.0.",
  "pieces": [
   { "at": "Dresdener Straße, carriageway (way 23369067)", "tile": "5_4", "top": "road_asphalt", "thick": 0.9, "rows": [
     [[2998.97, 44.247, 2316.68], [2998.05, 44.228, 2317.14], [2997.12, 44.209, 2317.6], [2996.19, 44.191, 2318.06], [2995.27, 44.172, 2318.53], [2994.34, 44.153, 2318.99], [2993.42, 44.134, 2319.45], [2991.99, 44.271, 2320.17]],
@@ -20,6 +20,24 @@
     [[3000.88, 44.38, 2315.63], [3000.36, 44.366, 2315.89], [2999.65, 44.316, 2316.25], [2998.91, 44.286, 2316.62]],
     [[3000.97, 44.374, 2315.81], [3000.45, 44.36, 2316.07], [2999.74, 44.316, 2316.43], [2999.0, 44.285, 2316.79]],
     [[3001.43, 44.348, 2316.81], [3000.94, 44.334, 2317.05], [3000.23, 44.313, 2317.41], [2999.49, 44.281, 2317.78]],
-    [[3001.9, 44.331, 2317.81], [3001.44, 44.316, 2318.04], [3000.72, 44.294, 2318.4], [2999.99, 44.277, 2318.76]]] }
+    [[3001.9, 44.331, 2317.81], [3001.44, 44.316, 2318.04], [3000.72, 44.294, 2318.4], [2999.99, 44.277, 2318.76]]] },
+  { "at": "Münchener Straße, northern carriageway (way 24199046)", "tile": "-4_-4", "top": "road_asphalt", "thick": 1.2, "rows": [
+    [[-2001.9, 47.954, -1934.72], [-2001.9, 47.913, -1933.42], [-2001.9, 47.871, -1932.11], [-2001.9, 47.829, -1930.81], [-2001.9, 47.786, -1929.5], [-2001.9, 47.744, -1928.2], [-2001.9, 47.7, -1926.89]],
+    [[-1998.05, 47.948, -1935.05], [-1998.05, 47.923, -1933.75], [-1998.05, 47.897, -1932.45], [-1998.05, 47.871, -1931.15], [-1998.05, 47.845, -1929.84], [-1998.05, 47.819, -1928.54], [-1998.05, 47.794, -1927.24]]] },
+  { "at": "Münchener Straße, northern carriageway, northern edge", "tile": "-4_-4", "top": "concrete_light", "thick": 1.5, "rows": [
+    [[-2001.9, 48.075, -1935.27], [-2001.9, 48.074, -1934.74]],
+    [[-1998.05, 48.069, -1935.6], [-1998.05, 48.068, -1935.07]]] },
+  { "at": "Münchener Straße, northern carriageway, southern edge", "tile": "-4_-4", "top": "concrete_light", "thick": 1.3, "rows": [
+    [[-2001.9, 47.82, -1926.88], [-2001.9, 47.819, -1926.35]],
+    [[-1998.05, 47.913, -1927.23], [-1998.05, 47.913, -1926.69]]] },
+  { "at": "Münchener Straße, southern carriageway (way 26516491)", "tile": "-4_-4", "top": "road_asphalt", "thick": 1.2, "rows": [
+    [[-2001.9, 47.912, -1918.31], [-2001.9, 47.847, -1916.97], [-2001.9, 47.781, -1915.64], [-2001.9, 47.716, -1914.3], [-2001.9, 47.651, -1912.96], [-2001.9, 47.585, -1911.63], [-2001.9, 47.52, -1910.29]],
+    [[-1998.05, 47.912, -1918.46], [-1998.05, 47.855, -1917.16], [-1998.05, 47.797, -1915.85], [-1998.05, 47.74, -1914.55], [-1998.05, 47.683, -1913.25], [-1998.05, 47.625, -1911.94], [-1998.05, 47.566, -1910.64]]] },
+  { "at": "Münchener Straße, southern carriageway, northern edge", "tile": "-4_-4", "top": "concrete_light", "thick": 1.5, "rows": [
+    [[-2001.9, 48.033, -1918.87], [-2001.9, 48.032, -1918.33]],
+    [[-1998.05, 48.032, -1919.02], [-1998.05, 48.032, -1918.48]]] },
+  { "at": "Münchener Straße, southern carriageway, southern edge", "tile": "-4_-4", "top": "concrete_light", "thick": 1.3, "rows": [
+    [[-2001.9, 47.64, -1910.28], [-2001.9, 47.639, -1909.75]],
+    [[-1998.05, 47.686, -1910.63], [-1998.05, 47.686, -1910.1]]] }
  ]
 }
