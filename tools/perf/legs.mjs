@@ -97,3 +97,33 @@ export const go = (page, leg) =>
     });
     return { from, to: performance.now(), seen };
   }, leg);
+
+/**
+ * What the page was busy with in each span of time (`from`, `to` in ms of the page), from samples taken all along: own time by
+ * function, time with all it calls, and the way down to the heaviest place. `mark`: when the page ran `__calibration`.
+ */
+export function busyWith(profile, mark, spans) {
+  const nodes = new Map(profile.nodes.map((n) => [n.id, n]));
+  const parent = new Map(profile.nodes.flatMap((n) => (n.children ?? []).map((c) => [c, n.id])));
+  const name = (id) => { const f = nodes.get(id).callFrame; return `${f.functionName || '?'}${f.url ? `@${f.url.split('/').at(-1).slice(0, 24)}:${f.lineNumber + 1}` : ''}`; };
+  let now = profile.startTime;
+  const at = profile.timeDeltas.map((d) => (now += d) / 1000);
+  const first = profile.samples.findIndex((id) => nodes.get(id).callFrame.functionName === '__calibration');
+  if (first < 0) return null;
+  const shift = at[first] - mark;
+  const top = (m, n) => [...m].filter(([, v]) => v > 3).sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, v]) => `${k} ${Math.round(v)}`).join(', ');
+  return spans.map(({ from, to }) => {
+    const [own, under, ways] = [new Map(), new Map(), new Map()];
+    const add = (m, k, v) => m.set(k, (m.get(k) ?? 0) + v);
+    for (let i = 1; i < at.length; i++) {
+      if (at[i] - shift < from || at[i] - shift > to) continue;
+      const ms = profile.timeDeltas[i] / 1000;
+      const path = [];
+      for (let id = profile.samples[i]; id !== undefined; id = parent.get(id)) path.push(name(id));
+      add(own, path[0], ms);
+      for (const n of new Set(path)) add(under, n, ms);
+      add(ways, path.toReversed().join(' > '), ms);
+    }
+    return { own: top(own, 10), under: top(under, 25), way: top(ways, 2) };
+  });
+}

@@ -5,7 +5,7 @@
 //   … --world=<world> --against-world=<world>   a world for each side: its name on the rig, or with --here a folder
 //   … --of=<ref>                   plays that git state instead of this one
 // It plays on the test rig (RIG_RUN names the script that sends a tree there); --here plays on this machine instead.
-// Options: --scenes=walk,race  --off=<switch,…> (without these parts, to find a culprit)  --rides=2 (the better of two)  --resume (goes on after a cut: fetches what the rig has played meanwhile)  --label=<name of the version>  --no-build  --judge (nothing is played, the last result is judged again)
+// Options: --scenes=walk,race  --off=<switch,…> (without these parts, to find a culprit)  --profile (what the longest pictures were busy with; its times are not for comparing)  --rides=2 (the better of two)  --resume (goes on after a cut: fetches what the rig has played meanwhile)  --label=<name of the version>  --no-build  --judge (nothing is played, the last result is judged again)
 // Ends with 0 = as smooth, 1 = worse, 2 = no result.
 import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -45,7 +45,7 @@ function measure(tree, into, world = o.world) {
   const code = spawnSync('git', ['-C', tree, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).stdout.trim();
   if (!o.here) world ||= process.env.RIG_WORLD || lastWorld();
   if (!o.resume) rmSync(into, { recursive: true, force: true });
-  const options = ['scenes', 'off', 'no-build'].filter((k) => o[k] !== undefined).map((k) => (o[k] === true ? `--${k}` : `--${k}=${o[k]}`));
+  const options = ['scenes', 'off', 'profile', 'no-build'].filter((k) => o[k] !== undefined).map((k) => (o[k] === true ? `--${k}` : `--${k}=${o[k]}`));
   const kind = [code, world ?? '', ...options].join(' ');
   const runs = [];
   for (let n = 1; n <= (Number(o.rides) || 1); n++) {
@@ -199,7 +199,7 @@ ${Object.entries(now.scenes).map(([id, s]) => `<h2>${esc(s.title)}</h2><div clas
 console.log(`Page: ${outFile('smooth.html')}`);
 
 if (o.accept) {
-  if (o.scenes || o.off || strange.length) nothing('a reference needs all scenes, played as planned');
+  if (o.scenes || o.off || o.profile || strange.length) nothing('a reference needs all scenes, played as planned');
   const { notes, ...kept } = now;
   mkdirSync(REFERENCES, { recursive: true });
   const file = join(REFERENCES, `${slug(now.machine)}.json`);

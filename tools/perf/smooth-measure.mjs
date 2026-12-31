@@ -1,5 +1,5 @@
 // Plays the scenes of `pnpm smooth` and writes down what happened; tools/perf/smooth.mjs starts it and judges the result.
-//   [SMOOTH_WORLD=<world folder>] node tools/perf/smooth-measure.mjs [--scenes=walk,race] [--off=<switch,…>] [--no-build]
+//   [SMOOTH_WORLD=<world folder>] node tools/perf/smooth-measure.mjs [--scenes=walk,race] [--off=<switch,…>] [--profile] [--no-build]
 // The scenes and their places: regions/<id>/perf/smooth.json. Result: test-results/perf/smooth-measured.json, pictures beside it in smooth/.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, 
 import { cpus } from 'node:os';
 import { join, resolve } from 'node:path';
 import { regionDir } from '../region.mjs';
-import { countJobs, go } from './legs.mjs';
+import { busyWith, countJobs, go } from './legs.mjs';
 import { DIST, ROOT, args, gpu, held, launch, open, outFile, serve, stand, throughQueues } from './lib.mjs';
 
 const folder = process.env.SMOOTH_WORLD ? resolve(process.env.SMOOTH_WORLD) : join(ROOT, 'public/world-full');
@@ -285,8 +285,18 @@ const playScene = async (scene) => {
   const [began, clock] = [scene.kind === 'start' ? 0 : Date.now(), Date.now()];
   let run;
   let programsBefore = 0;
+  let cdp = null;
+  const listen = async () => {
+    if (!o.profile) return;
+    cdp = await page.context().newCDPSession(page);
+    await cdp.send('Profiler.enable');
+    await cdp.send('Profiler.setSamplingInterval', { interval: 1000 });
+    await cdp.send('Profiler.start');
+    cdp.mark = await page.evaluate(() => { const from = performance.now(); (function __calibration() { while (performance.now() < from + 40); })(); return from; });
+  };
   if (scene.kind === 'start') {
     await shot(1);
+    await listen();
     run = await page.evaluate(async (seconds) => {
       window.__game.holdTime(false);
       await new Promise((r) => setTimeout(r, seconds * 1000));
@@ -305,6 +315,7 @@ const playScene = async (scene) => {
     }
     programsBefore = (await made()) - programsBefore;
     await shot(1);
+    await listen();
     await page.waitForTimeout(500);
     const police = setInterval(() => page.evaluate(() => window.__game.game.police?.test?.calm()).catch(() => {}), 3000);
     const leg = { kmh: scene.kmh, seconds: scene.seconds, height: scene.height, road: scene.to && { x: scene.to[0], z: scene.to[1] }, way: scene.way?.map(([x, z]) => ({ x, z })) };
@@ -312,6 +323,7 @@ const playScene = async (scene) => {
     clearInterval(police);
     if (scene.kind === 'drive') run.end = run.to - run.from > scene.seconds * 1000 ? 'time is up' : 'there';
   }
+  const profiled = cdp && (await cdp.send('Profiler.stop')).profile;
   await shot(2);
   await calm(page);
   // a picture a quarter of a second after the start on: `go` keeps the page busy for a moment before it sets off
@@ -346,6 +358,13 @@ const playScene = async (scene) => {
       return { ms: Math.round(p[1]), second: round((p[0] - run.from) / 1000), at: at ? [Math.round(at.x), Math.round(at.z)] : null, uploadMB: round(p[4] / 1e6), programs: p[5] };
     }),
   };
+  if (profiled) {
+    const long = pics.filter((p) => p[1] > 50).sort((a, b) => b[1] - a[1]).slice(0, 5);
+    results[scene.id].busyWith = busyWith(profiled, cdp.mark, long.map((p) => ({ from: p[0] - p[1], to: p[0] })));
+    for (const [i, b] of (results[scene.id].busyWith ?? []).entries()) console.log(`profile ${scene.id}, ${Math.round(long[i][1])} ms\n  itself: ${b.own}\n  with what it calls: ${b.under}\n  way: ${b.way}`);
+    await cdp.detach();
+  }
+  if (scene.kind === 'start') writeFileSync(join(outFile('smooth'), 'start-files.txt'), mine.map((f) => `${f.path} ${f.bytes}`).sort().join('\n'));
   console.log(`scene ${scene.id}: ${JSON.stringify({ end: run.end, ...results[scene.id], title: undefined })}`);
   if (scene.kind === 'race') {
     await page.evaluate(() => window.__game.game.street.test.quit());

@@ -11,6 +11,7 @@ pnpm smooth -- --rides=2 --accept           # stores the result as the new refer
 pnpm smooth -- --against=<ref> --against-world=<its world> --world=<world>   # each side with its own world
 pnpm smooth -- --of=<ref>                   # plays that git state instead of this one
 pnpm smooth -- --scenes=shops --off=<switch>  # one scene without a part: is that the culprit?
+pnpm smooth -- --scenes=main-100 --profile  # which functions the longest pictures were busy with
 pnpm smooth -- … --resume                   # goes on after a cut: complete rides are kept, one under way on the rig is fetched
 pnpm smooth -- --judge                      # plays nothing, judges the last result again
 ```
