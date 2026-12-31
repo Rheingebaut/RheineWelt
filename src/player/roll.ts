@@ -23,12 +23,13 @@ export const ROLL = {
   reach: 1.3,
   /** It must lie within this of where he looks (cosine), unless he stands right at it. */
   ahead: 0.3,
-  /** Metres from him to the wheels. */
-  arm: 0.78,
+  /** Metres from him to the handle, and how high above his feet he carries it. */
+  hand: 0.28,
+  carry: 0.825,
   /** So much farther and the handle slips out of his hand. */
   slips: 0.6,
-  /** Radians it leans back while it rolls. */
-  tilt: 0.56,
+  /** Radians it leans back at least and at most: on a slope it leans so that the handle stays in his hand. */
+  tilt: [0.2, 1.1] as const,
   /** Share of his usual speed. */
   pace: 0.5,
   /** Seconds to take it, and to set it down. */
@@ -38,6 +39,11 @@ export const ROLL = {
 /** The wheels, from the foot of the bin, whose front is −z; and the ends of the handle. */
 const AXLE = { x: 0, y: 0.1, z: 0.25 };
 const GRIP = { x: 0.17, y: 0.98, z: 0.29 };
+/** From the wheels to the handle: metres, and radians off the upright. */
+const POLE = { long: Math.hypot(GRIP.y - AXLE.y, GRIP.z - AXLE.z), off: Math.atan2(GRIP.z - AXLE.z, GRIP.y - AXLE.y) };
+/** How far it leans with its wheels `below` metres under his feet, and how far from him they run then. */
+export const leanFor = (below: number): number => Math.min(ROLL.tilt[1], Math.max(ROLL.tilt[0], Math.acos(Math.min(1, Math.max(-1, (ROLL.carry - AXLE.y + below) / POLE.long))) - POLE.off));
+const armFor = (tilt: number): number => ROLL.hand + POLE.long * Math.sin(tilt + POLE.off);
 /** What it keeps clear with: a post round the wheels. */
 const ROUND = { radius: 0.26, half: 0.4, skin: 0.03 };
 /** m/s: a vehicle this fast beside it takes it out of his hand, and Knocks does the rest. */
@@ -67,7 +73,7 @@ export interface RollWorld {
 
 export class BinRoller implements Held {
   /** What he holds; `t` = seconds since he took it, or since he began to set it down. */
-  private now: { id: string; object: ObjectCollision; tile: string; phase: 'roll' | 'set'; t: number; from: Pose; pose: Pose; way: { x: number; z: number }; blocked: boolean } | null = null;
+  private now: { id: string; object: ObjectCollision; tile: string; phase: 'roll' | 'set'; t: number; from: Pose; pose: Pose; way: { x: number; z: number }; blocked: boolean; tilt: number } | null = null;
   private post: RAPIER.Collider | null = null;
   private legs: RAPIER.KinematicCharacterController | null = null;
   private fall = 0;
@@ -127,7 +133,7 @@ export class BinRoller implements Held {
     legs.enableAutostep(0.22, 0.1, false);
     legs.setNormalNudgeFactor(0.001);
     this.fall = 0;
-    this.now = { id, object, tile, phase: 'roll', t: 0, from, pose: from, way, blocked: false };
+    this.now = { id, object, tile, phase: 'roll', t: 0, from, pose: from, way, blocked: false, tilt: leanFor(0) };
     return true;
   }
 
@@ -155,7 +161,8 @@ export class BinRoller implements Held {
     const d = Math.hypot(dx, dz);
     [dx, dz] = d > 0.05 ? [dx / d, dz / d] : [now.way.x, now.way.z];
     this.fall = Math.min(12, this.fall + 9.81 * dt);
-    const [wx, wz] = [me.at.x + dx * ROLL.arm - at.x, me.at.z + dz * ROLL.arm - at.z];
+    const arm = armFor(now.tilt);
+    const [wx, wz] = [me.at.x + dx * arm - at.x, me.at.z + dz * arm - at.z];
     const far = Math.hypot(wx, wz);
     const k = far > 0 ? Math.min(1, (6 * dt) / far) : 0;
     // it goes where he can go on foot
@@ -167,14 +174,15 @@ export class BinRoller implements Held {
     [dx, dz] = [to.x - me.at.x, to.z - me.at.z];
     const left = Math.hypot(dx, dz);
     if (left > 0.05) now.way = { x: dx / left, z: dz / left };
-    now.blocked = left < ROLL.arm - 0.12;
+    now.blocked = left < arm - 0.12;
     const ground = to.y - ROUND.half - ROUND.skin;
+    now.tilt += (leanFor(me.at.y - ground) - now.tilt) * Math.min(1, 8 * dt);
     // the front turns away from him, the handle comes to him
-    const turn = objectRotation({ rotation: Math.atan2(-now.way.x, -now.way.z), pitch: ROLL.tilt });
+    const turn = objectRotation({ rotation: Math.atan2(-now.way.x, -now.way.z), pitch: now.tilt });
     const a = turned(AXLE, turn);
     const pose: Pose = { position: { x: to.x - a.x, y: ground + AXLE.y - a.y, z: to.z - a.z }, rotation: turn };
     this.show(now.t < ROLL.takes ? between(now.from, pose, smooth(now.t / ROLL.takes)) : pose);
-    if (left > ROLL.arm + ROLL.slips || Math.abs(ground - me.at.y) > 1.2 || this.hit(to)) this.letGo();
+    if (left > arm + ROLL.slips || Math.abs(ground - me.at.y) > 1.2 || this.hit(to)) this.letGo();
   }
 
   /** Somebody drives at it. */

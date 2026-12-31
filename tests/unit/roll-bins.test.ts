@@ -4,8 +4,9 @@ import type { ObjectCollision, TileCollision } from '../../src/core/types';
 import { Car } from '../../src/player/car';
 import { Knocks, type Pose, turned } from '../../src/player/knock';
 import { FIXED_DT, Physics, initPhysics } from '../../src/player/physics';
-import { BinRoller, ROLL } from '../../src/player/roll';
+import { BinRoller, ROLL, leanFor } from '../../src/player/roll';
 import { Walker } from '../../src/player/walker';
+import { Swimmer } from '../../src/water/swimmer';
 
 beforeAll(initPhysics);
 
@@ -13,15 +14,15 @@ const ID = 'doorbin:0_0';
 /** At the wall z < −0.41, its front to the street (+z). */
 const bin = (id = ID, x = 0): ObjectCollision => ({ id, x, y: 0, z: 0, rotation: Math.PI, shape: { kind: 'box', half: [0.25, 0.53, 0.29], centre: [0, 0.53, 0] }, mass: 14, light: true, knock: 'loose' }) as ObjectCollision;
 
-function world(boxes: TileCollision['boxes'] = [], objects = [bin()]) {
+function world(boxes: TileCollision['boxes'] = [], objects = [bin()], rise = 0) {
   const physics = new Physics();
   const wall = { x: 0, y0: 0, y1: 3, z: -0.91, hx: 20, hz: 0.5, rotation: 0 };
-  physics.addTile({ id: 't', x0: -250, z0: -250, size: 500, samples: 251, heights: new Float32Array(251 * 251), buildingVertices: null, buildingIndices: null, objects });
+  physics.addTile({ id: 't', x0: -250, z0: -250, size: 500, samples: 251, heights: Float32Array.from({ length: 251 * 251 }, (_, i) => rise * ((i % 251) * 2 - 250)), buildingVertices: null, buildingIndices: null, objects });
   physics.addObstacles('walls', [wall, ...(boxes ?? [])] as never);
   const poses = new Map<string, Pose>();
   const knocks = new Knocks(physics, (id, p) => poses.set(id, { position: { ...p.position }, rotation: { ...p.rotation } }));
   physics.onStep = knocks;
-  const walker = new Walker(physics, () => 0, () => ({ x0: -250, x1: 250, z0: -250, z1: 250 }), 0, 0.95, 0);
+  const walker = new Walker(physics, (x) => rise * x, () => ({ x0: -250, x1: 250, z0: -250, z1: 250 }), 0, 0.95, 0);
   const roller = new BinRoller({ physics, knocks: () => knocks, walker: () => ({ at: walker.curr, heading: walker.heading }), moved: (id, p) => void poses.set(id, p) });
   const go = (x: number, z: number, seconds: number, each?: () => void): void => {
     for (let i = 0; i < seconds / FIXED_DT; i++) {
@@ -56,7 +57,7 @@ describe('rolling a bin', () => {
     expect(w.roller.take(ID)).toBe(true);
     expect(w.physics.object(ID)).toBeNull();
     w.go(0, 0, 1);
-    expect(w.lean()).toBeCloseTo(Math.cos(ROLL.tilt), 2);
+    expect(w.lean()).toBeCloseTo(Math.cos(leanFor(0)), 2);
     w.go(0, 1, 2);
     w.go(1, 0, 3);
     expect(w.walker.curr.x).toBeGreaterThan(4);
@@ -73,6 +74,39 @@ describe('rolling a bin', () => {
     expect([o.x, o.y, o.z]).toEqual([position.x, position.y, position.z]);
     expect(Math.abs(o.y)).toBeLessThan(0.05);
     expect(w.physics.tileOf(ID)).toBe('t');
+  });
+
+  it.each([0.35, 0.15, -0.15, -0.35])('keeps the handle in his hand on a slope of %f', (rise) => {
+    const w = world([], [bin()], rise);
+    w.roller.take(ID);
+    w.go(0, 1, 2);
+    w.go(1, 0, 3);
+    const [a, b] = w.roller.grips()!;
+    const { curr } = w.walker;
+    const high = (a.y + b.y) / 2 - curr.y;
+    expect(high).toBeGreaterThan(0.65);
+    expect(high).toBeLessThan(1);
+    expect(Math.hypot((a.x + b.x) / 2 - curr.x, (a.z + b.z) / 2 - curr.z)).toBeLessThan(0.5);
+    // its wheels on the ground
+    const { position, rotation } = w.poses.get(ID)!;
+    const axle = turned({ x: 0, y: 0.1, z: 0.25 }, rotation);
+    expect(Math.abs(position.y + axle.y - 0.1 - rise * (position.x + axle.x))).toBeLessThan(0.12);
+  });
+
+  it('costs him his pace, also through the step that looks for water', () => {
+    const far = (hold: boolean): number => {
+      const w = world();
+      const s = new Swimmer({ water: () => ({ current: () => ({ x: 0, z: 0 }) }) as never, groundAt: () => 0, bounds: () => ({ x0: -250, x1: 250, z0: -250, z1: 250 }), firm: () => true });
+      if (hold) w.roller.take(ID);
+      const z = w.walker.curr.z;
+      for (let i = 0; i < 3 / FIXED_DT; i++) {
+        s.step(w.walker, { ...w.roller.lead(0, 1), run: false, jump: false }, FIXED_DT);
+        w.roller.step(FIXED_DT);
+        w.physics.step();
+      }
+      return w.walker.curr.z - z;
+    };
+    expect(far(true) / far(false)).toBeCloseTo(ROLL.pace, 1);
   });
 
   it('stops him at a wall, slips out of his hand behind one, and never goes through', () => {
@@ -117,7 +151,7 @@ describe('rolling a bin', () => {
     expect(w.roller.take(ID)).toBe(true);
     expect(w.knocks.has(ID)).toBe(false);
     w.go(0, 0, 1);
-    expect(w.lean()).toBeCloseTo(Math.cos(ROLL.tilt), 2);
+    expect(w.lean()).toBeCloseTo(Math.cos(leanFor(0)), 2);
     // held, and a car comes at it
     const at = w.poses.get(ID)!.position;
     car.placeUpright(at.x, at.z + 14, 0);

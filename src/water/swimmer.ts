@@ -142,7 +142,7 @@ export class Swimmer {
       const flow = drag > 0.4 ? this.w.water().current(at.x, at.z) : { x: 0, z: 0 };
       // standing he holds on, up to the hips; deeper it pulls at him
       const pull = Math.max(0, drag - 0.4) * 0.6;
-      walker.fixedUpdate({ ...input, pace: 1 - 0.68 * drag, jump: input.jump && drag < 0.5, drift: { x: flow.x * pull, z: flow.z * pull } }, dt);
+      walker.fixedUpdate({ ...input, pace: (input.pace ?? 1) * (1 - 0.68 * drag), jump: input.jump && drag < 0.5, drift: { x: flow.x * pull, z: flow.z * pull } }, dt);
       if (this.depth > 0.3) walker.safe = dry;
       if (this.depth > 0.05) this.atTheBank(walker, input, dt);
       else this.stuck = 0;
