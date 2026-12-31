@@ -17,6 +17,7 @@ import type { Wallet } from '../wallet';
 import { DEALERS, GARAGE, START, TUNER, heldBack, labelOf, ownable, ownedId, repairPrice, stockOf, wordsOf, worthOf, type Dealer } from './catalogue';
 import { DAMAGE, Health, impactLoss, powerAt, smokeAt } from './damage';
 import type { Door, Loot, Spot } from './door';
+import { isReady } from './ready';
 import { hitSomething } from '../blaulicht/rules';
 import { createCamping, type CampSave } from './camp';
 import { createCamper } from './camper';
@@ -24,7 +25,7 @@ import { createHall } from './hall';
 import { createFlucht } from './flucht';
 import { uncovered } from '../../core/explored';
 import type { Mixer } from '../../audio/mixer';
-import { createJobs, type Jobs, type JobsSave } from './jobs';
+import { createJobs, type Jobs, type JobsContext, type JobsSave } from './jobs';
 import { payBy } from './jobs/pay';
 import { createCareer, type Career, type CareerSave } from './career';
 import { createStevie } from './career/stevie';
@@ -269,7 +270,7 @@ export function createStreet(c: StreetContext): Street | null {
   let door: Door | null = null;
   let sites: Site[] | null = null;
   /** Free ground beside the road of a place; there once the places are built. */
-  let beside: ((x: number, z: number) => { x: number; z: number; heading: number; beside?: boolean } | null) | null = null;
+  let beside: JobsContext['beside'] | null = null;
   const jobs: Jobs = createJobs({ ...c, door: () => door, marked: (x, z, r) => sites?.some((s) => Math.hypot(s.x - x, s.z - z) < r) ?? false, beside: (x, z) => beside?.(x, z) ?? null });
   const stevie = career && isOn('jobLine') ? createStevie({
     ...c, door: () => door, shift: () => jobs.shift(), day: () => Math.floor((clock?.hours() ?? 0) / 24), told: () => career.phone.has('stevie'), pay: (cents, label) => earn(cents, label),
@@ -294,8 +295,6 @@ export function createStreet(c: StreetContext): Street | null {
   /** Places whose road was not known when they were built; each returns true once it stands beside its road. */
   const unsettled: (() => boolean)[] = [];
   let settleIn = 2;
-  /** The stream makes the tiles solid that are nearer than this to a vehicle's place (MARGIN in src/world/tiles/stream.ts), metres. */
-  const GROUND = 30;
   let settled = 0;
   let keptWait = 0;
   let cleared = 0;
@@ -427,12 +426,12 @@ export function createStreet(c: StreetContext): Street | null {
     };
     /** A place beside its road. Where the road is not known yet (its part of the town not loaded), it stands where the list has it and is settled when the road comes. */
     const settle = (s: Omit<Site, 'mark' | 'x' | 'z' | 'heading'>, x: number, z: number, colour: number, then?: (r: { x: number; z: number; heading: number; away?: 1 | -1 }) => void): void => {
-      const r = road(x, z, true);
+      const r = road(x, z);
       const site = add({ ...s, x: r?.x ?? x, z: r?.z ?? z, heading: r?.heading ?? 0, ...(r?.beside && { beside: true }) }, colour);
       if (r?.beside) return void then?.(r);
       // no road yet, or no ground beside it yet (far from the player): asked again until it stands beside its road
       unsettled.push(() => {
-        const r = road(x, z, true);
+        const r = road(x, z);
         if (!r?.beside) return false;
         Object.assign(site, { x: r.x, z: r.z, heading: r.heading, ...(r.beside && { beside: true }) });
         site.mark.root.position.set(r.x, y(r.x, r.z), r.z);
@@ -441,14 +440,12 @@ export function createStreet(c: StreetContext): Street | null {
       });
     };
     const onRoad = (x: number, z: number): { x: number; z: number; heading: number } | null => world.nearestRoad(x, z, { for: 'car', maxDistance: 90 });
-    /** Is the ground a vehicle needs here in the physics already? Asking for room before that makes whole tiles solid at once, and the game stands still for it. */
-    const ready = (x: number, z: number): boolean => [-GROUND, GROUND].every((dx) => [-GROUND, GROUND].every((dz) => world.isSolid?.(x + dx, z + dz) ?? true));
-    /** A place one stops at lies BESIDE the road it belongs to: off the carriageway, on free ground, on the side of the real address. `wait`: not looked for where the ground is still on its way. */
-    const road = (x: number, z: number, wait = false): { x: number; z: number; heading: number; beside?: boolean; away?: 1 | -1 } | null => {
+    /** A place one stops at lies BESIDE the road it belongs to: off the carriageway, on free ground, on the side of the real address. `early`: the ground is still on its way there, to be asked again. */
+    const road = (x: number, z: number): { x: number; z: number; heading: number; beside?: boolean; away?: 1 | -1; early?: true } | null => {
       const r = onRoad(x, z);
       if (!r || !door) return r;
       let early = false;
-      const fits = (px: number, pz: number, heading: number): boolean => ((early ||= wait && !ready(px, pz)) ? false : door!.fits(px, pz, heading, 'estate'));
+      const fits = (px: number, pz: number, heading: number): boolean => ((early ||= !isReady(world, px, pz)) ? false : door!.fits(px, pz, heading, 'estate'));
       const [rx, rz] = [Math.cos(r.heading), -Math.sin(r.heading)]; // to the right of the road's direction
       const first = (x - r.x) * rx + (z - r.z) * rz < 0 ? -1 : 1;
       const [fx, fz] = [-Math.sin(r.heading), -Math.cos(r.heading)]; // along the road
@@ -469,7 +466,7 @@ export function createStreet(c: StreetContext): Street | null {
               const [px, pz] = [r.x + fx * along + rx * d * side, r.z + fz * along + rz * d * side];
               if (world.nearestRoad(px, pz, { for: 'car', maxDistance: 5 })) continue;
               const free = fits(px, pz, r.heading) && (pass === 'any' || open(px, pz, d, side));
-              if (early) return r;
+              if (early) return { ...r, early: true };
               if (!free) continue;
               return { x: px, z: pz, heading: r.heading, beside: true, away: side as 1 | -1 };
             }
