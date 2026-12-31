@@ -1,6 +1,6 @@
-// The wheelie bins beside the front doors (switch `doorBins`). The houses bring them as a fitting of the wall, drawn but not
-// solid. Here they become things of the street kit, on the same spot and of the kind their lid shows: from there on body,
-// look and falling over are those of the other bins (bin-look.ts, src/player/knock.ts).
+// The wheelie bins beside the front doors (switch `doorBins`). The houses bring them as a fitting of the wall and go on drawing
+// them, so they look as they did and are seen as far. Here each gets the body and the weight of a bin of the street kit, and
+// one that a car knocks over (src/player/knock.ts) is moved within the picture of the houses.
 import * as THREE from 'three';
 import type { Placed } from './catalogue';
 import { face } from './geometry';
@@ -20,23 +20,74 @@ export function kindOfLid(lid: { r: number; g: number; b: number }): BinKind {
   return lids.reduce((a, b) => (far(b.c) < far(a.c) ? b : a)).kind as BinKind;
 }
 
-/** What is left of the fitting `bin` in the picture of the houses, as things; `others` stand there already. */
-export function doorBins(meshes: readonly THREE.InstancedMesh[], others: readonly Pick<Placed, 'model' | 'x' | 'z'>[] = []): Placed[] {
-  const out: Placed[] = [];
-  const there = others.filter((o) => o.model.startsWith('wheelie-')).map(({ x, z }) => ({ x, z }));
-  const m = new THREE.Matrix4();
-  for (const mesh of meshes) {
-    const tint = mesh.geometry.getAttribute('iTint2');
-    for (let i = 0; i < mesh.count; i++) {
-      mesh.getMatrixAt(i, m);
-      const e = m.elements;
-      const [ox, oz] = [e[8]!, e[10]!]; // out of the wall
-      if (Math.hypot(ox, oz) < 0.5) continue; // taken out of the picture: something else stands before this wall
-      const [x, z] = [e[12]! + ox * OUT, e[14]! + oz * OUT];
-      if (there.some((o) => Math.hypot(o.x - x, o.z - z) < SAME)) continue;
-      there.push({ x, z });
-      out.push({ id: `doorbin:${Math.round(x * 10)}_${Math.round(z * 10)}`, model: `wheelie-${kindOfLid({ r: tint.getX(i), g: tint.getY(i), b: tint.getZ(i) })}`, x, y: e[13]!, z, rotation: face(ox, oz), invented: true });
+/** A copy in the picture of the houses. */
+interface Copy {
+  mesh: THREE.InstancedMesh;
+  i: number;
+}
+const NONE = new THREE.Matrix4().makeScale(0, 0, 0);
+const ONE = new THREE.Vector3(1, 1, 1);
+/** From the foot of the thing, whose front is −z, to the fitting: that starts at the wall and its front is +z. */
+const BACK = new THREE.Matrix4().makeRotationY(Math.PI).setPosition(0, 0, OUT);
+
+export class DoorBins {
+  private tiles = new Map<string, Placed[]>();
+  private copies = new Map<string, Copy>();
+
+  /** The fitting `bin` of a tile, after all that hides some of it; `others` are the things that stand there already. */
+  stand(tile: string, meshes: readonly THREE.InstancedMesh[], others: readonly Pick<Placed, 'model' | 'x' | 'z'>[] = []): void {
+    this.drop(tile);
+    const out: Placed[] = [];
+    this.tiles.set(tile, out);
+    const there = others.filter((o) => o.model.startsWith('wheelie-')).map(({ x, z }) => ({ x, z }));
+    const m = new THREE.Matrix4();
+    for (const mesh of meshes) {
+      const tint = mesh.geometry.getAttribute('iTint2');
+      for (let i = 0; i < mesh.count; i++) {
+        mesh.getMatrixAt(i, m);
+        const e = m.elements;
+        const [ox, oz] = [e[8]!, e[10]!]; // out of the wall
+        if (Math.hypot(ox, oz) < 0.5) continue; // taken out of the picture: something else stands before this wall
+        const [x, z] = [e[12]! + ox * OUT, e[14]! + oz * OUT];
+        if (there.some((o) => Math.hypot(o.x - x, o.z - z) < SAME)) {
+          put({ mesh, i }, NONE);
+          continue;
+        }
+        there.push({ x, z });
+        const id = `doorbin:${Math.round(x * 10)}_${Math.round(z * 10)}`;
+        this.copies.set(id, { mesh, i });
+        out.push({ id, model: `wheelie-${kindOfLid({ r: tint.getX(i), g: tint.getY(i), b: tint.getZ(i) })}`, x, y: e[13]!, z, rotation: face(ox, oz), invented: true });
+      }
     }
   }
-  return out;
+
+  of(tile: string): Placed[] {
+    return this.tiles.get(tile) ?? [];
+  }
+
+  /** The houses of a tile go: when they come back, everything stands again. */
+  drop(tile: string): void {
+    for (const o of this.of(tile)) this.copies.delete(o.id);
+    this.tiles.delete(tile);
+  }
+
+  /** Draws one at another pose of its foot; false when it is none of these. */
+  move(id: string, p: { x: number; y: number; z: number }, q: { x: number; y: number; z: number; w: number }): boolean {
+    const c = this.copies.get(id);
+    if (!c) return false;
+    put(c, new THREE.Matrix4().compose(new THREE.Vector3(p.x, p.y, p.z), new THREE.Quaternion(q.x, q.y, q.z, q.w), ONE).multiply(BACK));
+    c.mesh.boundingSphere?.expandByPoint(new THREE.Vector3(p.x, p.y, p.z));
+    return true;
+  }
+
+  /** Takes one out of the picture for good. */
+  hide(id: string): void {
+    const c = this.copies.get(id);
+    if (c) put(c, NONE);
+  }
+}
+
+function put({ mesh, i }: Copy, m: THREE.Matrix4): void {
+  mesh.setMatrixAt(i, m);
+  mesh.instanceMatrix.needsUpdate = true;
 }

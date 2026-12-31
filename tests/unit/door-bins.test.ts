@@ -8,7 +8,7 @@ import { Car } from '../../src/player/car';
 import { Knocks, type Pose } from '../../src/player/knock';
 import { FIXED_DT, Physics, initPhysics } from '../../src/player/physics';
 import type { CarCatalogue, StreetCatalogue } from '../../src/world/dressing/catalogue';
-import { doorBins, kindOfLid } from '../../src/world/dressing/door-bins';
+import { DoorBins, kindOfLid } from '../../src/world/dressing/door-bins';
 import { collisionOf } from '../../src/world/dressing/plan';
 import { worldDir } from './helpers';
 
@@ -31,6 +31,12 @@ function fitting(list: { x: number; y?: number; z: number; yaw: number; lid: rea
   return mesh;
 }
 
+const doorBins = (meshes: THREE.InstancedMesh[], others?: Parameters<DoorBins['stand']>[2]): ReturnType<DoorBins['of']> => {
+  const bins = new DoorBins();
+  bins.stand('t', meshes, others);
+  return bins.of('t');
+};
+
 describe('bins at the doors', () => {
   it('stand out from the wall with their backs to it, of the kind their lid shows', () => {
     const [a, b] = doorBins([fitting([{ x: 10, y: 3, z: 20, yaw: 0, lid: LID.paper }, { x: 30, z: 20, yaw: Math.PI / 2, lid: LID.bio }])]);
@@ -50,6 +56,27 @@ describe('bins at the doors', () => {
   it('are left out where a pass has hidden them, or where the kit has put one', () => {
     const mesh = fitting([{ x: 0, z: 0, yaw: 0, lid: LID.rest, hidden: true }, { x: 5, z: 0, yaw: 0, lid: LID.rest }, { x: 9, z: 0, yaw: 0, lid: LID.rest }]);
     expect(doorBins([mesh], [{ model: 'wheelie-bio', x: 5.2, z: 0.5 }, { model: 'bench-wood', x: 9, z: 0.4 }]).map((o) => o.x)).toEqual([9]);
+  });
+
+  it('stay where they are in the picture until they fall, and then lie there', () => {
+    const mesh = fitting([{ x: 10, y: 3, z: 20, yaw: 0.7, lid: LID.paper }, { x: 30, z: 20, yaw: 2, lid: LID.bio }]);
+    const before = [...mesh.instanceMatrix.array];
+    const bins = new DoorBins();
+    bins.stand('t', [mesh]);
+    expect([...mesh.instanceMatrix.array]).toEqual(before);
+    // the pose in which the body starts puts it where the houses drew it
+    const [a] = bins.of('t');
+    const upright = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), a!.rotation);
+    expect(bins.move(a!.id, a!, upright)).toBe(true);
+    mesh.instanceMatrix.array.forEach((v, i) => expect(v).toBeCloseTo(before[i]!, 4));
+    bins.move(a!.id, { x: 11, y: 3.3, z: 22 }, new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2));
+    const m = new THREE.Matrix4();
+    mesh.getMatrixAt(0, m);
+    expect(Math.abs(new THREE.Vector3(0, 1, 0).transformDirection(m).y)).toBeLessThan(1e-6);
+    expect([...mesh.instanceMatrix.array].slice(16)).toEqual(before.slice(16)); // the other one stands
+    bins.drop('t');
+    expect(bins.move(a!.id, a!, upright)).toBe(false);
+    expect(bins.of('t')).toEqual([]);
   });
 
   it('fall when a car comes, and hold it at walking pace', () => {

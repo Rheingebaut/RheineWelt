@@ -21,7 +21,7 @@ import { graffitiItems, graffitiModels, graffitiSheet } from './graffiti-look';
 import { nearCars } from '../near-cars';
 import { InstanceLayer, type LayerItem, type LayerLevel, type LayerModel } from './layer';
 import { binModels, binPaint, isBin } from './bin-look';
-import { doorBins } from './door-bins';
+import { DoorBins } from './door-bins';
 import { mouldedModels } from './moulded';
 import { SIGNAL_LEVELS, buttonPaint, isSignal } from './signal-look';
 import { STOP_LEVELS, printItems, printModels, stopFlags, stopName, type Flags } from './stop-look';
@@ -427,6 +427,7 @@ export class Dressing {
   /** Takes a parked car, with its shade, or a bicycle out of the picture for good. */
   takeCar(id: string): void {
     this.gone.add(id);
+    this.doorBins.hide(id);
     this.show(id, false);
   }
 
@@ -469,19 +470,18 @@ export class Dressing {
     for (const g of this.signals) unlight(g);
   }
 
-  /** The bins at the doors of a tile, handed over by the houses: from now on ordinary ones. Before `collisionIn` and `bring`. */
+  private doorBins = new DoorBins();
+  /** The bins at the doors of a tile, which the houses draw: from now on things that fall. Before `collisionIn`. */
   standDoorBins(id: string, meshes: readonly THREE.InstancedMesh[]): void {
     const p = this.parts?.get(id);
-    if (!p) return;
-    const others = p.objects.filter((o) => !o.id.startsWith('doorbin:')); // the plan is kept when the tile goes, and used again
-    this.parts!.set(id, { ...p, objects: [...others, ...doorBins(meshes, others)] });
+    if (p) this.doorBins.stand(id, meshes, p.objects);
   }
 
   /** What is solid in a tile. */
   collisionIn(id: string): ObjectCollision[] {
     const p = this.parts?.get(id);
     const away = new Set(this.away ? p?.cars.filter(this.away).map((c) => c.id) : []);
-    return p ? [...collisionOf(p, this.kit, this.cars), ...(this.carportLook ? carportBodies(p.carports, this.standAt) : [])].filter((o) => !this.gone.has(o.id) && !away.has(o.id)) : [];
+    return p ? [...collisionOf(p, this.kit, this.cars), ...collisionOf({ objects: this.doorBins.of(id), cars: [] }, this.kit, this.cars), ...(this.carportLook ? carportBodies(p.carports, this.standAt) : [])].filter((o) => !this.gone.has(o.id) && !away.has(o.id)) : [];
   }
 
   /** Garden hedges invented in a tile: the vegetation draws them. */
@@ -571,6 +571,7 @@ export class Dressing {
     // when it comes back, everything stands again
     if (this.felled.size) for (const o of this.parts?.get(id)?.objects ?? []) this.felled.delete(o.id);
     for (const l of this.layers) l.remove(id);
+    this.doorBins.drop(id);
     const wires = this.wires.get(id);
     wires?.removeFromParent();
     wires?.geometry.dispose();
@@ -1095,6 +1096,7 @@ export class Dressing {
 
   /** Draws an object at another pose of its foot, with the boards on it. */
   moveTo(id: string, position: { x: number; y: number; z: number }, rotation: { x: number; y: number; z: number; w: number }): void {
+    if (this.doorBins.move(id, position, rotation)) return;
     const layer = this.layers.find((l) => l.has(id));
     const old = layer?.matrixOf(id);
     if (!layer || !old) return;

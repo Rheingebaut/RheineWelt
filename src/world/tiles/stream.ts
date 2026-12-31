@@ -1711,7 +1711,7 @@ export class TileStream {
     const kit = await Promise.resolve(planned).finally(() => (this.forKit = false));
     if (kit && houses) {
       await this.cutCarports(t, houses, signal);
-      if (isOn('doorBins')) this.dressing!.standDoorBins(t.id, houses.take('bin', t.id));
+      if (isOn('doorBins')) this.dressing!.standDoorBins(t.id, houses.fittings('bin', t.id));
     }
     step('houses');
     void this.uploads?.send([root]);
@@ -1848,7 +1848,7 @@ export class TileStream {
       if (houses && m.houses?.tiles.includes(t.id)) await this.buildHouses(t, houses, full, false, signal);
       if ((await planned) && houses) {
         await this.cutCarports(t, houses, signal);
-        if (isOn('doorBins')) this.dressing!.standDoorBins(t.id, houses.take('bin', t.id));
+        if (isOn('doorBins')) this.dressing!.standDoorBins(t.id, houses.fittings('bin', t.id));
       }
       step('houses');
       void this.uploads?.send([full]);
