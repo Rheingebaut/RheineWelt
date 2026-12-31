@@ -294,6 +294,8 @@ export function createStreet(c: StreetContext): Street | null {
   /** Places whose road was not known when they were built; each returns true once it stands beside its road. */
   const unsettled: (() => boolean)[] = [];
   let settleIn = 2;
+  /** The stream makes the tiles solid that are nearer than this to a vehicle's place (MARGIN in src/world/tiles/stream.ts), metres. */
+  const GROUND = 30;
   let settled = 0;
   let keptWait = 0;
   let cleared = 0;
@@ -425,12 +427,12 @@ export function createStreet(c: StreetContext): Street | null {
     };
     /** A place beside its road. Where the road is not known yet (its part of the town not loaded), it stands where the list has it and is settled when the road comes. */
     const settle = (s: Omit<Site, 'mark' | 'x' | 'z' | 'heading'>, x: number, z: number, colour: number, then?: (r: { x: number; z: number; heading: number; away?: 1 | -1 }) => void): void => {
-      const r = road(x, z);
+      const r = road(x, z, true);
       const site = add({ ...s, x: r?.x ?? x, z: r?.z ?? z, heading: r?.heading ?? 0, ...(r?.beside && { beside: true }) }, colour);
       if (r?.beside) return void then?.(r);
       // no road yet, or no ground beside it yet (far from the player): asked again until it stands beside its road
       unsettled.push(() => {
-        const r = road(x, z);
+        const r = road(x, z, true);
         if (!r?.beside) return false;
         Object.assign(site, { x: r.x, z: r.z, heading: r.heading, ...(r.beside && { beside: true }) });
         site.mark.root.position.set(r.x, y(r.x, r.z), r.z);
@@ -439,10 +441,14 @@ export function createStreet(c: StreetContext): Street | null {
       });
     };
     const onRoad = (x: number, z: number): { x: number; z: number; heading: number } | null => world.nearestRoad(x, z, { for: 'car', maxDistance: 90 });
-    /** A place one stops at lies BESIDE the road it belongs to: off the carriageway, on free ground, on the side of the real address. */
-    const road = (x: number, z: number): { x: number; z: number; heading: number; beside?: boolean; away?: 1 | -1 } | null => {
+    /** Is the ground a vehicle needs here in the physics already? Asking for room before that makes whole tiles solid at once, and the game stands still for it. */
+    const ready = (x: number, z: number): boolean => [-GROUND, GROUND].every((dx) => [-GROUND, GROUND].every((dz) => world.isSolid?.(x + dx, z + dz) ?? true));
+    /** A place one stops at lies BESIDE the road it belongs to: off the carriageway, on free ground, on the side of the real address. `wait`: not looked for where the ground is still on its way. */
+    const road = (x: number, z: number, wait = false): { x: number; z: number; heading: number; beside?: boolean; away?: 1 | -1 } | null => {
       const r = onRoad(x, z);
       if (!r || !door) return r;
+      let early = false;
+      const fits = (px: number, pz: number, heading: number): boolean => ((early ||= wait && !ready(px, pz)) ? false : door!.fits(px, pz, heading, 'estate'));
       const [rx, rz] = [Math.cos(r.heading), -Math.sin(r.heading)]; // to the right of the road's direction
       const first = (x - r.x) * rx + (z - r.z) * rz < 0 ? -1 : 1;
       const [fx, fz] = [-Math.sin(r.heading), -Math.cos(r.heading)]; // along the road
@@ -452,7 +458,7 @@ export function createStreet(c: StreetContext): Street | null {
         for (let t = 3.5; t < d - 1; t += 1.5) {
           const [qx, qz] = [px - rx * (d - t) * side + rx * 0 , pz - rz * (d - t) * side];
           if (door!.takeable(qx, qz, 3.2).some((l) => l.from === 'parked')) return false;
-          if (t > 4.5 && !door!.fits(qx, qz, r.heading + Math.PI / 2, 'estate')) return false;
+          if (t > 4.5 && !fits(qx, qz, r.heading + Math.PI / 2)) return false;
         }
         return true;
       };
@@ -462,8 +468,9 @@ export function createStreet(c: StreetContext): Street | null {
             for (const side of [first, -first]) {
               const [px, pz] = [r.x + fx * along + rx * d * side, r.z + fz * along + rz * d * side];
               if (world.nearestRoad(px, pz, { for: 'car', maxDistance: 5 })) continue;
-              if (!door.fits(px, pz, r.heading, 'estate')) continue;
-              if (pass === 'driveway' && !open(px, pz, d, side)) continue;
+              const free = fits(px, pz, r.heading) && (pass === 'any' || open(px, pz, d, side));
+              if (early) return r;
+              if (!free) continue;
               return { x: px, z: pz, heading: r.heading, beside: true, away: side as 1 | -1 };
             }
           }
