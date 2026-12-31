@@ -3,7 +3,7 @@
 // The scenes and their places: regions/<id>/perf/smooth.json. Result: test-results/perf/smooth-measured.json, pictures beside it in smooth/.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { cpus } from 'node:os';
 import { join, resolve } from 'node:path';
 import { regionDir } from '../region.mjs';
@@ -377,8 +377,11 @@ const joined = Object.fromEntries(scenes.map(({ id }) => {
   const first = list[0];
   return [id, { ...first, busy: Math.max(...list.map((r) => r.busy)), ends: list.map((r) => r.end), faults: list.flatMap((r) => r.faults), numbers: better(list.map((r) => r.numbers)), rides: list.map((r) => r.numbers) }];
 }));
+const list = (d) => { const f = join(DIST, 'world-full', d); return existsSync(f) ? readdirSync(f).sort() : []; };
+const plans = createHash('md5').update(list('plan').join('\n')).digest('hex').slice(0, 10);
+const startPack = list('bundle').find((n) => n.startsWith('start.')) ?? null;
 const out = {
-  at: new Date().toISOString(), code: process.env.CODE ?? null, world: createHash('md5').update(readFileSync(world)).digest('hex').slice(0, 10), machine, rides,
+  at: new Date().toISOString(), code: process.env.CODE ?? null, world: createHash('md5').update(readFileSync(world)).digest('hex').slice(0, 10), plans, startPack, machine, rides,
   busyBefore: round(load[0][1], 2), scenes: joined, notes: all[0].notes,
 };
 writeFileSync(outFile('smooth-measured.json'), JSON.stringify(out, null, 1));

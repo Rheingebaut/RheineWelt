@@ -9,6 +9,7 @@ pnpm smooth                                 # plays the scenes on the test rig, 
 pnpm smooth -- --against=playable-192       # builds and plays that git state first, then this one, and compares the two
 pnpm smooth -- --rides=2 --accept           # stores the result as the new reference (commit the file)
 pnpm smooth -- --against=<ref> --against-world=<its world> --world=<world>   # each side with its own world
+pnpm smooth -- --of=<ref>                   # plays that git state instead of this one
 pnpm smooth -- --judge                      # plays nothing, judges the last result again
 ```
 
@@ -27,7 +28,7 @@ It ends with 0 (as smooth), 1 (worse) or 2 (no clear answer: the run failed or a
 
 **The reference** is one small file per kind of machine in `tools/perf/smooth-reference/`, checked in. Without one for this machine the counters are compared with another machine's. After a change of the scenes, or of the world, accept a new one.
 
-**Where it plays.** On the test rig, a second machine: the tree is sent there, played, and the judging happens here. `RIG_RUN` names the script that does the sending (called with `--tree --world --no-server --limit --out -- <command>`; default `tools/mini-run.sh` in the data folder). `--world` or `RIG_WORLD` is the world's name on the rig; without either it is the world of the stored reference. `--here` plays on this machine instead, for contributors without a rig; `--world` is then a folder, by default `public/world-full`. On the maintainer's laptop nothing is played unless the owner asks for it.
+**Where it plays.** On the test rig, a second machine: the tree is sent there, played, and the judging happens here. `RIG_RUN` names the script that does the sending (called with `--tree --world --no-server --limit --out -- <command>`; default `tools/mini-run.sh` in the data folder). `--world` or `RIG_WORLD` is the world's name on the rig; without either it is the world of the stored reference. A world without `far/`, `plan/` and `bundle/` gets them there, worked out by the tools of the very state that is played (nine minutes more), so nothing large has to be sent and each version has the ground plans of its own code. `--here` plays on this machine instead, for contributors without a rig; `--world` is then a folder, by default `public/world-full`. On the maintainer's laptop nothing is played unless the owner asks for it.
 
 **What the times mean.** They compare version with version on the same quiet machine. They are no promise of how smooth the game is on the owner's laptop or anybody else's.
 

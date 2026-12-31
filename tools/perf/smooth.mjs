@@ -3,6 +3,7 @@
 //   pnpm smooth -- --accept          stores the result as the new reference
 //   pnpm smooth -- --against=<ref>   builds and plays that git state first and compares with it instead
 //   … --world=<world> --against-world=<world>   a world for each side: its name on the rig, or with --here a folder
+//   … --of=<ref>                   plays that git state instead of this one
 // It plays on the test rig (RIG_RUN names the script that sends a tree there); --here plays on this machine instead.
 // Options: --scenes=walk,race  --rides=2 (the better of two)  --label=<name of the version>  --no-build  --judge (nothing is played, the last result is judged again)
 // Ends with 0 = as smooth, 1 = worse, 2 = no result.
@@ -98,7 +99,12 @@ if (o.against && !o.judge) {
   console.log(`first ${name}, then this state`);
   reference = { ...measure(tree, beside, o['against-world'] || o.world), label: name };
 }
-const now = o.judge ? JSON.parse(readFileSync(join(here, RESULT), 'utf8')) : { ...measure(ROOT, here), label: label() };
+const own = () => {
+  if (!o.of) return { ...measure(ROOT, here), label: label() };
+  const { tree, name } = other(String(o.of));
+  return { ...measure(tree, here), label: o.label || name };
+};
+const now = o.judge ? JSON.parse(readFileSync(join(here, RESULT), 'utf8')) : own();
 writeFileSync(join(here, RESULT), JSON.stringify(now, null, 1));
 reference ??= stored(now.machine);
 
