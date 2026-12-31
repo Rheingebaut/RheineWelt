@@ -818,13 +818,15 @@ class Generator:
                 self.quads(b, "tiles", [([P(out, y1 - drop + 0.06, lip), P(c, top + 0.06, lip), P(c, top + 0.06, -zt), P(out, y1 - drop + 0.06, -ze)], n if n[1] > 0 else -n)], tuple(b.over.get("roof", (0.3, 0.27, 0.26))), far=True)
 
     def storeys(self, b, seen=None):
-        s, room = b.st, b.eaves - b.st["floor0"]
+        s, room, usual = b.st, b.eaves - b.st["floor0"], b.st["storey"]
         s["n"] = max(1, int(round(room / s["storey"])))
         if seen:  # OBSERVED FACADES: official number of storeys
             s["n"], s["storey"] = seen, room / seen
         if "storeys" in b.over:
             s["n"], s["storey"] = b.over["storeys"], room / b.over["storeys"]
         s["sh"] = float(np.clip(room / s["n"], s["storey"] * 0.88, s["storey"] * 1.10))
+        if seen and b.id in self.shapes and not b.old:  # a parapet or a set-back storey makes the wall higher, not the storeys
+            s["sh"] = min(s["sh"], usual * 1.05)
         head = s["sh"] - 0.28 - s["sill"]
         s["win_h"] = min(s["win_h"], head) if head > 0.9 else 1.0
 
