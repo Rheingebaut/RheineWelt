@@ -11,8 +11,8 @@ const LIDS: Record<BinKind, [number, number, number]> = { rest: [0.24, 0.25, 0.2
 const lids = Object.entries(LIDS).map(([kind, c]) => ({ kind, c: new THREE.Color().setRGB(...c, THREE.SRGBColorSpace) }));
 /** Metres from the wall to the middle of the bin: the fitting reaches from 8 to 74 cm. */
 const OUT = 0.41;
-/** Two whose middles are nearer than this stand in one another: the street kit may have put one there as well. */
-const SAME = 0.4;
+/** Two whose middles are nearer than this, the width of one, stand in one another: the street kit may have put one there as well. */
+const SAME = 0.5;
 
 /** `lid` in linear light. */
 export function kindOfLid(lid: { r: number; g: number; b: number }): BinKind {

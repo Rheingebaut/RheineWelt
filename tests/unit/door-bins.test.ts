@@ -55,7 +55,7 @@ describe('bins at the doors', () => {
 
   it('are left out where a pass has hidden them, or where the kit has put one', () => {
     const mesh = fitting([{ x: 0, z: 0, yaw: 0, lid: LID.rest, hidden: true }, { x: 5, z: 0, yaw: 0, lid: LID.rest }, { x: 9, z: 0, yaw: 0, lid: LID.rest }]);
-    expect(doorBins([mesh], [{ model: 'wheelie-bio', x: 5.2, z: 0.5 }, { model: 'bench-wood', x: 9, z: 0.4 }]).map((o) => o.x)).toEqual([9]);
+    expect(doorBins([mesh], [{ model: 'wheelie-bio', x: 5.42, z: 0.41 }, { model: 'bench-wood', x: 9, z: 0.4 }]).map((o) => o.x)).toEqual([9]);
   });
 
   it('stay where they are in the picture until they fall, and then lie there', () => {
