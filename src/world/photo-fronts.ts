@@ -33,15 +33,23 @@ let known: Promise<string[]> | null = null;
 /** Which tiles have photos. A copy of the game without the files goes on without them. */
 const tiles = (): Promise<string[]> => (known ??= read(dataUrl('/photo-fronts/index.json')).then((r) => r.json() as Promise<string[]>).catch(() => []));
 
-/** Gives the far meshes of a tile their places in its picture. Before anything changes the houses. */
+/** Gives the far meshes of a tile their places in its picture. Before anything changes the houses. A bad or missing file costs the photos, never the houses. */
 export async function photoFronts(id: string, meshes: readonly THREE.Mesh[]): Promise<void> {
   if (!isOn('photoFronts') || !(await tiles()).includes(id)) return;
+  await lay(id, meshes).catch((e: unknown) => console.error(`photo fronts ${id}: left out`, e));
+}
+
+async function lay(id: string, meshes: readonly THREE.Mesh[]): Promise<void> {
   const file = await (await read(dataUrl(`/photo-fronts/${id}.bin`))).arrayBuffer();
   const { size, meshes: corners } = cornersOf(file);
   const strange = meshes.find((m) => corners.get(m.name)?.length !== m.geometry.getAttribute('position').count * 4);
   if (strange) return console.error(`photo fronts ${id}: made for other houses (${strange.name}), left out`);
+  // the light and the full tile share the picture; the places only once it is there
+  if (shown !== id) await show(id, size);
   for (const m of meshes) m.geometry.setAttribute('aFrontPhoto', new THREE.BufferAttribute(corners.get(m.name)!, 4));
-  if (shown === id) return; // the light and the full tile share it
+}
+
+async function show(id: string, size: readonly [number, number]): Promise<void> {
   const picture = await createImageBitmap(await (await read(dataUrl(`/photo-fronts/${id}.webp`))).blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
   const t = new THREE.Texture(picture);
   t.colorSpace = THREE.SRGBColorSpace;
