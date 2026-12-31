@@ -37,7 +37,7 @@ export type MatMeta = WallLook & { size: [number, number]; normalSize: [number, 
 export type Chunk = { id: string; box: THREE.Box3; near: THREE.Group; far: THREE.Group; swapped?: boolean; /** What stands on its roofs, seen from far (switch `roofParts`). */ parts?: THREE.Mesh };
 
 const TILE = 500;
-/** Milliseconds a picture gives to dormers and plant at most: they may come a moment after their house. */
+/** Milliseconds of a picture for the roof parts of one chunk. Several chunks can share a picture, within the slice all loaders share: the houses wait for them, so no less. */
 const ROOF_SLICE = 2;
 const UV = 256; // texture coordinates are stored in 1/256 m
 

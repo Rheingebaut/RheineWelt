@@ -78,3 +78,7 @@ one square takes the tool about half a minute.
 - **Seen from below:** the houses' materials draw the front of a face only. A top that reaches out needs an underside over its whole width, or the sky
   shows through from the street. Pictures from 30 m do not show that; the test looks up from below.
 - The shapes are for now. A modelled kit can take the places as they are: a part is a kind, a place, a turn and three sizes.
+- **Building while flying**, measured over the centre at 60 m/s and 70 m up (medium, 1920 x 1080, a busy machine): with the kit at most 13.6 ms of roof work in one picture, with the simple shapes 9.5,
+  and only in 14 of about 500 pictures. The long pictures come from elsewhere: without any roof parts the longest took 683 ms, with the kit 500, with the simple shapes 350.
+- **One allowance of 2 ms for a whole square was tried and taken back.** It keeps a picture at 2.6 ms, but the parts of the densest square then need 55 to 77 pictures in place of 14 to 19,
+  and the houses of a square are shown only when their parts are done. A house that comes late is worse than a picture of 8 ms more.
