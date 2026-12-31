@@ -502,7 +502,9 @@ def main():
         for i in place["ids"]:
             own = data["house"][mine] == ids.index(i)
             foot = tri[own][:, :, 1].min()
-            tri[own] = np.where((np.arange(3) == 1) & (tri[own][:, :, 1:2] < foot + .05), foot - place["footing"], tri[own])
+            n = np.cross(tri[own][:, 1] - tri[own][:, 0], tri[own][:, 2] - tri[own][:, 0])
+            ramp = (n[:, 1] > .1 * np.linalg.norm(n, axis=1)) & (tri[own][:, :, 1].max(1) > foot + .05)  # one walks on it: it stays where it is
+            tri[own] = np.where((np.arange(3) == 1) & (tri[own][:, :, 1:2] < foot + .05) & ~ramp[:, None, None], foot - place["footing"], tri[own])
     whole = closed(tri)
     if not whole:
         backs = seen_backs(tri)
