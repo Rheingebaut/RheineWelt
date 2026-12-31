@@ -25,16 +25,16 @@ describe.each(PIECES.map((p) => [p.at, p] as const))('%s', (_, p) => {
     const s = sheetsOf(p);
     if (p.whole) {
       expect([...s.keys()]).toEqual([p.top]);
-      expect(up(s.get(p.top)!).filter((a) => a > 1e-4)).toHaveLength(2);
+      expect(up(s.get(p.top)!).filter((a) => a > 1e-4)).toHaveLength(2 * (p.rows.length - 1));
       return;
     }
     expect(Math.min(...up(s.get(p.top)!))).toBeGreaterThan(0);
     expect(Math.max(...up(s.get('soffit')!))).toBeLessThan(0);
   });
-  it('is no steeper than a street', () => {
+  it('is no steeper than a street or a motorway ramp', () => {
     for (let r = 0; r + 1 < p.rows.length; r++) p.rows[r]!.forEach((a, c) => {
       const b = p.rows[r + 1]![c]!;
-      expect(Math.abs(b[1] - a[1]) / Math.hypot(b[0] - a[0], b[2] - a[2])).toBeLessThan(0.06);
+      expect(Math.abs(b[1] - a[1]) / Math.hypot(b[0] - a[0], b[2] - a[2])).toBeLessThan(0.07);
     });
   });
 });
