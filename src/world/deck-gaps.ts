@@ -24,6 +24,8 @@ export interface DeckPiece {
   rows: Point[][];
   /** Between these two rows a railing stands on the left edge. */
   rail?: [number, number];
+  /** Of one kind all round, as a guard rail or a painted line. */
+  whole?: true;
 }
 
 export const PIECES = data.pieces as unknown as DeckPiece[];
@@ -69,7 +71,8 @@ const down = ([x, y, z]: Point, by: number): Point => [x, y - by, z];
 
 /** The faces of a piece by kind. Its two ends stay open: there the baked decks go on. Pure. */
 export function sheetsOf(p: DeckPiece): Map<string, Sheet> {
-  const [top, under, sides] = [new Faces(), new Faces(), new Faces()];
+  const top = new Faces();
+  const [under, sides] = p.whole ? [top, top] : [new Faces(), new Faces()];
   let along = 0;
   for (let r = 0; r + 1 < p.rows.length; r++) {
     const [near, far] = [p.rows[r]!, p.rows[r + 1]!];
@@ -86,7 +89,8 @@ export function sheetsOf(p: DeckPiece): Map<string, Sheet> {
     for (const [a, b] of [[far[0]!, near[0]!], [near[last]!, far[last]!]] as const) sides.quad(a, down(a, p.thick), down(b, p.thick), b, [0, along], [p.thick, next]);
     along = next;
   }
-  const out = new Map([[p.top, top.sheet()], ['soffit', under.sheet()], ['concrete', sides.sheet()]]);
+  const out = new Map([[p.top, top.sheet()]]);
+  if (!p.whole) out.set('soffit', under.sheet()).set('concrete', sides.sheet());
   if (p.rail) out.set('steel_rail', railing(p.rows.slice(p.rail[0], p.rail[1] + 1)));
   return out;
 }
@@ -125,7 +129,8 @@ export function deckMeshes(tile: string): THREE.Mesh[] {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(s.vertices, 3));
     g.setAttribute('uv', new THREE.BufferAttribute(s.uv, 2));
-    g.setAttribute('uv1', new THREE.BufferAttribute(new Float32Array(s.uv.length), 2));
+    // as the bake: no dirt, the surface in full (a painted line would not be seen at 0)
+    g.setAttribute('uv1', new THREE.BufferAttribute(Float32Array.from(s.uv, (_, i) => i % 2), 2));
     g.setIndex(new THREE.BufferAttribute(s.indices, 1));
     g.computeVertexNormals();
     const mesh = new THREE.Mesh(g);

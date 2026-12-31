@@ -23,6 +23,11 @@ describe.each(PIECES.map((p) => [p.at, p] as const))('%s', (_, p) => {
       });
     };
     const s = sheetsOf(p);
+    if (p.whole) {
+      expect([...s.keys()]).toEqual([p.top]);
+      expect(up(s.get(p.top)!).filter((a) => a > 1e-4)).toHaveLength(2);
+      return;
+    }
     expect(Math.min(...up(s.get(p.top)!))).toBeGreaterThan(0);
     expect(Math.max(...up(s.get('soffit')!))).toBeLessThan(0);
   });
