@@ -75,7 +75,7 @@ here **before** the asset or library is used.
 | Playwright | https://playwright.dev | Apache-2.0 |
 | Layers: osmium (pyosmium), shapely, scipy, scikit-image | PyPI | BSD (see each package) |
 | Bake: numpy, rasterio, lxml, mapbox-earcut, Pillow, pyproj | PyPI | BSD / MIT / ISC / HPND (see each package) |
-| Bake of the photo fronts: scipy, shapely (with GEOS), trimesh, embreex (with Embree) | PyPI | BSD / LGPL (GEOS) / MIT / Apache 2.0 (see each package) |
+| Bake of the photo fronts: scipy, shapely (with GEOS) | PyPI | BSD / LGPL (GEOS) (see each package) |
 | Coarser street collision (`tools/bake/coarse_collision.mjs`): meshoptimizer by Arseny Kapoulkine | https://github.com/zeux/meshoptimizer | MIT |
 
 ## Textures

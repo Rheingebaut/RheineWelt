@@ -41,5 +41,6 @@ uv run tools/bake/photo_fronts.py --tile=-13_-17 --world public/world-full --cit
 
 ## What to watch
 
+- **The city's model has walls twice in places**, one a millimetre behind the other, with different photos (a tenth of all looks). The bake takes the nearer one. A change in the model by less than a millimetre can so turn the verdict on a few fronts of a hundred: after every new bake look at the walls that are new in the picture, for lettering too.
 - **One shader for all far houses.** Corners without a photo read 0. The number of programs is the same with the switch on.
 - **Memory:** 4096 × 748 pixels at 25 cm a pixel, uncompressed on the graphics card with its smaller copies 16 MB (at 50 cm 6 MB). For many tiles the picture has to be compressed (KTX2) and limited; an array texture with the layer in the fourth number of the corners keeps the one shader.

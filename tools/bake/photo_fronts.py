@@ -1,13 +1,13 @@
 # /// script
 # requires-python = ">=3.12,<3.13"
-# dependencies = ["numpy>=2", "scipy", "pillow", "pyproj", "trimesh", "embreex", "shapely>=2"]
+# dependencies = ["numpy>=2", "scipy", "pillow", "pyproj", "shapely>=2"]
 # ///
 """Photo fronts for the far level of a tile's houses (switch `photoFronts`, docs/dev/photo-fronts.md).
 
     uv run tools/bake/photo_fronts.py --tile=-13_-17 --world public/world-full --city <folder> --out public/photo-fronts
 
 Looks from every wall of `houses/<tile>/far.glb` at the city's textured 3D model and writes what it sees:
-    <tile>.webp   one picture of all walls, 50 cm a pixel; alpha 0 = no photo here. Not the photo's own colours but its
+    <tile>.webp   one picture of all walls, 25 cm a pixel (`--pixel`); alpha 0 = no photo here. Not the photo's own colours but its
                   pattern: how much lighter or darker, warmer or colder than the wall round it, half of it, so that 0.5
                   (linear) is the wall itself. The game lays it on the colour the house wears there
     <tile>.bin    for every corner of far.glb, in its order, four int16: across and down in eighths of a pixel,
@@ -30,7 +30,6 @@ import struct
 from pathlib import Path
 
 import numpy as np
-import trimesh
 from PIL import Image, ImageDraw
 from pyproj import Transformer
 from scipy.ndimage import distance_transform_edt, gaussian_filter, percentile_filter, uniform_filter
@@ -38,7 +37,6 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 from shapely.geometry import Point, Polygon
 from shapely.strtree import STRtree
-from trimesh.ray.ray_pyembree import RayMeshIntersector
 
 ORIGIN_E, ORIGIN_N, TILE = 351000, 5669000, 500
 PIXEL = 0.25  # metres; a window needs four of them to look like one
@@ -141,8 +139,58 @@ class Ground:
         return out
 
 
-def solid(tris):
-    return RayMeshIntersector(trimesh.Trimesh(tris.reshape(-1, 3), np.arange(len(tris) * 3).reshape(-1, 3), process=False))
+class Solid:
+    """Triangles to look at from one side. All looks at a wall are parallel, so each wall gets a small depth picture and no rays."""
+
+    def __init__(self, tris):
+        self.tris, self.lo, self.hi = tris, tris.min(1), tris.max(1)
+
+    def near(self, lo, hi):
+        return np.flatnonzero(((self.lo <= hi) & (self.hi >= lo)).all(1))
+
+    def nearest(self, along, N, s0, top, w, h, step, front, back):
+        """Looks along -N at w x h points, `step` apart, from the corner (s0, top): which triangle is met first between the
+        planes `front` and `back` (metres along N), -1 = none, and where in it (weights of its three corners)."""
+        tri, weights, depth = np.full(w * h, -1), np.zeros((w * h, 3)), np.full(w * h, -np.inf)
+        rim = np.array([along * s + N * d + [0, y, 0] for s in (s0, s0 + w * step) for d in (front, back) for y in (top, top - h * step)])
+        ids = self.near(rim.min(0), rim.max(0))
+        q = self.tris[ids].astype(float)
+        # in steps from the corner: across, down, and the distance along N
+        x, y, d = (q @ along - s0) / step - 0.5, (top - q[:, :, 1]) / step - 0.5, q @ N
+        turn = (x[:, 1] - x[:, 0]) * (y[:, 2] - y[:, 0]) - (x[:, 2] - x[:, 0]) * (y[:, 1] - y[:, 0])
+        x0, x1 = np.maximum(np.ceil(x.min(1)), 0).astype(int), np.minimum(np.floor(x.max(1)), w - 1).astype(int)
+        y0, y1 = np.maximum(np.ceil(y.min(1)), 0).astype(int), np.minimum(np.floor(y.max(1)), h - 1).astype(int)
+        use = np.flatnonzero((np.abs(turn) > 1e-9) & (x1 >= x0) & (y1 >= y0) & (d.max(1) >= back) & (d.min(1) <= front))
+        count = (x1 - x0 + 1)[use] * (y1 - y0 + 1)[use]
+        for part in np.split(use, np.flatnonzero(np.diff(np.cumsum(count) // 2_000_000)) + 1):  # so many points at a time
+            wide = (x1 - x0 + 1)[part]
+            count = wide * (y1 - y0 + 1)[part]
+            t = np.repeat(part, count)
+            k = np.arange(len(t)) - np.repeat(np.cumsum(count) - count, count)
+            u, v = x0[t] + k % np.repeat(wide, count), y0[t] + k // np.repeat(wide, count)
+            b = ((u - x[t, 0]) * (y[t, 2] - y[t, 0]) - (x[t, 2] - x[t, 0]) * (v - y[t, 0])) / turn[t]
+            c = ((x[t, 1] - x[t, 0]) * (v - y[t, 0]) - (u - x[t, 0]) * (y[t, 1] - y[t, 0])) / turn[t]
+            a = 1 - b - c
+            far = a * d[t, 0] + b * d[t, 1] + c * d[t, 2]
+            at = v * w + u
+            m = np.flatnonzero((a >= -1e-6) & (b >= -1e-6) & (c >= -1e-6) & (far <= front) & (far >= back) & (far > depth[at]))
+            m = m[np.argsort(far[m], kind="stable")]  # the nearest is written last and stays
+            tri[at[m]], depth[at[m]] = ids[t[m]], far[m]
+            weights[at[m]] = np.c_[a[m], b[m], c[m]]
+        return tri, weights
+
+    def highest(self, x, z):
+        """The greatest height over each point of the ground, -inf = nothing there."""
+        out = np.full(len(x), -np.inf)
+        q = self.tris[self.near([x.min(), -np.inf, z.min()], [x.max(), np.inf, z.max()])].astype(float)
+        e, f = q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]
+        turn = e[:, 0] * f[:, 2] - f[:, 0] * e[:, 2]
+        for t in np.flatnonzero(np.abs(turn) > 1e-9):
+            u, v = x - q[t, 0, 0], z - q[t, 0, 2]
+            b, c = (u * f[t, 2] - f[t, 0] * v) / turn[t], (e[t, 0] * v - u * e[t, 2]) / turn[t]
+            m = (b >= -1e-6) & (c >= -1e-6) & (b + c <= 1 + 1e-6)
+            out[m] = np.maximum(out[m], q[t, 0, 1] + b[m] * e[t, 1] + c[m] * f[t, 1])
+        return out
 
 
 def fronts(P, I, n, label):
@@ -320,7 +368,7 @@ def main():
     d1, d2 = (uvs[:, 1] - uvs[:, 0]) * size, (uvs[:, 2] - uvs[:, 0]) * size
     jac = np.stack([d1 / l1[:, None], (d2 - d1 * (px / l1)[:, None]) / py[:, None]], -1)
     density = np.linalg.svd(jac, compute_uv=False)[:, 1]
-    city, normals = solid(tris), np.cross(tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0])
+    city, normals = Solid(tris), np.cross(tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0])
     normals /= np.maximum(np.linalg.norm(normals, axis=1), 1e-9)[:, None]
     ground = Ground(o.world)
     # roofs of the game's houses, here and next door: a wall below one is not seen
@@ -339,7 +387,7 @@ def main():
                 t = P[numbers(h, d, p["indices"]).reshape(-1, 3).astype(int)]
                 n = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])
                 lids.append(t[np.abs(n[:, 1]) > 0.3 * np.linalg.norm(n, axis=1)])
-    lids = solid(np.concatenate(lids))
+    lids = Solid(np.concatenate(lids))
 
     outlines = [(b["id"], Polygon(np.array(b["ring"]).reshape(-1, 2)).buffer(0)) for b in json.loads((o.world / f"tiles/{o.tile}/data.json").read_text())["buildings"] if len(b["ring"]) >= 6]
     ids = sorted({n for n, _ in outlines})
@@ -390,31 +438,30 @@ def main():
                 m = q.mean(0) - N * 0.25
                 house[here], plain[here] = house_at(m[0], m[2]), C[I[z_][0]]
             wanted = inside & (Y >= ground(at[:, 0] + N[0], at[:, 2] + N[2]) + FREE)
-            i_ = np.flatnonzero(wanted)
-            if len(i_):
-                wanted[i_] = ~lids.intersects_any(at[i_] + N * 0.4, np.tile([0, 1.0, 0], (len(i_), 1)))
+            if wanted.any():
+                line = at[:w * FINE] + N * 0.4
+                wanted &= Y >= np.tile(lids.highest(line[:, 0], line[:, 2]), h * FINE)
             size = PIXEL * PIXEL / FINE / FINE
             seen_m2 = wanted.sum() * size
             stat["open_above_5m_m2"] += float(seen_m2)
             if seen_m2 < 3:
                 continue
             i_ = np.flatnonzero(wanted)
-            hit, ray, tri = city.intersects_location(at[i_] + N * REACH[0], np.tile(-N, (len(i_), 1)), multiple_hits=False)
-            good = ((hit - at[i_][ray]) @ N > REACH[1]) & (np.abs(normals[tri] @ N) > 0.85) & (which[tri] >= 0)
-            hit, ray, tri = hit[good], ray[good], tri[good]
-            if len(ray) < LEAST * len(i_):
+            tri, bary = (q[i_] for q in city.nearest(along, N, s0, top, w * FINE, h * FINE, PIXEL / FINE, off + REACH[0], off + REACH[1]))
+            good = (tri >= 0) & (np.abs(normals[tri] @ N) > 0.85) & (which[tri] >= 0)
+            i_, tri, bary = i_[good], tri[good], bary[good]
+            if len(i_) < LEAST * wanted.sum():
                 stat["too_little_seen_m2"] += float(seen_m2)
                 continue
-            bary = trimesh.triangles.points_to_barycentric(tris[tri], hit)
             uv = (uvs[tri] * bary[:, :, None]).sum(1)
             colour = np.zeros((len(tri), 3), np.uint8)
             for q in np.unique(which[tri]):
                 m, pic = which[tri] == q, pictures[q]
                 colour[m] = pic[np.clip((uv[m, 1] * pic.shape[0]).astype(int), 0, pic.shape[0] - 1), np.clip((uv[m, 0] * pic.shape[1]).astype(int), 0, pic.shape[1] - 1)]
             fine = np.zeros((len(S), 4))
-            fine[i_[ray]] = np.c_[(colour / 255.0) ** 2.2, np.ones(len(ray))]
+            fine[i_] = np.c_[(colour / 255.0) ** 2.2, np.ones(len(i_))]
             looked, dots = fine.reshape(h * FINE, w * FINE, 4), np.zeros(len(S))
-            dots[i_[ray]] = density[tri]
+            dots[i_] = density[tri]
             wants, whose = wanted.reshape(h * FINE, w * FINE), house.reshape(h * FINE, w * FINE)
             passed = np.zeros_like(wants)
             for one in np.unique(whose[wants]):  # a wall can run over several houses
