@@ -64,8 +64,9 @@ def seen_backs(tri, px=5):
     return count > 4
 
 
-def body(m, tri, kind, ground, brick=BRICK):
-    """Walls of brick, slopes of slate, level roofs of felt, steps of stone; what lies below the ground is left out."""
+def body(m, tri, kind, ground, brick=BRICK, blocks=None):
+    """Walls of brick, slopes of slate, level roofs of felt, steps of stone; what lies below the ground is left out.
+    `blocks`: the bricks are drawn this much larger and read as courses of stone."""
     n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
     up = n[:, 1] / np.maximum(np.linalg.norm(n, axis=1), 1e-9)
     floor = (kind == 3) & (tri[:, :, 1].max(1) < ground)
@@ -78,6 +79,8 @@ def body(m, tri, kind, ground, brick=BRICK):
     for mat, those, col in (("trim", steps, STONE), ("brick", ~steps & ~roof & ~floor, brick), ("slate", roof & ~flat, SLATE), ("bitumen", flat, FLAT)):
         if those.any():
             m.add(mat, tri[those], col)
+    if blocks:  # above the height where the walls' shader puts splash dirt
+        m.b["body", "brick"] = [(p, n, uv / blocks + (0, 4), c, a) for p, n, uv, c, a in m.b["body", "brick"]]
 
 
 class Pointed:
@@ -104,10 +107,10 @@ class Wall:
         self.m, self.stone, self.sill = m, stone, sill
         self.fr = Frame((x, 0, z), (look[1], 0, -look[0]))
 
-    def opening(self, t, w, y0, y1, mat="glass", rise=None, frame=.16, pointed=False, lit=True):
-        """A window with a round or pointed head, before the wall by a hand's breadth; near also its frame of brick, bars or louvres."""
+    def opening(self, t, w, y0, y1, mat="glass", rise=None, frame=.16, pointed=False, lit=True, lean=False):
+        """A window with a round or pointed head, before the wall by a hand's breadth; near also its frame of brick, bars or louvres. `lean`: high up or small, with fewer of all."""
         m, fr = self.m, self.fr
-        seg = 4 if m.far else 10
+        seg = 4 if m.far else 6 if lean else 10
         op = Pointed(t, w, y0, y1, seg) if pointed else Op(t, w, y0, y1, w / 2 if rise is None else rise, seg)
         ring = op.ring()
         if mat == "glass":
@@ -120,10 +123,10 @@ class Wall:
             return
         band(m, "trim" if mat == "door" else self.stone[0], fr, ring, op.grow(frame, 0).ring(), 0, .1, STONE if mat == "door" else self.stone[1], skip_first=True)
         if mat == "louvre":
-            for y in np.arange(y0 + .2, y1 - w * (.7 if pointed else .4), max(.32, (y1 - y0) / 12) if pointed else .32):
-                box(m, "trim", fr, t - w / 2, t + w / 2, y, y + .1, .03, .09, LOUVRE, "ftd")
+            for y in np.arange(y0 + .2, y1 - w * (.7 if pointed else .4), max(.32, (y1 - y0) / 12) if pointed else .45 if lean else .32):
+                box(m, "trim", fr, t - w / 2, t + w / 2, y, y + (.16 if lean else .1), .03, .09, LOUVRE, "fd" if lean else "ftd")
         elif mat == "glass":
-            for y in np.arange(y0 + .5, y1 - .2, max(.55, (y1 - y0) / 9) if pointed else .55):
+            for y in () if lean else np.arange(y0 + .5, y1 - .2, max(.55, (y1 - y0) / 9) if pointed else .55):
                 half = w / 2 if y < y1 - w * (.866 if pointed else .5) else 0
                 if half:
                     box(m, "trim", fr, t - half, t + half, y, y + .035, .03, .055, DARK, "f")
@@ -137,8 +140,35 @@ class Wall:
         if mat == "glass":
             box(m, "trim", fr, t - w / 2 - .15, t + w / 2 + .15, y0 - .16, y0, 0, .16, self.sill, "flrtd")
 
+    def slit(self, t, w, y0, y1):
+        """A small dark opening without a frame."""
+        fill(self.m, "trim", self.fr, [Op(t, w, y0, y1, w / 2, 2 if self.m.far else 6).ring()], .03, DARK)
+
+    def pane(self, t, y, r, n):
+        """A round pane."""
+        fill(self.m, "glass", self.fr, [oval(t, y, r, r, 8 if self.m.far else 20)], n, NIGHT, uvbox=(t - 10 * r, t + 10 * r, y - 40 * r, y + 1.4 * r))
+
+    def rose(self, t, y, r, petals=0):
+        """A round window: one pane with a lattice, or a plate of stone with a pane in the middle and `petals` round it."""
+        m, fr, seg = self.m, self.fr, 12 if self.m.far else 40
+        if petals:
+            fill(m, "trim", fr, [oval(t, y, r, r, seg)], .03, self.sill)
+            self.pane(t, y, .24 * r, .06)
+            for a in np.arange(petals) * 2 * np.pi / petals:
+                self.pane(t + .65 * r * np.sin(a), y + .65 * r * np.cos(a), .2 * r, .06)
+        else:
+            self.pane(t, y, r, .03)
+        if m.far:
+            return
+        band(m, "trim", fr, oval(t, y, r, r, seg), oval(t, y, r + .3, r + .3, seg), 0, .14, self.sill)
+        if not petals:
+            for k in np.arange(-r + .6, r - .3, .6):
+                half = np.sqrt(r * r - k * k)
+                box(m, "trim", fr, t - half, t + half, y + k - .025, y + k + .025, .03, .06, DARK, "f")
+                box(m, "trim", fr, t + k - .025, t + k + .025, y - half, y + half, .03, .06, DARK, "f")
+
     def stripe(self, t0, t1, y0, y1, out=.12):
-        box(self.m, "trim", self.fr, t0 - out, t1 + out, y0, y1, 0, out, STONE, "ft" + ("" if self.m.far else "lrd"))
+        box(self.m, "trim", self.fr, t0 - out, t1 + out, y0, y1, 0, out, self.sill, "ft" + ("" if self.m.far else "lrd"))
 
     def panel(self, t, w, y0, y1):
         box(self.m, "trim", self.fr, t - w / 2, t + w / 2, y0, y1, 0, .05, STONE, "f" + ("" if self.m.far else "lrt"))
@@ -207,7 +237,7 @@ GREY_BRICK, LIGHT_STONE = lin("#8C8280"), lin("#CFC8B4")
 GOLD = lin("#C8A85A")
 
 
-def windows(m, walls, rows, **look):
+def windows(m, walls, rows, pointed=True, **look):
     """`walls`: number -> (x, z, look) of the left lower corner; `rows`: (numbers, places along the wall, width, y0, y1, what else; `out` = metres this part of the wall stands before the corner)."""
     for which, places, w, y0, y1, more in rows:
         more = dict(more)
@@ -216,7 +246,7 @@ def windows(m, walls, rows, **look):
             x, z, to = walls[k]
             wall = Wall(m, x + out * to[0], z + out * to[1], to, **look)
             for t in places:
-                wall.opening(t, w, y0, y1, **{"pointed": True, "frame": .22, **more})
+                wall.opening(t, w, y0, y1, **{"pointed": pointed, "frame": .22, **more})
 
 
 def suitbertus(m):
@@ -254,9 +284,64 @@ def suitbertus(m):
     Wall(m, x + .1 * look[0], z + .1 * look[1], look).clock(4.35, 77.2, 1.7, open_=GOLD)
 
 
+TUFF = lin("#A59D8C")
+
+
+def antonius(m):
+    """St. Antonius in Oberkassel: light tuff, round arches, two towers under rhombic roofs, a crossing tower with four turrets."""
+    m.group = "looks"
+    look = dict(stone=("trim", LIGHT_STONE), sill=LIGHT_STONE)
+    a, b, c, d = (.021, -1), (-.021, 1), (1, .021), (-1, -.021)
+    walls = {0: (-7776.31, -8944.11, a), 1: (-7805.9, -8936.1, b), 2: (-7776.77, -8922.16, c), 3: (-7805.71, -8944.73, d), 4: (-7784.67, -8893.3, c), 5: (-7798.48, -8935.94, d),
+             6: (-7807.36, -8903.6, b), 7: (-7777.21, -8917.44, a), 8: (-7804.3, -8918.01, d), 9: (-7779.12, -8903.01, c), 11: (-7796.93, -8935.91, c), 12: (-7785.27, -8944.3, d),
+             15: (-7779.11, -8893.18, c), 20: (-7795.55, -8888.36, (-.385, .923)), 22: (-7798.25, -8891.54, (-.854, .52)), 23: (-7787.64, -8888.96, (.759, .652)), 25: (-7791.5, -8887.37, (.23, .973)),
+             26: (-7810.35, -8891.67, (-.026, 1)), 27: (-7812.96, -8898.45, (-1, -.026))}
+    at = {k: Wall(m, x, z, to, **look) for k, (x, z, to) in walls.items()}
+    sound, dark = {"mat": "louvre", "frame": .12, "lean": True}, {"lit": False, "frame": .12, "lean": True}
+    # the towers: which wall, its middle, stands it free below the nave's roof, has it a clock
+    for k, t, free, clock in ((0, 4.49, 1, 0), (0, 24.9, 1, 1), (1, 4.7, 1, 1), (1, 25.1, 1, 0), (2, 17.95, 1, 0), (3, 4.6, 1, 0), (11, 4.2, 0, 0), (12, 4.2, 0, 0)):
+        w = at[k]
+        windows(m, walls, [((k,), (t - 2.4, t - .9, t + .9, t + 2.4), 1, 63.2, 65.9, sound)], pointed=False, **look)
+        w.stripe(t - 4.2, t + 4.2, 62.1, 62.45)
+        w.stripe(t - 4.2, t + 4.2, 67.5, 67.8)
+        for s in (-1.8, 1.8):
+            w.slit(t + s, .5, 59.5, 60.6)
+            w.slit(t + s, .35, 68.6, 69.4)
+        w.slit(t, .45, 72.2, 73.1)
+        if clock:
+            w.clock(t, 69.7, 1.15, open_=DARK)
+        else:
+            for s in (-.45, .45):
+                w.slit(t + s, .7, 68.2, 70.2)
+        if free:
+            w.stripe(t - 4.2, t + 4.2, 53.3, 53.6)
+            windows(m, walls, [((k,), (t - .5, t + .5), .65, 48.2, 50.1, dark)], pointed=False, **look)
+    gallery = tuple(g + s for g in (-1.95, 1.95) for s in (-1.2, -.4, .4, 1.2))
+    small = {"frame": .1, "lit": False, "lean": True}
+    for k, t in ((4, 16.85), (5, 25.4), (6, 15.5), (7, 14.35)):  # the crossing tower
+        windows(m, walls, [((k,), tuple(t + g for g in gallery), .55, 62.2, 64.1, small), ((k,), (t - 5.93, t - 5.07, t + 5.07, t + 5.93), .55, 65.3, 66.8, small)], pointed=False, **look)
+        for s in (-5.5, 5.5):
+            at[k].slit(t + s, .5, 63.1, 63.9)
+        at[k].stripe(t - 7, t + 7, 60.2, 60.5)
+    for k, t in ((8, 7.35), (9, 7.1)):  # the ends of the transept
+        at[k].rose(t, 49.75, 2.4, petals=8)
+        for s, top in ((-2.3, 55.4), (-1.15, 56.6), (0, 57.7), (1.15, 56.6), (2.3, 55.4)):
+            at[k].slit(t + s, .5, 54, top)
+        at[k].stripe(t - 6.9, t + 6.9, 53.1, 53.4)
+    nave = (2.15, 3.9, 6.75, 8.5, 25.4, 27.1, 29.9, 31.6, 34.5, 36.3, 39.1, 40.9)
+    windows(m, walls, [
+        ((4,), nave, 1.05, 48.1, 51.1, {}), ((5,), tuple(42.35 - t for t in nave), 1.05, 48.1, 51.1, {}), ((6,), (5.35, 7.1, 24.05, 25.85), 1, 48.5, 51.2, {}), ((7,), (4.3, 6.1, 23.05, 24.8), 1, 48.5, 51.2, {}),
+        ((20, 22, 23, 25), (1.05,), 1.1, 45.9, 49.3, {}), ((26,), (1.55, 2.55), .75, 40.2, 42, {}), ((27,), (1.4, 2.35), .75, 40.2, 42, {}), ((15,), (2.35, 3.4), .7, 39.9, 42.3, {}),
+        ((2,), (1.9, 6.55, 11.2), 1.3, 39.6, 42.4, {}), ((3,), (11.4, 16.05, 20.7), 1.3, 39.6, 42.4, {}),  # trees hide the aisles in the city's pictures: one window to each pair above
+        ((0,), (14.7,), 5.2, 48.6, 51.6, {}), ((0,), (14.7,), 2.6, 36, 42, {"mat": "door"}), ((0,), (4.9, 24.7), 2.4, 36, 41.6, {"mat": "door"}),
+        ((0,), (9.85, 10.75, 18.95, 19.85), .65, 39.5, 41.2, {}),
+    ], pointed=False, **look)
+
+
 PLACES = {
     "herz-jesu": dict(square="-1_0", ids=("DENW20AL00008NJe", "DENW20AL00008Nwa"), at=(-80, 40.9, 355), looks=herz_jesu),
     "st-suitbertus": dict(square="-12_-12", ids=("DENW20AL00003Qo9",), at=(-5960, 36.6, -5848), looks=suitbertus, brick=GREY_BRICK),
+    "st-antonius-oberkassel": dict(square="-16_-18", ids=("DENW20AL0000nh8u",), at=(-7792, 35.9, -8916), looks=antonius, brick=TUFF, blocks=2.4, footing=.9),
 }
 MATERIALS = {k: {"rough": .9} for k in ("brick", "slate", "bitumen", "trim", "glass")}
 
@@ -271,6 +356,11 @@ def main():
     ids = [str(i) for i in data["ids"]]
     mine = np.isin(data["house"], [ids.index(i) for i in place["ids"]])
     tri, kind, at = data["tri"][mine].astype(float), data["kind"][mine], np.array(place["at"], float)
+    if place.get("footing"):  # the city's walls end on its own ground, the game's lies lower here and there
+        for i in place["ids"]:
+            own = data["house"][mine] == ids.index(i)
+            foot = tri[own][:, :, 1].min()
+            tri[own] = np.where((np.arange(3) == 1) & (tri[own][:, :, 1:2] < foot + .05), foot - place["footing"], tri[own])
     whole = closed(tri)
     if not whole:
         backs = seen_backs(tri)
@@ -281,7 +371,7 @@ def main():
     for far, name in ((True, f"{a.place}.glb"), (False, f"{a.place}-near.glb")):
         m = Mesh(far)
         m.base = at[1]
-        body(m, tri, kind, at[1], place.get("brick", BRICK))
+        body(m, tri, kind, at[1], place.get("brick", BRICK), place.get("blocks"))
         place["looks"](m)
         used = {k[1] for k in m.b}
         got = write_glb(out / name, m, at, {k: v for k, v in MATERIALS.items() if k in used}, "house-models")

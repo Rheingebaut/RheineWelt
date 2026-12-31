@@ -34,6 +34,8 @@ The city's pictures were only looked at to measure those; they are not in the fi
 - Before a church is chosen, look at it in the game: some are drawn by a part of the game itself (St. Peter by `churchFire`), and the baked files do not show that.
 - Windows sit on a wall by its lower corner and a distance along it. Check each against the body (is the wall behind it, and not before it?):
   a tower that steps out by 10 cm hides its windows without any error.
+- Walls of stone wear the brick picture drawn larger (`blocks`): courses of 30 cm, and no material or shader more.
+- The city's walls end on its own ground. Where the game's ground lies lower, one would see under them: `footing` draws them on into it.
 - Take the wall colour from the city's own mean colour, not by eye: under the low sun a brick that looks right in the tool turns orange in the game.
 
 ## Making one
