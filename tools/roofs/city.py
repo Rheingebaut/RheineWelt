@@ -396,7 +396,11 @@ class Model:
             houses.append((mesh.names[k], faces))
             for host, roof, body in bodies(faces):
                 half = []
-                made = list(dormer(host, roof, body, lost, half)) if host.tan > 0.4 else box(host, body, lost) if host.tan < 0.12 else ()
+                try:
+                    made = list(dormer(host, roof, body, lost, half) if host.tan > 0.4 else box(host, body, lost) if host.tan < 0.12 else ())
+                except shapely.errors.GEOSException:  # an outline that crosses itself: a handful in the whole city
+                    lost["city: broken outline"] += 1
+                    continue
                 found += [dict(q, house=mesh.names[k], source="city") for q in made]
                 halves += [(mesh.names[k], *h) for h in half]
         for name, *body in gables_of_two(halves):

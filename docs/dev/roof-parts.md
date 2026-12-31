@@ -50,7 +50,8 @@ there in the city's model but has no like roof in the baked house (other pitch o
 On 12 squares picked by lot over the whole city that is one dormer in five. `--list parts.json` writes every part with the number of its house, and beside it `parts.unset.json` with these bodies
 on the city's own roof: a bake of the houses from the city's roofs can take them from there.
 
-**The whole city.** `--tiles=all` reads every square the fetched part of the city's model covers in full. Without laser points there are dormers, heads and large boxes, but few coolers and no chimneys.
+**The whole city.** `--tiles=all` reads every square the fetched part of the city's model covers in full. All 599 squares give 91,062 parts (87,991 dormers, 3,071 heads and boxes), 1.8 MB;
+only the 27 squares are in the repository. Two bodies of the whole city have an outline that crosses itself; they are left out, or one of them would end the run. Without laser points there are dormers, heads and large boxes, but few coolers and no chimneys.
 
 Not read: roof windows and solar panels (`photoRoofs` shows them), chimneys, roofs under trees. Nothing is filled in by rule.
 
