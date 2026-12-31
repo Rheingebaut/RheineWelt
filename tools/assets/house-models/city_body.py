@@ -477,6 +477,51 @@ def empfaengnis(m):
         at[27].strip(t0, t1, 38, 39.3, .9)
 
 
+SALLOW = lin("#ABA194")
+
+
+def liebfrauen(m):
+    """Liebfrauen in Flingern: sallow brick, pointed windows with tracery, one tower with four gables under its spire; the parish rooms stand low against the choir."""
+    m.group = "looks"
+    look = dict(stone=("trim", GREY_STONE), sill=GREY_STONE)
+    a, b, c, d = (-.299, -.954), (.299, .954), (-.954, .299), (.954, -.299)
+    walls = {0: (-3834.94, -8788.72, c), 1: (-3808.42, -8772.29, d), 2: (-3800.14, -8763.78, (.951, -.309)), 3: (-3832.9, -8764.63, (-.958, .288)), 6: (-3823.44, -8799.86, a), 7: (-3827.38, -8741.11, b),
+             8: (-3823.57, -8799.61, a), 9: (-3817.32, -8800.73, a), 40: (-3817.35, -8800.84, a), 10: (-3831.01, -8797.28, c), 11: (-3821.24, -8792.17, d), 12: (-3800.08, -8762.02, d), 13: (-3833.07, -8766.36, c), 14: (-3807.28, -8752.22, d),
+             15: (-3832.2, -8796.28, c), 16: (-3828.68, -8789.84, b), 17: (-3794.55, -8751.38, d), 18: (-3834.45, -8763.73, c), 19: (-3823.07, -8751.79, b), 20: (-3810.17, -8739.56, (.975, .223)),
+             21: (-3817.39, -8749.06, (-.674, .739)), 24: (-3815.47, -8794.81, (.985, .172)), 25: (-3836.79, -8794.64, (-.985, -.172)), 26: (-3814.87, -8798.25, (.711, -.703)), 27: (-3837.39, -8791.2, (-.711, .703)),
+             32: (-3827.78, -8766.86, c), 33: (-3804.17, -8757.7, d), 55: (-3804.26, -8775.37, a), 56: (-3818.38, -8741.69, b)}
+    at = {k: Wall(m, x, z, to, **look) for k, (x, z, to) in walls.items()}
+    small, bell = {"frame": .12, "lean": True}, {"mat": "louvre", "lean": True}
+    for k in (8, 10, 11, 16):  # the tower: its sound openings lie in niches
+        x, z, to = walls[k]
+        Wall(m, x - .33 * to[0], z - .33 * to[1], to, **look).opening(3.9, 1.5, 66.3, 74.9, pointed=True, **bell)
+        at[k].stripe(0, 7.8, 62.75, 63.05)
+        if k != 16:
+            for t in (3.3, 4.55):
+                at[k].slit(t, .4, 59.7, 61.7)
+    for k, t in ((12, 6.97), (13, 6.97)):  # the ends of the transept
+        at[k].rose(t, 63.4, 1.05)
+        windows(m, walls, [((k,), (t - 1.45, t, t + 1.45), .95, 58.9, 61.2, {"mat": "blind", **small})], **look)
+    aisle = (3.36, 7.8, 12.3, 16.7, 21.2)
+    rows = [
+        ((0,), aisle, 1.8, 45.4, 52.4, {}), ((1,), tuple(23.6 - t for t in aisle), 1.8, 45.4, 52.4, {}), ((2, 3), (5.26,), 4.2, 45.8, 55.6, {"frame": .3}),
+        ((6,), (4.06,), 2.3, 49.4, 56.1, {}), ((6,), (4.06,), 2.8, 39.5, 47, {"mat": "door", "frame": .5}), ((7,), (17.2,), 2.1, 48, 55.6, {}),
+        ((40,), (2.6,), 1.7, 46.5, 52.4, {}), ((9,), (17.6,), 1.7, 46.5, 52.4, {}), ((9,), (2.25, 3.4, 17.05, 18.2), .8, 43.7, 44.7, small), ((9,), (2.85, 17.6), 2, 39.5, 43.3, {"mat": "door", "pointed": False, "rise": .05, "frame": .15}),
+        ((14,), (2.4,), 2.1, 48, 55.8, {}), ((15,), (47.05,), 2.1, 48, 55.8, {}), ((19,), (2.7, 17.1), 1.7, 46.5, 52.4, {}), ((20,), (10.4,), 2.1, 48, 55.7, {}), ((21,), (2.5,), 2.1, 48, 55.7, {}),
+        ((24, 25, 26, 27), (1.7,), 1, 46.6, 52.5, small), ((32,), (13,), 1.9, 45.4, 52.5, {}), ((33,), (2.8,), 1.9, 45.4, 52.5, {}), ((56,), (1.3, 15.5), .7, 42.4, 44.7, small),
+    ]
+    windows(m, walls, [r for r in rows if r[2] > 1.2 or not m.far], **look)
+    for k, t0 in ((17, 1.85), (18, 11.75)):  # the parish rooms
+        for t in t0 + 2.48 * np.arange(5):
+            at[k].strip(t - .6, t + .6, 42.7, 43.9, .6)
+            if not m.far:
+                at[k].strip(t - .55, t + .55, 40.3, 41.1, .55)
+    for t in (4.8, 29.5):
+        at[7].strip(t - .55, t + .55, 40.3, 42.5, .55)
+    for t in (2.9, 26.6):
+        at[55].strip(t - 1, t + 1, 41.1, 43.4, 1)
+
+
 PLACES = {
     "herz-jesu": dict(square="-1_0", ids=("DENW20AL00008NJe", "DENW20AL00008Nwa"), at=(-80, 40.9, 355), looks=herz_jesu),
     "st-suitbertus": dict(square="-12_-12", ids=("DENW20AL00003Qo9",), at=(-5960, 36.6, -5848), looks=suitbertus, brick=GREY_BRICK),
@@ -484,6 +529,7 @@ PLACES = {
     "herz-jesu-derendorf": dict(square="-12_-22", ids=("DENW20AL0000pyxX", "DENW20AL0000pyym"), at=(-5992, 37, -10617), looks=derendorf, brick=SAND, blocks=2.4, footing=.9,
                                 other=((lambda p: (p[:, 2] < -10631.5) | (p[:, 2] < -10630.65) & (abs(p[:, 0] + 5982.2) < 2.2), BRICK, None), (lambda p: p[:, 1] > 74, SOOT, 2.4))),
     "st-mariae-empfaengnis": dict(square="-11_-17", ids=("DENW20AL0000qWYd", "DENW20AL0000qWZ1", "DENW20AL0001cgSK"), at=(-5366, 36, -8240), looks=empfaengnis, brick=GREYWACKE, blocks=2.4, footing=.9, spires=83),
+    "liebfrauen-flingern": dict(square="-8_-18", ids=("DENW20AL0000v48m",), at=(-3817, 40, -8772), looks=liebfrauen, brick=SALLOW, footing=.9, upturned=79.78),
 }
 MATERIALS = {k: {"rough": .9} for k in ("brick", "slate", "bitumen", "trim", "glass")}
 
@@ -498,6 +544,9 @@ def main():
     ids = [str(i) for i in data["ids"]]
     mine = np.isin(data["house"], [ids.index(i) for i in place["ids"]])
     tri, kind, at = data["tri"][mine].astype(float), data["kind"][mine], np.array(place["at"], float)
+    if place.get("upturned"):  # the city stores a piece of a gable upside down, far below the ground
+        deep = tri[:, :, 1].max(1) < at[1] - 5
+        tri[deep, :, 1] = place["upturned"] - tri[deep, :, 1]
     if place.get("footing"):  # the city's walls end on its own ground, the game's lies lower here and there
         for i in place["ids"]:
             own = data["house"][mine] == ids.index(i)

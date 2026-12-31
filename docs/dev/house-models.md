@@ -36,6 +36,7 @@ The city's pictures were only looked at to measure those; they are not in the fi
   a tower that steps out by 10 cm hides its windows without any error.
 - Walls of stone wear the brick picture drawn larger (`blocks`): courses of 30 cm, and no material or shader more.
 - A spire leans so little that it counts as wall: `spires` gives the height above which it is roof. The city's pictures leave roofs out, so slate is an assumption.
+- In the city's data a piece can lie upside down far below the ground (Liebfrauen: part of a tower gable). `upturned` turns it back; leaving it out opens a crack.
 - The city's walls end on its own ground. Where the game's ground lies lower, one would see under them: `footing` draws them on into it, but not the ramps one walks on.
 - Take the wall colour from the city's own mean colour, not by eye: under the low sun a brick that looks right in the tool turns orange in the game.
 
