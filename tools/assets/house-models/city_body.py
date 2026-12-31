@@ -594,7 +594,8 @@ PLACES = {
     "herz-jesu-derendorf": dict(square="-12_-22", ids=("DENW20AL0000pyxX", "DENW20AL0000pyym"), at=(-5992, 37, -10617), looks=derendorf, brick=SAND, blocks=2.4, footing=.9,
                                 other=((lambda p: (p[:, 2] < -10631.5) | (p[:, 2] < -10630.65) & (abs(p[:, 0] + 5982.2) < 2.2), BRICK, None), (lambda p: p[:, 1] > 74, SOOT, 2.4))),
     "st-mariae-empfaengnis": dict(square="-11_-17", ids=("DENW20AL0000qWYd", "DENW20AL0000qWZ1", "DENW20AL0001cgSK"), at=(-5366, 36, -8240), looks=empfaengnis, brick=GREYWACKE, blocks=2.4, footing=.9, spires=83),
-    "liebfrauen-flingern": dict(square="-8_-18", ids=("DENW20AL0000v48m",), at=(-3817, 40, -8772), looks=liebfrauen, brick=SALLOW, footing=.9, upturned=79.78),
+    "liebfrauen-flingern": dict(square="-8_-18", ids=("DENW20AL0000v48m",), at=(-3817, 40, -8772), looks=liebfrauen, brick=SALLOW, footing=.9, upturned=79.78,
+                                sunk=(lambda p: (p[..., 2] < -8794) & (abs(p[..., 1] - 40.3) < .45), .15)),
     "st-adolfus": dict(square="-13_-20", ids=("DENW20AL0000pyxW",), at=(-6234, 37.4, -9774), looks=adolfus, brick=PALE, blocks=2.4, footing=.9),
 }
 MATERIALS = {k: {"rough": .9} for k in ("brick", "slate", "bitumen", "trim", "glass")}
@@ -613,6 +614,9 @@ def main():
     if place.get("upturned"):  # the city stores a piece of a gable upside down, far below the ground
         deep = tri[:, :, 1].max(1) < at[1] - 5
         tri[deep, :, 1] = place["upturned"] - tri[deep, :, 1]
+    if place.get("sunk"):  # a platform nearly level with the game's ground would show in scraps: it goes under, with the feet of the walls on it
+        where, by = place["sunk"]
+        tri[where(tri), 1] -= by
     if place.get("footing"):  # the city's walls end on its own ground, the game's lies lower here and there
         for i in place["ids"]:
             own = data["house"][mine] == ids.index(i)
