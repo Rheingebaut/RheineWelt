@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { standsIn, withBodies, type Body } from '../../src/world/house-models/stand-in';
 import type { BlockData } from '../../src/world/overview/format';
+import { TileStream } from '../../src/world/tiles/stream';
 
 const wall = (x: number): number[] => [x, 0, 0, x + 1, 0, 0, x, 1, 0];
 const blocks: BlockData = {
@@ -37,5 +38,38 @@ describe('models that take the place of whole buildings', () => {
     const at = { at: [-500, 40, 0] };
     expect(standsIn(at, { x0: -500, z0: 0 }, 500)).toBe(true);
     expect(standsIn(at, { x0: -1000, z0: 0 }, 500)).toBe(false);
+  });
+});
+
+describe('a tile read in a hurry, whose models come later', () => {
+  const late = (more: object, whole = false) => {
+    const walls = { vertices: blocks.position, indices: blocks.index };
+    const files = { whole, walls };
+    const done: string[] = [];
+    const stream = {
+      size: 500, near: { get: () => files }, host: { standIns: { take: () => [ring] } },
+      sink: { detachTile: () => (done.push('old solids out'), () => false), refreshQueries: () => done.push('asked anew') },
+      solidJobs: () => [() => done.push(`solids of ${files.walls.indices.length / 3}`)],
+    };
+    const tile = { id: '0_0', stoodIn: [] as number[][], jobs: null, solid: false, ...more };
+    (TileStream.prototype as unknown as { standLate(t: object): void }).standLate.call(stream, tile);
+    return { tile, files, done };
+  };
+
+  it('gets them while it is being built, and new solids if it has some', () => {
+    const { tile, files, done } = late({ state: 'coming', solid: true });
+    expect(tile.stoodIn).toEqual([ring]);
+    expect([...files.walls.indices]).toEqual([3, 4, 5]);
+    expect(done).toEqual(['old solids out', 'solids of 1', 'asked anew']);
+  });
+
+  it('has nothing to make anew before it has solids', () => {
+    const { tile, done } = late({ state: 'out' });
+    expect(tile.stoodIn).toEqual([ring]);
+    expect(done).toEqual([]);
+  });
+
+  it('stays as it is once its houses may stand', () => {
+    expect(late({ state: 'coming', solid: true }, true).tile.stoodIn).toEqual([]);
   });
 });
