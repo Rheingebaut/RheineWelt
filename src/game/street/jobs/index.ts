@@ -15,7 +15,7 @@ import { Beacon } from '../../beacon';
 import type { ListMenu } from '../../menu';
 import type { Wallet } from '../../wallet';
 import type { Door } from '../door';
-import { isReady } from '../ready';
+import { isReady, waitOn } from '../ready';
 import { Mark } from '../view';
 import { atStreet } from './addresses';
 import { ambulanceJobs } from './ambulance-kind';
@@ -105,6 +105,8 @@ interface Site {
   carried?: boolean;
   /** Tries left to find free ground beside the road; 0 = it stands where it will stay. */
   tries: number;
+  /** Seconds waited for ground that is not there (`waitOn`). */
+  waited?: number;
 }
 
 const COLOUR = 0x2fd6c4;
@@ -112,6 +114,8 @@ const COLOUR = 0x2fd6c4;
 const MARK_FROM = 520;
 const SETTLE_FROM = 320;
 const REACH = 9;
+/** Seconds between two looks round for places. */
+const LOOK = 0.5;
 const SLOW = 3;
 /** Who waves for a lift: people of the game's cast (src/people/cast.ts). */
 const WAVERS = ['anybody', 'frau-aydin', 'herr-kappes', 'frau-sommerfeld'];
@@ -205,7 +209,7 @@ export function createJobs(c: JobsContext): Jobs {
       if (d > MARK_FROM) continue;
       if (s.tries > 0 && d < SETTLE_FROM && !searched && (world.isSolid?.(s.x, s.z) ?? true)) {
         const r = markAt(s.place);
-        if (r?.early) continue; // does not count as a try
+        if (r?.early && waitOn(s, d, LOOK)) continue; // does not count as a try
         searched = true;
         s.tries = r?.beside ? 0 : s.tries - 1;
         if (r) {
@@ -430,7 +434,7 @@ export function createJobs(c: JobsContext): Jobs {
     cabin.update(dt, running?.work instanceof LineJob ? running.work.aboard().change : null, (n) => people?.handOver('job-stop', n) ?? []);
     const p = player.getPosition();
     if ((look -= dt) <= 0) {
-      look = 0.5;
+      look = LOOK;
       lookAround(p);
     }
     for (const s of sites) s.mark?.update(dt, p, shown && !running);
