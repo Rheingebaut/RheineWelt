@@ -52,6 +52,13 @@ it('a green slope that hangs over the water goes, that on the land stays', () =>
   expect(xs.length).toBeGreaterThan(0);
   for (const t of xs) expect(t.reduce((v, k) => v + P.getX(k), 0) / 3).toBeLessThan(21);
 });
+it('paving ends at the posts', () => {
+  const slabs = new THREE.PlaneGeometry(4, 20).rotateX(-Math.PI / 2).translate(21, 42, 20);
+  firm().clear([{ kind: 'pave_slabs', geometry: slabs }]);
+  const [P, I] = [slabs.getAttribute('position'), slabs.index!];
+  const used = Array.from({ length: I.count / 3 }, (_, k) => [0, 1, 2].map((q) => I.getX(k * 3 + q))).filter(([a, b, c]) => a !== b && b !== c).flat();
+  expect(Math.max(...used.map((k) => P.getX(k)))).toBeCloseTo(21.1);
+});
 it('the water goes on to the wall, and no further on land than the wall needs', () => {
   const over = new Float32Array(441).fill(0.6);
   firm().openWater(grid(), over);

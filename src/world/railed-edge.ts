@@ -226,10 +226,12 @@ export class FirmEdge {
     );
   }
 
-  /** Takes the green slopes away that hang over the water. */
+  /** Takes away what hangs over the water: green slopes, and paving beyond the posts. */
   clear(pieces: readonly { geometry: THREE.BufferGeometry; kind: string }[]): void {
     const over = this.front(0);
     for (const p of pieces) if (/^(verge|bank)_/.test(p.kind)) cutGeometry(p.geometry, over);
+    const paved = this.front(UNDER);
+    for (const p of pieces) if (/^(pave|path)_/.test(p.kind)) cutGeometry(p.geometry, paved);
   }
 
   /** The same for the seams beside paving, which may lie on the wall. */

@@ -4,7 +4,7 @@
     {
       "id": "schlossallee-stream-corner",
       "why": "Large slabs from the railing to the kerb, no lawn between. The red-brown band in it is the cycle path (content/traffic/cycle-paths.json).",
-      "ring": [321, -1009, 340, -1007.5, 350, -1002.5, 357, -996, 357, -918, 345.5, -918, 345.5, -982, 342, -990, 336, -996, 321, -1001],
+      "ring": [321, -1009, 340, -1007.5, 350, -1002.5, 357, -996, 357, -918, 347.8, -918, 349.5, -984.2, 348.3, -988, 346.6, -992.2, 342.6, -996.6, 337.1, -1000.1, 333, -1001.7, 327.1, -1002.7, 321, -1002.9],
       "bands": [["pave_slabs", 14]]
     },
     {
