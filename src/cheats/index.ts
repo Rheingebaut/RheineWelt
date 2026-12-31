@@ -265,7 +265,7 @@ export class Cheats {
     const k = kindOf(kind);
     const room = roomOf(k);
     // far from the player neither ground nor houses are in the physics yet
-    this.ctx.world.secure?.(at.x, at.z);
+    this.ctx.world.secure?.(at.x, at.z, true);
     if (k.group === 'boat') return boatSpot(this.land, this.ctx.player.waters(), at, room);
     const y = at.y ?? this.land.groundAt(at.x, at.z);
     if (y === null) return null;

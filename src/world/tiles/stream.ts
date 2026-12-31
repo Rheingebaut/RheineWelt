@@ -883,15 +883,19 @@ export class TileStream {
     return true;
   }
 
-  /** Makes the solids round a point at once if they are not there yet. Cheap when they are. */
-  readonly secure = (x: number, z: number): void => {
+  /**
+   * Makes the ground round a point solid at once if it is not there yet; `whole`: plants and fences too, for whoever
+   * looks for free room. Cheap when they are.
+   */
+  secure(x: number, z: number, whole = false): void {
     let made = false;
     for (let k = 0; k < 4; k++) {
       const t = this.at(x + (k & 1 ? MARGIN : -MARGIN), z + (k & 2 ? MARGIN : -MARGIN));
-      if (!t || t.solid || (t.grounded && !t.things)) continue;
+      if (!t || t.solid || (t.grounded && !t.things && !whole)) continue;
       for (const job of this.groundJobs(t)) job();
       t.grounded = true;
-      // plants and fences are not planned in a hurry: they become solid when the tile brings them
+      // otherwise plants and fences are not planned in a hurry: they become solid when the tile brings them
+      if (whole) t.things ??= atOnce(this.planThings(t, neighbourhood(this.tiles, t, this.size)));
       if (t.things) {
         for (const job of this.thingJobs(t, t.things)) job();
         t.solid = true;
@@ -902,7 +906,7 @@ export class TileStream {
     if (!made) return;
     if (this.running) this.counts.forced++;
     this.sink.refreshQueries();
-  };
+  }
 
   /** Tiles somebody will jump to in a moment: read and kept although nobody is near yet. */
   private expected: ReadonlySet<string>[] = [];
@@ -932,10 +936,9 @@ export class TileStream {
     return this.expected.some((e) => e.has(id));
   }
 
-  /** Are the walls and floors at a point in the physics? */
+  /** Are all solids at a point in the physics, plants and fences too? Free room can be looked for then. `isLaid` = there is ground to drive on. */
   isSolid(x: number, z: number): boolean {
-    const t = this.at(x, z);
-    return !t || t.solid || t.grounded;
+    return this.at(x, z)?.solid ?? true;
   }
 
   /** The tiles that are read, and their place on the map. */
@@ -953,7 +956,7 @@ export class TileStream {
   }
 
   stats(): StreamStats {
-    return { loaded: [...this.shown], solid: this.tiles.filter((t) => t.solid || t.grounded).map((t) => t.id), coming: (this.coming ?? this.raising)?.id ?? null, going: this.going?.id ?? null, light: this.tiles.filter((t) => t.light).map((t) => t.id), missing: this.missing, leaving: this.leaving, known: this.near.ids().length, ...this.counts };
+    return { loaded: [...this.shown], solid: this.tiles.filter((t) => t.solid).map((t) => t.id), coming: (this.coming ?? this.raising)?.id ?? null, going: this.going?.id ?? null, light: this.tiles.filter((t) => t.light).map((t) => t.id), missing: this.missing, leaving: this.leaving, known: this.near.ids().length, ...this.counts };
   }
 
   // ── once per picture ───────────────────────────────────────────────────────────────
@@ -1049,7 +1052,7 @@ export class TileStream {
       if (left) void this.takeApart(left);
       else if (drop) void this.drop(drop);
       // solids made in a hurry for somebody who has left again
-      else for (const t of this.tiles) if (t.state === 'out' && (t.solid || t.grounded) && !t.laying && !this.held.has(t.id) && !this.awaited(t.id) && all.every((a) => gap(t, a.x, a.z, this.size) > this.reach.drop)) void this.dissolve(t);
+      else for (const t of this.tiles) if (this.leftOver(t, all)) void this.dissolve(t);
     }
     // a ring of tiles ahead of the loading (at speed what lies on the way) is read and planned; what lies far behind is forgotten
     const { load: near, drop } = this.reach;
@@ -1059,7 +1062,7 @@ export class TileStream {
     const busy = new Set([this.coming, this.raising, this.footed, this.laying].flatMap((t) => (t && !t.stop?.signal.aborted ? neighbourhood(this.tiles, t, this.size).map((o) => o.id) : [])));
     const within = (more: number) => (id: string): boolean => {
       const t = this.byId.get(id)!;
-      return t.state !== 'out' || t.solid || t.grounded || reading.has(id) || busy.has(id) || this.awaited(id) || all.some((a) => gap(t, a.x, a.z, this.size) < drop + more);
+      return t.state !== 'out' || t.grounded || reading.has(id) || busy.has(id) || this.awaited(id) || all.some((a) => gap(t, a.x, a.z, this.size) < drop + more);
     };
     // what is built next needs its neighbours too: at speed the ring is a strip, and they may lie beside it
     const soon = arriving ? [home!] : load.slice(0, 3);
@@ -2149,6 +2152,11 @@ export class TileStream {
     await this.dissolve(t);
     t.state = 'out';
     this.going = null;
+  }
+
+  /** Solids without a picture that nobody is near and nobody is still at work on: taken out under a worker's hands they would count as made for good. */
+  private leftOver(t: Tile, anchors: readonly Anchor[]): boolean {
+    return t.state === 'out' && t.grounded && !t.laying && t !== this.footed && !this.held.has(t.id) && !this.awaited(t.id) && anchors.every((a) => gap(t, a.x, a.z, this.size) > this.reach.drop);
   }
 
   /** Takes the solids of a tile out, in slices. */

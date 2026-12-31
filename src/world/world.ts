@@ -279,7 +279,7 @@ export class World implements WorldApi {
   readonly keep = (points: readonly { x: number; z: number }[], margin = 250): Kept => this.stream?.keep(points, margin) ?? { ready: () => true, release: () => undefined };
 
   /** Makes sure that walls and floors round a point are in the physics. */
-  readonly secure = (x: number, z: number): void => this.stream?.secure(x, z);
+  readonly secure = (x: number, z: number, whole?: boolean): void => this.stream?.secure(x, z, whole);
   /** The same for a place somebody will jump to, over several pictures; call what it answers with once he is there. */
   readonly prepare = (points: readonly { x: number; z: number }[]): Promise<() => void> => this.stream?.prepare(points) ?? Promise.resolve(() => undefined);
   /** The speed (m/s) somebody driving may have towards ground that is not there yet; Infinity = as he likes. */

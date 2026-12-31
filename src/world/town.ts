@@ -89,7 +89,6 @@ export function* townInSteps(m: TownMap): Steps<Town | null> {
   const squares = stalls.length ? m.areas.filter((a) => a.kind === 'square' && a.rings[0]).map((a) => new RingIndex([a.rings[0]!])) : [];
   const market = squares.filter((s) => stalls.some((p) => s.has(p.x, p.z)));
   const cars = drivenIn(m);
-  yield;
   const town = new Set<number>();
   for (const w of ways) {
     yield;
