@@ -2,7 +2,7 @@
 # requires-python = ">=3.12,<3.13"
 # dependencies = ["numpy", "shapely", "mapbox-earcut"]
 # ///
-"""A church with the body the city's building model has for it (switch `cityBodies`, docs/dev/house-models.md): tower, nave, aisles, apse.
+"""Churches with the body the city's building model has for it (switch `cityBodies`, docs/dev/house-models.md): tower, nave, aisles, apse.
 
     uv run tools/assets/house-models/city_body.py --read <folder of read squares> [--place herz-jesu]
 
@@ -34,52 +34,108 @@ def closed(tri):
     return not any(n % 2 for n in edges.values())
 
 
-def body(m, tri, kind, ground):
-    """Walls of brick, slopes of slate, level roofs of felt; what lies below the ground is left out."""
+def seen_backs(tri, px=5):
+    """Triangles whose back shows from outside (24 views): there the city's body is open, as at the ends of buttresses."""
+    n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+    n /= np.maximum(np.linalg.norm(n, axis=1), 1e-9)[:, None]
+    mid = tri.reshape(-1, 3).mean(0)
+    size = int(2.1 * np.linalg.norm(tri.reshape(-1, 3) - mid, axis=1).max() * px)
+    count = np.zeros(len(tri), int)
+    for up in (0, .35, .9):
+        for turn in np.arange(8) * np.pi / 4 + .2:
+            w = np.array([np.sin(turn), up, np.cos(turn)]) / np.hypot(1, up)
+            u = np.array([np.cos(turn), 0, -np.sin(turn)])
+            at = np.stack([(tri - mid) @ u * px, (tri - mid) @ np.cross(w, u) * px], -1) + size / 2
+            deep = (tri - mid) @ w
+            near, who = np.full((size, size), -1e9), np.full((size, size), -1)
+            for i, (p, d) in enumerate(zip(at, deep)):
+                m = np.stack([p[1] - p[0], p[2] - p[0]], 1)
+                if abs(np.linalg.det(m)) < 1e-3:
+                    continue
+                (x0, y0), (x1, y1) = p.min(0).astype(int), p.max(0).astype(int) + 2
+                g = np.stack(np.meshgrid(np.arange(x0, x1) + .5, np.arange(y0, y1) + .5), -1)
+                e = (g - p[0]) @ np.linalg.inv(m).T
+                z = d[0] + e @ (d[1:] - d[0])
+                ok = (e >= -1e-3).all(-1) & (e.sum(-1) < 1.001) & (z > near[y0:y1, x0:x1])
+                near[y0:y1, x0:x1][ok] = z[ok]
+                who[y0:y1, x0:x1][ok] = i
+            hit = who[who >= 0]
+            np.add.at(count, hit[n[hit] @ w < -.02], 1)
+    return count > 4
+
+
+def body(m, tri, kind, ground, brick=BRICK):
+    """Walls of brick, slopes of slate, level roofs of felt, steps of stone; what lies below the ground is left out."""
     n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
     up = n[:, 1] / np.maximum(np.linalg.norm(n, axis=1), 1e-9)
     floor = (kind == 3) & (tri[:, :, 1].max(1) < ground)
     roof = up > .17
     flat = up > .995
+    steps = roof & (tri[:, :, 1].max(1) < ground + 2.5)
+    roof &= ~steps
+    flat &= ~steps
     m.group = "body"
-    for mat, those, col in (("brick", ~roof & ~floor, BRICK), ("slate", roof & ~flat, SLATE), ("bitumen", flat, FLAT)):
-        m.add(mat, tri[those], col)
+    for mat, those, col in (("trim", steps, STONE), ("brick", ~steps & ~roof & ~floor, brick), ("slate", roof & ~flat, SLATE), ("bitumen", flat, FLAT)):
+        if those.any():
+            m.add(mat, tri[those], col)
+
+
+class Pointed:
+    """An opening with a pointed head: two arcs, each round the other's foot."""
+
+    def __init__(self, t, w, y0, y1, seg):
+        self.t, self.w, self.y0, self.y1, self.seg = t, w, y0, y1, seg
+
+    def grow(self, b, down):
+        return Pointed(self.t, self.w + 2 * b, self.y0 - down, self.y1 + 1.732 * b, self.seg)
+
+    def ring(self):
+        t, h, spring = self.t, self.w / 2, self.y1 - .866 * self.w
+        a = np.linspace(0, np.pi / 3, self.seg // 2 + 1)
+        right = np.column_stack([t - h + self.w * np.cos(a), spring + self.w * np.sin(a)])
+        left = np.column_stack([2 * t - right[::-1, 0], right[::-1, 1]])[1:]
+        return np.vstack([[(t - h, self.y0), (t + h, self.y0)], right, left])
 
 
 class Wall:
     """A wall by the place of its left lower corner as seen from outside and the way it looks."""
 
-    def __init__(self, m, x, z, look):
-        self.m = m
+    def __init__(self, m, x, z, look, stone=("brick", BRICK), sill=STONE):
+        self.m, self.stone, self.sill = m, stone, sill
         self.fr = Frame((x, 0, z), (look[1], 0, -look[0]))
 
-    def opening(self, t, w, y0, y1, mat="glass", rise=None, frame=.16):
-        """A window with a round head, before the wall by a hand's breadth; near also its frame of brick, bars or louvres."""
+    def opening(self, t, w, y0, y1, mat="glass", rise=None, frame=.16, pointed=False, lit=True):
+        """A window with a round or pointed head, before the wall by a hand's breadth; near also its frame of brick, bars or louvres."""
         m, fr = self.m, self.fr
-        op = Op(t, w, y0, y1, w / 2 if rise is None else rise, 4 if m.far else 10)
+        seg = 4 if m.far else 10
+        op = Pointed(t, w, y0, y1, seg) if pointed else Op(t, w, y0, y1, w / 2 if rise is None else rise, seg)
         ring = op.ring()
         if mat == "glass":
             # the middle of the pane only: the material draws curtains towards its sides
             uv = (t - 5 * w, t + 5 * w, y0 - 20 * (y1 - y0), y1 + .2 * (y1 - y0))
-            fill(m, "glass", fr, [ring], .03, NIGHT, uvbox=uv)
+            fill(m, "glass", fr, [ring], .03, NIGHT if lit else (0, 0, 0), uvbox=uv)
         else:
             fill(m, "trim", fr, [ring], .03, DOOR if mat == "door" else DARK)
         if m.far:
             return
-        band(m, "brick" if mat != "door" else "trim", fr, ring, op.grow(frame, 0).ring(), 0, .1, BRICK if mat != "door" else STONE, skip_first=True)
+        band(m, "trim" if mat == "door" else self.stone[0], fr, ring, op.grow(frame, 0).ring(), 0, .1, STONE if mat == "door" else self.stone[1], skip_first=True)
         if mat == "louvre":
-            for y in np.arange(y0 + .2, y1 - w * .4, .32):
+            for y in np.arange(y0 + .2, y1 - w * (.7 if pointed else .4), max(.32, (y1 - y0) / 12) if pointed else .32):
                 box(m, "trim", fr, t - w / 2, t + w / 2, y, y + .1, .03, .09, LOUVRE, "ftd")
         elif mat == "glass":
-            for y in np.arange(y0 + .5, y1 - .2, .55):
-                half = w / 2 if y < y1 - w / 2 else 0
+            for y in np.arange(y0 + .5, y1 - .2, max(.55, (y1 - y0) / 9) if pointed else .55):
+                half = w / 2 if y < y1 - w * (.866 if pointed else .5) else 0
                 if half:
                     box(m, "trim", fr, t - half, t + half, y, y + .035, .03, .055, DARK, "f")
-            box(m, "trim", fr, t - .02, t + .02, y0, y1 - .05, .03, .055, DARK, "f")
+            if pointed and w > 2:  # three lights
+                for k in (-w / 6, w / 6):
+                    box(m, "trim", fr, t + k - .03, t + k + .03, y0, y1 - .35 * w, .03, .07, self.sill, "f")
+            else:
+                box(m, "trim", fr, t - .02, t + .02, y0, y1 - .05, .03, .055, DARK, "f")
         else:
             box(m, "trim", fr, t - .025, t + .025, y0, y1 - .05, .03, .06, DARK, "flr")
         if mat == "glass":
-            box(m, "trim", fr, t - w / 2 - .15, t + w / 2 + .15, y0 - .16, y0, 0, .16, STONE, "flrtd")
+            box(m, "trim", fr, t - w / 2 - .15, t + w / 2 + .15, y0 - .16, y0, 0, .16, self.sill, "flrtd")
 
     def stripe(self, t0, t1, y0, y1, out=.12):
         box(self.m, "trim", self.fr, t0 - out, t1 + out, y0, y1, 0, out, STONE, "ft" + ("" if self.m.far else "lrd"))
@@ -87,25 +143,28 @@ class Wall:
     def panel(self, t, w, y0, y1):
         box(self.m, "trim", self.fr, t - w / 2, t + w / 2, y0, y1, 0, .05, STONE, "f" + ("" if self.m.far else "lrt"))
 
-    def clock(self, t, y, r):
-        """A white face with a dark rim; hands at ten past ten."""
+    def clock(self, t, y, r, open_=None):
+        """A white face with a dark rim; hands at ten past ten. `open_`: no face, marks and hands of this colour on the wall."""
         m, fr, seg = self.m, self.fr, 12 if self.m.far else 32
-        fill(m, "trim", fr, [oval(t, y, r, r, seg)], .06, STONE)
+        if not open_:
+            fill(m, "trim", fr, [oval(t, y, r, r, seg)], .06, STONE)
         if m.far:
             return
-        band(m, "trim", fr, oval(t, y, r, r, seg), oval(t, y, r + .09, r + .09, seg), 0, .12, DARK)
+        col, wide = (open_, 2) if open_ else (DARK, 1)
+        if not open_:
+            band(m, "trim", fr, oval(t, y, r, r, seg), oval(t, y, r + .09, r + .09, seg), 0, .12, DARK)
         for k in range(12):
             a = np.radians(30 * k)
-            tick(m, fr, t, y, a, r * .8, r * .93, .035)
-        tick(m, fr, t, y, np.radians(-55), -.1, r * .55, .05)
-        tick(m, fr, t, y, np.radians(60), -.1, r * .8, .035)
+            tick(m, fr, t, y, a, r * (.8 if not open_ else .72), r * .93, .035 * wide, col)
+        tick(m, fr, t, y, np.radians(-55), -.1, r * .55, .05 * wide, col)
+        tick(m, fr, t, y, np.radians(60), -.1, r * (.8 if not open_ else .66), .035 * wide, col)
 
 
-def tick(m, fr, t, y, a, r0, r1, half):
+def tick(m, fr, t, y, a, r0, r1, half, col):
     """A bar on a clock face, `a` clockwise from the top."""
     d, s = np.array([np.sin(a), np.cos(a)]), np.array([np.cos(a), -np.sin(a)])
     c = np.array([t, y])
-    fill(m, "trim", fr, [np.array([c + d * r0 - s * half, c + d * r0 + s * half, c + d * r1 + s * half, c + d * r1 - s * half])], .08, DARK)
+    fill(m, "trim", fr, [np.array([c + d * r0 - s * half, c + d * r0 + s * half, c + d * r1 + s * half, c + d * r1 - s * half])], .08, col)
 
 
 S, N, W, E = (-.269, .963), (.269, -.963), (-.963, -.269), (.963, .269)
@@ -144,7 +203,61 @@ def herz_jesu(m):
         sacristy.opening(t, 1.0, 43.1, 44.9, rise=0)
 
 
-PLACES = {"herz-jesu": dict(square="-1_0", ids=("DENW20AL00008NJe", "DENW20AL00008Nwa"), at=(-80, 40.9, 355), looks=herz_jesu)}
+GREY_BRICK, LIGHT_STONE = lin("#8C8280"), lin("#CFC8B4")
+GOLD = lin("#C8A85A")
+
+
+def windows(m, walls, rows, **look):
+    """`walls`: number -> (x, z, look) of the left lower corner; `rows`: (numbers, places along the wall, width, y0, y1, what else; `out` = metres this part of the wall stands before the corner)."""
+    for which, places, w, y0, y1, more in rows:
+        more = dict(more)
+        out = more.pop("out", 0)
+        for k in which:
+            x, z, to = walls[k]
+            wall = Wall(m, x + out * to[0], z + out * to[1], to, **look)
+            for t in places:
+                wall.opening(t, w, y0, y1, **{"pointed": True, "frame": .22, **more})
+
+
+def suitbertus(m):
+    """St. Suitbertus in Bilk: grey brick, pointed windows framed in light stone, flying buttresses."""
+    m.group = "looks"
+    a, b, c, d = (.308, -.951), (-.308, .951), (-.951, -.308), (.951, .308)
+    walls = {0: (-5951.17, -5857.18, a), 1: (-5934.37, -5845.12, a), 2: (-5990.85, -5846.28, b), 3: (-5989.2, -5852.36, b),
+             4: (-5986.7, -5861.38, c), 5: (-5977.98, -5858.92, a), 6: (-5989.15, -5852.66, b), 7: (-5980.43, -5850.21, d),
+             8: (-5949.47, -5829.97, d), 9: (-5963.85, -5832.49, b), 10: (-5931.48, -5841.92, d), 11: (-5957.17, -5859.75, c), 12: (-5942.1, -5859.29, a), 13: (-5931.18, -5864.37, c),
+             14: (-5995.55, -5855.47, (-.891, .455)), 15: (-5983.89, -5867.77, (-.455, -.891)), 16: (-5950.32, -5859.81, c), 17: (-5933.8, -5837.47, d),
+             18: (-5993.08, -5863.08, c), 19: (-5937.45, -5835.61, (.455, .891)), 20: (-5932.5, -5841.47, (.891, -.455)),
+             24: (-5965.16, -5835.05, (-.89, .456)), 25: (-5940.8, -5856.73, (.892, -.453)), 26: (-5952.02, -5828.66, (.457, .89)), 27: (-5947.79, -5861.13, (-.463, -.887)),
+             32: (-5936.37, -5824.96, d), 33: (-5943.13, -5827.15, b),
+             35: (-5959.92, -5829.01, (.08, .997)), 36: (-5958.32, -5829.14, (.761, .649)), 37: (-5961.14, -5830.05, (-.649, .761)), 38: (-5961.27, -5831.65, (-.997, .08)),
+             39: (-5936.89, -5848.35, (.997, -.08)), 40: (-5937.14, -5851.41, (.649, -.761)), 43: (-5938.51, -5846.46, (.761, .649)), 44: (-5939.47, -5853.39, (-.079, -.997)),
+             52: (-5946.43, -5831.89, (.08, .997)), 53: (-5943.38, -5832.14, (.761, .649))}
+    sound, door, plain = {"mat": "louvre"}, {"mat": "door", "pointed": False, "rise": 0, "frame": .15}, {"pointed": False, "rise": 0, "frame": .08}
+    windows(m, walls, [
+        ((0,), (3.2, 8.7, 14.3, 19.8, 25.3, 30.7), 2.2, 40.6, 46.2, {}), ((2,), (3.6, 9.1, 14.6, 20.1, 25.6), 2.2, 40.6, 46.2, {}),
+        ((0,), (25.3,), 1.9, 36.9, 40.2, door), ((2,), (9.1,), 1.9, 36.9, 40.2, door),
+        ((1,), (22.9, 28.4, 33.9, 39.4), 3.1, 50.5, 55.6, {}), ((3,), (15, 20.4, 26), 3.1, 50.5, 55.6, {}),
+        ((1,), (50.5,), .9, 50.5, 55.2, {}), ((3,), (3.9,), .9, 50.5, 55.2, {}), ((1,), (2.5,), 2.5, 44, 55.6, {}), ((3,), (52,), 2.4, 42.1, 55.6, {}),
+        ((8,), (2.1, 25.9), 1.5, 42.1, 55.8, {}), ((9,), (1.5,), 1.5, 48.9, 55.8, {}), ((9,), (1.5,), 1.5, 40.7, 45.3, {}), ((9,), (1.5,), 1.6, 37.2, 40.2, door), ((9,), (9.4,), 2.5, 42.1, 55.8, {}),
+        ((10,), (2.4,), .9, 36.9, 39.3, door), ((10,), (.8,), .8, 37.5, 38.7, plain), ((11,), (19.1,), 1.5, 50.3, 55.6, {}), ((11,), (23.8,), 1.5, 48.6, 55.6, {}), ((12,), (2.9,), 2.6, 42.4, 55.6, {}),
+        ((13,), (1.5, 4), 1.9, 41.8, 43, plain), ((13,), (6.2, 7.7, 9.2), 1, 41.8, 43, plain), ((13,), (6.2, 7.7, 9.2), 1, 38.5, 39.7, plain), ((13,), (1.4,), 1.9, 37.5, 39.7, plain), ((13,), (3.9,), 1.6, 36.6, 39.4, door),
+        ((14, 15), (2.5, 7.75), 2.2, 40.6, 46.2, {}), ((16,), (2.1,), 1.4, 48.8, 55.8, {}), ((16,), (6.6,), 1.4, 49.9, 55.8, {}), ((17, 19, 20), (2.1,), 2.4, 41.9, 55.7, {}),
+        ((18,), (4,), 3.2, 36.7, 42.6, {"mat": "door"}), ((24,), (1.45,), 1.3, 48.4, 55.8, {}), ((24,), (1.45,), 1.3, 40.3, 45.9, {}), ((25, 26, 27), (1.43,), 1.3, 42.1, 55.8, {}),
+        ((32, 33), (2.1, 5), .8, 39.7, 42.1, {}), ((35, 36, 37, 38), (.8,), .9, 57.5, 62.8, sound), ((39, 40, 52, 53), (1.5,), 1.5, 42.1, 49, {}), ((43, 44), (1.2,), 1.3, 42.1, 49, {}),
+    ], stone=("trim", LIGHT_STONE), sill=LIGHT_STONE)
+    # the tower: plain brick round its windows, no light in it
+    windows(m, walls, [
+        ((4, 5, 6, 7), (1.85, 4.35, 6.85), 1.3, 79.7, 85.8, sound), ((4, 5, 6, 7), (1.85, 4.35, 6.85), 1.1, 66.3, 74.7, {"out": .1, "lit": False}), ((4, 5, 6), (1.85, 4.35, 6.85), 1.1, 58.1, 64.7, {"out": .1, "lit": False}),
+    ], stone=("brick", GREY_BRICK), sill=LIGHT_STONE)
+    x, z, look = walls[4]
+    Wall(m, x + .1 * look[0], z + .1 * look[1], look).clock(4.35, 77.2, 1.7, open_=GOLD)
+
+
+PLACES = {
+    "herz-jesu": dict(square="-1_0", ids=("DENW20AL00008NJe", "DENW20AL00008Nwa"), at=(-80, 40.9, 355), looks=herz_jesu),
+    "st-suitbertus": dict(square="-12_-12", ids=("DENW20AL00003Qo9",), at=(-5960, 36.6, -5848), looks=suitbertus, brick=GREY_BRICK),
+}
 MATERIALS = {k: {"rough": .9} for k in ("brick", "slate", "bitumen", "trim", "glass")}
 
 
@@ -158,14 +271,17 @@ def main():
     ids = [str(i) for i in data["ids"]]
     mine = np.isin(data["house"], [ids.index(i) for i in place["ids"]])
     tri, kind, at = data["tri"][mine].astype(float), data["kind"][mine], np.array(place["at"], float)
-    if not closed(tri):
-        sys.exit(f"{a.place}: the city's body has open edges; look at it before it is used")
-    print(a.place, len(tri), "triangles read, closed, foot", round(tri[:, :, 1].min(), 2), "top", round(tri[:, :, 1].max(), 2))
+    whole = closed(tri)
+    if not whole:
+        backs = seen_backs(tri)
+        tri, kind = np.concatenate([tri, tri[backs][:, ::-1]]), np.concatenate([kind, kind[backs]])
+        print("open edges:", int(backs.sum()), "of", len(backs), "faces get a back")
+    print(a.place, len(tri), "triangles,", "closed," if whole else "open,", "foot", round(tri[:, :, 1].min(), 2), "top", round(tri[:, :, 1].max(), 2))
     out = ROOT / "public/models/house-models"
     for far, name in ((True, f"{a.place}.glb"), (False, f"{a.place}-near.glb")):
         m = Mesh(far)
         m.base = at[1]
-        body(m, tri, kind, at[1])
+        body(m, tri, kind, at[1], place.get("brick", BRICK))
         place["looks"](m)
         used = {k[1] for k in m.b}
         got = write_glb(out / name, m, at, {k: v for k, v in MATERIALS.items() if k in used}, "house-models")

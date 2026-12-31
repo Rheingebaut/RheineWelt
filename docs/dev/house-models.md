@@ -29,6 +29,11 @@ The city's pictures were only looked at to measure those; they are not in the fi
 - The simple level is also the solid one, so that what one sees is what one bumps into. It shows from 1.6 km (`seen`), where the tile is loaded.
 - The far view puts the simple level among its own blocks: no draw call and no shader more. Its walls are tilted a little, because the far view lights
   windows on everything upright. The skyline beyond the far view (2.6 km at medium) still shows the baked height.
+- A body need not be closed: at St. Suitbertus the ends of the flying buttresses are open. The tool finds the faces whose back one can see from
+  outside and gives them a second side.
+- Before a church is chosen, look at it in the game: some are drawn by a part of the game itself (St. Peter by `churchFire`), and the baked files do not show that.
+- Windows sit on a wall by its lower corner and a distance along it. Check each against the body (is the wall behind it, and not before it?):
+  a tower that steps out by 10 cm hides its windows without any error.
 - Take the wall colour from the city's own mean colour, not by eye: under the low sun a brick that looks right in the tool turns orange in the game.
 
 ## Making one
