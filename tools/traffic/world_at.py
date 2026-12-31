@@ -33,7 +33,7 @@ def glb(path):
         S, T = np.array(nd.get("scale", [1, 1, 1]), float), np.array(nd.get("translation", [0, 0, 0]), float)
         for p in doc["meshes"][nd["mesh"]]["primitives"]:
             P = view(p["attributes"]["POSITION"]) * S + T
-            got.append((doc["materials"][p["material"]]["name"], P[view(p["indices"])[:, 0].astype(int).reshape(-1, 3)]))
+            got.append((doc["materials"][p["material"]]["name"] if "material" in p else "", P[view(p["indices"])[:, 0].astype(int).reshape(-1, 3)]))
     return got
 
 
@@ -62,7 +62,26 @@ def name(x, z):
     return f"{math.floor(x / 500)}_{math.floor(z / 500)}"
 
 
-@lru_cache(24)
+def with_neighbours(read):
+    """A triangle lies in the file of the tile its middle is in and may reach 200 m over the border: a tile gets those of its neighbours too."""
+    read = lru_cache(20)(read)
+
+    @lru_cache(24)
+    def both(t):
+        i, j = map(int, t.split("_"))
+        lo, tri, what = np.array([i, j]) * 500.0, [], []
+        for a in (-1, 0, 1):
+            for b in (-1, 0, 1):
+                q, k = read(f"{i + a}_{j + b}")
+                here = (q[..., [0, 2]].max(1) >= lo).all(1) & (q[..., [0, 2]].min(1) <= lo + 500).all(1)
+                tri.append(q[here])
+                what.append(k[here])
+        return Soup(np.concatenate(tri), np.concatenate(what))
+    both.forget = lambda: (read.cache_clear(), both.cache_clear())
+    return both
+
+
+@with_neighbours
 def solid(t):
     got = []
     for f in (world / "tiles" / t / "buildings_col.bin", world / "roads" / t / "collision.bin"):
@@ -71,16 +90,16 @@ def solid(t):
             v = np.fromfile(f, "<f4", nv * 3, offset=8).reshape(-1, 3).astype(float)
             q = v[np.fromfile(f, "<u4", nt * 3, offset=8 + 12 * nv).reshape(-1, 3)] if nt else np.zeros((0, 3, 3))
             got.append((q, np.full(len(q), "solid" if "buildings" in f.name else "pavement")))
-    return Soup(np.concatenate([a for a, _ in got]) if got else np.zeros((0, 3, 3)), np.concatenate([b for _, b in got]) if got else np.zeros(0, "U8"))
+    return np.concatenate([a for a, _ in got]) if got else np.zeros((0, 3, 3)), np.concatenate([b for _, b in got]) if got else np.zeros(0, "U8")
 
 
-@lru_cache(24)
+@with_neighbours
 def drawn(t):
     got = []
     for f, k in ((world / "roads" / t / "roads.glb", ""), (world / "bridges" / t / "bridges.glb", "bridge ")):
         if f.exists():
             got += [(q, np.full(len(q), k + m, "U40")) for m, q in glb(f)]
-    return Soup(np.concatenate([a for a, _ in got]) if got else np.zeros((0, 3, 3)), np.concatenate([b for _, b in got]) if got else np.zeros(0, "U40"))
+    return np.concatenate([a for a, _ in got]) if got else np.zeros((0, 3, 3)), np.concatenate([b for _, b in got]) if got else np.zeros(0, "U40")
 
 
 @lru_cache(64)
@@ -119,7 +138,7 @@ def hits(tri, o, d):
 
 def soup_at(which, x, z, r):
     a, b = [], []
-    for t in {name(x + i, z + j) for i in (-r, r) for j in (-r, r)}:
+    for t in {name(x + i, z + j) for i in (-r, r) for j in (-r, r)}:  # one over the border comes twice, which does no harm
         p, q = which(t).at(x - r, z - r, x + r, z + r)
         a.append(p)
         b.append(q)
