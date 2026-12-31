@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { expect, it } from 'vitest';
-import type { BarrierFile } from '../../src/world/barriers/plan';
+import { type BarrierFile, planBarriers } from '../../src/world/barriers/plan';
 import { sampleTile } from '../../src/world/heightgrid';
 import { FirmEdge, edgedRuns, inTile, wallsAtWater } from '../../src/world/railed-edge';
 
@@ -66,6 +66,13 @@ it('the water goes on to the wall, and no further on land than the wall needs', 
   expect(over[row + 11]).toBeLessThan(0);
   expect(over[row + 13]).toBeCloseTo(0.6);
   expect(over[row + 9]).toBeCloseTo(0.6);
+});
+it('the wall reaches down to the bed where the bank is wide', () => {
+  // 42 m on land, the bank falls to 40 m over 2.5 m beyond the railing
+  const bank = (x: number): number => (x <= 21 ? 42 : Math.max(40, 42 - (x - 21) * 0.8));
+  const { panels } = planBarriers({ runs: [{ t: 'rubble', h: 1, retain: 1, from: 'map', why: 'map', line: [21, 2, 21, 12] }], pieces: [] }, bank);
+  expect(panels.length).toBeGreaterThan(0);
+  for (const p of panels) expect(p.a[1]).toBeLessThan(40);
 });
 it('a line is cut at the border of a tile and knows that it goes on', () => {
   expect(inTile([-10, 5, 10, 5, 10, 60], { x0: 0, z0: 0, size: 50 })).toEqual([{ line: [0, 5, 10, 5, 10, 50], whole: [1, 1] }]);
