@@ -50,8 +50,8 @@ there in the city's model but has no like roof in the baked house (other pitch o
 On 12 squares picked by lot over the whole city that is one dormer in five. `--list parts.json` writes every part with the number of its house, and beside it `parts.unset.json` with these bodies
 on the city's own roof: a bake of the houses from the city's roofs can take them from there.
 
-**The whole city.** `--tiles=all` reads every square the fetched part of the city's model covers in full. All 599 squares give 91,062 parts (87,991 dormers, 3,071 heads and boxes), 1.8 MB;
-only the 27 squares are in the repository. Two bodies of the whole city have an outline that crosses itself; they are left out, or one of them would end the run. Without laser points there are dormers, heads and large boxes, but few coolers and no chimneys.
+**The whole city.** `--tiles=all` reads every square the fetched part of the city's model covers in full. All 599 squares give 91,061 parts (87,991 dormers, 3,071 heads and boxes), 1.8 MB;
+all of them are in the repository; the laser points were read for 27 of them only. Two bodies of the whole city have an outline that crosses itself; they are left out, or one of them would end the run. Without laser points there are dormers, heads and large boxes, but few coolers and no chimneys.
 
 Not read: roof windows and solar panels (`photoRoofs` shows them), chimneys, roofs under trees. Nothing is filled in by rule.
 
@@ -59,7 +59,7 @@ Not read: roof windows and solar panels (`photoRoofs` shows them), chimneys, roo
 
 `ROOF`, version, number of parts, then 20 bytes a part (little endian): kind, chunk (two half bytes, as in the names of the baked meshes),
 x and z in cm from 75 m outside the square's corner, y in cm + 100 m, turn in 1/10000, width and depth in 5 cm, height in 2 cm, pitch in half degrees, rise of its
-own top (1/100), colour of the baked roof, covering, a number of its house. The 27 squares hold 8,839 parts in 173 KB;
+own top (1/100), colour of the baked roof, covering, a number of its house. All 599 squares hold 91,061 parts in 1.8 MB;
 one square takes the tool about half a minute.
 
 **In the bake** this would be a step of `facade_gen.py` after the roofs: the measured list goes in, dormers go into `near.glb` and `far.glb` like those of
