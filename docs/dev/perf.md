@@ -10,6 +10,7 @@ pnpm smooth -- --against=playable-192       # builds and plays that git state fi
 pnpm smooth -- --rides=2 --accept           # stores the result as the new reference (commit the file)
 pnpm smooth -- --against=<ref> --against-world=<its world> --world=<world>   # each side with its own world
 pnpm smooth -- --of=<ref>                   # plays that git state instead of this one
+pnpm smooth -- … --resume                   # goes on after a lost connection: rides that are complete are kept
 pnpm smooth -- --judge                      # plays nothing, judges the last result again
 ```
 

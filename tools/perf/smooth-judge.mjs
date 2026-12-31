@@ -12,6 +12,15 @@ export function better(rides, numbers = BUDGETS.numbers) {
   }));
 }
 
+/** Several rides as one result: `rides` and `ends` keep what each of them gave. */
+export const join = (runs) => ({
+  ...runs[0], rides: runs.length, busyBefore: Math.max(...runs.map((r) => r.busyBefore)),
+  scenes: Object.fromEntries(Object.entries(runs[0].scenes).map(([id, first]) => {
+    const list = runs.map((r) => r.scenes[id]);
+    return [id, { ...first, busy: Math.max(...list.map((s) => s.busy)), ends: list.map((s) => s.end), faults: list.flatMap((s) => s.faults), numbers: better(list.map((s) => s.numbers)), rides: list.map((s) => s.numbers) }];
+  })),
+});
+
 /** Was the machine free enough, before and during the scene, for its times to count? */
 export function isQuiet(run, scene, quiet = BUDGETS.quiet) {
   const { emptyPage, processors } = run.machine;

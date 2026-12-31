@@ -5,7 +5,7 @@
 //   … --world=<world> --against-world=<world>   a world for each side: its name on the rig, or with --here a folder
 //   … --of=<ref>                   plays that git state instead of this one
 // It plays on the test rig (RIG_RUN names the script that sends a tree there); --here plays on this machine instead.
-// Options: --scenes=walk,race  --rides=2 (the better of two)  --label=<name of the version>  --no-build  --judge (nothing is played, the last result is judged again)
+// Options: --scenes=walk,race  --rides=2 (the better of two)  --resume (goes on after a cut)  --label=<name of the version>  --no-build  --judge (nothing is played, the last result is judged again)
 // Ends with 0 = as smooth, 1 = worse, 2 = no result.
 import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -13,7 +13,7 @@ import { basename, join, resolve } from 'node:path';
 import { GAME_DATA } from '../paths.mjs';
 import { regionDir } from '../region.mjs';
 import { ROOT, args, outFile } from './lib.mjs';
-import { judge, unplayed } from './smooth-judge.mjs';
+import { join as joined, judge, unplayed } from './smooth-judge.mjs';
 
 const o = args();
 const region = regionDir(ROOT);
@@ -33,32 +33,44 @@ function lastWorld() {
   return all.sort((a, b) => b.at.localeCompare(a.at))[0]?.worldName;
 }
 
-/** Plays the scenes with the code of a tree, here or on the rig; result and pictures end up in `into`. */
+/**
+ * Plays the scenes with the code of a tree, on the rig or here; result and pictures end up in `into`. Each ride is a run of
+ * its own, so that a lost connection costs one ride and `--resume` goes on with the next.
+ */
 function measure(tree, into, world = o.world) {
-  const options = ['scenes', 'rides', 'no-build'].filter((k) => o[k] !== undefined).map((k) => (o[k] === true ? `--${k}` : `--${k}=${o[k]}`));
-  const from = join(tree, 'test-results/perf');
-  for (const old of [join(from, RESULT), join(from, 'smooth')]) rmSync(old, { recursive: true, force: true });
+  const code = spawnSync('git', ['-C', tree, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).stdout.trim();
+  if (!o.here) world ||= process.env.RIG_WORLD || lastWorld();
+  if (!o.resume) rmSync(into, { recursive: true, force: true });
+  const runs = [];
+  for (let n = 1; n <= (Number(o.rides) || 1); n++) {
+    const folder = join(into, `ride-${n}`);
+    const kept = existsSync(join(folder, RESULT)) ? JSON.parse(readFileSync(join(folder, RESULT), 'utf8')) : null;
+    if (kept?.code === code) console.log(`ride ${n} is there already`);
+    else ride(tree, folder, world, code);
+    runs.push(JSON.parse(readFileSync(join(folder, RESULT), 'utf8')));
+  }
+  return { ...joined(runs), worldName: o.here ? null : world };
+}
+
+function ride(tree, into, world, code) {
+  const options = ['scenes', 'no-build'].filter((k) => o[k] !== undefined).map((k) => (o[k] === true ? `--${k}` : `--${k}=${o[k]}`));
   rmSync(into, { recursive: true, force: true });
   mkdirSync(into, { recursive: true });
+  let from = join(tree, 'test-results/perf');
   if (!o.here) {
     const run = process.env.RIG_RUN || join(GAME_DATA, 'tools/mini-run.sh');
-    world ||= process.env.RIG_WORLD || lastWorld();
     if (!existsSync(run)) nothing(`no rig: ${run} is missing (RIG_RUN=<script>). --here plays on this machine: it needs a quiet one`);
     if (!world) nothing('say which world of the rig to use: --world=<name> or RIG_WORLD=<name>');
     const fetched = join(into, 'rig');
     const r = spawnSync(run, ['--tree', tree, '--world', world, '--no-server', '--limit', '2700', '--wait', '14400', '--out', fetched, '--', 'node', 'tools/perf/smooth-measure.mjs', ...options], { stdio: 'inherit' });
-    const found = existsSync(fetched) ? readdirSync(fetched, { recursive: true }).find((f) => basename(f) === RESULT) : null;
-    if (r.status !== 0 || !found) nothing(`the run on the rig ended with ${r.status}; its output is in ${fetched}`);
-    const back = join(fetched, found, '..');
-    renameSync(join(back, RESULT), join(into, RESULT));
-    if (existsSync(join(back, 'smooth'))) renameSync(join(back, 'smooth'), join(into, 'smooth'));
+    from = join(fetched, 'test-results/perf');
+    if (r.status !== 0 || !existsSync(join(from, RESULT))) nothing(`the run on the rig ended with ${r.status}; its output is in ${fetched}. The same command with --resume goes on where it was cut`);
   } else {
-    const r = spawnSync(process.execPath, ['tools/perf/smooth-measure.mjs', ...options], { cwd: tree, stdio: 'inherit', env: { ...process.env, ...(world && { SMOOTH_WORLD: resolve(world) }) } });
+    for (const old of [RESULT, 'smooth']) rmSync(join(from, old), { recursive: true, force: true });
+    const r = spawnSync(process.execPath, ['tools/perf/smooth-measure.mjs', ...options], { cwd: tree, stdio: 'inherit', env: { ...process.env, CODE: code, ...(world && { SMOOTH_WORLD: resolve(world) }) } });
     if (r.status !== 0 || !existsSync(join(from, RESULT))) nothing(r.status === 75 ? 'no free place in the queue, nothing was played' : `the run ended with ${r.status}`);
-    renameSync(join(from, RESULT), join(into, RESULT));
-    renameSync(join(from, 'smooth'), join(into, 'smooth'));
   }
-  return { ...JSON.parse(readFileSync(join(into, RESULT), 'utf8')), worldName: o.here ? null : world };
+  for (const f of ['smooth', RESULT]) renameSync(join(from, f), join(into, f)); // the result last: it says that the ride is complete
 }
 
 /** A tree of another git state with this state's measuring tools and the same world. */
@@ -134,7 +146,7 @@ for (const [id, s] of Object.entries(now.scenes)) {
 console.log(`${text}\n${lines.join('\n')}\n${about}\n${meaning}`);
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
-const pictures = (id) => [1, 2].flatMap((n) => [[here, 'this version'], ...(beside ? [[beside, 'before']] : [])].filter(([d]) => existsSync(join(d, 'smooth', `${id}-${n}.jpg`))).map(([d, who]) => `<figure><a href="${basename(d)}/smooth/${id}-${n}.jpg"><img loading="lazy" src="${basename(d)}/smooth/${id}-${n}.jpg" alt=""></a><figcaption>${n === 1 ? 'at the start' : 'at the end'}, ${who}</figcaption></figure>`));
+const pictures = (id) => [1, 2].flatMap((n) => [[here, 'this version'], ...(beside ? [[beside, 'before']] : [])].filter(([d]) => existsSync(join(d, 'ride-1/smooth', `${id}-${n}.jpg`))).map(([d, who]) => `<figure><a href="${basename(d)}/ride-1/smooth/${id}-${n}.jpg"><img loading="lazy" src="${basename(d)}/ride-1/smooth/${id}-${n}.jpg" alt=""></a><figcaption>${n === 1 ? 'at the start' : 'at the end'}, ${who}</figcaption></figure>`));
 const colour = (r) => (r.fails ? 'bad' : r.verdict === 'PASS' || r.verdict === 'better' ? 'good' : 'open');
 writeFileSync(outFile('smooth.html'), `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Is it still smooth?</title><style>
 body{font:15px/1.45 system-ui,sans-serif;margin:24px auto;max-width:1100px;padding:0 16px;color:#1c1f22;background:#fff}
