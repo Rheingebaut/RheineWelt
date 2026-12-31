@@ -68,6 +68,15 @@ const bridges: { name: string; tiles: string[]; floor: number; ways: [string, [n
       ['southern carriageway, right', [-2006, -1911.2], [-1994, -1912.2]],
     ],
   },
+  {
+    name: 'B 8 at the A 46', tiles: ['-8_-10'], floor: 41.55, ways: [
+      ['on to the bridge, left', [-3849.6, -4588.3], [-3853, -4588.4]],
+      ['on to the bridge, right', [-3850.6, -4592.2], [-3853, -4592.3]],
+      ['branch, left', [-3855, -4594], [-3880, -4597.6]],
+      ['branch, middle', [-3855, -4595], [-3881, -4599.4]],
+      ['branch, right', [-3863, -4597.6], [-3872, -4598.1]],
+    ],
+  },
 ];
 const W = [`${worldDir()}/../world-full`, worldDir()].find((w) => bridges.every((b) => b.tiles.every((t) => existsSync(`${w}/tiles/${t}/buildings_col.bin`))));
 describe.skipIf(!W).each(bridges)(`$name in the real files${W ? '' : ' (needs a world with its tiles)'}`, ({ tiles, floor, ways }) => {
