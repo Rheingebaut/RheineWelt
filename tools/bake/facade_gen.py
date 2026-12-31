@@ -283,7 +283,9 @@ def choose_style(b, g):
 
 # ================================================================== generator
 class Generator:
-    def __init__(self, raw, ek, nk, facades, layers, overrides, observed=None, streets=None, old=None):
+    def __init__(self, raw, ek, nk, facades, layers, overrides, observed=None, streets=None, old=None, shapes=None):
+        self.shapes = json.loads(shapes.read_text()) if shapes else {}  # id -> roofs, walls, foot in place of the state's
+        self.reshaped = []
         self.old = old  # outline of the old town, whose houses follow old_town.py
         self.t0 = time.time()
         self.terrain = Terrain(raw, sorted({(int(m[1]), int(m[2])) for f in raw.glob("dgm1_32_*_1_nw_*.tif")
@@ -313,6 +315,8 @@ class Generator:
         self.far = defaultdict(Buf)
         self.inst = defaultdict(list)  # (tile, chunk) -> records
         self.stats = Counter()
+        if self.reshaped:
+            log(f"  {len(self.reshaped)} houses shaped after the city's model")
 
     # ------------------------------------------------------------ inputs
     def load_osm(self, layers):
@@ -387,6 +391,10 @@ class Generator:
     def load_buildings(self, gml):
         out = []
         for bid, fn, roofs, walls, foot in [*read_buildings(gml), *self.missing_buildings()]:
+            if own := self.shapes.get(bid):  # the city's model knows this house better
+                roofs, walls = ([([np.array(r, float) for r in rings], np.array(n, float)) for rings, n in own[k]] for k in ("roofs", "walls"))
+                foot = [np.array(f, float) for f in own["foot"]]
+                self.reshaped.append(bid)
             if not roofs and not walls:
                 continue
             b = Building()
@@ -856,6 +864,8 @@ class Generator:
         room = b.eaves - b.st["floor0"]
         if "storeys" in b.over:
             why = "set by hand"
+        elif b.id in self.shapes and not b.old and room / seen > 3.7 and 2.6 < room / (seen + 1) < 3.5:
+            seen, why = seen + 1, "official number, a set-back storey on top"
         elif 2.3 < room / seen < 4.6:
             why = "official number, same as invented" if seen == invented_n else "official number, invented was wrong"
         elif seen > 1 and b.pitched and 2.3 < room / (seen - 1) < 4.6:
@@ -1415,6 +1425,34 @@ class Facade:
 
     # -------------------------------------------------------- rules per kind
     def layout(self):
+        self.layout_kind()
+        if self.b.id in self.gen.shapes and self.b.kind in MAIN and not self.b.part:
+            state = self.b.rng.bit_generator.state
+            self.rows_above()
+            self.b.rng.bit_generator.state = state
+
+    def rows_above(self):
+        """The register leaves out a set-back top storey. Where a level wall of a house shaped after the city's model stands on
+        above the counted storeys, the rows of windows go on."""
+        b, s = self.b, self.b.st
+        if self.grounded and not self.holes:
+            return  # a wall without any window stays one
+        cut = np.flatnonzero((np.abs(np.diff(self.top)) > 0.7) | (np.abs(np.diff(self.low)) > 0.7)) + 1
+        for m in np.split(np.arange(len(self.us)), cut):
+            u0, u1 = self.us[m[0]] - self.DU / 2, self.us[m[-1]] + self.DU / 2
+            if u1 - u0 < 1.6 or np.ptp(self.top[m]) > 0.6:
+                continue  # too narrow, or a gable, which has its own windows
+            k = max(1, int(round((u1 - u0) / (s["bay"] * (1.35 if self.role == "side" else 1)))))
+            sp, h = (u1 - u0) / k, min(s["win_h"], 1.4)
+            for fl in range(s["n"], s["n"] + 4):
+                a = s["floor0"] + fl * s["sh"] + s["sill"]
+                for i, w in enumerate(self.widths(k, sp)):
+                    c = u0 + sp * (i + 0.5)
+                    if w >= 0.5 and self.fits(c, w, a, a + h):
+                        self.win(c, w, a, h, main=False, zone=True)
+                        self.gen.stats["(windows above the counted storeys)"] += 1
+
+    def layout_kind(self):
         k = self.b.kind
         if k in ("plain", "landmark"):
             return
@@ -2120,6 +2158,7 @@ def main():
     ap.add_argument("--overrides", type=Path, default=here / "facade_overrides.json")
     ap.add_argument("--observed", type=Path, help="folder with {tile}.json from tools/observe (optional): real window positions, "
                     "used for the houses of the streets named in its streets.json and for no others")
+    ap.add_argument("--shapes", type=Path, help="houses whose shape comes from the city's model: {id: {roofs, walls, foot}} (optional)")
     ap.add_argument("--observed-streets", type=Path, help="another list of streets than <observed>/streets.json")
     ap.add_argument("--districts", type=Path, default=here.resolve().parents[1] / "regions/de-0211-duesseldorf/content/districts.json", help="outlines of the districts (optional)")
     ap.add_argument("--old-town", default="Altstadt", help="the district whose houses follow old_town.py; empty: none")
@@ -2130,7 +2169,7 @@ def main():
     ek, nk = (int(v) for v in a.state_tile.split("_"))
     t0 = time.time()
     g = Generator(a.raw, ek, nk, a.facades, a.layers, a.overrides, a.observed, a.observed_streets,
-                  old_town.district_outline(a.districts, a.old_town) if a.old_town and a.districts.exists() else None)
+                  old_town.district_outline(a.districts, a.old_town) if a.old_town and a.districts.exists() else None, a.shapes)
     g.analyse()
     log(f"  analysed at {time.time() - t0:.1f}s")
     if replaced:  # they stay in the list (other buildings refer to it by position) but are not built
