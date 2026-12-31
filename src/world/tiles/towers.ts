@@ -28,7 +28,7 @@ interface Sink {
 }
 
 /** The triangles of some meshes in world metres. */
-export function solidOf(root: THREE.Object3D): Triangles {
+export function solidOf(root: THREE.Object3D): { vertices: Float32Array; indices: Uint32Array } {
   root.updateWorldMatrix(true, true);
   const vertices: number[] = [];
   const indices: number[] = [];
