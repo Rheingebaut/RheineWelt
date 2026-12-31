@@ -5,6 +5,7 @@ import { isOn } from '../../core/switches';
 import { ownRailings, type Ring, withoutTwins } from './own-railing';
 import { type OneShape, planRailings, wholeRailings } from './railings';
 import { completeRuns } from './runs';
+import { edgedRuns, onEdges } from '../railed-edge';
 import { evenTop } from './wall-top';
 
 interface Barrier {
@@ -49,6 +50,8 @@ export const SORTS: Record<string, { length: number; half: number; sunk: number 
   render: { length: 2.5, half: 0.1, sunk: 0.3 },
   concrete: { length: 2.5, half: 0.12, sunk: 0.3 },
   stone: { length: 2.5, half: 0.18, sunk: 0.3 },
+  /** Rough blocks that hold back a bank under a railing (../railed-edge.ts). */
+  rubble: { length: 2.5, half: 0.18, sunk: 0.3 },
   noise: { length: 4, half: 0.12, sunk: 0.3 },
   jaeger: { length: 2, half: 0.05, sunk: 0 },
   picket: { length: 2, half: 0.05, sunk: 0 },
@@ -101,6 +104,7 @@ export const BOX = 10;
 export const RISE = 0.5;
 
 export function planBarriers(file: Pick<BarrierFile, 'runs' | 'pieces'>, groundAt: GroundAt, open?: (x: number, z: number) => boolean, boarding?: (x: number, z: number) => boolean): BarrierPlan {
+  groundAt = onEdges(groundAt);
   const out: BarrierPlan = { panels: [], pieces: [], boxes: [], posts: [] };
   for (const run of file.runs) {
     const sort = SORTS[run.t];
@@ -189,7 +193,7 @@ export function planBarriers(file: Pick<BarrierFile, 'runs' | 'pieces'>, groundA
 export function inUse(id: string, file: BarrierFile, whole = isOn('realFences'), one = isOn('oneRailing'), own: readonly Ring[] = ownRailings()): BarrierFile {
   const once = withoutTwins(file, own);
   const f = one ? wholeRailings(id, once) : once;
-  return whole ? completeRuns(f) : f;
+  return edgedRuns(id, whole ? completeRuns(f) : f);
 }
 
 /** What the older drawing (furniture.ts, vegetation) must leave to this module, and the hedges it draws for it. */
