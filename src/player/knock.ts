@@ -40,7 +40,7 @@ export interface Pose {
 }
 
 const halves = new WeakMap<RAPIER.Collider, { x: number; y: number; z: number }>();
-const turned = (v: RAPIER.Vector, q: RAPIER.Rotation): RAPIER.Vector => {
+export const turned = (v: RAPIER.Vector, q: RAPIER.Rotation): RAPIER.Vector => {
   const [a, b, c] = [2 * (q.y * v.z - q.z * v.y), 2 * (q.z * v.x - q.x * v.z), 2 * (q.x * v.y - q.y * v.x)];
   return { x: v.x + q.w * a + q.y * c - q.z * b, y: v.y + q.w * b + q.z * a - q.x * c, z: v.z + q.w * c + q.x * b - q.y * a };
 };
@@ -64,7 +64,7 @@ function solidHalf(car: RAPIER.RigidBody): { x: number; y: number; z: number } {
 }
 
 export class Knocks {
-  private loose = new Map<string, { body: RAPIER.RigidBody; since: number; tile: string | null; half: RAPIER.Vector | null; /** Cars: their centre of mass after the last step. */ at: RAPIER.Vector | null }>();
+  private loose = new Map<string, { object: ObjectCollision; body: RAPIER.RigidBody; since: number; tile: string | null; half: RAPIER.Vector | null; /** Cars: their centre of mass after the last step. */ at: RAPIER.Vector | null }>();
   private time = 0;
 
   /** Asked for things that otherwise stand fast (lamps, fences): does this one give way? (src/crash/) */
@@ -137,6 +137,26 @@ export class Knocks {
   pose(id: string): Pose | null {
     const body = this.bodyOf(id);
     return body && { position: body.translation(), rotation: body.rotation() };
+  }
+
+  /** What lies still, cars aside, by the middle of its shape. */
+  resting(): { id: string; middle: RAPIER.Vector }[] {
+    const out: { id: string; middle: RAPIER.Vector }[] = [];
+    for (const [id, l] of this.loose) {
+      const v = l.body.linvel();
+      if (!l.at && Math.hypot(v.x, v.y, v.z) < 0.5) out.push({ id, middle: l.body.worldCom() });
+    }
+    return out;
+  }
+
+  /** Somebody picks it up: from now on it is his, not lying about any more. */
+  lift(id: string): { object: ObjectCollision; tile: string | null; pose: Pose } | null {
+    const l = this.loose.get(id);
+    if (!l || l.at) return null;
+    const pose = { position: { ...l.body.translation() }, rotation: { ...l.body.rotation() } };
+    this.physics.world.removeRigidBody(l.body);
+    this.loose.delete(id);
+    return { object: l.object, tile: l.tile, pose };
   }
 
   /** `forget` took this away. */
@@ -227,7 +247,7 @@ export class Knocks {
     this.physics.removeObject(o.id);
     const body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(o.x, o.y + 0.02, o.z).setRotation(objectRotation(o)).setLinearDamping(0.3).setAngularDamping(0.9).setCcdEnabled(true));
     world.createCollider(objectCollider(o, null).setMass(o.mass).setFriction(0.6).setRestitution(0.1).setCollisionGroups(car ? groups(G_CAR, G_ALL) : LOOSE), body);
-    this.loose.set(o.id, { body, since: this.time, tile, half: o.shape.kind === 'box' ? { x: o.shape.half[0], y: o.shape.half[1], z: o.shape.half[2] } : null, at: car ? { x: o.x, y: o.y + 0.02 + (o.shape.kind === 'box' ? o.shape.centre[1] : 0.6), z: o.z } : null });
+    this.loose.set(o.id, { object: o, body, since: this.time, tile, half: o.shape.kind === 'box' ? { x: o.shape.half[0], y: o.shape.half[1], z: o.shape.half[2] } : null, at: car ? { x: o.x, y: o.y + 0.02 + (o.shape.kind === 'box' ? o.shape.centre[1] : 0.6), z: o.z } : null });
     return body;
   }
 }

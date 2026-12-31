@@ -68,6 +68,8 @@ export interface Game extends Updatable {
   tellMarks(): void;
   /** More that E can do, asked before the game's own (the events of the town). */
   readonly moreActions: ((key: string) => Action | null)[];
+  /** What E does where nothing else wants it. */
+  readonly spareActions: ((key: string) => Action | null)[];
   /** Gives money and saves. */
   earn(cents: number, label: string): void;
   /** Takes money and saves; false = not enough, nothing taken. */
@@ -249,6 +251,7 @@ export function createGame(ctx: GameContext): Game {
   // ---------------------------------------------------------------- the bag
   const bagRows: Game['bagRows'] = [];
   const moreActions: Game['moreActions'] = [];
+  const spareActions: Game['spareActions'] = [];
 
   function openBag(): void {
     menu.show({
@@ -312,6 +315,10 @@ export function createGame(ctx: GameContext): Game {
       if (i !== null) return { hint: `${e} – ${content.item(f.def.item).name} aufheben`, run: () => pickUp(f, i) };
     }
     if (player.vehicleInReach()) return { hint: `${e} – ${player.vehicleWords?.().enter ?? 'einsteigen'}`, run: () => void player.enterVehicle() };
+    for (const spare of spareActions) {
+      const action = spare(e);
+      if (action) return action;
+    }
     return null;
   }
 
@@ -461,6 +468,7 @@ export function createGame(ctx: GameContext): Game {
     moreMarks,
     hideWay,
     moreActions,
+    spareActions,
     earn(cents, label) {
       wallet.add('money', cents);
       money(cents, label);

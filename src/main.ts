@@ -121,6 +121,7 @@ import { clearRoof, keepFree as mainStationGround, MainStation } from './world/m
 import { clearHouses, keepFree as suttnerGround, SuttnerPlatz } from './world/suttner-platz';
 import { Ships } from './water/ships';
 import { Ladders } from './ladders';
+import { BinHands } from './player/roll-hands';
 import { Wash } from './water/wash';
 import { keepFree as stationGround } from './world/stations/plan';
 import { openings } from './world/stations/ways';
@@ -385,6 +386,16 @@ async function boot(): Promise<void> {
   const ships = isOn('ships') ? new Ships({ scene, world, player, desk: () => radio.desk }) : null;
   const ladders = isOn('ladders') ? new Ladders({ scene, events, player, groundAt: world.surfaceTop }) : null;
   if (ladders) game.moreActions.push((key) => ladders.action(key));
+  const roller = isOn('rollBins') ? new BinHands({
+    physics: player.physics, knocks: () => knocks,
+    walker: () => (player.mode === 'foot' && !player.mover && !player.sitting && !player.wet.wet && player.walker ? { at: player.walker.curr, heading: player.walker.heading } : null),
+    moved: (id, p) => world.dressing?.moveTo(id, p.position, p.rotation),
+  }) : null;
+  if (roller) {
+    player.held = roller;
+    game.moreActions.unshift((key) => roller.letGoAction(key));
+    game.spareActions.push((key) => roller.takeAction(key));
+  }
   /** One step of the streets; the people go by the game's clock and the weather. */
   const stepOutside = (dt: number): void => {
     const date = game.street?.date();
@@ -857,6 +868,8 @@ async function boot(): Promise<void> {
     ships,
     /** Quay ladders (switch `ladders`): `state()`; or null. */
     ladders,
+    /** Rolling a bin by hand (switch `rollBins`): `inReach()`, `holding`; or null. */
+    roller,
     /** Damage, the last blow and pushed cars (switch `crash`), or null. */
     crash: () => crash?.state() ?? null,
     /** Electronic signs over the motorways (src/world/motorway/displays.ts): `list()`, `set(id, limit | null | undefined, warning?)`. */

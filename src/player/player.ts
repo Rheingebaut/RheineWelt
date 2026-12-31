@@ -41,6 +41,7 @@ import { isLevelGround, yawQuat, type Car, type CarControls, type CarMoment, typ
 import { Fleet, RACK, surplus, type ParkedCar } from './fleet';
 import { floorNear } from './floor';
 import { beep } from './horn';
+import type { Held } from './roll';
 import { Input, type VirtualControls } from './input';
 import { tooFastToLeave } from './leaving';
 import { crashShake, engineShake, kerbShake, landingShake } from './pad';
@@ -198,6 +199,8 @@ export class Player implements PlayerApi {
   private carCount = 0;
   mover: Mover | null = null;
   watcher: Watcher | null = null;
+  /** What he has hold of on foot (src/player/roll.ts); `lay` puts his hands to it. */
+  held: (Held & { lay?(person: THREE.Object3D): void }) | null = null;
   /** State of the vehicles that are put away. */
   readonly stored = new Stored();
   private water: Water | null = null;
@@ -775,13 +778,17 @@ export class Player implements PlayerApi {
       const f = headingToDir(this.cam.yaw);
       const mx = still ? 0 : f.x * c.forward - f.z * c.right;
       const mz = still ? 0 : f.z * c.forward + f.x * c.right;
+      if (this.held && (this.mover || this.tumble || this.sat || this.wet.wet)) this.held.stop();
+      const led = this.held?.lead(mx, mz) ?? { x: mx, z: mz };
       if (this.mover) this.mover.fixedUpdate(still, dt);
-      else this.wet.walk(walker, { x: mx, z: mz, run: c.run, runFactor: this.runFactor, jump: !still && c.jump }, dt);
+      else this.wet.walk(walker, { ...led, run: c.run, runFactor: this.runFactor, jump: !still && !this.held?.holding && c.jump }, dt);
+      this.held?.step(dt);
       if (this.tumble) this.rollOn(this.tumble, walker, dt);
       this.wet.before(car);
       car.fixedUpdate(null, dt);
       this.wet.after(car, dt);
     } else {
+      this.held?.stop();
       this.wet.before(car);
       const wish: CarControls = this.wet.drowned(car) ? { throttle: 0, steer: 0, handbrake: false } : still ? { throttle: 0, steer: 0, handbrake: true } : { throttle: c.forward, steer: -c.right, handbrake: c.handbrake, extra: c.run, rise: c.rise, ...(c.stick && { stick: true }) };
       car.fixedUpdate(this.watcher?.controls(car, wish) ?? wish, dt);
@@ -951,7 +958,7 @@ export class Player implements PlayerApi {
     const rider = seated ? this.carView.rider : undefined;
     // a figure's joints are moved later, when it is drawn: the pose has to come after that
     const swims = this.mode === 'foot' && !this.mover && !this.tumble ? inWater.lay : null;
-    if (this.astride) this.astride.render(rider ? (person) => rider(person, car) : (staged?.pose ?? swims ?? this.moverPose), swims ? inWater.frame : g);
+    if (this.astride) this.astride.render(rider ? (person) => rider(person, car) : (staged?.pose ?? swims ?? this.moverPose ?? this.heldPose), swims ? inWater.frame : g);
     else rider?.(this.walkerView, car);
     this.carView.root.visible = true;
     this.carView.setLamp('brake', this.mode === 'car' && car.braking ? 1 : 0);
@@ -1225,6 +1232,11 @@ export class Player implements PlayerApi {
     }
     walker.setEnabled(false);
     return false;
+  }
+
+  private get heldPose(): ((person: THREE.Object3D) => void) | null {
+    const { held } = this;
+    return this.mode === 'foot' && held?.holding && held.lay ? (person) => held.lay!(person) : null;
   }
 
   private get moverPose(): ((person: THREE.Object3D) => void) | null {
