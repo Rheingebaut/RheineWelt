@@ -30,7 +30,7 @@ import { isOn } from '../../core/switches';
 import { headingToDir } from '../../core/coords';
 import type { SolidMesh } from '../../player/physics';
 import { loadBuildings } from '../buildings';
-import { drawWalls, slabs, wallBoxes, wallsHere, wallsOn, withoutSlabs } from '../free-walls';
+import { drawingWalls, slabs, wallBoxes, wallsHere, wallsOn, withoutSlabs } from '../free-walls';
 import { maybeWall, toRing, type WallBuilding } from '../free-walls/plan';
 import { still } from '../meshes';
 import { liftDecks, partIds, partsGone, turfOf } from '../bridge-kit';
@@ -88,7 +88,7 @@ import { Weeds } from '../motorway/weeds';
 import { LEFT_BEHIND, resting, until } from '../give-up';
 import type { Cancel } from '../files';
 import { Uploads } from '../uploads';
-import { atOnce, breathe, breathe as pause, hurry, nextPicture, picture, setStreaming, SOON, sliceBefore, tidy, tidyLater, tidyMore, type Steps } from './pace';
+import { atOnce, breathe, breathe as pause, hurry, nextPicture, paced, picture, setStreaming, SOON, sliceBefore, tidy, tidyLater, tidyMore, type Steps } from './pace';
 import { inStrips, writeStrips } from './strips';
 import { Waiting } from './queue';
 import { wayAhead, type Way } from './way';
@@ -1744,7 +1744,8 @@ export class TileStream {
         // they stay when the tile is raised; only the slabs are cut out of either level (`buildHouses`)
         const near = round.flatMap((o) => (o === t ? this.recordsOf(t) : (o.data?.buildings ?? [])));
         const walls = wallsHere({ own: this.recordsOf(t), near, basins: basinsOf(t), gone: partIds(), inTile: (x, z) => x >= t.x0 && x < t.x0 + m.tileSize && z >= t.z0 && z < t.z0 + m.tileSize }, host.field.groundAt);
-        root.add(drawWalls(walls, houses.materials));
+        await breathe();
+        root.add(await paced(drawingWalls(walls, houses.materials), resting(breathe, signal)));
         this.sink.addObjects(t.id, [], wallBoxes(walls));
         await breathe();
       }

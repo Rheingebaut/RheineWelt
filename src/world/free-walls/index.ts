@@ -6,7 +6,8 @@ import table from '@region/content/walls/gate-looks.json';
 import type { BoxCollision, GroundAt } from '../../core/types';
 import { isOn } from '../../core/switches';
 import { geometryOf } from '../meshes';
-import { isWall, planWalls, thickness, toRing, type FreeWall, type GateLook, type WallBuilding } from './plan';
+import type { Steps } from '../tiles/pace';
+import { atRing, isWall, planWalls, thickness, type FreeWall, type GateLook, type WallBuilding } from './plan';
 
 const UV = 256; // as in houses.ts
 type Rgb = readonly [number, number, number];
@@ -235,9 +236,13 @@ export function wallsHere(site: WallSite, groundAt: GroundAt): FreeWall[] {
   return planWalls(site.own.filter((b) => site.inTile(b.ring[0]!, b.ring[1]!)), site.near, site.basins, LOOKS, site.gone, groundAt);
 }
 
-export function drawWalls(walls: readonly FreeWall[], materials: Record<string, THREE.Material>): THREE.Group {
+/** In steps, a wall each: pictures go through in between. */
+export function* drawingWalls(walls: readonly FreeWall[], materials: Record<string, THREE.Material>): Steps<THREE.Group> {
   const sheets = new Sheets();
-  for (const w of walls) buildWall(w, sheets);
+  for (const w of walls) {
+    buildWall(w, sheets);
+    yield;
+  }
   return sheetGroup(sheets, materials, 'free walls');
 }
 
@@ -273,16 +278,26 @@ export function withoutSlabs(v: ArrayLike<number>, index: ArrayLike<number>, rin
     const [xs, zs] = [r.filter((_, i) => !(i % 2)), r.filter((_, i) => i % 2)];
     return [Math.min(...xs) - reach, Math.max(...xs) + reach, Math.min(...zs) - reach, Math.max(...zs) + reach] as const;
   });
-  const near = (i: number, k: number): boolean => {
-    const [x, z, b] = [v[i * 3]!, v[i * 3 + 2]!, box[k]!];
-    return x > b[0] && x < b[1] && z > b[2] && z < b[3] && toRing(rings[k]!, x, z) < reach;
+  const inBox = (i: number, b: (typeof box)[number]): boolean => {
+    const x = v[i * 3]!;
+    const z = v[i * 3 + 2]!;
+    return x > b[0] && x < b[1] && z > b[2] && z < b[3];
   };
-  const keep: number[] = [];
+  const at = (i: number, k: number): boolean => atRing(rings[k]!, v[i * 3]!, v[i * 3 + 2]!, reach);
+  const keep = new Uint32Array(index.length);
+  let n = 0;
   for (let i = 0; i < index.length; i += 3) {
-    const [a, b, c] = [index[i]!, index[i + 1]!, index[i + 2]!];
-    if (!rings.some((_, k) => near(a, k) && near(b, k) && near(c, k))) keep.push(a, b, c);
+    const a = index[i]!;
+    const b = index[i + 1]!;
+    const c = index[i + 2]!;
+    let slab = false;
+    for (let k = 0; k < box.length && !slab; k++) slab = inBox(a, box[k]!) && inBox(b, box[k]!) && inBox(c, box[k]!) && at(a, k) && at(b, k) && at(c, k);
+    if (slab) continue;
+    keep[n++] = a;
+    keep[n++] = b;
+    keep[n++] = c;
   }
-  return Uint32Array.from(keep);
+  return keep.slice(0, n);
 }
 
 /** Outlines of the slabs to be taken out: all walls of the survey that are built here, also from the neighbour's side of a border. */
