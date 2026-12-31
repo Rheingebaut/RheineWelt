@@ -35,6 +35,7 @@ The city's pictures were only looked at to measure those; they are not in the fi
 - Windows sit on a wall by its lower corner and a distance along it. Check each against the body (is the wall behind it, and not before it?):
   a tower that steps out by 10 cm hides its windows without any error.
 - Walls of stone wear the brick picture drawn larger (`blocks`): courses of 30 cm, and no material or shader more.
+- A spire leans so little that it counts as wall: `spires` gives the height above which it is roof. The city's pictures leave roofs out, so slate is an assumption.
 - The city's walls end on its own ground. Where the game's ground lies lower, one would see under them: `footing` draws them on into it.
 - Take the wall colour from the city's own mean colour, not by eye: under the low sun a brick that looks right in the tool turns orange in the game.
 
