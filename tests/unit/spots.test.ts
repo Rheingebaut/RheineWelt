@@ -1,20 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { Spots } from '../../src/core/spots';
 import { covered as behindFront, FRONTS as STREET, SKYBRIDGES } from '../../src/world/street-fronts/plan';
 import { covered as behindShop, ROWS } from '../../src/world/shop-rows/plan';
 import { FRONTS as ARCADE, hiddenByArcade, HOUSE } from '../../src/world/arcade-house/plan';
-
-describe('spots', () => {
-  it('knows every point of a rectangle and its edge, also across zero', () => {
-    const s = new Spots().add([{ x: -20, z: 5 }, { x: 14, z: -30 }], 2);
-    for (let x = -22; x <= 16; x += 0.5) for (let z = -32; z <= 7; z += 0.5) expect(s.near(x, z)).toBe(true);
-  });
-  it('says no far away', () => {
-    const s = new Spots().add([{ x: 0, z: 0 }], 1);
-    expect(s.near(40, 0)).toBe(false);
-    expect(s.near(0, -40)).toBe(false);
-  });
-});
 
 describe('fittings behind a front', () => {
   it('are found up to the ends and edges of each one', () => {

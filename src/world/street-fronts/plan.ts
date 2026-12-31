@@ -4,8 +4,8 @@
 import type { Carve } from '../passages';
 import file from '@region/content/street-fronts/fronts.json';
 import { businessName } from '../../core/names';
-import { Spots } from '../../core/spots';
 import { Frame, type XZ } from '../boulevard/plan';
+import { spots } from '../lines';
 import type { LayerName } from '../boulevard/look';
 
 export type Surface = readonly [LayerName, string];
@@ -113,13 +113,11 @@ export const SKIN = 0.32;
 const STREET = 36.5;
 
 /** Where any of them can be: a tile asks for each of its thousands of fittings, and nearly all are elsewhere. */
-const spots = new Spots();
-for (const { frame: f } of FRONTS) spots.add([f.at(0), f.at(f.long)], 2);
-for (const { frame: f, half } of SKYBRIDGES) spots.add([f.at(0), f.at(f.long)], half + 1);
+const near = spots([...FRONTS.map((f) => ({ ...f, half: 1 })), ...SKYBRIDGES].map(({ frame: f, half }) => ({ points: [f.at(0), f.at(f.long)], more: half + 1 })));
 
 /** Is a fitting of the baked front (window, door, sign, balcony) behind one of these? */
 export function covered(x: number, z: number, y = -Infinity): boolean {
-  if (!spots.near(x, z)) return false;
+  if (!near(x, z)) return false;
   const bridge = SKYBRIDGES.some((s) => {
     const [dx, dz] = [x - s.a[0], z - s.a[1]];
     const t = dx * s.frame.u[0] + dz * s.frame.u[1];
