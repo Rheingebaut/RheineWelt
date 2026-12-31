@@ -10,7 +10,8 @@ Tool: `tools/roofs/parts.py` with `tools/roofs/city.py`. Game: `src/world/roof-p
 **The city's model decides on every house it holds.** Its house names are those of the state's model.
 - A house is a set of flat faces. Small faces that stand over a larger one are a body on it: over a slope a dormer, over a flat roof a box.
 - What its top does says gable, shed or flat; the front is where the body leaves the slope. A front that stands out before the eaves is set back to them.
-- **Two houses side by side often share one gabled dormer**, half of it on each. The halves are put together, or both would be thrown away as crooked.
+- A gable whose two sides are told apart as two bodies is put together again. **Most of them still fall out**: their sides start right at the slope, and there is no such shape in the
+  drawing (a front lower than 55 cm at its eaves). In four blocks that were 42 gables, two of them half on one house and half on the next.
 - A roof that a dormer cuts in two is two faces: both count as the roof beside it.
 
 **The laser points add** what stands on flat roofs beyond those bodies (coolers, ducts, skylights), and read the houses that the city's model lacks, as before (next section).
@@ -49,6 +50,10 @@ Of 99 written dormers picked by lot nearly every one lies on a real dormer in th
 there in the city's model but has no like roof in the baked house (other pitch or height), so it cannot be set on it.
 On 12 squares picked by lot over the whole city that is one dormer in five. `--list parts.json` writes every part with the number of its house, and beside it `parts.unset.json` with these bodies
 on the city's own roof: a bake of the houses from the city's roofs can take them from there.
+
+**For a bake that takes houses from the city's model** (`tools/roofs/shared.py`): the city's roofs are cut out under every dormer and box, so leaving a dormer away leaves the house open.
+For each square it writes which triangles belong to which part, cheeks and fronts too, and triangles that close the roof below. Only parts the game draws itself are taken out; every other body
+stays as the city drew it. The numbers hold for one version of the reader's file, whose sha256 is noted (`of`).
 
 **The whole city.** `--tiles=all` reads every square the fetched part of the city's model covers in full. All 599 squares give 91,062 parts (87,991 dormers, 3,071 heads and boxes), 1.8 MB;
 only the 27 squares are in the repository. Two bodies of the whole city have an outline that crosses itself; they are left out, or one of them would end the run. Without laser points there are dormers, heads and large boxes, but few coolers and no chimneys.

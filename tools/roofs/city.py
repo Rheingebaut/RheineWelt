@@ -357,6 +357,25 @@ def chimneys(points, faces, taken, pictures, lost, cell=0.25):
         yield dict(kind="chimney", at=b["at"], turn=turn, w=w, d=d, h=float(b["top"] - f.at(b["at"])), more=0, slope=0, y=float(f.at(b["at"]))), f
 
 
+def standing(houses, lost):
+    """Every part on the roofs of `houses` (name, faces), with the plane it stands on, all faces of that roof and the faces it is made of."""
+    halves = []
+    for name, faces in houses:
+        for host, roof, body in bodies(faces):
+            half = []
+            try:
+                made = list(dormer(host, roof, body, lost, half) if host.tan > 0.4 else box(host, body, lost) if host.tan < 0.12 else ())
+            except shapely.errors.GEOSException:  # an outline that crosses itself: a handful in the whole city
+                lost["city: broken outline"] += 1
+                continue
+            for q in made:
+                yield dict(q, house=name, source="city"), host, roof, body
+            halves += [(name, *h) for h in half]
+    for name, host, roof, body in gables_of_two(halves):
+        for q in dormer(host, roof, body, lost):
+            yield dict(q, house=name, source="city"), host, roof, body
+
+
 class Model:
     """The tiles of the model that are there, by place."""
 
@@ -385,26 +404,13 @@ class Model:
 
     def scan(self, t, lost, more=None):
         """The parts of one tile, and the names of its houses. Its pictures are let go again: they are large."""
-        mesh, found, houses = Mesh(t[4], t[5], pictures=more is not None), [], []
+        mesh, houses = Mesh(t[4], t[5], pictures=more is not None), []
         order = np.argsort(mesh.house, kind="stable")
         ids, at = np.unique(mesh.house[order], return_index=True)
-        halves = []
         for k, own in zip(ids, np.split(order, at[1:])):
-            faces = faces_of(mesh.tri[own], mesh.uv[own], mesh.pic[own])
-            if not faces:
-                continue
-            houses.append((mesh.names[k], faces))
-            for host, roof, body in bodies(faces):
-                half = []
-                try:
-                    made = list(dormer(host, roof, body, lost, half) if host.tan > 0.4 else box(host, body, lost) if host.tan < 0.12 else ())
-                except shapely.errors.GEOSException:  # an outline that crosses itself: a handful in the whole city
-                    lost["city: broken outline"] += 1
-                    continue
-                found += [dict(q, house=mesh.names[k], source="city") for q in made]
-                halves += [(mesh.names[k], *h) for h in half]
-        for name, *body in gables_of_two(halves):
-            found += [dict(q, house=name, source="city") for q in dormer(*body, lost)]
+            if faces := faces_of(mesh.tri[own], mesh.uv[own], mesh.pic[own]):
+                houses.append((mesh.names[k], faces))
+        found = [q for q, *_ in standing(houses, lost)]
         if more:
             found += more(houses, found, mesh.pictures)
         return found, {name for name, _ in houses}
