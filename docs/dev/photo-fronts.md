@@ -11,11 +11,24 @@ Switch `photoFronts`, off. Houses far away show the city's own photos of their f
 ## What is in the picture
 
 - **Never the lowest 5 m** above the ground in front of the wall: people, cars, number plates and most shop signs are there.
-- **No lettering, no logos, no posters** above that. Each new tile is looked at by eye, the whole picture enlarged; each place goes into `regions/<id>/tools/photo-fronts/paint.json` and is painted over with the colour round it. Unreadable but recognisable writing counts too. On factory land the names are metres high.
+- **No lettering, no logos, no posters** above that. Each new tile is looked at by eye, the whole picture enlarged and mirrored (the pieces lie mirrored in it); each place goes into `regions/<id>/tools/photo-fronts/paint.json` and is painted over with the colour round it. Unreadable but recognisable writing counts too. On factory land the names are metres high.
 - Walls of which the city's model shows less than 60 % stay as they are drawn; gaps up to 1.5 m are filled from their rim.
 - **Its colours are not the photo's own.** The photos were taken in one light: half the fronts stood in blue shade. So the picture holds only the pattern of a front, how much lighter, darker or warmer each spot is than the wall round it (`level` in the bake; 0.5 = the wall). The game lays that on the colour the house wears there, so photo houses and plain ones of one block belong together, also after `houseFamilies` has repainted them. A house whose sunlit fronts were seen moves half the way to their colour, by 1.3 times at most (`TINT`, `TINT_MOST`).
 - `<tile>.fronts.json` has numbers per front: mean colour and blue over red, before and after. No front should be bluer than the plain houses are.
 - Hard shadows of a house opposite stay as dark patches where they are wider than about 5 m.
+
+## The gate: only good photos
+
+A smeared photo beside a plain house with crisp windows looks unfinished. So each front of each house is judged from the files, and one that fails in any point keeps its plain look (`quality` in the bake):
+
+- **Enough pixels:** on `DENSE_SHARE` of the front the city's picture has at least `DENSE` pixels per metre, in its poorer direction.
+- **Really sharp:** of the strongest edges at least `SHARP` happens within 25 cm, across and up the wall; the worse direction counts. Pixels alone say little, a slanting view is stretched over many of them. The city's files do not name the camera, so its angle is judged by these two and not known.
+- **Not hidden:** `CLEAR` of the front is seen; what is green like leaves counts as hidden.
+- **Something to see:** a blank or foggy front (`STRONG`) stays plain, and one under `SMALL` too.
+
+The gate errs to the plain side: large walls with few small windows are often refused though their photo is good. That loses little.
+
+`<tile>.gate.json` has the numbers and the reasons per front. `--looks sheet.jpg` draws 48 fronts sorted by sharpness with their numbers, to set the limits by eye; `--all` bakes without the gate, `--pixel 0.5` makes a coarser picture (a quarter of the memory).
 
 ## Making a tile
 
@@ -29,4 +42,4 @@ uv run tools/bake/photo_fronts.py --tile=-13_-17 --world public/world-full --cit
 ## What to watch
 
 - **One shader for all far houses.** Corners without a photo read 0. The number of programs is the same with the switch on.
-- **Memory:** 2048 × 1032 pixels, uncompressed on the graphics card with its smaller copies 11 MB. For many tiles the picture has to be compressed (KTX2) and limited; an array texture with the layer in the fourth number of the corners keeps the one shader.
+- **Memory:** 4096 × 748 pixels at 25 cm a pixel, uncompressed on the graphics card with its smaller copies 16 MB (at 50 cm 6 MB). For many tiles the picture has to be compressed (KTX2) and limited; an array texture with the layer in the fourth number of the corners keeps the one shader.

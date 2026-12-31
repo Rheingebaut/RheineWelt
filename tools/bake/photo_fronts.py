@@ -31,9 +31,9 @@ from pathlib import Path
 
 import numpy as np
 import trimesh
-from PIL import Image
+from PIL import Image, ImageDraw
 from pyproj import Transformer
-from scipy.ndimage import distance_transform_edt, gaussian_filter, percentile_filter
+from scipy.ndimage import distance_transform_edt, gaussian_filter, percentile_filter, uniform_filter
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 from shapely.geometry import Point, Polygon
@@ -41,15 +41,22 @@ from shapely.strtree import STRtree
 from trimesh.ray.ray_pyembree import RayMeshIntersector
 
 ORIGIN_E, ORIGIN_N, TILE = 351000, 5669000, 500
-PIXEL = 0.5  # metres
-FINE = 4  # looks per pixel and direction: the city's pictures have 11 cm
+PIXEL = 0.25  # metres; a window needs four of them to look like one
+FINE = 2  # looks per pixel and direction: the city's pictures have 11 cm
 FREE = 5.0  # metres above the ground without a photo
-WIDTH = 2048
-GAP = 4  # pixels around each piece, filled with its edge: smaller copies of the picture must not mix two walls
+WIDTH = 4096  # the most a corner can name: eighths of a pixel in 16 bits
+GAP = 8  # pixels around each piece, filled with its edge: smaller copies of the picture must not mix two walls
 TINT = 0.5  # how far a house goes from the game's colour to that of its sunlit fronts in the photo
 TINT_MOST = 1.3  # and at most by this factor
 FILL = 1.5  # metres a gap in the photo is filled from its rim
 LEAST = 0.6  # share of a wall that must be seen
+# The gate: a front keeps its plain look unless its photo is good enough
+SHARP = 0.56  # how much of a strong edge happens within 25 cm, across and up, the worse of the two: 1 = hard, 0.3 = drawn out over a metre
+DENSE = 6.0  # pixels of the source per metre on the wall, in the direction with fewer
+DENSE_SHARE = 0.75  # on this share of the front
+CLEAR = 0.87  # share of the front seen, without trees and gaps
+STRONG = 0.7  # differences over 1 m in stops of light: less is a blank or foggy front, there the drawn windows are better
+SMALL = 10.0  # square metres: too little to be judged
 REACH = (1.5, -1.0)  # metres: from here outside the wall to there inside, the city's wall is looked for
 DTYPE = {5120: np.int8, 5121: np.uint8, 5122: np.int16, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
 PARTS = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
@@ -172,13 +179,43 @@ def fronts(P, I, n, label):
 LUMA = np.array([0.2126, 0.7152, 0.0722])
 
 
+def quality(looks, front, density):
+    """How good the photo of one front is: looks 12.5 cm apart (rows, columns, light and seen), the front's place in them, pixels of the source per metre."""
+    ys, xs = np.nonzero(front)
+    cut = (slice(ys.min(), ys.max() + 1), slice(xs.min(), xs.max() + 1))
+    c, want, dense = looks[cut], front[cut], density[cut]
+    on = (c[:, :, 3] > 0) & want
+    raw = c[:, :, :3] ** (1 / 2.2)
+    leaf = uniform_filter(((raw[:, :, 1] > raw[:, :, 0]) & (raw[:, :, 1] > 1.1 * raw[:, :, 2]) & on).astype(float), 9) > 0.4
+    good = on & ~leaf
+    light = np.log2(c[:, :, :3] @ LUMA + 0.004)
+    m = round(0.125 / (PIXEL / FINE))  # looks per 12.5 cm
+
+    def steps(axis, k):
+        def pair(q):
+            return np.take(q, range(k, q.shape[axis]), axis), np.take(q, range(max(0, q.shape[axis] - k)), axis)
+
+        (a, a0), (b, b0) = pair(light), pair(good)
+        d = np.abs(a - a0)[b & b0]
+        return (float(np.percentile(d, 95)), float((d**2).mean() ** 0.5)) if len(d) > 50 else (0.0, 0.0)
+
+    out = {}
+    for name, axis in (("across", 1), ("up", 0)):
+        near, far = steps(axis, 2 * m), steps(axis, 8 * m)
+        out[name], out[f"{name}1m"] = round(near[0] / max(far[0], 1e-3), 2), round(far[1], 2)
+    size = (PIXEL / FINE) ** 2
+    out.update(m2=round(float(want.sum() * size), 1), clear=round(float(good.sum() / want.sum()), 2), dense=round(float((dense[on] >= DENSE).mean()), 2) if on.any() else 0.0)
+    out["why"] = [n for n, bad in (("small", out["m2"] < SMALL), ("hidden", out["clear"] < CLEAR), ("few pixels", out["dense"] < DENSE_SHARE), ("smeared", min(out["across"], out["up"]) < SHARP), ("blank", max(out["across1m"], out["up1m"]) < STRONG)) if bad]
+    return out
+
+
 def level(pieces, ids):
     """Takes the light of the day of the photos out: each `rgb` becomes the pattern on the wall. Numbers per front, before and after."""
     fronts, by_turn = [], {}
     for p in pieces:
         for n in np.unique(p["house"][p["alpha"]]):
             on = p["alpha"] & (p["house"] == n)
-            if on.sum() < 12:
+            if on.sum() * PIXEL * PIXEL < 3:
                 continue
             c = p["rgb"][on]
             light = c @ LUMA
@@ -188,7 +225,7 @@ def level(pieces, ids):
             by_turn.setdefault(p["turn"] // 6, []).append(f["light"])
     usual = {k: float(np.median(v)) for k, v in by_turn.items()}
     # the colour of a house, from its sunlit fronts; how bright the photos are against the game's colours, from all of these
-    sunny = [f for f in fronts if f["light"] > 0.3 and f["cast"] < 1.05 and f["on"].sum() > 60]
+    sunny = [f for f in fronts if f["light"] > 0.3 and f["cast"] < 1.05 and f["on"].sum() * PIXEL * PIXEL > 15]
     for f in sunny:
         f["plain"] = np.median(f["p"]["plain"][f["on"]], 0)
     scale = float(np.median([f["light"] / max(f["plain"] @ LUMA, 0.02) for f in sunny])) if sunny else 1.0
@@ -208,13 +245,13 @@ def level(pieces, ids):
         c = c[tuple(near)]
         # the wall round each pixel, in the light it had: 5 m wide, so shade that falls on a front goes and its windows stay
         light = np.log(np.maximum(c @ LUMA, 1e-3))
-        close = np.exp(-(((light - percentile_filter(light, 65, 11, mode="nearest")) / 0.35) ** 2)) + 1e-3
-        spread = lambda v: gaussian_filter(v, 4, mode="nearest")  # noqa: E731
+        close = np.exp(-(((light - percentile_filter(light, 65, round(5.5 / PIXEL), mode="nearest")) / 0.35) ** 2)) + 1e-3
+        spread = lambda v: gaussian_filter(v, 2 / PIXEL, mode="nearest")  # noqa: E731
         round_it = np.dstack([spread(c[:, :, q] * close) for q in range(3)]) / spread(close)[:, :, None]
         # glass and dark stone stay dark: no wall counts as darker than half of what fronts of this side have
         lum = round_it @ LUMA
         # its hue from farther round and from the whole front: a red awning must not turn the wall beside it green
-        wide = np.dstack([gaussian_filter(c[:, :, q] * close, 12, mode="nearest") for q in range(3)])
+        wide = np.dstack([gaussian_filter(c[:, :, q] * close, 6 / PIXEL, mode="nearest") for q in range(3)])
         hue = wide / np.maximum(wide @ LUMA, 1e-6)[:, :, None] * 0.5 + f["wall"] / max(f["light"], 1e-3) * 0.5
         round_it = hue / (hue @ LUMA)[:, :, None] * lum[:, :, None]
         round_it *= (np.maximum(lum, 0.5 * usual[p["turn"] // 6]) / np.maximum(lum, 1e-3))[:, :, None]
@@ -235,6 +272,7 @@ def level(pieces, ids):
 
 
 def main():
+    global PIXEL, FINE
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--tile", required=True)
     ap.add_argument("--world", type=Path, required=True)
@@ -242,7 +280,11 @@ def main():
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--paint", type=Path, help="places with lettering, painted over")
     ap.add_argument("--find", action="append", default=[], help="a rectangle of the last picture, in pixels: prints its place")
+    ap.add_argument("--all", action="store_true", help="no gate: every front that is seen")
+    ap.add_argument("--looks", type=Path, help="a sheet of fronts with their numbers, to set the gate by eye")
+    ap.add_argument("--pixel", type=float, default=PIXEL, help="metres a pixel of the result")
     o = ap.parse_args()
+    PIXEL, FINE = o.pixel, round(FINE * o.pixel / PIXEL)
     if o.find:
         for text in o.find:
             x0, y0, x1, y1 = map(float, text.split(","))
@@ -269,6 +311,15 @@ def main():
     box = [every[:, 0].min() - 5, every[:, 2].min() - 5, every[:, 0].max() + 5, every[:, 2].max() + 5]
     tris, uvs, which, pictures, missing = city_model(o.city, box)
     print(f"city model: {len(tris)} triangles, {len(pictures)} pictures, tiles not there: {missing}")
+    e1, e2 = tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0]
+    l1 = np.maximum(np.linalg.norm(e1, axis=1), 1e-6)
+    ax = e1 / l1[:, None]
+    px = (e2 * ax).sum(1)
+    py = np.maximum(np.linalg.norm(e2 - ax * px[:, None], axis=1), 1e-6)
+    size = np.array([(q.shape[1], q.shape[0]) for q in pictures] + [(1, 1)])[which]
+    d1, d2 = (uvs[:, 1] - uvs[:, 0]) * size, (uvs[:, 2] - uvs[:, 0]) * size
+    jac = np.stack([d1 / l1[:, None], (d2 - d1 * (px / l1)[:, None]) / py[:, None]], -1)
+    density = np.linalg.svd(jac, compute_uv=False)[:, 1]
     city, normals = solid(tris), np.cross(tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0])
     normals /= np.maximum(np.linalg.norm(normals, axis=1), 1e-9)[:, None]
     ground = Ground(o.world)
@@ -298,6 +349,7 @@ def main():
         hit = [q for q in tree.query(Point(x, z)) if outlines[q][1].contains(Point(x, z))]
         return ids.index(outlines[hit[0]][0]) if hit else -1
 
+    gate, looks = [], []
     corners = [np.zeros((len(P), 4), np.int16) for _, P, _, _ in meshes]
     pieces = []  # picture, alpha, mesh, corners, their place in it in metres
     stat = dict(tile=o.tile, walls_m2=0.0, open_above_5m_m2=0.0, with_photo_m2=0.0, too_little_seen_m2=0.0, painted_over=0)
@@ -348,7 +400,7 @@ def main():
                 continue
             i_ = np.flatnonzero(wanted)
             hit, ray, tri = city.intersects_location(at[i_] + N * REACH[0], np.tile(-N, (len(i_), 1)), multiple_hits=False)
-            good = ((hit - at[i_][ray]) @ N > REACH[1]) & (np.abs(normals[tri] @ N) > 0.5) & (which[tri] >= 0)
+            good = ((hit - at[i_][ray]) @ N > REACH[1]) & (np.abs(normals[tri] @ N) > 0.85) & (which[tri] >= 0)
             hit, ray, tri = hit[good], ray[good], tri[good]
             if len(ray) < LEAST * len(i_):
                 stat["too_little_seen_m2"] += float(seen_m2)
@@ -361,6 +413,22 @@ def main():
                 colour[m] = pic[np.clip((uv[m, 1] * pic.shape[0]).astype(int), 0, pic.shape[0] - 1), np.clip((uv[m, 0] * pic.shape[1]).astype(int), 0, pic.shape[1] - 1)]
             fine = np.zeros((len(S), 4))
             fine[i_[ray]] = np.c_[(colour / 255.0) ** 2.2, np.ones(len(ray))]
+            looked, dots = fine.reshape(h * FINE, w * FINE, 4), np.zeros(len(S))
+            dots[i_[ray]] = density[tri]
+            wants, whose = wanted.reshape(h * FINE, w * FINE), house.reshape(h * FINE, w * FINE)
+            passed = np.zeros_like(wants)
+            for one in np.unique(whose[wants]):  # a wall can run over several houses
+                front = wants & (whose == one)
+                found = quality(looked, front, dots.reshape(front.shape))
+                gate.append(dict(house=ids[int(one)] if one >= 0 else None, at=[round(float(v), 1) for v in (along * (s0 + np.nonzero(front)[1].mean() * PIXEL / FINE) + N * off)[[0, 2]]], **found))
+                if o.looks and found["m2"] >= 25:
+                    ys, xs = np.nonzero(front)
+                    cut = (slice(ys.min(), ys.max() + 1), slice(xs.max(), xs.min() - 1 if xs.min() else None, -1))  # turned round: `along` runs to the left
+                    looks.append((gate[-1], ((looked[:, :, :3] ** (1 / 2.2) * 255) * front[:, :, None]).astype(np.uint8)[cut]))
+                if o.all or not found["why"]:
+                    passed |= front
+            if not passed.any():
+                continue
             cell = fine.reshape(h, FINE, w, FINE, 4).sum((1, 3))
             some = cell[:, :, 3] > 0
             rgb = cell[:, :, :3] / np.maximum(cell[:, :, 3:], 1)
@@ -376,12 +444,24 @@ def main():
                 part = rgb[y0:y1, x0:x1]
                 part[:] = np.median(np.concatenate([part[0], part[-1], part[:, 0], part[:, -1]]), 0)
                 stat["painted_over"] += 1
-            alpha = wanted.reshape(h, FINE, w, FINE).mean((1, 3)) > 0.5
+            alpha = passed.reshape(h, FINE, w, FINE).mean((1, 3)) > 0.5
             alpha &= gap * PIXEL <= FILL  # a wall that is taller here than in the city's model
             stat["with_photo_m2"] += float(alpha.sum() * PIXEL * PIXEL)
             turn = round(math.degrees(math.atan2(N[2], N[0])) / 5) % 72
             middle = (slice(FINE // 2, None, FINE),) * 2
             pieces.append(dict(rgb=rgb, alpha=alpha, house=house.reshape(h * FINE, w * FINE)[middle], plain=plain.reshape(h * FINE, w * FINE, 3)[middle], turn=turn, mesh=k, v=v, across=(s - s0) / PIXEL, down=(top - y) / PIXEL, up=(y - low) * 100, along=along, corner=along * s0 + N * off + [0, top, 0]))
+    big = [q for q in gate if q["m2"] >= 20]
+    stat["gate"] = dict(fronts=len(gate), passed=sum(not q["why"] for q in gate), fronts_20m2=len(big), passed_20m2=sum(not q["why"] for q in big), m2=round(sum(q["m2"] for q in gate)), passed_m2=round(sum(q["m2"] for q in gate if not q["why"])), why={n: sum(n in q["why"] for q in big) for n in ("hidden", "few pixels", "smeared", "blank")})
+    if o.looks:
+        rng = np.random.default_rng(3)
+        some = looks
+        some = sorted((some[k] for k in rng.permutation(len(some))[:48]), key=lambda q: (len(q[0]["why"]) > 0, min(q[0]["across"], q[0]["up"])))
+        page = Image.new("RGB", (8 * 240, 6 * 240), "white")
+        for k, (q, im) in enumerate(some):
+            f = min(232 / im.shape[1], 210 / im.shape[0])
+            page.paste(Image.fromarray(im).resize((max(1, int(im.shape[1] * f)), max(1, int(im.shape[0] * f)))), (k % 8 * 240 + 4, k // 8 * 240 + 26))
+            ImageDraw.Draw(page).text((k % 8 * 240 + 4, k // 8 * 240 + 1), f"{k} a {q['across']} u {q['up']} 1m {max(q['across1m'], q['up1m'])}\nclear {q['clear']} px {q['dense']} {' '.join(q['why']) or 'OK'}", fill="black" if q["why"] else (0, 130, 0))
+        page.save(o.looks, quality=90)
     stat["fronts"] = level(pieces, ids)
     # shelves, tallest first
     x = y = tall = 0
@@ -412,6 +492,7 @@ def main():
     (o.out / f"{o.tile}.pieces.json").write_text(json.dumps([dict(place=p["place"], size=p["rgb"].shape[:2][::-1], along=p["along"].tolist(), corner=p["corner"].tolist()) for p in pieces]))
     stat.update(pieces=len(pieces), sheet=[WIDTH, height], filled=round(sum(p["rgb"].shape[0] * p["rgb"].shape[1] for p in pieces) / WIDTH / height, 2), webp_kB=(o.out / f"{o.tile}.webp").stat().st_size // 1000, bin_kB=(o.out / f"{o.tile}.bin").stat().st_size // 1000, graphics_MB=round(WIDTH * height * 4 * 4 / 3 / 1e6, 1))
     (o.out / f"{o.tile}.fronts.json").write_text(json.dumps(stat["fronts"]))
+    (o.out / f"{o.tile}.gate.json").write_text(json.dumps(gate))
     stat["fronts"] = len(stat["fronts"])
     print(json.dumps(stat, indent=1))
 
