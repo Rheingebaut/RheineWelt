@@ -150,7 +150,7 @@ function newShaders(digits) {
  * errors and warnings, failed requests, and data files answered with the start page (they are missing).
  * `address`: the query of the page instead of the list of switches, e.g. `as=player`.
  */
-export async function open(browser, names, { quality = null, weather = 'rain', before = null, fresh = false, title = null, address = null } = {}) {
+export async function open(browser, names, { quality = null, weather = 'rain', before = null, fresh = false, title = null, address = null, beforeStart = null } = {}) {
   const page = await browser.newPage(SCREEN);
   const notes = new Map();
   const bytes = {};
@@ -194,8 +194,10 @@ export async function open(browser, names, { quality = null, weather = 'rain', b
     still.title = await gaps(await page.evaluate(() => window.__readyAt));
     still.at = await page.evaluate(() => performance.now());
   }
+  await beforeStart?.(page);
   await page.evaluate(({ q, weather }) => {
     const g = window.__game;
+    window.__startAt = performance.now();
     g.start(true);
     g.holdTime(true);
     if (q) g.setQuality(q);

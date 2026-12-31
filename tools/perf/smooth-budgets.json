@@ -11,6 +11,7 @@
     "over50": { "title": "pictures over 50 ms", "kind": "time", "good": "less", "share": 35, "plus": 8 },
     "over100": { "title": "pictures over 100 ms", "kind": "time", "good": "less", "share": 30, "plus": 4 },
     "longest": { "title": "longest picture, ms", "kind": "time", "good": "less", "share": 40, "plus": 70 },
+    "longest30": { "title": "longest picture in the first 30 s after the click, ms", "kind": "note", "good": "less", "share": 40, "plus": 70 },
     "underWhole": { "title": "% of the way with the place under him whole", "kind": "counter", "good": "more", "share": 0, "plus": 3 },
     "aheadWhole": { "title": "% of the way with the place 300 m ahead whole", "kind": "counter", "good": "more", "share": 0, "plus": 8 },
     "fetchedMB": { "title": "MB fetched", "kind": "counter", "good": "less", "share": 25, "plus": 15 },

@@ -258,8 +258,18 @@ mkdirSync(outFile('smooth'), { recursive: true });
 const FAULT = /^(page error|console error|request failed|file missing)/;
 browser = await fresh(); // nothing fetched yet, as for a new player
 const files = [];
+const listen = async (page) => {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Profiler.enable');
+  await cdp.send('Profiler.setSamplingInterval', { interval: 1000 });
+  await cdp.send('Profiler.start');
+  cdp.mark = await page.evaluate(() => { const from = performance.now(); (function __calibration() { while (performance.now() < from + 40); })(); return from; });
+  return cdp;
+};
+let early = null; // the profile of the start begins before the click
 const t = await open(browser, [], {
   address: plan.address + (o.off ? `&off=${o.off}` : ''), quality: 'medium', weather: plan.weather,
+  beforeStart: async (page) => { if (o.profile && scenes[0].kind === 'start') early = await listen(page); },
   before: async (page) => {
     await page.addInitScript(countJobs);
     await page.addInitScript(record);
@@ -286,17 +296,9 @@ const playScene = async (scene) => {
   let run;
   let programsBefore = 0;
   let cdp = null;
-  const listen = async () => {
-    if (!o.profile) return;
-    cdp = await page.context().newCDPSession(page);
-    await cdp.send('Profiler.enable');
-    await cdp.send('Profiler.setSamplingInterval', { interval: 1000 });
-    await cdp.send('Profiler.start');
-    cdp.mark = await page.evaluate(() => { const from = performance.now(); (function __calibration() { while (performance.now() < from + 40); })(); return from; });
-  };
   if (scene.kind === 'start') {
     await shot(1);
-    await listen();
+    cdp = early;
     run = await page.evaluate(async (seconds) => {
       window.__game.holdTime(false);
       await new Promise((r) => setTimeout(r, seconds * 1000));
@@ -315,7 +317,7 @@ const playScene = async (scene) => {
     }
     programsBefore = (await made()) - programsBefore;
     await shot(1);
-    await listen();
+    if (o.profile) cdp = await listen(page);
     await page.waitForTimeout(500);
     const police = setInterval(() => page.evaluate(() => window.__game.game.police?.test?.calm()).catch(() => {}), 3000);
     const leg = { kmh: scene.kmh, seconds: scene.seconds, height: scene.height, road: scene.to && { x: scene.to[0], z: scene.to[1] }, way: scene.way?.map(([x, z]) => ({ x, z })) };
@@ -358,6 +360,18 @@ const playScene = async (scene) => {
       return { ms: Math.round(p[1]), second: round((p[0] - run.from) / 1000), at: at ? [Math.round(at.x), Math.round(at.z)] : null, uploadMB: round(p[4] / 1e6), programs: p[5] };
     }),
   };
+  if (scene.kind === 'start') {
+    // the judged part is over; what comes later in the first half minute is only told
+    const late = await page.evaluate(async () => {
+      window.__game.holdTime(false);
+      const click = window.__startAt;
+      await new Promise((r) => setTimeout(r, Math.max(0, click + 30_000 - performance.now())));
+      return window.__pics.filter((p) => p[0] > click && p[0] <= click + 30_000).sort((a, b) => b[1] - a[1]).slice(0, 5).map((p) => ({ ms: Math.round(p[1]), afterClick: Math.round((p[0] - click) / 100) / 10 }));
+    });
+    results[scene.id].numbers.longest30 = late[0]?.ms ?? 0;
+    results[scene.id].firstHalfMinute = late;
+    await calm(page);
+  }
   if (profiled) {
     const long = pics.filter((p) => p[1] > 50).sort((a, b) => b[1] - a[1]).slice(0, 5);
     results[scene.id].busyWith = busyWith(profiled, cdp.mark, long.map((p) => ({ from: p[0] - p[1], to: p[0] })));
