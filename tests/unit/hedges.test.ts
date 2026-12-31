@@ -32,6 +32,11 @@ describe('hedges', () => {
     expect(across).toHaveLength(1);
     expect(across[0]![0]).toBeCloseTo(3.5, 5);
     expect(offPaving(line, 0.9, () => true)).toEqual([]);
+    // a short one that nothing cuts stays, also when it has to move
+    const short = [0, 0, 1.2, 0];
+    expect(offPaving(short, 0.9, () => false)).toEqual([short]);
+    expect(offPaving(short, 0.9, (_, z) => z < 0.6)[0]!.map((v) => +v.toFixed(2))).toEqual([0, 1.2, 1.2, 1.2]);
+    expect(offPaving(short, 0.9, (x) => x < 0.5)).toEqual([]);
   });
 
   it('fills a narrow outline and stays inside it', () => {

@@ -81,13 +81,13 @@ export function alongLine(line: readonly number[], height: number, width: number
   return out;
 }
 
-/** A guessed hedge is moved at most so far to get off paving; what is left of it is at least so long, metres. */
+/** A guessed hedge is moved at most so far to get off paving; what a cut leaves of it is at least so long, metres. */
 const ASIDE = 2;
 const LEAST = 1.5;
 
 /**
  * A hedge that is a guess gives way to paving: it is moved aside as a whole, by as little as it takes, and where there is no room
- * for it the paved stretches are left out, and stumps with them. Mapped hedges stay where they are.
+ * for it the paved stretches are left out, and stumps with them. A short hedge that nothing cuts is no stump. Mapped hedges stay.
  */
 export function offPaving(line: readonly number[], width: number, paved: (x: number, z: number) => boolean): number[][] {
   const segments = Array.from({ length: line.length / 2 - 1 }, (_, i) => [line[i * 2]!, line[i * 2 + 1]!, line[i * 2 + 2]!, line[i * 2 + 3]!] as const).filter(([ax, az, bx, bz]) => Math.hypot(bx - ax, bz - az) > 0.05);
@@ -106,14 +106,16 @@ export function offPaving(line: readonly number[], width: number, paved: (x: num
     });
   };
   const bare = (by: number): boolean => segments.every((s) => !steps(s, by).includes(true));
+  if (bare(0)) return [[...line]];
   let by = 0;
-  if (!bare(0)) for (let d = 0.2; d <= ASIDE + 0.01 && !by; d += 0.2) by = [d, -d].find(bare) ?? 0;
+  for (let d = 0.2; d <= ASIDE + 0.01 && !by; d += 0.2) by = [d, -d].find(bare) ?? 0;
+  const least = Math.min(LEAST, segments.reduce((l, s) => l + Math.hypot(s[2] - s[0], s[3] - s[1]), 0));
   const parts: number[][] = [];
   let part: number[] = [];
   const end = (): void => {
     let l = 0;
     for (let i = 0; i + 3 < part.length; i += 2) l += Math.hypot(part[i + 2]! - part[i]!, part[i + 3]! - part[i + 1]!);
-    if (l >= LEAST - 0.01) parts.push(part);
+    if (l >= least - 0.01) parts.push(part);
     part = [];
   };
   for (const s of segments) {

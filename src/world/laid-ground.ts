@@ -9,7 +9,8 @@ export interface Layers {
   distance?: Uint8Array;
 }
 export const PAVED = 2;
-const BUILT = new Set([1, 2, 9, 11]);
+/** Asphalt, paving, sports ground, buildings. */
+export const BUILT: ReadonlySet<number> = new Set([1, 2, 9, 11]);
 export const GROWN = new Set([3, 4, 5, 6, 7]);
 
 /** The way to the border of laid ground, worked out anew round the pixels that have changed. */

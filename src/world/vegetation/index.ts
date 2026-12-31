@@ -10,6 +10,7 @@ import { isDriven } from '../drives/driven';
 import { isStand } from '../stops';
 import { DECIDUOUS, winter } from '../season';
 import { inStrips } from '../tiles/strips';
+import { BUILT } from '../laid-ground';
 import { Cover, type StreetCover } from '../street-cover';
 import { borderShift } from '../surfaces';
 import { bareSpecies } from './bare';
@@ -40,7 +41,6 @@ const WATER = 8;
 const WET = [6, 14].flatMap((r) => [0, 1, 2, 3, 4, 5, 6, 7].map((i) => [r * Math.cos(i * 0.785), r * Math.sin(i * 0.785)] as const));
 
 /** Asphalt, paving, sports ground and buildings in `surface.png`. */
-const LAID: ReadonlySet<number> = new Set([1, 2, 9, 11]);
 
 export interface VegetationModels {
   manifest: VegetationManifest;
@@ -171,7 +171,7 @@ export class Vegetation extends THREE.Group {
         const [a, b] = [parts.get('litter_a')?.[0], parts.get('litter_b')?.[0]];
         if (a && b) this.add((this.leaves = new LeafFall([a, b], this.forest, { heightAt: world.heightAt, surfaceAt: (x, z) => ground.surfaceAt(x, z), ...(ground.known && { known: ground.known }) })));
         // along the water, on whatever is not laid by people
-        if (isOn('bankPlants')) this.add((this.bank = new StreamBank(scatter.shape('litter_a'), (x, z) => !LAID.has(ground.surfaceAt(x, z)) && !isTrodden(x, z))));
+        if (isOn('bankPlants')) this.add((this.bank = new StreamBank(scatter.shape('litter_a'), (x, z) => !BUILT.has(ground.surfaceAt(x, z)) && !isTrodden(x, z))));
       },
       (err: unknown) => console.warn('vegetation: no ground plants', err),
     );

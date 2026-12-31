@@ -9,6 +9,7 @@ import { leafCode } from '../autumn';
 import { onPlatform } from '../stations/plan';
 import type { TreePlacement } from './forest';
 import { isDriven } from '../drives/driven';
+import { BUILT } from '../laid-ground';
 import { alongLine, chainCells, fillArea, hedgeAt, hedgeLeaf, hedgeLook, hedgeWidth, offPaving, type HedgePiece } from './hedges';
 import { Neighbours, pickTree, pruneForStreet, shapesFor, type Setting, type VegetationManifest } from './pick-tree';
 
@@ -18,8 +19,6 @@ const YOUNG = { height: 9, trunk: 0.18 };
 const young = (h: number, measured = 0.25, wide = 1): { young?: number } => (h <= YOUNG.height && (measured - 0.25) * wide <= YOUNG.trunk ? { young: h } : {});
 
 const FOREST_FLOOR = 6;
-/** Classes of ground no guessed plant stands on: asphalt, paving, sports ground, buildings. */
-const LAID: ReadonlySet<number> = new Set([1, 2, 9, 11]);
 const DRIVEN = /^(residential|tertiary|secondary|primary|unclassified|living_street)/;
 /** Hedges mapped as an area carry no height. */
 const AREA_HEDGE_HEIGHT = 1.2;
@@ -79,7 +78,7 @@ export function plantWorld(tiles: readonly PlantTile[], manifest: VegetationMani
   const parks = new RingIndex(areas.filter((a) => a.kind === 'park' || a.kind === 'garden').map((a) => a.rings[0]!));
   const woods = new RingIndex(areas.filter((a) => a.kind === 'forest').map((a) => a.rings[0]!));
   const byHouse = besideHouse(buildings);
-  const laid = (x: number, z: number): boolean => LAID.has(classAt(x, z));
+  const laid = (x: number, z: number): boolean => BUILT.has(classAt(x, z));
   const streams = tiles.flatMap((t) => t.water ?? []);
   const rowTrees = tiles.flatMap((t) => t.trees.filter((r) => r.flags & 1));
 
