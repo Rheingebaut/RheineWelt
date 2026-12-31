@@ -42,7 +42,7 @@ STEEP = {"tram": 0.07, "sbahn": 0.045}
 OVER_GROUND = {"tram": 0.03, "sbahn": 0.20}  # rails.py
 OVER_DECK = {"tram": 0.03, "sbahn": 0.17}
 # What a place costs by where its height comes from, a place left out, and a metre up or down
-COST = {"kept": 0.0, "done": -0.2, "rail": 0.0, "deck": 0.6, "ground": 0.8, "now": 1.2}
+COST = {"kept": 0.0, "done": -0.2, "rail": 0.0, "deck": 0.6, "ground": 0.8, "dip": 0.3, "now": 1.2}
 LEFT_OUT, CLIMB = 1.5, 0.3
 # Under a bridge a railway needs room: a height with a deck so near over it (metres) costs more than to go straight on. Not for trams:
 # a footway's ramp hangs lower than that over the U79 at (-7889, -13205)
@@ -116,6 +116,23 @@ def pulled(s, h, steep, reach=70):
     return out
 
 
+def through_dips(s, g, steep, most=0.9):
+    """Heights a tram can follow through a dip or over a hump whose edges are steeper than it climbs: half a little over the ground, half a
+    little in it. NaN where that would be more than `most` metres off the ground."""
+    out = np.full(len(s), np.nan)
+    ok = np.flatnonzero(~np.isnan(g))
+    # single points of the ground that stick out count for nothing
+    g = np.array([np.median(g[max(0, i - 2):i + 3]) for i in range(len(g))])
+    ok = ok[~np.isnan(g[ok])]
+    for i in ok:
+        near = ok[np.abs(s[ok] - s[i]) < 60]
+        cone = steep * np.abs(s[near] - s[i])
+        h = ((g[near] - cone).max() + (g[near] + cone).min()) / 2
+        if abs(h - g[i]) < most:
+            out[i] = h
+    return out
+
+
 DONE = defaultdict(list)
 
 
@@ -136,6 +153,7 @@ def work(ref, kind, P, seen):
     steep = STEEP[kind] * 0.95
     first = np.array([min(r, key=lambda h: abs(h - v)) if r else np.nan for (r, _, _, _), v in zip(seen, y)])
     bad = pulled(at, first, STEEP[kind])
+    dips = through_dips(at, np.array([np.nan if g is None else g for _, _, g, _ in seen]), steep) if kind == "tram" else None
     nodes, where = [], []
     for i, (rails, decks, g, stays) in enumerate(seen):
         if g is None and not stays:
@@ -149,6 +167,9 @@ def work(ref, kind, P, seen):
         c = [(h, COST["done"]) for h in done_here(x[i], z[i], (x[b] - x[a]) / n, (z[b] - z[a]) / n)]
         c += [(h, COST["rail"]) for h in rails if not (bad[i] and h == first[i])]
         c += [(h + OVER_DECK[kind], COST["deck"]) for h in decks] + [(g + OVER_GROUND[kind], COST["ground"]), (y[i], COST["now"])]
+        # not near a bridge or a tunnel: there the way has to meet the deck or the tube, not the cutting beside it
+        if dips is not None and abs(dips[i] - g) > 0.05 and not any(q[1] or q[3] for q in seen[max(0, i - 60):i + 61]):
+            c.append((dips[i] + OVER_GROUND[kind], COST["dip"]))
         c = [(h, k + NO_ROOM * (kind == "sbahn" and k > 0 and any(h + ROOM[0] < d < h + ROOM[1] for d in decks))) for h, k in c]
         nodes.append((np.array([h for h, _ in c]), np.array([k for _, k in c])))
     # the cheapest way through
