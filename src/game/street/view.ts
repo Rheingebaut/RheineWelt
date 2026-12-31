@@ -73,7 +73,8 @@ export class Mark {
   }
 
   update(dt: number, eye: { x: number; z: number }, shown = true): void {
-    const d = Math.hypot(eye.x - this.x, eye.z - this.z);
+    const { x, z } = this.root.position; // a place may move to the ground beside its road
+    const d = Math.hypot(eye.x - x, eye.z - z);
     this.root.visible = shown && d < 520;
     if (!this.root.visible) return;
     this.time += dt;
