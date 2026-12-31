@@ -24,7 +24,7 @@ import { createHall } from './hall';
 import { createFlucht } from './flucht';
 import { uncovered } from '../../core/explored';
 import type { Mixer } from '../../audio/mixer';
-import { Settling } from './settling';
+import { offRoad, Settling } from './settling';
 import { createJobs, type Jobs, type JobsSave } from './jobs';
 import { payBy } from './jobs/pay';
 import { createCareer, type Career, type CareerSave } from './career';
@@ -1476,8 +1476,11 @@ export function createStreet(c: StreetContext): Street | null {
               if (!pay(TAXI, 'Mitfahrt')) return;
               menu.close();
               events.emit('screen.dip', {});
-              if (settling.now(g.id)) settled++; // it may never have been near: he is put beside the road, not onto it
-              player.teleport(g.x + Math.cos(g.heading) * 2.5, g.z - Math.sin(g.heading) * 2.5, g.heading);
+              if (settling.now(g.id)) settled++;
+              // it may never have been near and stand on the road still: then he waits at the other side, where the garage does not look for its ground
+              const road = g.beside ? null : world.nearestRoad(g.x, g.z, { for: 'car', maxDistance: 20 });
+              const to = road ? offRoad(road, GARAGE) : { x: g.x + Math.cos(g.heading) * 2.5, z: g.z - Math.sin(g.heading) * 2.5 };
+              player.teleport(to.x, to.z, g.heading);
               c.commit();
             },
           });

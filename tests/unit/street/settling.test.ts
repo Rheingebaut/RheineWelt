@@ -1,6 +1,6 @@
 // A place looks for its ground only when that ground is there: asking earlier makes whole tiles in one picture.
 import { describe, expect, it, vi } from 'vitest';
-import { groundRound, SEARCH, Settling } from '../../../src/game/street/settling';
+import { groundRound, offRoad, SEARCH, Settling } from '../../../src/game/street/settling';
 
 const at = { x: 480, z: 100 };
 
@@ -51,5 +51,13 @@ describe('places that look for their ground', () => {
     const asked: number[][] = [];
     groundRound((x, z) => (asked.push([x, z]), true), { x: 0, z: 0 });
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) expect(asked).toContainEqual([sx * SEARCH, sz * SEARCH]);
+  });
+
+  it('leave whoever is taken there off the carriageway, on the other side', () => {
+    const north = { x: 100, z: 0, heading: 0, width: 7 }; // its right is east
+    expect(offRoad(north, { x: 80, z: 0 })).toEqual({ x: 107, z: 0 });
+    expect(offRoad(north, { x: 120, z: 0 }).x).toBe(93);
+    const back = offRoad({ ...north, heading: Math.PI }, { x: 80, z: 0 });
+    expect(back.x).toBeCloseTo(107);
   });
 });

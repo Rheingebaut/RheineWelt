@@ -15,6 +15,14 @@ const AGAIN = 2;
 export const groundRound = (isSolid: (x: number, z: number) => boolean, p: XZ): boolean =>
   [-SEARCH, SEARCH].every((dx) => [-SEARCH, SEARCH].every((dz) => isSolid(p.x + dx, p.z + dz)));
 
+/** A point off the carriageway for somebody on foot, on the side of the road that `away` does not lie on. */
+export function offRoad(road: XZ & { heading: number; width?: number }, away: XZ): XZ {
+  const [rx, rz] = [Math.cos(road.heading), -Math.sin(road.heading)]; // to the right of the road's direction
+  const side = (away.x - road.x) * rx + (away.z - road.z) * rz < 0 ? 1 : -1;
+  const out = (road.width ?? 6) / 2 + 3.5; // the kerb may lie a good metre outside the mapped width
+  return { x: road.x + rx * out * side, z: road.z + rz * out * side };
+}
+
 interface Place {
   id: string;
   /** Its point on the road; null = not known yet. */
