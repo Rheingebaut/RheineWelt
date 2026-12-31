@@ -338,21 +338,22 @@ export function createTraffic(o: {
   }) : null;
 
   /** Buses still to be put on their lines at the start or after a jump: one in each picture, the way of one alone takes many milliseconds. */
-  let due: { line: LineData; i: number; from: number }[] = [];
+  let due: { i: number; from: number }[] = [];
   /** At the start and after a jump the buses are out on their lines already, as far apart as the timetable has them. */
   const spreadBuses = (): void => {
-    due = [];
     lines.forEach((line, i) => {
       if (cutOff(line)) return;
       const from = Math.random() * BUS_EVERY * BUS_PACE;
       wait[i] = BUS_EVERY - from / BUS_PACE;
-      due.push({ line, i, from });
+      due.push({ i, from });
     });
   };
   const nextBus = (env: Surroundings): void => {
     const next = due.shift();
-    if (!next || cutOff(next.line)) return;
-    const { line, i, from } = next;
+    if (!next) return;
+    const { i, from } = next;
+    const line = lines[i]!;
+    if (cutOff(line)) return;
     const way = servicePath(line, lanes, tracks);
     if (!way || from > way.path.length - 40) return;
     // a little further on where somebody is in the way
@@ -362,7 +363,7 @@ export function createTraffic(o: {
       lineOf.set(v, i);
       break;
     }
-    due.unshift({ line, i, from: from + BUS_EVERY * BUS_PACE });
+    due.unshift({ i, from: from + BUS_EVERY * BUS_PACE });
   };
 
   let [onCall, own]: (typeof sim.giveWay)[] = [null, null];
