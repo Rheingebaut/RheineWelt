@@ -6,7 +6,7 @@
 import { isOn } from '../core/switches';
 import { covered, NONE } from './boulevard/covers';
 import { onGround, onRoad, stepsOnGround } from './door-steps';
-import { boundsOf, insideRing } from './lines';
+import { RingIndex } from './lines';
 import { behindArcade, hiddenByArcade } from './arcade-house/plan';
 import { behindFront, covered as behindFrontHere } from './street-fronts/plan';
 import { covered as behindShop } from './shop-rows/plan';
@@ -395,6 +395,8 @@ export class Houses {
     const [index, near, far, bin] = await files;
     const map = new Map<string, Chunk>();
     const isRoad = onRoad(roads);
+    const walls = new RingIndex(isOn('doorSteps') && this.ground ? (buildings ?? []).map((b) => b.ring) : []);
+    const isWall = (x: number, z: number): boolean => walls.has(x, z);
     for (const [c, info] of Object.entries(index.chunks)) {
       if (!info.box) continue;
       const [lo, hi] = info.box.map((v) => new THREE.Vector3(v[0], v[1], v[2]));
@@ -404,8 +406,6 @@ export class Houses {
       if (bin) {
         const file = new DataView(bin);
         const ground = isOn('doorSteps') && this.ground;
-        const walls = ground && buildings ? buildings.map((b) => ({ ring: b.ring, ...boundsOf(b.ring) })).filter((w) => w.x1 > lo.x - 20 && w.x0 < hi.x + 20 && w.z1 > lo.z - 20 && w.z0 < hi.z + 20) : [];
-        const isWall = (x: number, z: number): boolean => walls.some((w) => x >= w.x0 && x <= w.x1 && z >= w.z0 && z <= w.z1 && insideRing(x, z, w.ring));
         for (const [part, start, count] of info.parts) {
           if (ground && onGround(part)) continue;
           await breathe();

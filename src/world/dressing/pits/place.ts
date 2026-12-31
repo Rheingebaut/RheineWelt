@@ -7,6 +7,7 @@ import { hash, rectPoint, rectsTouch, type Rect } from '../geometry';
 import { BLOCK, PAINT_BYTES, PAINT_CELL, type Paint } from '../gardens/paint';
 import { MAIN, type Site, type SiteTile } from '../site';
 import { Surface } from '../surface-map';
+import { PAVING } from '../../laid-ground';
 
 /** `heap`: no opening with an edge, only earth heaped round the trunk. */
 export type PitKind = 'stone' | 'round' | 'steel' | 'grate' | 'heap';
@@ -45,7 +46,6 @@ const HEAP = { least: 0.4, most: 0.7 };
 const SLOPE = 0.2;
 const BUMP = 0.045;
 /** Classes of `surface.png` with paving, and those that are loose or green although a path is drawn there. */
-const PAVED = new Set([1, 2]);
 const LOOSE = new Set([3, 4, 5, 6, 7]);
 
 /** What a garden's paint says about a point: 0 nothing, 1 lawn or bed, 2 paving. */
@@ -73,7 +73,7 @@ export function pavedAt(site: Site, classAt: (x: number, z: number) => number, p
     if (s === Surface.drive) return !LOOSE.has(classAt(x, z));
     if (s !== Surface.none) return false;
     const p = painted(x, z);
-    return p === 2 || (p === 0 && PAVED.has(classAt(x, z)) && !site.grounds.has(x, z));
+    return p === 2 || (p === 0 && PAVING.has(classAt(x, z)) && !site.grounds.has(x, z));
   };
 }
 
@@ -86,7 +86,7 @@ export function hardAt(site: Site, classAt: (x: number, z: number) => number, pa
     if (s === Surface.path || s === Surface.drive) return !LOOSE.has(classAt(x, z));
     if (s !== Surface.none) return false;
     const p = painted(x, z);
-    return p === 2 || (p === 0 && PAVED.has(classAt(x, z)));
+    return p === 2 || (p === 0 && PAVING.has(classAt(x, z)));
   };
 }
 

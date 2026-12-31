@@ -183,6 +183,7 @@ export function stepsOnGround(file: DataView, parts: readonly PartRange[], groun
     for (const box of boxes) {
       // each one begins on the one below it
       const top = d.y - high + box.high;
+      // a door's record will do: the kit's step has its own colour, so tints, parameter and flag of the door do not show on it
       const one = copy('step1', old?.at ?? d.at);
       one.setFloat32(0, d.x + nz * box.along, true);
       one.setFloat32(4, low, true);

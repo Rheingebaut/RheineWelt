@@ -9,6 +9,8 @@ export interface Layers {
   distance?: Uint8Array;
 }
 export const PAVED = 2;
+/** Asphalt and paving: what a pavement is made of. */
+export const PAVING: ReadonlySet<number> = new Set([1, PAVED]);
 const BUILT = new Set([1, 2, 9, 11]);
 export const GROWN = new Set([3, 4, 5, 6, 7]);
 
