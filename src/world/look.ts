@@ -246,8 +246,6 @@ export interface Look {
   warmUp(scene: THREE.Scene, camera: THREE.PerspectiveCamera, more: readonly THREE.Object3D[], progress: (share: number) => void): Promise<WarmUp>;
   /** Draws one picture. */
   render(scene: THREE.Scene, camera: THREE.PerspectiveCamera): void;
-  /** Leaves out what is hidden when it walks through the scene (switch `shownOnly`), or not: to compare both in one page. */
-  shownOnly(on: boolean): void;
   /** The one small picture all mirrors of the player's car share, and where in it each has its part (corner and size, 0 … 1). `size` = share of its usual pixels. */
   mirrorSheet(size: number): { target: THREE.WebGLRenderTarget; place(slot: MirrorSlot): readonly number[] };
   /** Draws what this camera sees into that part; call it after `render`. Light, shadows and shaders are those of the picture before. */
@@ -798,13 +796,8 @@ export function createLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene): L
   }
 
   const walkShown = shownWalk();
-  let skips = false;
-  function shownOnly(on: boolean): void {
-    skips = on;
-    if (on) scene.updateMatrixWorld = () => placeShown(scene);
-    else delete (scene as Partial<THREE.Scene>).updateMatrixWorld; // back to that of three.js
-  }
-  shownOnly(isOn('shownOnly'));
+  const placeAll = scene.updateMatrixWorld;
+  scene.updateMatrixWorld = (force) => (isOn('shownOnly') ? placeShown(scene) : placeAll.call(scene, force));
 
   let fogOn = true;
   const dayHaze = fog.color.clone();
@@ -1053,7 +1046,7 @@ export function createLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene): L
       csm!.updateFrustums();
     }
     follow();
-    adoptNew(sc, false, skips ? walkShown : undefined);
+    adoptNew(sc, false, isOn('shownOnly') ? walkShown : undefined);
     camera.updateMatrixWorld();
     camera.layers.enable(LAYER_DETAIL);
     if (still) stillShadows();
@@ -1386,7 +1379,6 @@ export function createLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene): L
 
   return {
     warmUp,
-    shownOnly,
     extend(make) {
       extension = make({
         renderer, scene, sky, fog, bounce, output: outputPass, clouds,

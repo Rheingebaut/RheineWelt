@@ -990,7 +990,7 @@ async function boot(): Promise<void> {
     /** Measuring only: single values of the quality level in use, until the next setQuality. */
     trySpec: (part: Parameters<typeof look.trySpec>[0]) => look.trySpec(part),
     /** Measurements: the walks through the scene leave out what is hidden (switch `shownOnly`), or not. */
-    shownOnly: (on: boolean) => look.shownOnly(on),
+    shownOnly: (on: boolean) => setSwitch('shownOnly', on),
     setQuality: (q: Quality | 'auto') => events.emit('quality.set', { level: q }),
     setDebugView: (mode: 'final' | 'ao' | 'noao') => look.setDebugView(mode),
     /** Time of day for the look: 'day' | 'dusk' | 'night'. */
