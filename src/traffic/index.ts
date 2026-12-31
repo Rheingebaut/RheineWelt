@@ -337,25 +337,32 @@ export function createTraffic(o: {
     leave: (bus) => sim.leave(bus),
   }) : null;
 
+  /** Buses still to be put on their lines at the start or after a jump: one in each picture, the way of one alone takes many milliseconds. */
+  let due: { line: LineData; i: number; from: number }[] = [];
   /** At the start and after a jump the buses are out on their lines already, as far apart as the timetable has them. */
-  const spreadBuses = (env: Surroundings): void => {
+  const spreadBuses = (): void => {
+    due = [];
     lines.forEach((line, i) => {
       if (cutOff(line)) return;
-      const gap = BUS_EVERY * BUS_PACE;
-      const first = Math.random() * gap;
-      wait[i] = BUS_EVERY - first / BUS_PACE;
-      for (let from = first; ; from += gap) {
-        const way = servicePath(line, lanes, tracks);
-        if (!way || from > way.path.length - 40) return;
-        // a little further on where somebody is in the way
-        for (let more = 0; more < 90 && from + more < way.path.length - 40; more += 15) {
-          const v = putBus(way, from + more, env);
-          if (!v) continue;
-          lineOf.set(v, i);
-          break;
-        }
-      }
+      const from = Math.random() * BUS_EVERY * BUS_PACE;
+      wait[i] = BUS_EVERY - from / BUS_PACE;
+      due.push({ line, i, from });
     });
+  };
+  const nextBus = (env: Surroundings): void => {
+    const next = due.shift();
+    if (!next || cutOff(next.line)) return;
+    const { line, i, from } = next;
+    const way = servicePath(line, lanes, tracks);
+    if (!way || from > way.path.length - 40) return;
+    // a little further on where somebody is in the way
+    for (let more = 0; more < 90 && from + more < way.path.length - 40; more += 15) {
+      const v = putBus(way, from + more, env);
+      if (!v) continue;
+      lineOf.set(v, i);
+      break;
+    }
+    due.unshift({ line, i, from: from + BUS_EVERY * BUS_PACE });
   };
 
   let [onCall, own]: (typeof sim.giveWay)[] = [null, null];
@@ -507,6 +514,7 @@ export function createTraffic(o: {
         if (jumped) {
           rails?.release();
           sim.clear();
+          due = [];
         }
         // busy as soon as it is known what stands in the lanes there
         filled = settled(me.x, me.z);
@@ -517,7 +525,8 @@ export function createTraffic(o: {
       motorway?.update(dt, me, own[0] ?? null, [...others(), ...otherBodies], jumped, MOTORWAY[o.quality()], sim.giveWay?.() ?? null);
       sim.vehicles.forEach(keepClear);
       rails?.update(dt, env, night, !running || jumped);
-      if (fresh) spreadBuses(env); // when the trams have their places
+      if (fresh) spreadBuses(); // when the trams have their places
+      nextBus(env);
       if (cityBuses && filled && !looks.length) {
         around = env;
         if (stream) read = new Set(stream.known());
