@@ -34,6 +34,7 @@ from shapely.ops import unary_union
 from shapely.strtree import STRtree
 
 import city
+from whole import left_whole
 
 E0, N0, TILE = 351000, 5669000, 500
 CELL = 0.25
@@ -592,7 +593,11 @@ def main():
     a.add_argument("--chimneys", action="store_true", help="also chimneys, by laser and picture")
     a.add_argument("--list", type=Path, help="also writes every part in map metres with its house, and beside it (.unset.json) those the drawn roof has no place for")
     a.add_argument("--districts", type=Path, help="districts.json, if it is not beside --out")
+    a.add_argument("--whole", type=Path, help="the bake's list of houses that keep their dormers (whole.py): they get no part. Needs --marks")
+    a.add_argument("--marks", type=Path, help="folder of shared.py's .roof files the bake was made with")
     o = a.parse_args()
+    if bool(o.whole) != bool(o.marks):
+        a.error("--whole and --marks go together")
     o.out.mkdir(parents=True, exist_ok=True)
     districts = json.loads((o.districts or o.out.parent / "districts.json").read_text())["districts"]
     old = unary_union([Polygon(np.cumsum(np.array(r, float).reshape(-1, 2), 0)).buffer(0) for d in districts if d["name"] == OLD_TOWN for r in d["rings"]])
@@ -606,6 +611,7 @@ def main():
         tiles = [t for t in tiles if model.over(*ground(*t)) and not model.over(*ground(*t), missing=True)]
     else:
         tiles = [tuple(map(int, t.split("_"))) for t in o.tiles.split(",")]
+    whole = left_whole(o.whole, o.marks, [f"{ix}_{iz}" for ix, iz in tiles]) if o.whole else set()  # before anything is written
     by_km = collections.defaultdict(list)
     for ix, iz in tiles:
         by_km[f"{(E0 + ix * TILE) // 1000}_{(N0 - (iz + 1) * TILE) // 1000}"].append((ix, iz))
@@ -628,6 +634,9 @@ def main():
                         bare.append({"source": "laser", **q})
             if sq:
                 found += by_laser(sq, x0, z0, known, old, drawn, lost)
+            if whole:
+                lost["house keeps its dormers in the bake"] += sum(q["house"] in whole for q in found)
+                found = [q for q in found if q["house"] not in whole]
             found = [dict(q, own=zlib.crc32(q["house"].encode()) % 256) for q in apart(found, done, lost)]
             found.sort(key=lambda q: (q["chunk"], q["kind"]))
             (o.out / f"{ix}_{iz}.bin").write_bytes(struct.pack("<4sHH", b"ROOF", 1, len(found)) + b"".join(pack(q, x0, z0) for q in found))
