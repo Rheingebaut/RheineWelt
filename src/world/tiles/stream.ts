@@ -1544,13 +1544,14 @@ export class TileStream {
       await until(this.near.load(t.id), signal);
       const p = await asked;
       const made = await this.surfaceOf(t, p, signal);
-      const mesh = await paced(this.groundMesh(t, made.material));
+      let mesh: THREE.Mesh | null = null;
       try {
+        mesh = await paced(this.groundMesh(t, made.material), resting(breathe, signal));
         await (this.uploads ? until(this.uploads.send([mesh], true), signal) : breathe());
         signal.throwIfAborted();
       } catch (e) {
-        this.uploads?.forget(mesh);
-        mesh.geometry.dispose();
+        if (mesh) this.uploads?.forget(mesh);
+        mesh?.geometry.dispose();
         made.material.dispose();
         throw e;
       }
@@ -1664,8 +1665,7 @@ export class TileStream {
     // what gives way when the tile is raised lies in a group of its own
     const part = light ? this.partOf(root, 'light') : root;
     const round = neighbourhood(this.tiles, t, m.tileSize);
-    const ground = await paced(this.groundMesh(t, material));
-    signal.throwIfAborted(); // the tile may be gone by now
+    const ground = await paced(this.groundMesh(t, material), breathe);
     this.riverGround?.begin(t.id, ground);
     host.stats.groundTriangles += (m.samples - 1) ** 2 * 2;
     await breathe();
@@ -1834,8 +1834,7 @@ export class TileStream {
       const mending = this.streetsFor(t, Promise.resolve(p), signal);
       await until(Promise.all(neighbourhood(this.tiles, t, this.size).map((o) => this.near.load(o.id).catch(() => null))), signal);
       step('files');
-      const ground = await paced(this.groundMesh(t, material));
-      signal.throwIfAborted(); // the tile may be gone by now
+      const ground = await paced(this.groundMesh(t, material), resting(breathe, signal));
       this.riverGround?.begin(t.id, ground);
       await breathe();
       if (streets && this.near.now(t.id).road) await this.layStreets(t, full, ground, p, await mending, false, signal);
