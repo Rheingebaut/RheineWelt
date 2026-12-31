@@ -55,6 +55,12 @@ on the city's own roof: a bake of the houses from the city's roofs can take them
 For each square it writes which triangles belong to which part, cheeks and fronts too, and triangles that close the roof below. Only parts the game draws itself are taken out; every other body
 stays as the city drew it. The numbers hold for one version of the reader's file, whose sha256 is noted (`of`).
 
+**Houses that keep their dormers in the bake.** Some houses stay open when the dormers are taken out; the bake then leaves the city's whole body, dormers included. The small files must
+leave these houses out, or their dormers stand twice: in the four Benrath squares that is 64 parts on 29 of 48 such houses. Still to build, before both are switched on together:
+one list for the whole city, written by the bake of the houses, because only the bake knows what it took out. A house on it gets no part from the small files, neither from the city's model nor
+from the laser. The order is fixed: `shared.py` marks the parts, the bake takes them out and writes the list, `parts.py` reads the list and writes the files last. The list carries the same `of` as the marks, and
+`parts.py` stops if the two differ. A test looks that no house of the list has a part.
+
 **The whole city.** `--tiles=all` reads every square the fetched part of the city's model covers in full. All 599 squares give 91,062 parts (87,991 dormers, 3,071 heads and boxes), 1.8 MB;
 only the 27 squares are in the repository. Two bodies of the whole city have an outline that crosses itself; they are left out, or one of them would end the run. Without laser points there are dormers, heads and large boxes, but few coolers and no chimneys.
 
