@@ -31,7 +31,7 @@ export function isQuiet(run, scene, quiet = BUDGETS.quiet) {
 }
 
 /**
- * Every number of every scene with its verdict: `PASS`, `WORSE` (than the reference, beyond the noise), `OVER` (a fixed limit),
+ * Every number of every scene with its verdict: `PASS`, `WORSE` (than the reference, beyond the noise and beyond each of its rides), `OVER` (a fixed limit),
  * `better`, `not judged, …`, `new` (nothing to compare with). `limits`: by scene, from the region's list of scenes.
  */
 export function judge(now, reference, { budgets = BUDGETS, limits = {} } = {}) {
@@ -58,7 +58,9 @@ export function judge(now, reference, { budgets = BUDGETS, limits = {} } = {}) {
       else {
         const noise = Math.max(rule.plus, (Math.abs(was) * rule.share) / 100);
         const worse = sign * (value - was);
-        row.verdict = worse > noise + 1e-9 ? 'WORSE' : worse < -noise ? 'better' : 'PASS';
+        // the reference's own rides differ too: what one of them showed as well is no step back
+        const shown = (old.rides ?? []).some((r) => r[key] !== null && r[key] !== undefined && sign * (value - r[key]) <= 0);
+        row.verdict = worse > noise + 1e-9 && !shown ? 'WORSE' : worse < -noise ? 'better' : 'PASS';
       }
       row.fails = ['WORSE', 'OVER', 'NEVER'].includes(row.verdict);
       rows.push(row);

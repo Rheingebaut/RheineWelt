@@ -11,13 +11,13 @@ pnpm smooth -- --rides=2 --accept           # stores the result as the new refer
 pnpm smooth -- --against=<ref> --against-world=<its world> --world=<world>   # each side with its own world
 pnpm smooth -- --of=<ref>                   # plays that git state instead of this one
 pnpm smooth -- --scenes=shops --off=<switch>  # one scene without a part: is that the culprit?
-pnpm smooth -- … --resume                   # goes on after a lost connection: rides that are complete are kept
+pnpm smooth -- … --resume                   # goes on after a cut: complete rides are kept, one under way on the rig is fetched
 pnpm smooth -- --judge                      # plays nothing, judges the last result again
 ```
 
 It ends with 0 (as smooth), 1 (worse) or 2 (no clear answer: the run failed or a scene did not play as planned). The last lines say it in words; `test-results/perf/smooth.html` has the same table in colour and two pictures of each scene, at its start and at its end.
 
-One ride takes about 21 minutes on the rig: 9 for the ground plans, 11 for the thirteen scenes; two states with two rides each take an hour and a half, and longer if the queue is not empty. The machine that started it must stay awake: the ride ends when its connection does. Never run it twice at once, and nothing else with a browser beside it: the two would measure each other.
+One ride takes about 21 minutes on the rig: 9 for the ground plans, 11 for the thirteen scenes; two states with two rides each take an hour and a half, and longer if the queue is not empty. A ride is sent to the rig and goes on there without the machine that started it: if that one sleeps or loses its network, wait and give the same command with `--resume`. It fetches the ride (the rig keeps results for about a day) and sends the next one, for rides are queued one after another. Only the sending itself, about 20 seconds, needs the connection. Never run it twice at once, and nothing else with a browser beside it: the two would measure each other.
 
 **What is played.** Thirteen short scenes with what players get, always from the same places, in fair weather at the same hour, with the same dice: the start of a new game, a walk and slow drives in the old town and past the shops, a main street and the motorway at 100 and 150 km/h, a helicopter, the first 130 seconds of a race with a simple test driver, the shops again on low and on high quality, and a jump of several kilometres. The places are in `regions/<id>/perf/smooth.json`.
 
@@ -28,7 +28,7 @@ One ride takes about 21 minutes on the rig: 9 for the ground plans, 11 for the t
 - The shares of whole tiles are treated as counters, though they are not quite: on a very busy machine tiles come later. If they alone are worse and the times were not judged, run again when it is quiet.
 - Only reported, never judged: pictures over 33 ms and the seconds of work in the workers. They differ too much between two rides of the same version.
 
-**One ride or two.** Draw calls, triangles, files, memory, shares and shader programs repeat within a few percent: one ride is enough. The counts of long pictures, the longest picture, the megabytes fetched and the worst upload do not: use `--rides=2`, which takes the better of the two for each number. Even so, the slow drive past the shops has two moods (about 40 or about 240 pictures over 50 ms with the same code, for a reason nobody has looked for): play it again before you believe a `WORSE` there.
+**One ride or two.** Draw calls, triangles, files, memory, shares and shader programs repeat within a few percent: one ride is enough. The counts of long pictures, the longest picture, the megabytes fetched and the worst upload do not: use `--rides=2`, which takes the better of the two for each number. A number is `WORSE` only when it is beyond its tolerance and also worse than every single ride of the reference: judged without that, one ride of playable-192 was "worse" than the reference made from it in 5 to 10 numbers. A single ride against a reference still raises false alarms. Even so, the slow drive past the shops has two moods (about 40 or about 240 pictures over 50 ms with the same code, for a reason nobody has looked for): play it again before you believe a `WORSE` there.
 
 **The reference** is one small file per kind of machine in `tools/perf/smooth-reference/`, checked in. Without one for this machine the counters are compared with another machine's. After a change of the scenes, or of the world, accept a new one.
 

@@ -16,6 +16,13 @@ test('the same again passes, noise passes, more than noise does not', () => {
   assert.equal(verdict(run({ ...base, over50: 30 }), run(base)).over50, 'WORSE');
 });
 
+test('what one of the rides of the reference showed as well is not worse', () => {
+  const was = run(base);
+  was.scenes.ride.rides = [base, { ...base, over50: 200 }];
+  assert.equal(verdict(run({ ...base, over50: 200 }), was).over50, 'PASS');
+  assert.equal(verdict(run({ ...base, over50: 201 }), was).over50, 'WORSE');
+});
+
 test('on a busy or another machine times are not judged, counters are', () => {
   const now = { ...base, over50: 300, programs: 9 };
   const busy = verdict(run(now, { busyBefore: 6 }), run(base));

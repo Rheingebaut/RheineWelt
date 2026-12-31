@@ -5,7 +5,7 @@
 //   … --world=<world> --against-world=<world>   a world for each side: its name on the rig, or with --here a folder
 //   … --of=<ref>                   plays that git state instead of this one
 // It plays on the test rig (RIG_RUN names the script that sends a tree there); --here plays on this machine instead.
-// Options: --scenes=walk,race  --off=<switch,…> (without these parts, to find a culprit)  --rides=2 (the better of two)  --resume (goes on after a cut)  --label=<name of the version>  --no-build  --judge (nothing is played, the last result is judged again)
+// Options: --scenes=walk,race  --off=<switch,…> (without these parts, to find a culprit)  --rides=2 (the better of two)  --resume (goes on after a cut: fetches what the rig has played meanwhile)  --label=<name of the version>  --no-build  --judge (nothing is played, the last result is judged again)
 // Ends with 0 = as smooth, 1 = worse, 2 = no result.
 import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -33,45 +33,84 @@ function lastWorld() {
   return all.sort((a, b) => b.at.localeCompare(a.at))[0]?.worldName;
 }
 
+const read = (f) => (existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : null);
+/** What a ride played and as which run of the rig, kept beside its result: `--resume` takes only a ride of the same kind. */
+const NOTE = 'ride.json';
+
 /**
  * Plays the scenes with the code of a tree, on the rig or here; result and pictures end up in `into`. Each ride is a run of
- * its own, so that a lost connection costs one ride and `--resume` goes on with the next.
+ * its own that goes on without this machine; `--resume` keeps the rides that are here and fetches the one that is under way.
  */
 function measure(tree, into, world = o.world) {
   const code = spawnSync('git', ['-C', tree, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).stdout.trim();
   if (!o.here) world ||= process.env.RIG_WORLD || lastWorld();
   if (!o.resume) rmSync(into, { recursive: true, force: true });
+  const options = ['scenes', 'off', 'no-build'].filter((k) => o[k] !== undefined).map((k) => (o[k] === true ? `--${k}` : `--${k}=${o[k]}`));
+  const kind = [code, world ?? '', ...options].join(' ');
   const runs = [];
   for (let n = 1; n <= (Number(o.rides) || 1); n++) {
     const folder = join(into, `ride-${n}`);
-    const kept = existsSync(join(folder, RESULT)) ? JSON.parse(readFileSync(join(folder, RESULT), 'utf8')) : null;
-    if (kept?.code === code) console.log(`ride ${n} is there already`);
-    else ride(tree, folder, world, code);
-    runs.push(JSON.parse(readFileSync(join(folder, RESULT), 'utf8')));
+    const note = read(join(folder, NOTE));
+    const same = note?.kind === kind;
+    if (same && existsSync(join(folder, RESULT))) console.log(`ride ${n} is there already`);
+    else ride(tree, folder, { world, code, kind, options, under: same ? note.run : null });
+    runs.push(read(join(folder, RESULT)));
   }
   return { ...joined(runs), worldName: o.here ? null : world };
 }
 
-function ride(tree, into, world, code) {
-  const options = ['scenes', 'off', 'no-build'].filter((k) => o[k] !== undefined).map((k) => (o[k] === true ? `--${k}` : `--${k}=${o[k]}`));
-  rmSync(into, { recursive: true, force: true });
-  mkdirSync(into, { recursive: true });
+function ride(tree, into, { world, code, kind, options, under }) {
   let from = join(tree, 'test-results/perf');
+  const fresh = (run) => {
+    rmSync(into, { recursive: true, force: true });
+    mkdirSync(into, { recursive: true });
+    writeFileSync(join(into, NOTE), JSON.stringify({ kind, run }));
+  };
   if (!o.here) {
-    const run = process.env.RIG_RUN || join(GAME_DATA, 'tools/mini-run.sh');
-    if (!existsSync(run)) nothing(`no rig: ${run} is missing (RIG_RUN=<script>). --here plays on this machine: it needs a quiet one`);
-    if (!world) nothing('say which world of the rig to use: --world=<name> or RIG_WORLD=<name>');
     const fetched = join(into, 'rig');
-    const r = spawnSync(run, ['--tree', tree, '--world', world, '--no-server', '--limit', '2700', '--wait', '14400', '--out', fetched, '--', 'node', 'tools/perf/smooth-measure.mjs', ...options], { stdio: 'inherit' });
     from = join(fetched, 'test-results/perf');
-    if (r.status !== 0 || !existsSync(join(from, RESULT))) nothing(`the run on the rig ended with ${r.status}; its output is in ${fetched}. The same command with --resume goes on where it was cut`);
+    let run = under;
+    let status = run ? fetch(run, fetched) : UNKNOWN;
+    if (status === UNKNOWN) {
+      run = send(tree, world, options);
+      fresh(run);
+      status = fetch(run, fetched);
+    }
+    if (status === 11 || status === 13) nothing(`run ${run} is still under way or the rig does not answer. The same command with --resume fetches it`);
+    if (status !== 0 || !existsSync(join(from, RESULT))) {
+      rmSync(join(into, NOTE), { force: true }); // it ended badly: --resume plays it again
+      nothing(`run ${run} on the rig ended with ${status}; its output is in ${fetched}`);
+    }
   } else {
+    fresh(null);
     for (const old of [RESULT, 'smooth']) rmSync(join(from, old), { recursive: true, force: true });
     const r = spawnSync(process.execPath, ['tools/perf/smooth-measure.mjs', ...options], { cwd: tree, stdio: 'inherit', env: { ...process.env, CODE: code, ...(world && { SMOOTH_WORLD: resolve(world) }) } });
     if (r.status !== 0 || !existsSync(join(from, RESULT))) nothing(r.status === 75 ? 'no free place in the queue, nothing was played' : `the run ended with ${r.status}`);
   }
   for (const f of ['smooth', RESULT]) renameSync(join(from, f), join(into, f)); // the result last: it says that the ride is complete
 }
+
+const UNKNOWN = 12; // the rig does not know the run (any more)
+const rig = (name) => {
+  const file = name === 'run' ? process.env.RIG_RUN || join(GAME_DATA, 'tools/mini-run.sh') : process.env.RIG_FETCH || join(GAME_DATA, 'tools/mini-fetch.sh');
+  if (!existsSync(file)) nothing(`no rig: ${file} is missing (RIG_RUN=<script>, RIG_FETCH=<script>). --here plays on this machine: it needs a quiet one`);
+  return file;
+};
+
+/** Puts a ride into the rig's queue and gives the name of the run; from then on it needs this machine no more. */
+function send(tree, world, options) {
+  if (!world) nothing('say which world of the rig to use: --world=<name> or RIG_WORLD=<name>');
+  rig('fetch');
+  const r = spawnSync(rig('run'), ['--detach', '--tree', tree, '--world', world, '--no-server', '--limit', '2700', '--wait', '14400', '--', 'node', 'tools/perf/smooth-measure.mjs', ...options], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
+  process.stdout.write(r.stdout ?? '');
+  const run = /run id (\S+)/.exec(r.stdout ?? '')?.[1];
+  // without an answer the run may have started all the same: then its name is worth keeping, and fetching it tells
+  if (!run) nothing(`the ride could not be sent to the rig (${r.status})`);
+  return run;
+}
+
+/** Waits for a run and brings its results: 0 when it went well, 11 under way, 12 unknown, 13 no answer, else the run's own code. */
+const fetch = (run, into) => spawnSync(rig('fetch'), [run, '--out', into, '--wait', '18000'], { stdio: 'inherit' }).status ?? 13;
 
 /** A tree of another git state with this state's measuring tools and the same world. */
 function other(ref) {
