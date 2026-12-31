@@ -21,6 +21,7 @@ import { dressFronts, onTheList, type FrontData } from './fronts';
 import { kitPictures, loadFronts, wallLayers } from './fronts/look';
 import { calmFar, calmHouses, type Around } from './house-families';
 import { LAYER_DETAIL } from './look';
+import { closed } from './dressing/door-bins';
 import { farCaster, meshesOf, wallMaterial, type WallLook } from './meshes';
 import type { Passages } from './passages';
 import { lightBook } from './streets';
@@ -345,6 +346,7 @@ export class Houses {
     }
     if (isOn('deepFronts')) for (const [name, g] of depthKit()) this.kit.set(name, g);
     for (const [name, g] of finer) this.kit.set(name, g);
+    if (isOn('doorBins') && !finer.has('bin')) this.kit.set('bin', closed(this.kit.get('bin')!));
     this.boxShadows = finer.size > 0;
   }
 

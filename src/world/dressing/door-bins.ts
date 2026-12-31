@@ -34,8 +34,8 @@ export class DoorBins {
   private tiles = new Map<string, Placed[]>();
   private copies = new Map<string, Copy>();
 
-  /** The fitting `bin` of a tile, after all that hides some of it; `others` are the things that stand there already. */
-  stand(tile: string, meshes: readonly THREE.InstancedMesh[], others: readonly Pick<Placed, 'model' | 'x' | 'z'>[] = []): void {
+  /** The fitting `bin` of a tile, after all that hides some of it; `others` are the things that stand there already, `gone` what was taken away for good. */
+  stand(tile: string, meshes: readonly THREE.InstancedMesh[], others: readonly Pick<Placed, 'model' | 'x' | 'z'>[] = [], gone: ReadonlySet<string> = new Set()): void {
     this.drop(tile);
     const out: Placed[] = [];
     this.tiles.set(tile, out);
@@ -53,8 +53,12 @@ export class DoorBins {
           put({ mesh, i }, NONE);
           continue;
         }
-        there.push({ x, z });
         const id = `doorbin:${Math.round(x * 10)}_${Math.round(z * 10)}`;
+        if (gone.has(id)) {
+          put({ mesh, i }, NONE);
+          continue;
+        }
+        there.push({ x, z });
         this.copies.set(id, { mesh, i });
         out.push({ id, model: `wheelie-${kindOfLid({ r: tint.getX(i), g: tint.getY(i), b: tint.getZ(i) })}`, x, y: e[13]!, z, rotation: face(ox, oz), invented: true });
       }
@@ -90,4 +94,39 @@ export class DoorBins {
 function put({ mesh, i }: Copy, m: THREE.Matrix4): void {
   mesh.setMatrixAt(i, m);
   mesh.instanceMatrix.needsUpdate = true;
+}
+
+/** The kit's plain bin with the back and the bottom it lacks: at the wall nobody sees them, on its side everybody does. */
+export function closed(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  const [P, N, kind, index] = [g.getAttribute('position'), g.getAttribute('normal'), g.getAttribute('_kind'), g.index!];
+  const from: number[] = []; // the point each new one is like
+  const place: number[] = [];
+  const normal: number[] = [];
+  for (const k of new Set(Array.from({ length: P.count }, (_, i) => kind.getX(i)))) {
+    // the front of the body, and of the lid: the largest face towards +z of its kind
+    const front = Array.from({ length: P.count }, (_, i) => i).filter((i) => kind.getX(i) === k && N.getZ(i) > 0.9);
+    if (!front.length) continue;
+    const all = Array.from({ length: P.count }, (_, i) => i).filter((i) => kind.getX(i) === k);
+    const [xs, ys] = [0, 1].map((c) => front.map((i) => P.getComponent(i, c))) as [number[], number[]];
+    const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+    const z1 = P.getZ(front[0]!);
+    const z0 = Math.min(...all.map((i) => P.getZ(i)));
+    for (const [corners, n] of [
+      [[[x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]], [0, 0, -1]],
+      [[[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], [0, -1, 0]],
+    ] as const) for (const c of corners) from.push(front[0]!), place.push(...c), normal.push(...n);
+  }
+  const out = new THREE.BufferGeometry();
+  for (const [name, a] of Object.entries(g.attributes)) {
+    const v = new Float32Array((P.count + from.length) * a.itemSize);
+    for (let i = 0; i < P.count + from.length; i++) for (let c = 0; c < a.itemSize; c++) {
+      const j = i - P.count;
+      v[i * a.itemSize + c] = j < 0 ? a.getComponent(i, c) : name === 'position' ? place[j * 3 + c]! : name === 'normal' ? normal[j * 3 + c]! : a.getComponent(from[j]!, c);
+    }
+    out.setAttribute(name, new THREE.BufferAttribute(v, a.itemSize));
+  }
+  const more: number[] = [];
+  for (let q = 0; q < from.length; q += 4) more.push(...[0, 1, 2, 0, 2, 3].map((k) => P.count + q + k));
+  out.setIndex([...Array.from(index.array), ...more]);
+  return out;
 }

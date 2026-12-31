@@ -8,7 +8,7 @@ import { Car } from '../../src/player/car';
 import { Knocks, type Pose } from '../../src/player/knock';
 import { FIXED_DT, Physics, initPhysics } from '../../src/player/physics';
 import type { CarCatalogue, StreetCatalogue } from '../../src/world/dressing/catalogue';
-import { DoorBins, kindOfLid } from '../../src/world/dressing/door-bins';
+import { closed, DoorBins, kindOfLid } from '../../src/world/dressing/door-bins';
 import { collisionOf } from '../../src/world/dressing/plan';
 import { worldDir } from './helpers';
 
@@ -56,6 +56,50 @@ describe('bins at the doors', () => {
   it('are left out where a pass has hidden them, or where the kit has put one', () => {
     const mesh = fitting([{ x: 0, z: 0, yaw: 0, lid: LID.rest, hidden: true }, { x: 5, z: 0, yaw: 0, lid: LID.rest }, { x: 9, z: 0, yaw: 0, lid: LID.rest }]);
     expect(doorBins([mesh], [{ model: 'wheelie-bio', x: 5.42, z: 0.41 }, { model: 'bench-wood', x: 9, z: 0.4 }]).map((o) => o.x)).toEqual([9]);
+  });
+
+  it('stay away with body and picture when one was taken away for good', () => {
+    const bins = new DoorBins();
+    bins.stand('t', [fitting([{ x: 5, z: 0, yaw: 0, lid: LID.rest }])]);
+    const { id } = bins.of('t')[0]!;
+    const again = fitting([{ x: 5, z: 0, yaw: 0, lid: LID.rest }, { x: 9, z: 0, yaw: 0, lid: LID.rest }]);
+    bins.stand('t', [again], [], new Set([id]));
+    expect(bins.of('t').map((o) => o.x)).toEqual([9]);
+    expect(again.instanceMatrix.array[0]).toBe(0);
+    expect(again.instanceMatrix.array[16]).toBe(1);
+  });
+
+  it('are closed all round when the plain shape is drawn', () => {
+    // a body and a lid as the kit has them: front, left, right, and the lid's top
+    const [at, nor, kind, index]: number[][] = [[], [], [], []];
+    const quad = (c: number[][], n: number[], k: number): void => {
+      const i = kind!.length;
+      for (const p of c) at!.push(...p), nor!.push(...n), kind!.push(k);
+      index!.push(i, i + 1, i + 2, i, i + 2, i + 3);
+    };
+    for (const [w, y0, y1, z0, z1, k] of [[0.25, 0.05, 0.95, 0.12, 0.66, 0], [0.29, 0.95, 1.05, 0.08, 0.74, 2]] as const) {
+      quad([[-w, y0, z1], [w, y0, z1], [w, y1, z1], [-w, y1, z1]], [0, 0, 1], k);
+      quad([[-w, y0, z0], [-w, y0, z1], [-w, y1, z1], [-w, y1, z0]], [-1, 0, 0], k);
+      quad([[w, y0, z1], [w, y0, z0], [w, y1, z0], [w, y1, z1]], [1, 0, 0], k);
+      if (k) quad([[-w, y1, z1], [w, y1, z1], [w, y1, z0], [-w, y1, z0]], [0, 1, 0], k);
+    }
+    const g = new THREE.BufferGeometry();
+    for (const [name, v, n] of [['position', at, 3], ['normal', nor, 3], ['_kind', kind, 1]] as const) g.setAttribute(name, new THREE.Float32BufferAttribute(v!, n));
+    g.setIndex(index!);
+    const whole = closed(g);
+    // each face looks the way its corners run, and the lid is shut on all six sides
+    const [P, N, I] = [whole.getAttribute('position'), whole.getAttribute('normal'), whole.index!];
+    const sum = [new THREE.Vector3(), new THREE.Vector3()];
+    const [a, b, c, n] = [0, 0, 0, 0].map(() => new THREE.Vector3()) as [THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3];
+    for (let i = 0; i < I.count; i += 3) {
+      const face = [0, 1, 2].map((q) => I.getX(i + q));
+      [a, b, c].forEach((v, q) => v.fromBufferAttribute(P, face[q]!));
+      const area = b.clone().sub(a).cross(c.clone().sub(a));
+      expect(area.dot(n.fromBufferAttribute(N, face[0]!))).toBeGreaterThan(0);
+      sum[whole.getAttribute('_kind').getX(face[0]!) ? 1 : 0]!.add(area);
+    }
+    expect(sum[1]!.length()).toBeLessThan(1e-6);
+    expect(Math.hypot(sum[0]!.x, sum[0]!.z)).toBeLessThan(1e-6); // the body is open only where the lid lies on it
   });
 
   it('stay where they are in the picture until they fall, and then lie there', () => {

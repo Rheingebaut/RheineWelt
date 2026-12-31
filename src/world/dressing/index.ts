@@ -474,7 +474,7 @@ export class Dressing {
   /** The bins at the doors of a tile, which the houses draw: from now on things that fall. Before `collisionIn`. */
   standDoorBins(id: string, meshes: readonly THREE.InstancedMesh[]): void {
     const p = this.parts?.get(id);
-    if (p) this.doorBins.stand(id, meshes, p.objects);
+    if (p) this.doorBins.stand(id, meshes, p.objects, this.gone);
   }
 
   /** What is solid in a tile. */
