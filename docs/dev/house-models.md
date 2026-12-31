@@ -24,7 +24,8 @@ checks that it is closed, gives walls brick, slopes slate and level roofs felt, 
 The city's pictures were only looked at to measure those; they are not in the files.
 
 - `instead` in `bodies.json` is the outline of the baked building with a metre to spare. What stands there goes, drawn and solid, once the tile's files
-  come and the model is there (`StandIns` in `stand-in.ts`). A tile waits 8 s at most; without the model the baked building stays.
+  come and the model is there (`StandIns` in `stand-in.ts`). A tile waits for the model as for its own files; without it the baked building stays.
+  A tile that somebody jumps to is read in a hurry, before the model: there it takes over later, and the solids are made anew (`standLate` in `stream.ts`).
 - The simple level is also the solid one, so that what one sees is what one bumps into. It shows from 1.6 km (`seen`), where the tile is loaded.
 - The far view puts the simple level among its own blocks: no draw call and no shader more. Its walls are tilted a little, because the far view lights
   windows on everything upright. The skyline beyond the far view (2.6 km at medium) still shows the baked height.

@@ -9,16 +9,13 @@ export interface Square {
 }
 
 export interface StandIns {
-  /** Fetches the simple level of all models in a tile. Never rejects, and is done at the latest after `PATIENCE`. */
+  /** Fetches the simple level of all models in a tile. Never rejects; how long a file may take is up to `core/fetch-limit.ts`, as for the tile's own files. */
   fetch(at: Square, size: number): Promise<void>;
   /** The files of a tile are there: outlines of the baked buildings that go, drawn and solid. Their models show from now on. */
   take(at: Square, size: number): number[][];
   /** The blocks of a far tile with the simple level of the models in place of their buildings. */
   far(at: Square, size: number, blocks: BlockData): BlockData;
 }
-
-/** Milliseconds a tile waits for a model; after that it keeps the baked building. */
-export const PATIENCE = 8000;
 
 /** Triangles in the world, with linear colours 0–255. */
 export interface Body {

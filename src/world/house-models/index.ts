@@ -15,7 +15,7 @@ import { setTrodden } from '../vegetation/trodden';
 import type { World } from '../world';
 import type { BlockData } from '../overview/format';
 import { HOUSES, trodden, type HouseModel } from './plan';
-import { PATIENCE, standsIn, withBodies, type Body, type Square, type StandIns } from './stand-in';
+import { standsIn, withBodies, type Body, type Square, type StandIns } from './stand-in';
 
 /** Metres: the detailed level is asked for, shown and left again; the simple one shows up to the end of the loaded tiles. */
 const NEAR = { ask: 160, show: 95, leave: 105 };
@@ -120,7 +120,7 @@ export class HouseModels implements StandIns {
       .then((parts) => void (p.parts = parts))
       .catch((e: unknown) => console.warn(`house model ${p.house.id}: not there, the baked building stays`, e))
       .finally(() => (p.coming = null))));
-    await Promise.race([Promise.all(all), new Promise((r) => setTimeout(r, PATIENCE))]);
+    await Promise.all(all);
   }
 
   take(at: Square, size: number): number[][] {

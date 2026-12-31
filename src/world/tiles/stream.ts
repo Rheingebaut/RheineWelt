@@ -527,6 +527,7 @@ export class TileStream {
       rank: (id) => urgency(this.byId.get(id)!, this.anchorsNow, this.reach, this.size),
       classes: async (t, signal) => {
         await host.standIns?.fetch(t, m.tileSize);
+        this.standLate(this.byId.get(t.id)!);
         if (!('surface.png' in t.files)) return null;
         const a = await this.ask({ url: `${base}/tiles/${t.id}`, surface: true, classesOnly: true, ...this.planOf(t), ...this.bakedOf(t.id) }, signal);
         keepDriven(t.id, a.drives ?? []);
@@ -731,6 +732,22 @@ export class TileStream {
     if (f.ways) this.obstacles.addTile(t.x0, t.z0, m.tileSize, f.ways);
     sink.addTile({ id: `${t.id} ground`, x0: t.x0, z0: t.z0, size: m.tileSize, samples: m.samples, heights: land.heights, buildingVertices: null, buildingIndices: null, openings });
     for (const f of this.onKnown) f(t.id);
+  }
+
+  /** A tile read in a hurry (somebody jumped there) came before the models that stand in for its buildings: they take over before its houses are drawn. */
+  private standLate(t: Tile): void {
+    const files = this.near.get(t.id);
+    if (!files || files.whole || t.stoodIn.length || t.state !== 'out' || t.jobs) return;
+    t.stoodIn = this.host.standIns?.take(t, this.size) ?? [];
+    if (!t.stoodIn.length) return;
+    if (files.walls) files.walls = { ...files.walls, indices: cutOutlines(files.walls.vertices, files.walls.indices, t.stoodIn) };
+    if (!t.solid) return;
+    // its solids stand already: made anew at once, the old ones go only then
+    const more = this.sink.detachTile(t.id);
+    for (const job of this.solidJobs(t)) job();
+    t.jobs = null;
+    while (more(OBJECTS));
+    this.sink.refreshQueries();
   }
 
   /** The ground of the river's tiles follows its level (switch `riverLevel`). */
