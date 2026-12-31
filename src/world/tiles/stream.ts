@@ -57,6 +57,7 @@ import { insideRing } from '../lines';
 import { drawBarriers, type BarrierLayer } from '../barriers';
 import { planBarriers } from '../barriers/plan';
 import type { PropInstance, PropLayer } from '../props';
+import type { StandIns } from '../house-models/stand-in';
 import { cutGeometry, cutTriangles, type Openings } from '../openings';
 import type { RaisedGround } from '../raised';
 import { RoadNetwork } from '../roads';
@@ -135,6 +136,8 @@ export interface StreamHost {
   keepFree: KeepFree[];
   /** Outlines [x, z, …] of buildings that a part of the game draws itself: the plain ones stay solid and are not drawn. */
   drawnElsewhere: readonly number[][];
+  /** Models that take the place of whole buildings, once they are there. */
+  standIns: StandIns | null;
 }
 
 type Entry = Manifest['tiles'][number];
@@ -170,6 +173,8 @@ interface Tile {
   /** Somebody asked for the ground here while it was far away, and got it from the heights or the whole tile. */
   asked: 'heights' | 'whole' | null;
   /** What stands in it, from when its solids are begun until it is in the picture. */
+  /** Outlines of buildings that gave way to a model when the files came. */
+  stoodIn: number[][];
   things: Things | null;
   /** The world's own props (`manifest.props`). */
   props: PropInstance[];
@@ -521,6 +526,7 @@ export class TileStream {
       ways: this.far.ways.size ? this.far.ways : null,
       rank: (id) => urgency(this.byId.get(id)!, this.anchorsNow, this.reach, this.size),
       classes: async (t, signal) => {
+        await host.standIns?.fetch(t, m.tileSize);
         if (!('surface.png' in t.files)) return null;
         const a = await this.ask({ url: `${base}/tiles/${t.id}`, surface: true, classesOnly: true, ...this.planOf(t), ...this.bakedOf(t.id) }, signal);
         keepDriven(t.id, a.drives ?? []);
@@ -608,6 +614,7 @@ export class TileStream {
         Overview.create(dataUrl('/overview'), host.renderer, host.field.exactAt),
       );
       far.farm = this.fields?.inTile ?? null;
+      far.standIns = host.standIns;
       far.setNear(nearTiles(this.tiles, this.standby));
       host.events.on('quality.changed', (q) => far.setQuality(q.level));
       const a = anchors[0] ?? { x: 0, z: 0 };
@@ -665,7 +672,7 @@ export class TileStream {
     const [ix, iz] = [Math.round(t.x0 / m.tileSize), Math.round(t.z0 / m.tileSize)];
     const tile: Tile = {
       t, stop: null, nearly: false, id: t.id, x0: t.x0, z0: t.z0, ix, iz, n, data: await data, asked: null,
-      things: null, props: [],
+      stoodIn: [], things: null, props: [],
       jobs: null, solid: false, dressed: false, whole: false, planted: false, grown: false, state: 'out', failed: 0, retryAt: 0, floor: null, light: null, laying: null, root: null, furniture: null, photo: null, surface: null, colours: null, painted: null,
     };
     progress(this.smallBytes(t), 'Karte');
@@ -708,6 +715,7 @@ export class TileStream {
     const { host, sink, manifest: m } = this;
     if (!f.ready) atOnce(this.levelled(t, f));
     // bus shelters have a model of their own: their building goes, also as a solid
+    t.stoodIn = host.standIns?.take(t, m.tileSize) ?? [];
     const rings = this.goneIn(t);
     if (f.walls && rings.length) f.walls.indices = cutOutlines(f.walls.vertices, f.walls.indices, rings);
     editTile(t.id, f, t.t);
@@ -1980,7 +1988,7 @@ export class TileStream {
 
   /** Buildings that something else stands for: bus shelters, entrances of stations. */
   private goneIn(t: Tile): number[][] {
-    return [...this.sheltersIn(t), ...(this.host.openings?.goneOf(t.x0, t.z0, this.size) ?? [])];
+    return [...this.sheltersIn(t), ...t.stoodIn, ...(this.host.openings?.goneOf(t.x0, t.z0, this.size) ?? [])];
   }
 
   /** Outlines of bus shelters that touch a tile, and of other houses that have a model instead. */

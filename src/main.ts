@@ -1077,7 +1077,7 @@ async function boot(): Promise<void> {
   // walls across the moat and what the world has of its two bridges
   if (canalStreet) (world.openings ??= new Openings([])).add([], CANAL.gone, [], canalClear());
   if (arcadeHouse) (world.openings ??= new Openings([])).add([], ARCADE.gone, [], ARCADE.clear);
-  if (cityBodies) (world.openings ??= new Openings([])).add([], BODIES.map((h) => h.instead));
+  world.standIns = cityBodies;
   if (isOn('camping')) world.keepFree.push(...campGround());
   if (isOn('churchFire')) world.drawnElsewhere.push(firePlace.instead);
   if (isOn('skiRace')) world.keepFree.push(...skiGround());

@@ -13,7 +13,9 @@ import { farCaster, meshesOf, still, trianglesOf } from '../meshes';
 import { paneMaterial } from '../stations/benrath/load';
 import { setTrodden } from '../vegetation/trodden';
 import type { World } from '../world';
+import type { BlockData } from '../overview/format';
 import { HOUSES, trodden, type HouseModel } from './plan';
+import { PATIENCE, standsIn, withBodies, type Body, type Square, type StandIns } from './stand-in';
 
 /** Metres: the detailed level is asked for, shown and left again; the simple one shows up to the end of the loaded tiles. */
 const NEAR = { ask: 160, show: 95, leave: 105 };
@@ -25,8 +27,15 @@ const SLOPE = 0.3;
 /** Lies on the ground and throws no shadow: the coarse fields of the far level would draw their edges on the near one. */
 const FLAT = new Set(['paving', 'gravel']);
 
+/** Parts of one level by material, in metres round `at`. */
+type Parts = Map<string, THREE.BufferGeometry[]>;
+
 interface Placed {
   house: HouseModel;
+  /** `whole` models: the simple level as it came, asked for by the tile; `taken`: the baked building has gone for it. */
+  parts: Parts | null;
+  coming: Promise<void> | null;
+  taken: boolean;
   far: THREE.Group | null;
   near: THREE.Group | null;
   asked: { far: boolean; near: boolean };
@@ -34,7 +43,7 @@ interface Placed {
   root: THREE.Group;
 }
 
-export class HouseModels {
+export class HouseModels implements StandIns {
   private readonly group = new THREE.Group();
   private readonly placed: Placed[];
   private scales: Promise<Record<string, THREE.Material>> | null = null;
@@ -42,7 +51,7 @@ export class HouseModels {
 
   constructor(scene: THREE.Scene, private readonly world: World, private readonly physics: Physics, private readonly anisotropy: number, houses: readonly HouseModel[] = HOUSES) {
     this.group.name = 'house models';
-    this.placed = houses.map((house) => ({ house, far: null, near: null, asked: { far: false, near: false }, shown: false, root: new THREE.Group() }));
+    this.placed = houses.map((house) => ({ house, parts: null, coming: null, taken: false, far: null, near: null, asked: { far: false, near: false }, shown: false, root: new THREE.Group() }));
     for (const p of this.placed) {
       p.root.visible = false;
       this.group.add(p.root);
@@ -52,23 +61,23 @@ export class HouseModels {
   }
 
   /** The houses' materials, and the slate in scale pattern that none of them has. */
-  private async wardrobe(): Promise<Record<string, THREE.Material>> {
-    this.scales ??= (async () => {
+  private async wardrobe(own: boolean): Promise<Record<string, THREE.Material>> {
+    if (own) this.scales ??= (async () => {
       const base = dataUrl('/textures/house-models');
       const meta = (await (await fetch(`${base}/materials.json`)).json()) as Record<string, MatMeta>;
       return Object.fromEntries(await Promise.all(Object.entries(meta).map(async ([name, m]) => [name, await houseMaterial(base, name, m, this.anisotropy, true)] as const)));
     })();
-    const [own, shared] = [await this.scales, this.world.stream!.houses!.mats];
+    const [scales, shared] = [own ? await this.scales : null, this.world.stream!.houses!.mats];
     let glass: THREE.Material | null = null;
     for (const mark of this.world.landmarks) if ((glass ??= mark.wearing('glass'))) break;
-    return { ...shared, ...own, glass: glass ?? shared.trim!, paving: shared.trim!, pane: paneMaterial() };
+    return { ...shared, ...scales, glass: glass ?? shared.trim!, paving: shared.trim!, pane: paneMaterial() };
   }
 
-  private async load(p: Placed, level: 'far' | 'near'): Promise<void> {
-    const [gltf, wears] = await Promise.all([new GLTFLoader().loadAsync(dataUrl(`/models/house-models/${p.house[level]}`)), this.wardrobe()]);
+  private async read(p: Placed, level: 'far' | 'near'): Promise<Parts> {
+    const gltf = await new GLTFLoader().loadAsync(dataUrl(`/models/house-models/${p.house[level]}`));
     gltf.scene.updateMatrixWorld(true);
     const [x, y, z] = p.house.at as [number, number, number];
-    const by = new Map<string, THREE.BufferGeometry[]>();
+    const by: Parts = new Map();
     for (const o of meshesOf(gltf.scene)) {
       const material = (o.material as THREE.Material).name;
       const g = plain(o.geometry, o.matrixWorld, material === 'pane' ? PANE : null);
@@ -78,6 +87,12 @@ export class HouseModels {
       }
       by.set(material, [...(by.get(material) ?? []), g]);
     }
+    return by;
+  }
+
+  private async load(p: Placed, level: 'far' | 'near'): Promise<void> {
+    const [by, wears] = await Promise.all([(level === 'far' && p.parts) || this.read(p, level), this.wardrobe(!p.house.whole)]);
+    const [x, y, z] = p.house.at as [number, number, number];
     const made = new THREE.Group();
     const place = new THREE.Matrix4().makeTranslation(x, y, z);
     for (const [material, list] of by) {
@@ -95,8 +110,31 @@ export class HouseModels {
     p.root.add(made);
     p[level] = made;
     if (level !== 'far') return;
-    if (p.house.whole) this.harden(p, [...by.values()].flat());
-    else this.physics.addObstacles(`house model ${p.house.id}`, this.solids(p.house));
+    if (!p.house.whole) this.physics.addObstacles(`house model ${p.house.id}`, this.solids(p.house));
+  }
+
+  async fetch(at: Square, size: number): Promise<void> {
+    const mine = this.placed.filter((p) => p.house.whole && !p.parts && standsIn(p.house, at, size));
+    if (!mine.length) return;
+    const all = mine.map((p) => (p.coming ??= this.read(p, 'far')
+      .then((parts) => void (p.parts = parts))
+      .catch((e: unknown) => console.warn(`house model ${p.house.id}: not there, the baked building stays`, e))
+      .finally(() => (p.coming = null))));
+    await Promise.race([Promise.all(all), new Promise((r) => setTimeout(r, PATIENCE))]);
+  }
+
+  take(at: Square, size: number): number[][] {
+    const here = this.placed.filter((p) => p.parts && standsIn(p.house, at, size));
+    for (const p of here) {
+      if (!p.taken) this.harden(p, [...p.parts!.values()].flat());
+      p.taken = true;
+    }
+    return here.map((p) => p.house.instead);
+  }
+
+  far(at: Square, size: number, blocks: BlockData): BlockData {
+    const here = this.placed.filter((p) => p.parts && standsIn(p.house, at, size));
+    return withBodies(blocks, here.map((p) => p.house.instead), here.flatMap((p) => [...p.parts!.values()].flat().map((g) => bodyOf(g, p.house.at as [number, number, number]))));
   }
 
   /** The simple level as something solid: nothing is left of the baked house. */
@@ -136,7 +174,7 @@ export class HouseModels {
     for (const p of this.placed) {
       const [x, , z] = p.house.at as [number, number, number];
       const far = Math.hypot(eye.x - x, eye.z - z);
-      p.root.visible = far < (p.house.seen ?? FAR) && this.world.isLoaded(x, z);
+      p.root.visible = far < (p.house.seen ?? FAR) && this.world.isLoaded(x, z) && (!p.house.whole || p.taken);
       if (!p.root.visible) continue;
       this.ask(p, 'far');
       if (far < NEAR.ask) this.ask(p, 'near');
@@ -153,6 +191,13 @@ export class HouseModels {
       return { id: p.house.id, level: now ? (p.shown ? 'near' : 'far') : null, triangles: meshes.reduce((n, m) => n + trianglesOf(m.geometry), 0), draws: meshes.length };
     });
   }
+}
+
+/** One part in the world, for the far view. */
+function bodyOf(g: THREE.BufferGeometry, at: readonly [number, number, number]): Body {
+  const [p, n, c] = [g.getAttribute('position'), g.getAttribute('normal'), g.getAttribute('color')];
+  const list = (a: { count: number; getComponent(i: number, k: number): number }, times: number, more?: readonly number[]): number[] => Array.from({ length: a.count * 3 }, (_, i) => a.getComponent(Math.floor(i / 3), i % 3) * times + (more?.[i % 3] ?? 0));
+  return { position: Float32Array.from(list(p, 1, at)), normal: Int8Array.from(list(n, 127)), color: Uint8Array.from(list(c, 255)), index: Uint32Array.from(g.index!.array) };
 }
 
 /** Triangles of all parts in the world, for the physics. */

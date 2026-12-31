@@ -23,10 +23,11 @@ whole body. `tools/assets/house-models/city_body.py` takes it from a read square
 checks that it is closed, gives walls brick, slopes slate and level roofs felt, and adds windows, sound openings, bands and clocks by hand.
 The city's pictures were only looked at to measure those; they are not in the files.
 
-- `instead` in `bodies.json` is the outline of the baked building with a metre to spare. What stands there goes, drawn and solid (`Openings.gone`).
+- `instead` in `bodies.json` is the outline of the baked building with a metre to spare. What stands there goes, drawn and solid, once the tile's files
+  come and the model is there (`StandIns` in `stand-in.ts`). A tile waits 8 s at most; without the model the baked building stays.
 - The simple level is also the solid one, so that what one sees is what one bumps into. It shows from 1.6 km (`seen`), where the tile is loaded.
-- Beyond the loaded tiles the far view still shows the block without its tower.
-- If a file fails to load the place stays empty: the baked house is cut out before the model is there.
+- The far view puts the simple level among its own blocks: no draw call and no shader more. Its walls are tilted a little, because the far view lights
+  windows on everything upright. The skyline beyond the far view (2.6 km at medium) still shows the baked height.
 - Take the wall colour from the city's own mean colour, not by eye: under the low sun a brick that looks right in the tool turns orange in the game.
 
 ## Making one

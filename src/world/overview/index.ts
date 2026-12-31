@@ -11,6 +11,7 @@ import type { GroundAt } from '../../core/types';
 import type { Field } from '../fields/data';
 import { fieldsShown } from '../fields/tiles';
 import { read } from '../files';
+import type { StandIns } from '../house-models/stand-in';
 import { still } from '../meshes';
 import { crownGeometry, farCrownGeometry } from './crown';
 import { snapBorder, type MeshData, type OverviewManifest, type OverviewTileInfo } from './format';
@@ -115,6 +116,8 @@ export class Overview extends THREE.Object3D {
 
   /** The farm fields that reach into a tile (switch `fields`): painted into its photo. Set before the first tile is asked for. */
   farm: ((x0: number, z0: number) => Field[]) | null = null;
+  /** Models that take the place of whole buildings (switch `cityBodies`): their simple level stands here too. */
+  standIns: StandIns | null = null;
 
   static async create(base: string, renderer: THREE.WebGLRenderer | null, groundAt: GroundAt): Promise<Overview> {
     const json = async (name: string): Promise<unknown> => (await read(`${base}/${name}`)).json();
@@ -133,7 +136,11 @@ export class Overview extends THREE.Object3D {
     super();
     this.name = 'overview';
     this.matrixAutoUpdate = false;
-    this.worker.onmessage = (e: MessageEvent<FarAnswer>) => this.arrived.push(e.data);
+    this.worker.onmessage = (e: MessageEvent<FarAnswer>) => {
+      const p = this.pending.get(e.data.ticket);
+      if (!this.standIns || !p?.shapes) this.arrived.push(e.data);
+      else void this.standIns.fetch(p.info, manifest.tileSize).then(() => this.arrived.push(e.data));
+    };
     this.land = this.makeLand();
     this.add(this.land);
     this.makeWater(water);
@@ -332,9 +339,10 @@ export class Overview extends THREE.Object3D {
     g.setAttribute('uv', new THREE.BufferAttribute(a.ground!.uv, 2));
     const ground = still(new THREE.Mesh(g, farGround(photo)), 'far ground', 'receive');
     group.add(ground);
-    if (a.blocks!.index.length) {
-      const b = toGeometry(a.blocks!);
-      b.setAttribute('color', new THREE.BufferAttribute(a.blocks!.color, 3, true));
+    const blocks = this.standIns?.far(p.info, this.manifest.tileSize, a.blocks!) ?? a.blocks!;
+    if (blocks.index.length) {
+      const b = toGeometry(blocks);
+      b.setAttribute('color', new THREE.BufferAttribute(blocks.color, 3, true));
       group.add(still(new THREE.Mesh(b, this.blocksMaterial), 'far blocks', 'none'));
     }
     let trees: THREE.InstancedMesh | null = null;

@@ -32,6 +32,7 @@ import type { Roadside } from './motorway/roadside';
 import type { KeepFree } from './dressing/site';
 import { busNear } from './line-ways';
 import { insideRing } from './lines';
+import type { StandIns } from './house-models/stand-in';
 import type { Openings } from './openings';
 import { Lids, tubesOf } from './lids';
 import { RaisedGround } from './raised';
@@ -129,6 +130,8 @@ export class World implements WorldApi {
   keepFree: KeepFree[] = [];
   /** Outlines of buildings that a part of the game draws itself, set before `load` (tiles by distance only). */
   drawnElsewhere: number[][] = [];
+  /** Models that take the place of whole buildings (switch `cityBodies`); set before the world loads. */
+  standIns: StandIns | null = null;
   /** Trees, bushes, hedges, grass; null without the layers or without the model files. */
   vegetation: Vegetation | null = null;
   /** Ground class and ground colour; null in a world without `surface.png`. */
@@ -696,7 +699,7 @@ export class World implements WorldApi {
 
   private async loadByDistance(base: string, manifest: Manifest, sink: TileSink, t0: number): Promise<void> {
     const { group, view, field, raised, props, stats, night, renderer, events, builtAt } = this;
-    const stream = new TileStream(base, manifest, { group, view, followers: view.followers, field, raised, props, stats, night, renderer, events, standAt: builtAt, openings: this.openings, sun: sunlight(), keepFree: this.keepFree, drawnElsewhere: this.drawnElsewhere }, sink);
+    const stream = new TileStream(base, manifest, { group, view, followers: view.followers, field, raised, props, stats, night, renderer, events, standAt: builtAt, openings: this.openings, sun: sunlight(), keepFree: this.keepFree, drawnElsewhere: this.drawnElsewhere, standIns: this.standIns }, sink);
     this.stream = stream;
     const total = stream.startBytes();
     let loaded = 0;
