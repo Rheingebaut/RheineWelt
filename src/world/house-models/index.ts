@@ -6,11 +6,12 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { BoxCollision } from '../../core/types';
 import { dataUrl } from '../../core/base';
-import type { Physics, SolidMesh } from '../../player/physics';
+import type { Physics } from '../../player/physics';
 import { houseMaterial, type MatMeta } from '../houses';
 import { LAYER_DETAIL } from '../look';
 import { farCaster, meshesOf, still, trianglesOf } from '../meshes';
 import { paneMaterial } from '../stations/benrath/load';
+import { solidOf } from '../tiles/towers';
 import { setTrodden } from '../vegetation/trodden';
 import type { World } from '../world';
 import type { BlockData } from '../overview/format';
@@ -141,7 +142,9 @@ export class HouseModels implements StandIns {
   private harden(p: Placed, parts: readonly THREE.BufferGeometry[]): void {
     const id = `house model ${p.house.id}`;
     this.physics.openTile(id);
-    this.physics.addMesh(id, solidOf(parts, p.house.at as [number, number, number]));
+    const body = new THREE.Group().add(...parts.map((g) => new THREE.Mesh(g)));
+    body.position.fromArray(p.house.at);
+    this.physics.addMesh(id, { ...solidOf(body), kind: 'building' });
   }
 
   /** The ground as it is drawn: behind a pavement a strip of green rises to its edge, so the highest within a step counts. */
@@ -198,20 +201,6 @@ function bodyOf(g: THREE.BufferGeometry, at: readonly [number, number, number]):
   const [p, n, c] = [g.getAttribute('position'), g.getAttribute('normal'), g.getAttribute('color')];
   const list = (a: { count: number; getComponent(i: number, k: number): number }, times: number, more?: readonly number[]): number[] => Array.from({ length: a.count * 3 }, (_, i) => a.getComponent(Math.floor(i / 3), i % 3) * times + (more?.[i % 3] ?? 0));
   return { position: Float32Array.from(list(p, 1, at)), normal: Int8Array.from(list(n, 127)), color: Uint8Array.from(list(c, 255)), index: Uint32Array.from(g.index!.array) };
-}
-
-/** Triangles of all parts in the world, for the physics. */
-export function solidOf(parts: readonly THREE.BufferGeometry[], [x, y, z]: readonly [number, number, number]): SolidMesh {
-  const vertices = new Float32Array(parts.reduce((n, g) => n + g.getAttribute('position').count * 3, 0));
-  const indices: number[] = [];
-  let first = 0;
-  for (const g of parts) {
-    const at = g.getAttribute('position');
-    for (let i = 0; i < at.count; i++) vertices.set([at.getX(i) + x, at.getY(i) + y, at.getZ(i) + z], (first + i) * 3);
-    for (let i = 0; i < g.index!.count; i++) indices.push(first + g.index!.getX(i));
-    first += at.count;
-  }
-  return { vertices, indices: Uint32Array.from(indices), kind: 'building' };
 }
 
 /** Metres instead of the file's whole numbers, so that parts can be laid on the ground and joined. */
