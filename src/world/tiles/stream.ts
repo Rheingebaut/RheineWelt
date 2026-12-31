@@ -734,10 +734,13 @@ export class TileStream {
     for (const f of this.onKnown) f(t.id);
   }
 
-  /** A tile read in a hurry (somebody jumped there) came before the models that stand in for its buildings: they take over before its houses are drawn. */
+  /**
+   * A tile read in a hurry (somebody jumped there) came before the models that stand in for its buildings: they take over now.
+   * Often it is being built already; its houses wait until its files are `whole`, so up to then only its solids can stand.
+   */
   private standLate(t: Tile): void {
     const files = this.near.get(t.id);
-    if (!files || files.whole || t.stoodIn.length || t.state !== 'out' || t.jobs) return;
+    if (!files || files.whole || t.stoodIn.length || t.jobs) return;
     t.stoodIn = this.host.standIns?.take(t, this.size) ?? [];
     if (!t.stoodIn.length) return;
     if (files.walls) files.walls = { ...files.walls, indices: cutOutlines(files.walls.vertices, files.walls.indices, t.stoodIn) };
