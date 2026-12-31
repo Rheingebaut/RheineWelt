@@ -44,6 +44,22 @@ it('paving goes on up to the posts, facing up, and lawn in between goes', () => 
   }
   expect(area).toBeLessThan(8);
 });
+it('a green slope that hangs over the water goes, that on the land stays', () => {
+  const slope = new THREE.PlaneGeometry(4, 40).rotateX(-Math.PI / 2).translate(21, 42, 20);
+  firm().clear([{ kind: 'bank_grass', geometry: slope }]);
+  const [P, I] = [slope.getAttribute('position'), slope.index!];
+  const xs = Array.from({ length: I.count / 3 }, (_, k) => [0, 1, 2].map((q) => I.getX(k * 3 + q))).filter(([a, b, c]) => a !== b && b !== c).filter((t) => t.every((k) => P.getZ(k) > 2.01 && P.getZ(k) < 37.99) || t.some((k) => P.getZ(k) > 5 && P.getZ(k) < 35));
+  expect(xs.length).toBeGreaterThan(0);
+  for (const t of xs) expect(t.reduce((v, k) => v + P.getX(k), 0) / 3).toBeLessThan(21);
+});
+it('the water goes on to the wall, and no further on land than the wall needs', () => {
+  const over = new Float32Array(441).fill(0.6);
+  firm().openWater(grid(), over);
+  const row = 10 * 21;
+  expect(over[row + 11]).toBeLessThan(0);
+  expect(over[row + 13]).toBeCloseTo(0.6);
+  expect(over[row + 9]).toBeCloseTo(0.6);
+});
 it('a line is cut at the border of a tile and knows that it goes on', () => {
   expect(inTile([-10, 5, 10, 5, 10, 60], { x0: 0, z0: 0, size: 50 })).toEqual([{ line: [0, 5, 10, 5, 10, 50], whole: [1, 1] }]);
 });

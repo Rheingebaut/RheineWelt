@@ -856,6 +856,7 @@ export class Streets {
     t.signal?.throwIfAborted();
     const pieces = (roads.scene.children as THREE.Mesh[]).flatMap((o) => banks({ geometry: o.geometry, kind: String(o.userData.kind) }, t.laid?.grown));
     if (real && t.firm) {
+      t.firm.clear(pieces);
       for (const s of t.firm.paving(pieces)) {
         courses?.lay(s.geometry);
         pieces.push(s);
@@ -923,6 +924,7 @@ export class Streets {
       const strips = await seams(pieces, heightAt, t, t.laid, pavedDrives(t.drives ?? []));
       await breathe();
       if (t.openings?.length) for (const e of strips) cutGeometry(e.geometry, t.openings); // no strip across a stair
+      t.firm?.clearSeams(strips);
       extra = [...extra, ...strips];
     }
     // on ground that is paved already: only there its edges are clean

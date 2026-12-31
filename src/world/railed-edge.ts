@@ -45,6 +45,10 @@ const OVER = 0.06;
 /** The new paving goes on so far under the railing, metres. */
 const UNDER = 0.1;
 const STEP = 1;
+/** Half the thickness of the wall with its flat stones, metres. */
+const ON_WALL = 0.23;
+/** So deep is the water at least at the wall, metres. */
+const OPEN = 0.3;
 /** Where the drawn ground goes down beside the railing, and by how much, metres. */
 const SUNK = { water: 2.6, land: 1.4, by: 4 };
 
@@ -185,6 +189,15 @@ export class FirmEdge {
     }
   }
 
+  /** The water goes on to the wall: the bank of the survey that stood out of it there is gone. `over`: the ground over the water, per point of the grid. */
+  openWater(h: Omit<HeightTile, 'heights'>, over: Float32Array): void {
+    const step = h.size / (h.samples - 1);
+    for (let k = 0; k < over.length; k++) {
+      const n = this.near(h.x0 + (k % h.samples) * step, h.z0 + Math.floor(k / h.samples) * step);
+      if (n && n.d > -SUNK.water && n.d < SUNK.land) over[k] = Math.min(over[k]!, -OPEN);
+    }
+  }
+
   /** Raises points of paving, [x, y, z, …], that hang down towards the railing. */
   lift(v: Float32Array): void {
     for (let k = 0; k < v.length; k += 3) {
@@ -200,6 +213,29 @@ export class FirmEdge {
       if (y !== null && y - P.getY(k) < MOST) P.setY(k, Math.max(P.getY(k), y + OVER));
     }
     P.needsUpdate = true;
+  }
+
+  /** What lies in front of the railing, from so many metres over the water on: the baked slope behind a pavement goes on there, and hung down the wall. */
+  private front(from: number): Outline[] {
+    return this.lines.flatMap((s) =>
+      s.slice(1).map((b, i): Outline => {
+        const a = s[i]!;
+        const at = (p: Station, d: number): [number, number] => [p.x - p.nx * d, p.z - p.nz * d];
+        return [at(a, from), at(b, from), at(b, SUNK.water), at(a, SUNK.water)];
+      }),
+    );
+  }
+
+  /** Takes the green slopes away that hang over the water. */
+  clear(pieces: readonly { geometry: THREE.BufferGeometry; kind: string }[]): void {
+    const over = this.front(0);
+    for (const p of pieces) if (/^(verge|bank)_/.test(p.kind)) cutGeometry(p.geometry, over);
+  }
+
+  /** The same for the seams beside paving, which may lie on the wall. */
+  clearSeams(strips: readonly { geometry: THREE.BufferGeometry }[]): void {
+    const over = this.front(ON_WALL);
+    for (const e of strips) cutGeometry(e.geometry, over);
   }
 
   /** Paving from the edge of the pavement on up to the railing, where a pavement ends before it. Lawn in between goes. Only inside the tile. */
@@ -265,6 +301,10 @@ const there = new Map<string, FirmEdge>();
 export function keepEdge(tile: string, e: FirmEdge | null): void {
   if (e && !e.empty) there.set(tile, e);
   else there.delete(tile);
+}
+/** Lets the water of a tile go on to its firm edges. */
+export function openAtEdges(tile: Omit<HeightTile, 'heights'>, over: Float32Array): void {
+  there.get(`${tile.x0 / tile.size}_${tile.z0 / tile.size}`)?.openWater(tile, over);
 }
 /** Lowers the drawn ground of a tile at its firm edges. */
 export function sinkAtEdges(tile: string, position: Float32Array): void {
