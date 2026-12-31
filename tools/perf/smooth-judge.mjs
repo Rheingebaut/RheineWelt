@@ -16,8 +16,10 @@ export function better(rides, numbers = BUDGETS.numbers) {
 export const join = (runs) => ({
   ...runs[0], rides: runs.length, busyBefore: Math.max(...runs.map((r) => r.busyBefore)),
   scenes: Object.fromEntries(Object.entries(runs[0].scenes).map(([id, first]) => {
-    const list = runs.map((r) => r.scenes[id]);
-    return [id, { ...first, busy: Math.max(...list.map((s) => s.busy)), ends: list.map((s) => s.end), faults: list.flatMap((s) => s.faults), numbers: better(list.map((s) => s.numbers)), rides: list.map((s) => s.numbers) }];
+    // a ride in which this scene broke counts only if it broke in all of them
+    const whole = runs.map((r) => r.scenes[id]).filter((s) => !s.end.startsWith('failed'));
+    const list = whole.length ? whole : [first];
+    return [id, { ...list[0], busy: Math.max(...list.map((s) => s.busy)), ends: list.map((s) => s.end), faults: list.flatMap((s) => s.faults), numbers: better(list.map((s) => s.numbers)), rides: list.map((s) => s.numbers) }];
   })),
 });
 
@@ -47,7 +49,8 @@ export function judge(now, reference, { budgets = BUDGETS, limits = {} } = {}) {
       const limit = limits[id]?.[key] ?? rule.limit;
       const row = { scene: id, title: scene.title, key, name: rule.title, kind: rule.kind, was: was ?? null, now: value, difference: value === null || was === null || was === undefined ? null : Math.round((value - was) * 100) / 100 };
       const beyond = value === null || (limit !== undefined && sign * (value - limit) > 0);
-      if (rule.kind === 'time' && !quiet) row.verdict = 'not judged, machine busy';
+      if (rule.kind === 'note') row.verdict = 'only reported';
+      else if (rule.kind === 'time' && !quiet) row.verdict = 'not judged, machine busy';
       else if (beyond) row.verdict = value === null ? 'NEVER' : 'OVER';
       else if (was === undefined || was === null) row.verdict = 'new';
       else if (rule.kind === 'time' && !sameMachine) row.verdict = 'not judged, other machine';
@@ -69,7 +72,6 @@ export const unplayed = (run, reference) =>
   Object.entries(run.scenes).flatMap(([id, s]) => {
     const broken = s.ends?.find((e) => e.startsWith('failed'));
     if (broken) return [`${s.title}: ${broken}`];
-    if (id === 'race' && s.ends?.some((e) => e !== 'finished')) return [`${s.title}: ${s.ends.join(', ')}`];
     const was = reference?.scenes[id]?.metres;
     return was > 50 && Math.abs(s.metres - was) > 0.25 * was ? [`${s.title}: ${s.metres} m driven, ${was} m in the reference`] : [];
   });

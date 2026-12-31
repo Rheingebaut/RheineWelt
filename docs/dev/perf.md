@@ -10,22 +10,25 @@ pnpm smooth -- --against=playable-192       # builds and plays that git state fi
 pnpm smooth -- --rides=2 --accept           # stores the result as the new reference (commit the file)
 pnpm smooth -- --against=<ref> --against-world=<its world> --world=<world>   # each side with its own world
 pnpm smooth -- --of=<ref>                   # plays that git state instead of this one
+pnpm smooth -- --scenes=shops --off=<switch>  # one scene without a part: is that the culprit?
 pnpm smooth -- … --resume                   # goes on after a lost connection: rides that are complete are kept
 pnpm smooth -- --judge                      # plays nothing, judges the last result again
 ```
 
 It ends with 0 (as smooth), 1 (worse) or 2 (no clear answer: the run failed or a scene did not play as planned). The last lines say it in words; `test-results/perf/smooth.html` has the same table in colour and two pictures of each scene, at its start and at its end.
 
-@TIME@ Never run it twice at once, and nothing else with a browser beside it: the two would measure each other.
+One ride takes about 21 minutes on the rig: 9 for the ground plans, 11 for the thirteen scenes; two states with two rides each take an hour and a half, and longer if the queue is not empty. The machine that started it must stay awake: the ride ends when its connection does. Never run it twice at once, and nothing else with a browser beside it: the two would measure each other.
 
-**What is played.** Thirteen short scenes with what players get, always from the same places, in fair weather at the same hour, with the same dice: the start of a new game, a walk and slow drives in the old town and past the shops, a main street and the motorway at 100 and 150 km/h, a helicopter, a race, the shops again on low and on high quality, and a jump of several kilometres. The places are in `regions/<id>/perf/smooth.json`.
+**What is played.** Thirteen short scenes with what players get, always from the same places, in fair weather at the same hour, with the same dice: the start of a new game, a walk and slow drives in the old town and past the shops, a main street and the motorway at 100 and 150 km/h, a helicopter, the first 130 seconds of a race with a simple test driver, the shops again on low and on high quality, and a jump of several kilometres. The places are in `regions/<id>/perf/smooth.json`.
 
 **What is judged.** The table of numbers, with the noise each is allowed, is `tools/perf/smooth-budgets.json`. A number is `WORSE` when it is further from the reference than that noise.
 
 - **Counters always count:** draw calls, triangles, megabytes fetched, megabytes to the graphics card in the worst picture, shader programs built while playing, files, memory, how much of the way the tile under and 300 m ahead of the player was whole, errors and failed requests (none are allowed).
 - **Times count only from a quiet machine:** long pictures, seconds until the start, until a place is whole, seconds of work in the workers. Quiet means: an empty page gets 60 pictures a second, and other programs keep less than a fifth of the processors busy, before and during the scene. Otherwise the table says "not judged, machine busy". Times are never compared between two different machines either.
 - The shares of whole tiles are treated as counters, though they are not quite: on a very busy machine tiles come later. If they alone are worse and the times were not judged, run again when it is quiet.
-@NOISE@
+- Only reported, never judged: pictures over 33 ms and the seconds of work in the workers. They differ too much between two rides of the same version.
+
+**One ride or two.** Draw calls, triangles, files, memory, shares and shader programs repeat within a few percent: one ride is enough. The counts of long pictures, the longest picture, the megabytes fetched and the worst upload do not: use `--rides=2`, which takes the better of the two for each number. Even so, the slow drive past the shops has two moods (about 40 or about 240 pictures over 50 ms with the same code, for a reason nobody has looked for): play it again before you believe a `WORSE` there.
 
 **The reference** is one small file per kind of machine in `tools/perf/smooth-reference/`, checked in. Without one for this machine the counters are compared with another machine's. After a change of the scenes, or of the world, accept a new one.
 

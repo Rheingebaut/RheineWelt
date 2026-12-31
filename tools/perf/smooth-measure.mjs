@@ -1,5 +1,5 @@
 // Plays the scenes of `pnpm smooth` and writes down what happened; tools/perf/smooth.mjs starts it and judges the result.
-//   [SMOOTH_WORLD=<world folder>] node tools/perf/smooth-measure.mjs [--scenes=walk,race] [--no-build]
+//   [SMOOTH_WORLD=<world folder>] node tools/perf/smooth-measure.mjs [--scenes=walk,race] [--off=<switch,…>] [--no-build]
 // The scenes and their places: regions/<id>/perf/smooth.json. Result: test-results/perf/smooth-measured.json, pictures beside it in smooth/.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -259,7 +259,7 @@ const FAULT = /^(page error|console error|request failed|file missing)/;
 browser = await fresh(); // nothing fetched yet, as for a new player
 const files = [];
 const t = await open(browser, [], {
-  address: plan.address, quality: 'medium', weather: plan.weather,
+  address: plan.address + (o.off ? `&off=${o.off}` : ''), quality: 'medium', weather: plan.weather,
   before: async (page) => {
     await page.addInitScript(countJobs);
     await page.addInitScript(record);

@@ -1,0 +1,1570 @@
+{
+ "at": "2026-12-31T10:52:23.922Z",
+ "code": "168ee5574a5a2dd535c6cfbc9ba287cc5f2cbfe6",
+ "world": "6ee0111e69",
+ "plans": "95d1f74cfb",
+ "startPack": "start.e80d577e68",
+ "machine": {
+  "name": "Apple M4",
+  "processors": 10,
+  "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)",
+  "emptyPage": {
+   "perSecond": 60,
+   "longest": 16.8
+  }
+ },
+ "busyBefore": 0.57,
+ "scenes": {
+  "start": {
+   "title": "Start of a new game",
+   "end": "there",
+   "seconds": 9.9,
+   "metres": 0,
+   "took": 9,
+   "faults": [],
+   "busy": 0.9,
+   "numbers": {
+    "readySeconds": 44.4,
+    "files": 1378,
+    "singles": 888,
+    "over33": 25,
+    "over50": 20,
+    "over100": 6,
+    "longest": 4350,
+    "fetchedMB": 371.7,
+    "uploadWorstMB": 28,
+    "programs": 2,
+    "callsMiddle": 750,
+    "callsWorst": 1151,
+    "trianglesMiddle": 3.65,
+    "trianglesWorst": 4.78,
+    "workerSeconds": 10,
+    "errors": 0,
+    "memoryMB": 4155
+   },
+   "longPictures": [
+    {
+     "ms": 4400,
+     "second": 6.2,
+     "at": null,
+     "uploadMB": 21.4,
+     "programs": 0
+    },
+    {
+     "ms": 533,
+     "second": 1.4,
+     "at": null,
+     "uploadMB": 28,
+     "programs": 1
+    },
+    {
+     "ms": 317,
+     "second": 0.3,
+     "at": null,
+     "uploadMB": 6.5,
+     "programs": 0
+    },
+    {
+     "ms": 250,
+     "second": 0.6,
+     "at": null,
+     "uploadMB": 1.5,
+     "programs": 1
+    },
+    {
+     "ms": 233,
+     "second": 8.4,
+     "at": null,
+     "uploadMB": 1.1,
+     "programs": 0
+    }
+   ],
+   "ends": [
+    "there",
+    "there"
+   ],
+   "rides": [
+    {
+     "readySeconds": 44.5,
+     "files": 1378,
+     "singles": 888,
+     "over33": 29,
+     "over50": 23,
+     "over100": 7,
+     "longest": 4400,
+     "fetchedMB": 371.8,
+     "uploadWorstMB": 28,
+     "programs": 2,
+     "callsMiddle": 755,
+     "callsWorst": 1151,
+     "trianglesMiddle": 3.65,
+     "trianglesWorst": 4.79,
+     "workerSeconds": 10.3,
+     "errors": 0,
+     "memoryMB": 4155
+    },
+    {
+     "readySeconds": 44.4,
+     "files": 1380,
+     "singles": 892,
+     "over33": 25,
+     "over50": 20,
+     "over100": 6,
+     "longest": 4350,
+     "fetchedMB": 371.7,
+     "uploadWorstMB": 29.5,
+     "programs": 2,
+     "callsMiddle": 750,
+     "callsWorst": 1156,
+     "trianglesMiddle": 3.67,
+     "trianglesWorst": 4.78,
+     "workerSeconds": 10,
+     "errors": 0,
+     "memoryMB": 4157
+    }
+   ]
+  },
+  "walk": {
+   "title": "On foot through the old town",
+   "end": "time is up",
+   "seconds": 25,
+   "metres": 139,
+   "took": 34,
+   "faults": [],
+   "busy": 1.21,
+   "numbers": {
+    "over33": 18,
+    "over50": 9,
+    "over100": 3,
+    "longest": 333,
+    "underWhole": 100,
+    "aheadWhole": 100,
+    "fetchedMB": 116.2,
+    "uploadWorstMB": 16.7,
+    "programs": 0,
+    "callsMiddle": 1253,
+    "callsWorst": 1812,
+    "trianglesMiddle": 7.4,
+    "trianglesWorst": 9.31,
+    "workerSeconds": 30.3,
+    "errors": 0,
+    "memoryMB": 4597
+   },
+   "longPictures": [
+    {
+     "ms": 333,
+     "second": 12,
+     "at": [
+      -6560,
+      -8385
+     ],
+     "uploadMB": 1.5,
+     "programs": 0
+    },
+    {
+     "ms": 233,
+     "second": 3.7,
+     "at": [
+      -6587,
+      -8413
+     ],
+     "uploadMB": 0.7,
+     "programs": 0
+    },
+    {
+     "ms": 133,
+     "second": 0.9,
+     "at": [
+      -6599,
+      -8415
+     ],
+     "uploadMB": 1.4,
+     "programs": 0
+    },
+    {
+     "ms": 100,
+     "second": 10.6,
+     "at": [
+      -6563,
+      -8391
+     ],
+     "uploadMB": 4.4,
+     "programs": 0
+    },
+    {
+     "ms": 83,
+     "second": 11.2,
+     "at": [
+      -6561,
+      -8388
+     ],
+     "uploadMB": 0.2,
+     "programs": 0
+    }
+   ],
+   "ends": [
+    "time is up",
+    "time is up"
+   ],
+   "rides": [
+    {
+     "over33": 18,
+     "over50": 10,
+     "over100": 3,
+     "longest": 333,
+     "underWhole": 100,
+     "aheadWhole": 100,
+     "fetchedMB": 116.2,
+     "uploadWorstMB": 18.6,
+     "programs": 0,
+     "callsMiddle": 1253,
+     "callsWorst": 1812,
+     "trianglesMiddle": 7.4,
+     "trianglesWorst": 9.31,
+     "workerSeconds": 30.5,
+     "errors": 0,
+     "memoryMB": 4597
+    },
+    {
+     "over33": 22,
+     "over50": 9,
+     "over100": 3,
+     "longest": 333,
+     "underWhole": 100,
+     "aheadWhole": 100,
+     "fetchedMB": 132.8,
+     "uploadWorstMB": 16.7,
+     "programs": 0,
+     "callsMiddle": 1262,
+     "callsWorst": 1819,
+     "trianglesMiddle": 7.45,
+     "trianglesWorst": 9.38,
+     "workerSeconds": 30.3,
+     "errors": 0,
+     "memoryMB": 4676
+    }
+   ]
+  },
+  "old-town": {
+   "title": "Old town, 50 km/h",
+   "end": "time is up",
+   "seconds": 35.1,
+   "metres": 461,
+   "took": 40,
+   "faults": [],
+   "busy": 1.23,
+   "numbers": {
+    "over33": 370,
+    "over50": 117,
+    "over100": 5,
+    "longest": 200,
+    "underWhole": 100,
+    "aheadWhole": 100,
+    "fetchedMB": 182.3,
+    "uploadWorstMB": 19.2,
+    "programs": 0,
+    "callsMiddle": 1285,
+    "callsWorst": 2057,
+    "trianglesMiddle": 6.43,
+    "trianglesWorst": 8.74,
+    "workerSeconds": 39,
+    "errors": 0,
+    "memoryMB": 4849
+   },
+   "longPictures": [
+    {
+     "ms": 300,
+     "second": 18.9,
+     "at": [
+      -6397,
+      -8495
+     ],
+     "uploadMB": 0.5,
+     "programs": 0
+    },
+    {
+     "ms": 183,
+     "second": 20.1,
+     "at": [
+      -6383,
+      -8501
+     ],
+     "uploadMB": 6.4,
+     "programs": 0
+    },
+    {
+     "ms": 133,
+     "second": 32.3,
+     "at": [
+      -6234,
+      -8497
+     ],
+     "uploadMB": 2,
+     "programs": 0
+    },
+    {
+     "ms": 133,
+     "second": 20.7,
+     "at": [
+      -6377,
+      -8503
+     ],
+     "uploadMB": 0.5,
+     "programs": 0
+    },
+    {
+     "ms": 117,
+     "second": 32.8,
+     "at": [
+      -6233,
+      -8491
+     ],
+     "uploadMB": 5.7,
+     "programs": 0
+    }
+   ],
+   "ends": [
+    "time is up",
+    "time is up"
+   ],
+   "rides": [
+    {
+     "over33": 376,
+     "over50": 117,
+     "over100": 6,
+     "longest": 300,
+     "underWhole": 100,
+     "aheadWhole": 100,
+     "fetchedMB": 191.4,
+     "uploadWorstMB": 19.2,
+     "programs": 0,
+     "callsMiddle": 1302,
+     "callsWorst": 2077,
+     "trianglesMiddle": 6.43,
+     "trianglesWorst": 8.75,
+     "workerSeconds": 40.9,
+     "errors": 0,
+     "memoryMB": 4936
+    },
+    {
+     "over33": 370,
+     "over50": 118,
+     "over100": 5,
+     "longest": 200,
+     "underWhole": 100,
+     "aheadWhole": 100,
+     "fetchedMB": 182.3,
+     "uploadWorstMB": 20.7,
+     "programs": 0,
+     "callsMiddle": 1285,
+     "callsWorst": 2057,
+     "trianglesMiddle": 6.43,
+     "trianglesWorst": 8.74,
+     "workerSeconds": 39,
+     "errors": 0,
+     "memoryMB": 4849
+    }
+   ]
+  },
+  "shops": {
+   "title": "Street of the Japanese shops, 50 km/h",
+   "end": "time is up",
+   "seconds": 35,
+   "metres": 529,
+   "took": 74,
+   "faults": [],
+   "busy": 0.64,
+   "numbers": {
+    "over33": 117,
+    "over50": 39,
+    "over100": 6,
+    "longest": 183,
+    "underWhole": 100,
+    "aheadWhole": 100,
+    "fetchedMB": 276.9,
+    "uploadWorstMB": 13,
+    "programs": 0,
+    "callsMiddle": 1281,
+    "callsWorst": 1561,
+    "trianglesMiddle": 5.98,
+    "trianglesWorst": 7.54,
+    "workerSeconds": 18.9,
+    "errors": 0,
+    "memoryMB": 5469
+   },
+   "longPictures": [
+    {
+     "ms": 183,
+     "second": 15.5,
+     "at": [
+      -5434,
+      -7999
+     ],
+     "uploadMB": 2.9,
+     "programs": 0
+    },
+    {
+     "ms": 167,
+     "second": 10.4,
+     "at": [
+      -5534,
+      -8082
+     ],
+     "uploadMB": 0.6,
+     "programs": 0
+    },
+    {
+     "ms": 167,
+     "second": 32,
+     "at": [
+      -5265,
+      -7851
+     ],
+     "uploadMB": 0.5,
+     "programs": 0
+    },
+    {
+     "ms": 133,
+     "second": 28.9,
+     "at": [
+      -5297,
+      -7878
+     ],
+     "uploadMB": 0.4,
+     "programs": 0
+    },
+    {
+     "ms": 133,
+     "second": 15.7,
+     "at": [
+      -5432,
+      -7998
+     ],
+     "uploadMB": 5.5,
+     "programs": 0
+    }
+   ],
+   "ends": [
+    "time is up",
+    "time is up"
+   ],
+   "rides": [
+    {
+     "over33": 117,
+     "over50": 39,
+     "over100": 6,
+     "longest": 183,
+     "underWhole": 100,
+     "aheadWhole": 100,
+     "fetchedMB": 276.9,
+     "uploadWorstMB": 16.2,
+     "programs": 0,
+     "callsMiddle": 1281,
+     "callsWorst": 1561,
+     "trianglesMiddle": 6.02,
+     "trianglesWorst": 7.54,
+     "workerSeconds": 18.9,
+     "errors": 0,
+     "memoryMB": 5469
+    },
+    {
+     "over33": 589,
+     "over50": 235,
+     "over100": 11,
+     "longest": 367,
+     "underWhole": 100,
+     "aheadWhole": 100,
+     "fetchedMB": 289.8,
+     "uploadWorstMB": 13,
+     "programs": 0,
+     "callsMiddle": 1282,
+     "callsWorst": 1895,
+     "trianglesMiddle": 5.98,
+     "trianglesWorst": 8,
+     "workerSeconds": 20.6,
+     "errors": 0,
+     "memoryMB": 5637
+    }
+   ]
+  },
+  "main-100": {
+   "title": "Main street through the centre, 100 km/h",
+   "end": "there",
+   "seconds": 55.1,
+   "metres": 1504,
+   "took": 82,
+   "faults": [],
+   "busy": 0.51,
+   "numbers": {
+    "over33": 89,
+    "over50": 42,
+    "over100": 7,
+    "longest": 117,
+    "underWhole": 100,
+    "aheadWhole": 100,
+    "fetchedMB": 224,
+    "uploadWorstMB": 15,
+    "programs": 0,
+    "callsMiddle": 620,
+    "callsWorst": 1717,
+    "trianglesMiddle": 2.56,
+    "trianglesWorst": 8.22,
+    "workerSeconds": 5.3,
+    "errors": 0,
+    "memoryMB": 4758
+   },
+   "longPictures": [
+    {
+     "ms": 117,
+     "second": 15.2,
+     "at": [
+      -5908,
+      -7516
+     ],
+     "uploadMB": 4.9,
+     "programs": 0
+    },
+    {
+     "ms": 117,
+     "second": 46.1,
+     "at": [
+      -5880,
+      -6670
+     ],
+     "uploadMB": 4.4,
+     "programs": 0
+    },
+    {
+     "ms": 117,
+     "second": 46.3,
+     "at": [
+      -5880,
+      -6665
+     ],
+     "uploadMB": 6.7,
+     "programs": 0
+    },
+    {
+     "ms": 117,
+     "second": 9.5,
+     "at": [
+      -5893,
+      -7671
+     ],
+     "uploadMB": 2.4,
+     "programs": 0
+    },
+    {
+     "ms": 117,
+     "second": 28.3,
+     "at": [
+      -5871,
+      -7165
+     ],
+     "uploadMB": 5.7,
+     "programs": 0
+    }
+   ],
+   "ends": [
+    "there",
+    "there"
+   ],
+   "rides": [
+    {
+     "over33": 89,
+     "over50": 45,
+     "over100": 7,
+     "longest": 117,
+     "underWhole": 100,
+     "aheadWhole": 100,
+     "fetchedMB": 224,
+     "uploadWorstMB": 15,
+     "programs": 0,
+     "callsMiddle": 620,
+     "callsWorst": 1843,
+     "trianglesMiddle": 2.58,
+     "trianglesWorst": 8.37,
+     "workerSeconds": 5.3,
+     "errors": 0,
+     "memoryMB": 4760
+    },
+    {
+     "over33": 94,
+     "over50": 42,
+     "over100": 11,
+     "longest": 183,
+     "underWhole": 100,
+     "aheadWhole": 100,
+     "fetchedMB": 295.7,
+     "uploadWorstMB": 16.7,
+     "programs": 0,
+     "callsMiddle": 629,
+     "callsWorst": 1717,
+     "trianglesMiddle": 2.56,
+     "trianglesWorst": 8.22,
+     "workerSeconds": 12.7,
+     "errors": 0,
+     "memoryMB": 4758
+    }
+   ]
+  },
+  "main-150": {
+   "title": "Main street through the centre, 150 km/h",
+   "end": "there",
+   "seconds": 41.2,
+   "metres": 1554,
+   "took": 47,
+   "faults": [],
+   "busy": 0.67,
+   "numbers": {
+    "over33": 76,
+    "over50": 40,
+    "over100": 13,
+    "longest": 583,
+    "underWhole": 100,
+    "aheadWhole": 99.4,
+    "fetchedMB": 164,
+    "uploadWorstMB": 10.6,
+    "programs": 0,
+    "callsMiddle": 694,
+    "callsWorst": 1290,
+    "trianglesMiddle": 2.56,
+    "trianglesWorst": 5,
+    "workerSeconds": 10.2,
+    "errors": 0,
+    "memoryMB": 4666
+   },
+   "longPictures": [
+    {
+     "ms": 583,
+     "second": 9.5,
+     "at": [
+      -5862,
+      -6741
+     ],
+     "uploadMB": 0.4,
+     "programs": 0
+    },
+    {
+     "ms": 433,
+     "second": 10.1,
+     "at": [
+      -5861,
+      -6752
+     ],
+     "uploadMB": 0.4,
+     "programs": 0
+    },
+    {
+     "ms": 433,
+     "second": 12.6,
+     "at": [
+      -5860,
+      -6827
+     ],
+     "uploadMB": 2.3,
+     "programs": 0
+    },
+    {
+     "ms": 433,
+     "second": 8.7,
+     "at": [
+      -5863,
+      -6730
+     ],
+     "uploadMB": 4,
+     "programs": 0
+    },
+    {
+     "ms": 433,
+     "second": 11,
+     "at": [
+      -5860,
+      -6773
+     ],
+     "uploadMB": 0.1,
+     "programs": 0
+    }
+   ],
+   "ends": [
+    "there",
+    "there"
+   ],
+   "rides": [
+    {
+     "over33": 79,
+     "over50": 40,
+     "over100": 13,
+     "longest": 583,
+     "underWhole": 100,
+     "aheadWhole": 99.4,
+     "fetchedMB": 164,
+     "uploadWorstMB": 10.9,
+     "programs": 0,
+     "callsMiddle": 694,
+     "callsWorst": 1290,
+     "trianglesMiddle": 2.56,
+     "trianglesWorst": 5,
+     "workerSeconds": 13.2,
+     "errors": 0,
+     "memoryMB": 4666
+    },
+    {
+     "over33": 76,
+     "over50": 44,
+     "over100": 13,
+     "longest": 600,
+     "underWhole": 100,
+     "aheadWhole": 99.4,
+     "fetchedMB": 203.3,
+     "uploadWorstMB": 10.6,
+     "programs": 0,
+     "callsMiddle": 702,
+     "callsWorst": 1836,
+     "trianglesMiddle": 2.62,
+     "trianglesWorst": 7.16,
+     "workerSeconds": 10.2,
+     "errors": 0,
+     "memoryMB": 4717
+    }
+   ]
+  },
+  "race": {
+   "title": "One race from start to finish",
+   "end": "time is up",
+   "seconds": 130,
+   "metres": 1320,
+   "took": 162,
+   "faults": [],
+   "busy": 1.01,
+   "numbers": {
+    "over33": 1783,
+    "over50": 661,
+    "over100": 28,
+    "longest": 350,
+    "underWhole": 100,
+    "aheadWhole": 100,
+    "fetchedMB": 403.9,
+    "uploadWorstMB": 20.6,
+    "programs": 1,
+    "callsMiddle": 1249,
+    "callsWorst": 2132,
+    "trianglesMiddle": 4.84,
+    "trianglesWorst": 7.2,
+    "workerSeconds": 51.8,
+    "errors": 0,
+    "memoryMB": 6334
+   },
+   "longPictures": [
+    {
+     "ms": 350,
+     "second": 33.8,
+     "at": [
+      -6003,
+      -9014
+     ],
+     "uploadMB": 6.1,
+     "programs": 0
+    },
+    {
+     "ms": 217,
+     "second": 6,
+     "at": [
+      -6033,
+      -8744
+     ],
+     "uploadMB": 0.5,
+     "programs": 0
+    },
+    {
+     "ms": 217,
+     "second": 55.4,
+     "at": [
+      -6085,
+      -9253
+     ],
+     "uploadMB": 0.1,
+     "programs": 0
+    },
+    {
+     "ms": 200,
+     "second": 60.2,
+     "at": [
+      -6085,
+      -9255
+     ],
+     "uploadMB": 15.7,
+     "programs": 0
+    },
+    {
+     "ms": 183,
+     "second": 51.3,
+     "at": [
+      -6084,
+      -9251
+     ],
+     "uploadMB": 0.3,
+     "programs": 0
+    }
+   ],
+   "ends": [
+    "time is up"
+   ],
+   "rides": [
+    {
+     "over33": 1783,
+     "over50": 661,
+     "over100": 28,
+     "longest": 350,
+     "underWhole": 100,
+     "aheadWhole": 100,
+     "fetchedMB": 403.9,
+     "uploadWorstMB": 20.6,
+     "programs": 1,
+     "callsMiddle": 1249,
+     "callsWorst": 2132,
+     "trianglesMiddle": 4.84,
+     "trianglesWorst": 7.2,
+     "workerSeconds": 51.8,
+     "errors": 0,
+     "memoryMB": 6334
+    }
+   ]
+  },
+  "helicopter": {
+   "title": "Helicopter over the centre",
+   "end": "time is up",
+   "seconds": 50,
+   "metres": 2353,
+   "took": 99,
+   "faults": [],
+   "busy": 0.83,
+   "numbers": {
+    "over33": 140,
+    "over50": 75,
+    "over100": 18,
+    "longest": 450,
+    "underWhole": 100,
+    "aheadWhole": 100,
+    "fetchedMB": 486.6,
+    "uploadWorstMB": 55.7,
+    "programs": 0,
+    "callsMiddle": 754,
+    "callsWorst": 1495,
+    "trianglesMiddle": 2.81,
+    "trianglesWorst": 7.34,
+    "workerSeconds": 21.1,
+    "errors": 0,
+    "memoryMB": 4620
+   },
+   "longPictures": [
+    {
+     "ms": 467,
+     "second": 0.8,
+     "at": [
+      -6397,
+      -6723
+     ],
+     "uploadMB": 0.9,
+     "programs": 0
+    },
+    {
+     "ms": 300,
+     "second": 8.8,
+     "at": [
+      -6344,
+      -7116
+     ],
+     "uploadMB": 0.2,
+     "programs": 0
+    },
+    {
+     "ms": 300,
+     "second": 20.1,
+     "at": [
+      -6266,
+      -7564
+     ],
+     "uploadMB": 3.5,
+     "programs": 0
+    },
+    {
+     "ms": 250,
+     "second": 18.8,
+     "at": [
+      -6273,
+      -7553
+     ],
+     "uploadMB": 14.7,
+     "programs": 0
+    },
+    {
+     "ms": 233,
+     "second": 19.6,
+     "at": [
+      -6268,
+      -7563
+     ],
+     "uploadMB": 0.9,
+     "programs": 0
+    }
+   ],
+   "ends": [
+    "time is up",
+    "time is up"
+   ],
+   "rides": [
+    {
+     "over33": 140,
+     "over50": 75,
+     "over100": 18,
+     "longest": 467,
+     "underWhole": 100,
+     "aheadWhole": 100,
+     "fetchedMB": 486.6,
+     "uploadWorstMB": 55.7,
+     "programs": 0,
+     "callsMiddle": 754,
+     "callsWorst": 1495,
+     "trianglesMiddle": 2.81,
+     "trianglesWorst": 7.34,
+     "workerSeconds": 21.1,
+     "errors": 0,
+     "memoryMB": 4620
+    },
+    {
+     "over33": 185,
+     "over50": 87,
+     "over100": 21,
+     "longest": 450,
+     "underWhole": 100,
+     "aheadWhole": 100,
+     "fetchedMB": 528,
+     "uploadWorstMB": 65.6,
+     "programs": 0,
+     "callsMiddle": 886,
+     "callsWorst": 1699,
+     "trianglesMiddle": 2.82,
+     "trianglesWorst": 7.47,
+     "workerSeconds": 27.3,
+     "errors": 0,
+     "memoryMB": 4743
+    }
+   ]
+  },
+  "low": {
+   "title": "Street of the Japanese shops, low quality",
+   "end": "time is up",
+   "seconds": 20,
+   "metres": 265,
+   "took": 38,
+   "faults": [],
+   "busy": 0.56,
+   "numbers": {
+    "over33": 13,
+    "over50": 7,
+    "over100": 2,
+    "longest": 200,
+    "underWhole": 100,
+    "aheadWhole": 91.3,
+    "fetchedMB": 197.7,
+    "uploadWorstMB": 7.2,
+    "programs": 0,
+    "programsChange": 0,
+    "callsMiddle": 771,
+    "callsWorst": 1252,
+    "trianglesMiddle": 3.28,
+    "trianglesWorst": 5.68,
+    "workerSeconds": 14.1,
+    "errors": 0,
+    "memoryMB": 4555
+   },
+   "longPictures": [
+    {
+     "ms": 200,
+     "second": 10.9,
+     "at": [
+      -5530,
+      -8079
+     ],
+     "uploadMB": 0.2,
+     "programs": 0
+    },
+    {
+     "ms": 183,
+     "second": 5.2,
+     "at": [
+      -5590,
+      -8126
+     ],
+     "uploadMB": 6.2,
+     "programs": 0
+    },
+    {
+     "ms": 100,
+     "second": 5.3,
+     "at": [
+      -5589,
+      -8126
+     ],
+     "uploadMB": 0.4,
+     "programs": 0
+    },
+    {
+     "ms": 67,
+     "second": 12,
+     "at": [
+      -5520,
+      -8067
+     ],
+     "uploadMB": 0.3,
+     "programs": 0
+    },
+    {
+     "ms": 67,
+     "second": 11.5,
+     "at": [
+      -5524,
+      -8072
+     ],
+     "uploadMB": 2.1,
+     "programs": 0
+    }
+   ],
+   "ends": [
+    "time is up",
+    "time is up"
+   ],
+   "rides": [
+    {
+     "over33": 13,
+     "over50": 7,
+     "over100": 2,
+     "longest": 200,
+     "underWhole": 100,
+     "aheadWhole": 91.3,
+     "fetchedMB": 217,
+     "uploadWorstMB": 7.2,
+     "programs": 0,
+     "programsChange": 0,
+     "callsMiddle": 793,
+     "callsWorst": 1254,
+     "trianglesMiddle": 3.28,
+     "trianglesWorst": 5.68,
+     "workerSeconds": 14.1,
+     "errors": 0,
+     "memoryMB": 4555
+    },
+    {
+     "over33": 17,
+     "over50": 10,
+     "over100": 2,
+     "longest": 300,
+     "underWhole": 100,
+     "aheadWhole": 90.8,
+     "fetchedMB": 197.7,
+     "uploadWorstMB": 12.9,
+     "programs": 0,
+     "programsChange": 0,
+     "callsMiddle": 771,
+     "callsWorst": 1252,
+     "trianglesMiddle": 3.36,
+     "trianglesWorst": 5.73,
+     "workerSeconds": 29.9,
+     "errors": 0,
+     "memoryMB": 4691
+    }
+   ]
+  },
+  "high": {
+   "title": "Street of the Japanese shops, high quality",
+   "end": "time is up",
+   "seconds": 20.1,
+   "metres": 252,
+   "took": 51,
+   "faults": [],
+   "busy": 0.51,
+   "numbers": {
+    "over33": 320,
+    "over50": 165,
+    "over100": 6,
+    "longest": 183,
+    "underWhole": 100,
+    "aheadWhole": 100,
+    "fetchedMB": 107.3,
+    "uploadWorstMB": 28.3,
+    "programs": 0,
+    "programsChange": 0,
+    "callsMiddle": 1565,
+    "callsWorst": 2024,
+    "trianglesMiddle": 8.08,
+    "trianglesWorst": 9.68,
+    "workerSeconds": 0.2,
+    "errors": 0,
+    "memoryMB": 5552
+   },
+   "longPictures": [
+    {
+     "ms": 217,
+     "second": 0.7,
+     "at": [
+      -5642,
+      -8163
+     ],
+     "uploadMB": 25.4,
+     "programs": 0
+    },
+    {
+     "ms": 200,
+     "second": 1.3,
+     "at": [
+      -5635,
+      -8160
+     ],
+     "uploadMB": 24.5,
+     "programs": 0
+    },
+    {
+     "ms": 183,
+     "second": 5.4,
+     "at": [
+      -5592,
+      -8128
+     ],
+     "uploadMB": 26.2,
+     "programs": 0
+    },
+    {
+     "ms": 183,
+     "second": 13.6,
+     "at": [
+      -5509,
+      -8056
+     ],
+     "uploadMB": 28.3,
+     "programs": 0
+    },
+    {
+     "ms": 183,
+     "second": 2,
+     "at": [
+      -5629,
+      -8155
+     ],
+     "uploadMB": 20.1,
+     "programs": 0
+    }
+   ],
+   "ends": [
+    "time is up",
+    "time is up"
+   ],
+   "rides": [
+    {
+     "over33": 324,
+     "over50": 166,
+     "over100": 6,
+     "longest": 217,
+     "underWhole": 100,
+     "aheadWhole": 100,
+     "fetchedMB": 107.3,
+     "uploadWorstMB": 28.3,
+     "programs": 0,
+     "programsChange": 0,
+     "callsMiddle": 1565,
+     "callsWorst": 2115,
+     "trianglesMiddle": 8.08,
+     "trianglesWorst": 10.02,
+     "workerSeconds": 0.2,
+     "errors": 0,
+     "memoryMB": 5552
+    },
+    {
+     "over33": 320,
+     "over50": 165,
+     "over100": 6,
+     "longest": 183,
+     "underWhole": 100,
+     "aheadWhole": 100,
+     "fetchedMB": 120.2,
+     "uploadWorstMB": 29.1,
+     "programs": 0,
+     "programsChange": 0,
+     "callsMiddle": 1567,
+     "callsWorst": 2024,
+     "trianglesMiddle": 8.09,
+     "trianglesWorst": 9.68,
+     "workerSeconds": 0.2,
+     "errors": 0,
+     "memoryMB": 5625
+    }
+   ]
+  },
+  "motorway-100": {
+   "title": "Motorway, 100 km/h",
+   "end": "time is up",
+   "seconds": 35,
+   "metres": 955,
+   "took": 63,
+   "faults": [],
+   "busy": 0.59,
+   "numbers": {
+    "over33": 36,
+    "over50": 12,
+    "over100": 0,
+    "longest": 100,
+    "underWhole": 100,
+    "aheadWhole": 100,
+    "fetchedMB": 201.6,
+    "uploadWorstMB": 11.3,
+    "programs": 0,
+    "callsMiddle": 803,
+    "callsWorst": 1302,
+    "trianglesMiddle": 2.35,
+    "trianglesWorst": 3.34,
+    "workerSeconds": 9.9,
+    "errors": 0,
+    "memoryMB": 4289
+   },
+   "longPictures": [
+    {
+     "ms": 233,
+     "second": 22.6,
+     "at": [
+      -6475,
+      -3938
+     ],
+     "uploadMB": 6.2,
+     "programs": 0
+    },
+    {
+     "ms": 67,
+     "second": 1.2,
+     "at": [
+      -6180,
+      -4421
+     ],
+     "uploadMB": 10.7,
+     "programs": 0
+    },
+    {
+     "ms": 67,
+     "second": 8.1,
+     "at": [
+      -6323,
+      -4298
+     ],
+     "uploadMB": 2.5,
+     "programs": 0
+    },
+    {
+     "ms": 67,
+     "second": 19.3,
+     "at": [
+      -6459,
+      -4024
+     ],
+     "uploadMB": 7.1,
+     "programs": 0
+    },
+    {
+     "ms": 67,
+     "second": 1,
+     "at": [
+      -6174,
+      -4425
+     ],
+     "uploadMB": 6.4,
+     "programs": 0
+    }
+   ],
+   "ends": [
+    "time is up",
+    "time is up"
+   ],
+   "rides": [
+    {
+     "over33": 38,
+     "over50": 13,
+     "over100": 1,
+     "longest": 233,
+     "underWhole": 100,
+     "aheadWhole": 100,
+     "fetchedMB": 202.8,
+     "uploadWorstMB": 11.3,
+     "programs": 0,
+     "callsMiddle": 803,
+     "callsWorst": 1302,
+     "trianglesMiddle": 2.37,
+     "trianglesWorst": 3.36,
+     "workerSeconds": 9.9,
+     "errors": 0,
+     "memoryMB": 4294
+    },
+    {
+     "over33": 36,
+     "over50": 12,
+     "over100": 0,
+     "longest": 100,
+     "underWhole": 100,
+     "aheadWhole": 100,
+     "fetchedMB": 201.6,
+     "uploadWorstMB": 13,
+     "programs": 0,
+     "callsMiddle": 822,
+     "callsWorst": 1334,
+     "trianglesMiddle": 2.35,
+     "trianglesWorst": 3.34,
+     "workerSeconds": 9.9,
+     "errors": 0,
+     "memoryMB": 4289
+    }
+   ]
+  },
+  "motorway-150": {
+   "title": "Motorway, 150 km/h",
+   "end": "time is up",
+   "seconds": 40,
+   "metres": 1535,
+   "took": 58,
+   "faults": [],
+   "busy": 0.56,
+   "numbers": {
+    "over33": 40,
+    "over50": 10,
+    "over100": 0,
+    "longest": 83,
+    "underWhole": 100,
+    "aheadWhole": 100,
+    "fetchedMB": 110.8,
+    "uploadWorstMB": 12.1,
+    "programs": 0,
+    "callsMiddle": 791,
+    "callsWorst": 1127,
+    "trianglesMiddle": 2.6,
+    "trianglesWorst": 3.08,
+    "workerSeconds": 11.8,
+    "errors": 0,
+    "memoryMB": 4066
+   },
+   "longPictures": [
+    {
+     "ms": 83,
+     "second": 31.1,
+     "at": [
+      -6577,
+      -3362
+     ],
+     "uploadMB": 5.7,
+     "programs": 0
+    },
+    {
+     "ms": 83,
+     "second": 31.2,
+     "at": [
+      -6578,
+      -3357
+     ],
+     "uploadMB": 1.8,
+     "programs": 0
+    },
+    {
+     "ms": 67,
+     "second": 10.9,
+     "at": [
+      -6415,
+      -4160
+     ],
+     "uploadMB": 4,
+     "programs": 0
+    },
+    {
+     "ms": 67,
+     "second": 30.7,
+     "at": [
+      -6574,
+      -3378
+     ],
+     "uploadMB": 5,
+     "programs": 0
+    },
+    {
+     "ms": 67,
+     "second": 5.4,
+     "at": [
+      -6325,
+      -4296
+     ],
+     "uploadMB": 3.3,
+     "programs": 0
+    }
+   ],
+   "ends": [
+    "time is up",
+    "time is up"
+   ],
+   "rides": [
+    {
+     "over33": 69,
+     "over50": 22,
+     "over100": 0,
+     "longest": 83,
+     "underWhole": 100,
+     "aheadWhole": 100,
+     "fetchedMB": 131.9,
+     "uploadWorstMB": 12.9,
+     "programs": 0,
+     "callsMiddle": 842,
+     "callsWorst": 1198,
+     "trianglesMiddle": 2.65,
+     "trianglesWorst": 3.08,
+     "workerSeconds": 16.9,
+     "errors": 0,
+     "memoryMB": 4066
+    },
+    {
+     "over33": 40,
+     "over50": 10,
+     "over100": 2,
+     "longest": 167,
+     "underWhole": 100,
+     "aheadWhole": 100,
+     "fetchedMB": 110.8,
+     "uploadWorstMB": 12.1,
+     "programs": 0,
+     "callsMiddle": 791,
+     "callsWorst": 1127,
+     "trianglesMiddle": 2.6,
+     "trianglesWorst": 3.12,
+     "workerSeconds": 11.8,
+     "errors": 0,
+     "memoryMB": 4146
+    }
+   ]
+  },
+  "jump": {
+   "title": "Jump of several kilometres",
+   "end": "whole",
+   "seconds": 16.9,
+   "metres": 0,
+   "took": 18,
+   "faults": [],
+   "busy": 0.63,
+   "numbers": {
+    "groundSeconds": 1.1,
+    "wholeSeconds": 13.8,
+    "over33": 75,
+    "over50": 32,
+    "over100": 8,
+    "longest": 1117,
+    "fetchedMB": 109.4,
+    "uploadWorstMB": 16.2,
+    "programs": 1,
+    "callsMiddle": 499,
+    "callsWorst": 896,
+    "trianglesMiddle": 1.57,
+    "trianglesWorst": 2.62,
+    "workerSeconds": 20.6,
+    "errors": 0,
+    "memoryMB": 4191
+   },
+   "longPictures": [
+    {
+     "ms": 1117,
+     "second": 13.7,
+     "at": [
+      128,
+      -918
+     ],
+     "uploadMB": 0.1,
+     "programs": 0
+    },
+    {
+     "ms": 433,
+     "second": 0.4,
+     "at": [
+      128,
+      -918
+     ],
+     "uploadMB": 3,
+     "programs": 0
+    },
+    {
+     "ms": 200,
+     "second": 6.5,
+     "at": [
+      128,
+      -918
+     ],
+     "uploadMB": 3.9,
+     "programs": 0
+    },
+    {
+     "ms": 200,
+     "second": 2.3,
+     "at": [
+      128,
+      -918
+     ],
+     "uploadMB": 3.9,
+     "programs": 0
+    },
+    {
+     "ms": 167,
+     "second": 9.3,
+     "at": [
+      128,
+      -918
+     ],
+     "uploadMB": 0.1,
+     "programs": 0
+    }
+   ],
+   "ends": [
+    "whole",
+    "whole"
+   ],
+   "rides": [
+    {
+     "groundSeconds": 1.1,
+     "wholeSeconds": 13.8,
+     "over33": 82,
+     "over50": 33,
+     "over100": 8,
+     "longest": 1117,
+     "fetchedMB": 109.4,
+     "uploadWorstMB": 16.2,
+     "programs": 1,
+     "callsMiddle": 506,
+     "callsWorst": 896,
+     "trianglesMiddle": 1.57,
+     "trianglesWorst": 2.62,
+     "workerSeconds": 21.7,
+     "errors": 0,
+     "memoryMB": 4191
+    },
+    {
+     "groundSeconds": 1.4,
+     "wholeSeconds": 13.8,
+     "over33": 75,
+     "over50": 32,
+     "over100": 8,
+     "longest": 1117,
+     "fetchedMB": 113.1,
+     "uploadWorstMB": 19.8,
+     "programs": 1,
+     "callsMiddle": 499,
+     "callsWorst": 913,
+     "trianglesMiddle": 1.57,
+     "trianglesWorst": 2.63,
+     "workerSeconds": 20.6,
+     "errors": 0,
+     "memoryMB": 4292
+    }
+   ]
+  }
+ },
+ "rides": 2,
+ "worldName": "smooth-base",
+ "label": "playable-192"
+}

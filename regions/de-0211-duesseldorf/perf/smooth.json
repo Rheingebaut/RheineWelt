@@ -11,7 +11,7 @@
     { "id": "shops", "title": "Street of the Japanese shops, 50 km/h", "kind": "drive", "from": [-5650, -8165, 130], "to": [-5165, -7800], "kmh": 50, "seconds": 35 },
     { "id": "main-100", "title": "Main street through the centre, 100 km/h", "kind": "drive", "from": [-5850.8, -7929.9, 180], "to": [-5895.9, -6408.2], "kmh": 100, "seconds": 60 },
     { "id": "main-150", "title": "Main street through the centre, 150 km/h", "kind": "drive", "from": [-5895.9, -6408.2, 0], "to": [-5850.8, -7929.9], "kmh": 150, "seconds": 45 },
-    { "id": "race", "title": "One race from start to finish", "kind": "race", "race": "sprint-maximilian-weyhe-allee", "from": [-6035.2, -8745.7, 350], "seconds": 130 },
+    { "id": "race", "title": "The first 130 seconds of a race", "kind": "race", "race": "kurs-sprint-maximilian-weyhe-allee", "from": [-6035.2, -8745.7, 350], "seconds": 130 },
     { "id": "helicopter", "title": "Helicopter over the centre", "kind": "drive", "from": [-6400, -6700, 10], "way": [[-6050, -9300]], "kmh": 190, "height": 70, "seconds": 50 },
     { "id": "low", "title": "Street of the Japanese shops, low quality", "kind": "drive", "from": [-5650, -8165, 130], "to": [-5165, -7800], "kmh": 50, "seconds": 20, "quality": "low" },
     { "id": "high", "title": "Street of the Japanese shops, high quality", "kind": "drive", "from": [-5650, -8165, 130], "to": [-5165, -7800], "kmh": 50, "seconds": 20, "quality": "high" },
