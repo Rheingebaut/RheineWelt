@@ -48,6 +48,8 @@ export interface PlantedTile {
   posts: PostCollision[];
   boxes: BoxCollision[];
   keepOut: KeepOut[];
+  /** What is left of the hedges by rule, lines [x, z, …]. */
+  guessed: number[][];
 }
 
 export interface PlantStats {
@@ -83,7 +85,7 @@ export function plantWorld(tiles: readonly PlantTile[], manifest: VegetationMani
 
   const out = (only === undefined ? tiles : tiles.filter((t) => t.id === only)).map((tile): PlantedTile => {
     const near = new Neighbours(); // tile by tile: the same trees whichever tiles are there
-    const made: PlantedTile = { id: tile.id, posts: [], boxes: [], keepOut: [] };
+    const made: PlantedTile = { id: tile.id, posts: [], boxes: [], keepOut: [], guessed: [] };
 
     for (const t of tile.trees) {
       if (buildings.has(t.x, t.z) || onPlatform(t.x, t.z)) {
@@ -163,7 +165,9 @@ export function plantWorld(tiles: readonly PlantTile[], manifest: VegetationMani
       if (b.kind !== 'hedge') continue;
       const h = b.height ?? 1.6;
       const wide = b.width ?? hedgeWidth(h);
-      for (const line of b.guess ? offPaving(b.line, wide, (x, z) => laid(x, z) || onWay(x, z)) : [b.line]) grow(b.own ?? hedgeAt(b.line[0]!, b.line[1]!), alongLine(line, h, wide, onWay));
+      const lines = b.guess ? offPaving(b.line, wide, (x, z) => laid(x, z) || onWay(x, z)) : [b.line];
+      if (b.guess) made.guessed.push(...lines);
+      for (const line of lines) grow(b.own ?? hedgeAt(b.line[0]!, b.line[1]!), alongLine(line, h, wide, onWay));
     }
     for (const chain of chainCells(tile.shrubs.filter((s) => s.hedge))) {
       const h = Math.max(0.8, chain.height);
