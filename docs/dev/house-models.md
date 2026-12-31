@@ -37,6 +37,8 @@ The city's pictures were only looked at to measure those; they are not in the fi
 - Walls of stone wear the brick picture drawn larger (`blocks`): courses of 30 cm, and no material or shader more.
 - A spire leans so little that it counts as wall: `spires` gives the height above which it is roof. The city's pictures leave roofs out, so slate is an assumption.
 - In the city's data a piece can lie upside down far below the ground (Liebfrauen: part of a tower gable). `upturned` turns it back; leaving it out opens a crack.
+- `instead` must cover the old house right up to its neighbours, and no more: the game drops a wall's triangle when its middle lies in the outline, grown by about half a metre away from the outline's centre. Too tight against a neighbour, and a wall of the old house stays standing behind the new one (St. Adolfus); too wide, and the neighbour loses a piece. Replay that rule on `buildings_col.bin` before the first picture.
+- A platform that lies nearly level with the game's ground shows in scraps. `sunk` lowers it together with the feet of the walls on it.
 - The city's walls end on its own ground. Where the game's ground lies lower, one would see under them: `footing` draws them on into it, but not the ramps one walks on.
 - Take the wall colour from the city's own mean colour, not by eye: under the low sun a brick that looks right in the tool turns orange in the game.
 
