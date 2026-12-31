@@ -97,7 +97,7 @@ import { makeThings, type Things } from './things';
 import { Towers, towersOf } from './towers';
 import type { PictureAnswer, PictureRequest } from './worker';
 import { useBundles } from '../bundles';
-import { BAKED_SWITCHES, BAKED_VERSION } from './baked';
+import { bakedFits } from './baked';
 import { planRequest, type PlanRequest } from './plan';
 
 /** What the Player offers beyond `CollisionSink` for tiles that come and go. */
@@ -1425,9 +1425,7 @@ export class TileStream {
     // baked plans still lay a path to the door of a house that has a model with a path of its own
     const { x0, z0 } = this.byId.get(id)!;
     const ownPath = isOn('houseModels') && HOUSES.some(({ at: [x, , z] }) => x! >= x0 && x! < x0 + this.size && z! >= z0 && z! < z0 + this.size);
-    // nor do they know of paving beyond the map's
-    const laid = isOn('pavedCrossings') || isOn('knownPaving');
-    const fits = file && !ownPath && !laid && baked.version === BAKED_VERSION && this.tidy === BAKED_SWITCHES.tidy && isOn('garageDrives') === BAKED_SWITCHES.drives;
+    const fits = file && !ownPath && bakedFits(baked, { tidy: this.tidy, drives: isOn('garageDrives'), crossings: isOn('pavedCrossings'), known: isOn('knownPaving') });
     return fits ? { baked: new URL(`${this.base}/${baked.path}/${file}`, location.href).href } : {};
   }
 
