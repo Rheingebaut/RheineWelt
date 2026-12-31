@@ -10,7 +10,7 @@ The reader's .npz has `tri` (n, 3, 3: x, y, z of the game), `house` (index into 
 .roof.json: `of` (first 16 characters of the sha256 of `tri`: numbers of triangles hold for that file only) and, per house,
   parts: kind, at, y, turn, w, h, more, slope as in city.py, `body` (its number in `part`), `set` (our baked roof has a place for it), `why` not, `also` (the other house it stands on)
   asks: "city" if a part has no place on our roof (not where we draw no roof at all: hand-built houses); unset: how many
-.roof.npz: `part` (per triangle: the number of the part it belongs to, cheeks and fronts too, or -1), `fill` and `fillHouse` (triangles that close the roof under each part:
+.roof.npz: `part` (per triangle: the number of the part it belongs to, sides and fronts too, or -1), `fill` and `fillHouse` (triangles that close the roof under each part:
 the city's roofs are cut out there). A house with the city's roof is baked without the triangles of its parts and with `fill`; what no part has stays as the city drew it.
 """
 import argparse
@@ -49,6 +49,54 @@ def reason(q, drawn):
         if abs(y - q["y"] - 0.4 * q["h"]) > 1.5:
             return "height"
     return "edge"
+
+
+def highest(tri, p):
+    """Height of the highest triangle (n, 3, 3: east, north, height) over each point; -inf where there is none."""
+    top = np.full(len(p), -np.inf)
+    a, u, v = tri[:, 0, :2], tri[:, 1, :2] - tri[:, 0, :2], tri[:, 2, :2] - tri[:, 0, :2]
+    area = u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0]
+    ok = abs(area) > 1e-6
+    a, u, v, area, h = a[ok], u[ok], v[ok], area[ok], tri[ok][:, :, 2]
+    for i, q in enumerate(p):
+        w = q - a
+        s, t = (w[:, 0] * v[:, 1] - w[:, 1] * v[:, 0]) / area, (u[:, 0] * w[:, 1] - u[:, 1] * w[:, 0]) / area
+        over = (s >= -1e-3) & (t >= -1e-3) & (s + t <= 1.001)
+        if over.any():
+            top[i] = (h[over, 0] + s[over] * (h[over, 1] - h[over, 0]) + t[over] * (h[over, 2] - h[over, 0])).max()
+    return top
+
+
+def left_behind(flat, kind, part, roof, least=8):
+    """Upright pieces of a house that stand free on its closed roof when its parts are gone: sides of dormers no part has. (triangles, their part)."""
+    walls = np.flatnonzero((kind == 0) & (part < 0))
+    n = np.cross(flat[walls, 1] - flat[walls, 0], flat[walls, 2] - flat[walls, 0])
+    size = np.linalg.norm(n, axis=1)
+    walls, n = walls[size > 1e-6], n[size > 1e-6] / size[size > 1e-6][:, None]
+    corners = [{tuple(c) for c in t} for t in np.round(flat[walls], 2)]
+    todo, out = set(range(len(walls))), []
+    seen = {q: shapely.convex_hull(shapely.multipoints(flat[part == q][:, :, :2].reshape(-1, 2))) for q in np.unique(part[part >= 0])}
+    while todo:
+        # one piece: triangles of one plane that touch
+        piece, grow = [], [todo.pop()]
+        while grow:
+            i = grow.pop()
+            piece.append(i)
+            on = [j for j in todo if corners[i] & corners[j] and n[i] @ n[j] > 0.996]
+            todo.difference_update(on)
+            grow += on
+        t = flat[walls[piece]]
+        area = np.linalg.norm(np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]), axis=1) / 2
+        if area.sum() >= least:
+            continue
+        mid = np.average(t.mean(1), axis=0, weights=area)
+        beside = highest(roof, np.array([mid[:2] + 0.3 * n[piece[0]][:2], mid[:2] - 0.3 * n[piece[0]][:2]]))
+        if np.isfinite(beside).all() and (mid[2] > beside + 0.05).all():
+            reach = {q: max(g.distance(Point(c)) for c in t[:, :, :2].reshape(-1, 2)) for q, g in seen.items()}
+            q = min(reach, key=reach.get)
+            if reach[q] < 0.5:  # farther off it is a wall of its own, a gable between two roofs
+                out.append((walls[piece], q))
+    return out
 
 
 def square(name, read, world, out):
@@ -101,6 +149,15 @@ def square(name, read, world, out):
             record["also"] = [ids[k] for k in owners if ids[k] != q["house"]]
         parts[q["house"]].append(record)
         n += 1
+    cheeks = 0
+    fill, owner = np.array(fills, float).reshape(-1, 3, 3), np.array(fill_house, int)
+    fill = np.stack([fill[:, :, 0] + E0, N0 - fill[:, :, 2], fill[:, :, 1]], 2)
+    for k in np.unique(house[part >= 0]):
+        own = np.flatnonzero(house == k)
+        roof = own[((kind[own] == 1) | (kind[own] == 2)) & (part[own] < 0)]
+        for those, q in left_behind(flat[own], kind[own], part[own], np.concatenate([flat[roof], fill[owner == k]])):
+            part[own[those]] = q
+            cheeks += 1
     made = {}
     for h, own in parts.items():
         off = [p for p in own if not p["set"] and p["why"] != NOT_OURS]
@@ -110,7 +167,7 @@ def square(name, read, world, out):
     text = dict(version=1, of=hashlib.sha256(tri.tobytes()).hexdigest()[:16], source="Landeshauptstadt Düsseldorf, Vermessungs- und Katasteramt, 3D-Stadtmodell, dl-de/zero-2-0", houses=made)
     (out / f"{name}.roof.json").write_text(json.dumps(text, ensure_ascii=False))
     print(name, text["of"], "parts", n, "set", sum(p["set"] for o in made.values() for p in o["parts"]), "houses", len(made), "asking", sum(bool(o["asks"]) for o in made.values()),
-          dict(collections.Counter(p["why"] for o in made.values() for p in o["parts"] if not p["set"])), "on two houses", sum("also" in p for o in made.values() for p in o["parts"]), "fill", len(fills))
+          dict(collections.Counter(p["why"] for o in made.values() for p in o["parts"] if not p["set"])), "on two houses", sum("also" in p for o in made.values() for p in o["parts"]), "fill", len(fills), "sides found after that", cheeks)
 
 
 if __name__ == "__main__":

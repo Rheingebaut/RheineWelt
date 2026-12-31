@@ -51,7 +51,7 @@ there in the city's model but has no like roof in the baked house (other pitch o
 On 12 squares picked by lot over the whole city that is one dormer in five. `--list parts.json` writes every part with the number of its house, and beside it `parts.unset.json` with these bodies
 on the city's own roof: a bake of the houses from the city's roofs can take them from there.
 
-**For a bake that takes houses from the city's model** (`tools/roofs/shared.py`): the city's roofs are cut out under every dormer and box, so leaving a dormer away leaves the house open.
+**For a bake that takes houses from the city's model** (`tools/roofs/shared.py`): the city's roofs are cut out under every dormer and box, so leaving a dormer away leaves the house open. Sides of dormers often reach below the slope and are missed at first; pieces under 8 m² that then stand free on the closed roof, within half a metre of a dormer, are given to it (five squares: 2,992 pieces). What stands farther off is left alone: it may be a gable.
 For each square it writes which triangles belong to which part, cheeks and fronts too, and triangles that close the roof below. Only parts the game draws itself are taken out; every other body
 stays as the city drew it. The numbers hold for one version of the reader's file, whose sha256 is noted (`of`).
 
