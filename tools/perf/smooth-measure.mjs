@@ -364,7 +364,8 @@ const playScene = async (scene) => {
     for (const [i, b] of (results[scene.id].busyWith ?? []).entries()) console.log(`profile ${scene.id}, ${Math.round(long[i][1])} ms\n  itself: ${b.own}\n  with what it calls: ${b.under}\n  way: ${b.way}`);
     await cdp.detach();
   }
-  if (scene.kind === 'start') writeFileSync(join(outFile('smooth'), 'start-files.txt'), mine.map((f) => `${f.path} ${f.bytes}`).sort().join('\n'));
+  // what was fetched, with the second it was there: to compare two versions file by file
+  writeFileSync(join(outFile('smooth'), `${scene.id}-files.txt`), mine.map((f) => `${round((f.at - (began || mine[0]?.at)) / 1000, 2)} ${f.path} ${f.bytes}`).join('\n'));
   console.log(`scene ${scene.id}: ${JSON.stringify({ end: run.end, ...results[scene.id], title: undefined })}`);
   if (scene.kind === 'race') {
     await page.evaluate(() => window.__game.game.street.test.quit());
