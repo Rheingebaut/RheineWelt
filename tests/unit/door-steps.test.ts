@@ -111,7 +111,7 @@ describe('steps before house doors', () => {
     expect(end(nowhere)).toBe('ahead'); // a garden: its path will be laid straight out from the door
     expect(end((x) => Math.abs(x - 5) < 0.6)).toBe('ahead'); // the path of a garden
     expect(end(nowhere, nowhere, (x, z) => z > 2 && Math.abs(x - 5) > 0.5)).toBe('ahead'); // with narrower treads up to the pavement, where a path leaves it
-    expect(end((x) => x > 5.6)).toBe('right');
+    expect(end((x) => x > 5.6)).toBe('ahead'); // paving at the side does not turn it
     expect(end(() => true)).toBe('ahead');
     // not onto a road or the pavement of the street
     expect(end(() => true, onRoad([{ class: 'residential', width: 5, line: [-20, 4, 20, 4] }]))).toBe('left');

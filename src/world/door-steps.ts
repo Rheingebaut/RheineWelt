@@ -105,9 +105,8 @@ export interface Steps {
  * where it is not known a door keeps its baked steps, and so do steps that lead to no door. `isPublic`: is a place on the
  * pavement of the street? No flight goes farther onto it than `NARROW`.
  * `isWall`: does a building stand there? No flight goes down into one.
- * `isLaid`: is it paved, a yard or a drive? A flight too long for its place before the door goes
- * straight out all the same if it keeps off every road (`isRoad`) and ends on such ground there or none is paved beside it, else to
- * the side that is paved.
+ * A flight too long for its place before the door goes straight out all the same if it keeps off every road (`isRoad`) and ends
+ * before the pavement, else along the wall, rather to the side that is paved, a yard or a drive (`isLaid`).
  */
 export function stepsOnGround(file: DataView, parts: readonly PartRange[], ground: (x: number, z: number) => number | null, isPublic: Where = () => false, isWall: Where = () => false, isLaid: Where = () => false, isRoad: Where = () => false): Steps[] {
   const read = (what: RegExp): Fitting[] => parts.filter(([part]) => what.test(part)).flatMap(([part, start, count]) => Array.from({ length: count }, (_, i): Fitting => {
@@ -159,11 +158,10 @@ export function stepsOnGround(file: DataView, parts: readonly PartRange[], groun
       });
       const [right, left] = [free(1), free(-1)];
       const [laidRight, laidLeft] = [1, -1].map((s) => (s > 0 ? right : left) >= long && isLaid(d.x + nz * (long + ONWARD) * s + nx * 0.8 * LANDING, d.z - nx * (long + ONWARD) * s + nz * 0.8 * LANDING));
-      // the path of a garden, which nobody knows here, is laid straight out from the door as well
+      // first of all straight out, up to the pavement: that is where the path of a garden is laid, and nobody knows it here
       const far = (deeper <= MOST ? [TREAD, TIGHT] : []).map((tread) => straight(deeper, wide, tread)).find((all) => {
         const end = all[0]?.deep ?? 0;
-        const foot = [d.x + nx * (end + ONWARD), d.z + nz * (end + ONWARD)] as const;
-        if (!end || isPublic(...foot) || !(isLaid(...foot) || !(laidRight || laidLeft))) return false;
+        if (!end || isPublic(d.x + nx * (end + 0.02), d.z + nz * (end + 0.02))) return false;
         let off = CLEAR;
         while (off < end && open(off)) off += 0.1;
         return off >= end;
