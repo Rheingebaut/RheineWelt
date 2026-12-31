@@ -64,9 +64,10 @@ def seen_backs(tri, px=5):
     return count > 4
 
 
-def body(m, tri, kind, ground, brick=BRICK, blocks=None):
+def body(m, tri, kind, ground, brick=BRICK, blocks=None, other=()):
     """Walls of brick, slopes of slate, level roofs of felt, steps of stone; what lies below the ground is left out.
-    `blocks`: the bricks are drawn this much larger and read as courses of stone."""
+    `blocks`: the bricks are drawn this much larger and read as courses of stone.
+    `other`: walls in another colour, each a test on the middle of a triangle, the colour and its `blocks`."""
     n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
     up = n[:, 1] / np.maximum(np.linalg.norm(n, axis=1), 1e-9)
     floor = (kind == 3) & (tri[:, :, 1].max(1) < ground)
@@ -76,11 +77,21 @@ def body(m, tri, kind, ground, brick=BRICK, blocks=None):
     roof &= ~steps
     flat &= ~steps
     m.group = "body"
-    for mat, those, col in (("trim", steps, STONE), ("brick", ~steps & ~roof & ~floor, brick), ("slate", roof & ~flat, SLATE), ("bitumen", flat, FLAT)):
+    wall = ~steps & ~roof & ~floor
+    for test, col, larger in other:
+        those = wall & test(tri.mean(1))
+        wall &= ~those
+        m.add("brick", tri[those], col)
+        if larger:
+            p, n, uv, c, a = m.b["body", "brick"].pop()
+            m.b["body", "brick"].append((p, n, uv / larger + (0, 4), c, a))
+    before = len(m.b["body", "brick"]) if other else 0
+    for mat, those, col in (("trim", steps, STONE), ("brick", wall, brick), ("slate", roof & ~flat, SLATE), ("bitumen", flat, FLAT)):
         if those.any():
             m.add(mat, tri[those], col)
     if blocks:  # above the height where the walls' shader puts splash dirt
-        m.b["body", "brick"] = [(p, n, uv / blocks + (0, 4), c, a) for p, n, uv, c, a in m.b["body", "brick"]]
+        walls = m.b["body", "brick"]
+        walls[before:] = [(p, n, uv / blocks + (0, 4), c, a) for p, n, uv, c, a in walls[before:]]
 
 
 class Pointed:
@@ -147,6 +158,12 @@ class Wall:
     def pane(self, t, y, r, n):
         """A round pane."""
         fill(self.m, "glass", self.fr, [oval(t, y, r, r, 8 if self.m.far else 20)], n, NIGHT, uvbox=(t - 10 * r, t + 10 * r, y - 40 * r, y + 1.4 * r))
+
+    def strip(self, t0, t1, y0, y1, step):
+        """A row of square panes with posts of light metal between them."""
+        fill(self.m, "glass", self.fr, [np.array([(t0, y0), (t1, y0), (t1, y1), (t0, y1)])], .03, NIGHT, uvbox=(t0, t1, y0 - 20, y1 + 1))
+        for t in () if self.m.far else np.linspace(t0, t1, round((t1 - t0) / step) + 1):
+            box(self.m, "trim", self.fr, t - .06, t + .06, y0, y1, .03, .1, STONE, "flr")
 
     def rose(self, t, y, r, petals=0):
         """A round window: one pane with a lattice, or a plate of stone with a pane in the middle and `petals` round it."""
@@ -338,10 +355,63 @@ def antonius(m):
     ], pointed=False, **look)
 
 
+SAND, GREY_STONE, SOOT = lin("#CDC3B8"), lin("#918B86"), lin("#6E6C6B")
+
+
+def derendorf(m):
+    """Herz-Jesu in Derendorf: light sandstone, pointed windows with tracery, a tower that ends in an open octagon without a spire; the parish rooms of brick behind."""
+    m.group = "looks"
+    look = dict(stone=("trim", GREY_STONE), sill=GREY_STONE)
+    a, b, c, d = (-.463, -.886), (.463, .886), (-.886, .463), (.886, -.463)
+    walls = {0: (-5971.28, -10625.89, a), 1: (-6019.64, -10589.53, b), 2: (-6023.38, -10600.81, c), 3: (-5996.16, -10627.09, c), 4: (-5971.27, -10600.6, d), 5: (-6008.4, -10593.29, d),
+             6: (-5993.66, -10622.3, a), 7: (-6001.53, -10586.61, b), 8: (-6016.39, -10611.56, c), 9: (-5985.31, -10630.94, a), 10: (-5999.74, -10591.83, b), 11: (-5978.9, -10627.52, a),
+             12: (-5964.18, -10654.68, (-.483, -.875)), 19: (-6013.47, -10590.36, (-.3, .954)), 21: (-5979.67, -10597.46, b), 22: (-5987.41, -10641.85, (-.871, .491)), 32: (-5987.76, -10630.23, a),
+             33: (-5971.71, -10602.74, a), 34: (-5995.72, -10624.95, b), 35: (-5967.36, -10624.64, (.3, -.954)), 36: (-5966.73, -10617.18, (.954, .3)), 37: (-5965.51, -10621.09, d),
+             38: (-5998.73, -10589.88, d), 39: (-5977.28, -10624.42, d), 41: (-5974.79, -10607.34, b), 43: (-5966.6, -10604.39, d), 52: (-5962.92, -10621.32, d), 54: (-6009.81, -10589.28, b),
+             55: (-5964.69, -10615.43, (.957, .289)), 56: (-5965.69, -10626.64, (.311, -.951)), 65: (-6023.18, -10604.52, (-.954, -.3)), 66: (-5999.4, -10587.72, (.954, .3)), 67: (-5970.69, -10602.94, b)}
+    eight = {24: (-6013.67, -10592.79, (.767, .642)), 25: (-6020.14, -10594.83, (-.642, .767)), 26: (-6011.31, -10595.61, (.996, -.088)), 27: (-6014.45, -10601.63, (-.088, -.996)),
+             28: (-6020.47, -10598.49, (-.996, .088)), 29: (-6017.33, -10592.47, (.088, .996)), 30: (-6018.11, -10601.3, (-.767, -.642)), 31: (-6011.64, -10599.27, (.642, -.767))}
+    walls |= eight
+    at = {k: Wall(m, x, z, to, **look) for k, (x, z, to) in walls.items()}
+    bell, small, door = {"mat": "louvre", "lean": True}, {"frame": .12, "lean": True}, {"mat": "door"}
+    for k, t in ((0, 52.88), (1, 6.8), (2, 6.85), (5, 6.8)):  # the tower
+        windows(m, walls, [((k,), (t - 1.72, t + 1.72), 2.4, 65, 73.4, bell)], **look)
+        at[k].stripe(t - 4.7, t + 4.7, 64.1, 64.45)
+        at[k].stripe(t - 4.7, t + 4.7, 55.2, 55.5)
+        if k != 2:
+            for s in (-2.25, 2.25):
+                at[k].slit(t + s, .5, 56.6, 58.2)
+        if k != 5:
+            at[k].clock(t, 62.3, .95)
+    windows(m, walls, [(tuple(eight), (1.83,), 1.7, 79.4, 85.8, bell),
+        ((2,), (6.95,), 5.2, 47.8, 54.7, {}), ((2,), (6.95,), 3, 37, 43.6, {"mat": "door", "frame": .5}), ((0,), (50.1,), 1.1, 38.4, 41.7, {}), ((1,), (3.85,), 1.1, 38.4, 41.7, {})], **look)
+    at[2].stripe(3.7, 10.2, 47.4, 47.7)
+    for k, turn in ((0, 0), (1, 59.69)):
+        windows(m, walls, [((k,), tuple(abs(turn - t) for t in (23.6, 28.65, 33.65, 38.65, 43.7)), 2, 50.4, 54.4, {}), ((k,), tuple(abs(turn - t) for t in (2.25, 5.9, 10.15)), 1.6, 45.1, 54.1, {})], **look)
+    windows(m, walls, [
+        ((3,), (4.85, 30.05), 1.9, 49.6, 54.3, {}), ((3,), (10.25, 24.65), 1.9, 50.2, 54.3, {}), ((3,), (3.95, 31), 2, 36.6, 41.3, door), ((4,), (3.65, 30.1), 1.9, 49.6, 54.3, {}),
+        ((6,), (2.15, 7.1, 12.1, 17.1), 1.9, 40.5, 45.2, {}), ((6,), (22.1,), 1.9, 42.3, 45.2, {}), ((6,), (22.1,), 1.8, 36.6, 41.4, door),
+        ((10,), (2.35, 12.35, 17.35), 1.9, 40.5, 45.2, {}), ((10,), (7.35,), 1.9, 42.3, 45.2, {}), ((10,), (7.35,), 1.8, 36.6, 41.4, door),
+        ((7,), (27.5, 29.4), 1, 56, 59.2, small), ((9,), (5.55, 7.45), 1, 56, 59.2, small), ((33, 34), (4.55, 6.45), 1, 56, 59.2, small),
+        ((7,), (1.1,), .8, 39.9, 44.9, small), ((8,), (26.15,), .8, 39.9, 44.9, small), ((38,), (1.1,), .8, 39.9, 44.9, small), ((19,), (11.3,), .8, 39.9, 44.9, small), ((65,), (1.2,), .8, 39.4, 45.1, small),
+        ((66,), (1.1,), .8, 40, 45, small), ((19,), (1.9,), 1.6, 36.6, 42.2, door), ((19,), (1.9,), 1.4, 43.5, 45.7, small), ((54,), (1.05,), .7, 39.5, 42.6, small),
+        ((11,), (3.6,), 2, 41.4, 47.3, {}), ((35, 36, 37), (2.05,), 1.7, 45.1, 54.1, {}), ((39,), (1,), 1, 45.4, 49, small), ((41,), (2.1,), 2.2, 45.7, 48.9, {}), ((43,), (8.9,), 1, 45.4, 49, small),
+        ((21,), (2, 5.95), 1, 40.3, 42.4, small), ((32,), (1.95, 5.85), 1, 40.3, 42.4, small), ((55, 56), (3,), 2.4, 39, 41.3, {}), ((67,), (2,), 1.2, 39.1, 40.6, small), ((52,), (2.9,), 1.2, 38.3, 40.7, door),
+    ], **look)
+    at[7].rose(28.45, 49.15, 3.1)
+    at[9].rose(6.5, 49.15, 3.1)
+    for t in (2.1, 3.7, 6.2, 7.9, 9.5, 11.1, 12.8, 14.3):  # the parish rooms
+        at[12].strip(t - .55, t + .55, 38, 39.3, 1.1)
+    at[12].strip(15.9, 21.9, 37.9, 42.2, 1)
+    at[22].strip(.4, 13.6, 40.5, 42.2, 1.1)
+
+
 PLACES = {
     "herz-jesu": dict(square="-1_0", ids=("DENW20AL00008NJe", "DENW20AL00008Nwa"), at=(-80, 40.9, 355), looks=herz_jesu),
     "st-suitbertus": dict(square="-12_-12", ids=("DENW20AL00003Qo9",), at=(-5960, 36.6, -5848), looks=suitbertus, brick=GREY_BRICK),
     "st-antonius-oberkassel": dict(square="-16_-18", ids=("DENW20AL0000nh8u",), at=(-7792, 35.9, -8916), looks=antonius, brick=TUFF, blocks=2.4, footing=.9),
+    "herz-jesu-derendorf": dict(square="-12_-22", ids=("DENW20AL0000pyxX", "DENW20AL0000pyym"), at=(-5992, 37, -10617), looks=derendorf, brick=SAND, blocks=2.4, footing=.9,
+                                other=((lambda p: (p[:, 2] < -10631.5) | (p[:, 2] < -10630.65) & (abs(p[:, 0] + 5982.2) < 2.2), BRICK, None), (lambda p: p[:, 1] > 74, SOOT, 2.4))),
 }
 MATERIALS = {k: {"rough": .9} for k in ("brick", "slate", "bitumen", "trim", "glass")}
 
@@ -371,7 +441,7 @@ def main():
     for far, name in ((True, f"{a.place}.glb"), (False, f"{a.place}-near.glb")):
         m = Mesh(far)
         m.base = at[1]
-        body(m, tri, kind, at[1], place.get("brick", BRICK), place.get("blocks"))
+        body(m, tri, kind, at[1], place.get("brick", BRICK), place.get("blocks"), place.get("other", ()))
         place["looks"](m)
         used = {k[1] for k in m.b}
         got = write_glb(out / name, m, at, {k: v for k, v in MATERIALS.items() if k in used}, "house-models")
