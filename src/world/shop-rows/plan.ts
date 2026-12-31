@@ -4,6 +4,7 @@
 import file from '@region/content/shop-rows/rows.json';
 import type { BoxCollision } from '../../core/types';
 import { businessName } from '../../core/names';
+import { Spots } from '../../core/spots';
 import { Frame, type XZ } from '../boulevard/plan';
 import type { LayerName } from '../boulevard/look';
 
@@ -126,8 +127,13 @@ export function solidsOf(row: Row, things: readonly Thing[], ground: (x: number,
   })];
 }
 
+/** Where any of them can be: a tile asks for each of its thousands of fittings, and nearly all are elsewhere. */
+const spots = new Spots();
+for (const { frame: f } of ROWS) spots.add([f.at(0), f.at(f.long)], 2);
+
 /** Is a fitting of the baked front (window, door, sign, awning) behind one of these? What stands on the first floor stays. */
 export function covered(x: number, z: number, y: number): boolean {
+  if (!spots.near(x, z)) return false;
   return ROWS.some((r) => {
     if (y > r.ground + r.high - 0.05) return false;
     const [dx, dz] = [x - r.a[0], z - r.a[1]];
