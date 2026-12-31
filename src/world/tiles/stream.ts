@@ -31,7 +31,7 @@ import { headingToDir } from '../../core/coords';
 import type { SolidMesh } from '../../player/physics';
 import { loadBuildings } from '../buildings';
 import { drawWalls, slabs, wallBoxes, wallsHere, wallsOn, withoutSlabs } from '../free-walls';
-import { toRing } from '../free-walls/plan';
+import { maybeWall, toRing, type WallBuilding } from '../free-walls/plan';
 import { still } from '../meshes';
 import { liftDecks, partIds, partsGone, turfOf } from '../bridge-kit';
 import { Bridges, leaveOut } from '../bridges';
@@ -536,6 +536,7 @@ export class TileStream {
       fences: isOn('barriers'),
       kerbs: !planner || isOn('levelStreets') || isOn('realPavements'),
       ways: this.far.ways.size ? this.far.ways : null,
+      records: (id) => wallsOn() && (this.byId.get(id)!.data?.buildings ?? []).some(maybeWall),
       rank: (id) => urgency(this.byId.get(id)!, this.anchorsNow, this.reach, this.size),
       classes: async (t, signal) => {
         if (!('surface.png' in t.files)) return null;
@@ -739,7 +740,7 @@ export class TileStream {
     const rings = this.goneIn(t);
     if (f.walls) fitSolids(t.id, f.walls.vertices);
     if (f.walls && rings.length) f.walls.indices = cutOutlines(f.walls.vertices, f.walls.indices, rings);
-    const grey = this.slabsIn(t);
+    const grey = this.slabsIn(t, f);
     if (f.walls && grey.length) f.walls.indices = withoutSlabs(f.walls.vertices, f.walls.indices, grey);
     if (f.walls) liftDecks(t.id, f.walls.vertices);
     editTile(t.id, f, t.t);
@@ -1741,8 +1742,8 @@ export class TileStream {
       await this.buildHouses(t, houses, part, light, signal);
       if (this.slabsIn(t).length) {
         // they stay when the tile is raised; only the slabs are cut out of either level (`buildHouses`)
-        const near = round.flatMap((o) => o.data?.buildings ?? []);
-        const walls = wallsHere({ own: t.data?.buildings ?? [], near, basins: basinsOf(t), gone: partIds(), inTile: (x, z) => x >= t.x0 && x < t.x0 + m.tileSize && z >= t.z0 && z < t.z0 + m.tileSize }, host.field.groundAt);
+        const near = round.flatMap((o) => (o === t ? this.recordsOf(t) : (o.data?.buildings ?? [])));
+        const walls = wallsHere({ own: this.recordsOf(t), near, basins: basinsOf(t), gone: partIds(), inTile: (x, z) => x >= t.x0 && x < t.x0 + m.tileSize && z >= t.z0 && z < t.z0 + m.tileSize }, host.field.groundAt);
         root.add(drawWalls(walls, houses.materials));
         this.sink.addObjects(t.id, [], wallBoxes(walls));
         await breathe();
@@ -2035,8 +2036,13 @@ export class TileStream {
   }
 
   /** Outlines of the survey's walls, which are built as walls instead of slabs (switch `freeWalls`). */
-  private slabsIn(t: Tile): (readonly number[])[] {
-    return wallsOn() && this.houses ? slabs(t.data?.buildings ?? [], partIds(), basinsOf(t)) : [];
+  private slabsIn(t: Tile, f?: NearFiles): (readonly number[])[] {
+    return wallsOn() && this.houses ? slabs(this.recordsOf(t, f), partIds(), basinsOf(t)) : [];
+  }
+
+  /** The full records of a tile's walls and the houses beside them; `t.data` may come from `far/`, which does not say what belongs to a landmark. */
+  private recordsOf(t: Tile, f = this.near.now(t.id)): readonly WallBuilding[] {
+    return f.records ?? [];
   }
 
   /** Outlines of bus shelters that touch a tile, and of other houses that have a model instead. */

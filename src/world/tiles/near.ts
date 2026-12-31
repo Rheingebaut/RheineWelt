@@ -15,6 +15,7 @@ import type { Levels } from '../levels';
 import type { FirmEdge } from '../railed-edge';
 import type { EvenKerbs } from '../kerb-line';
 import { type BarrierFile, inUse } from '../barriers/plan';
+import { wallRecords, type WallBuilding } from '../free-walls/plan';
 import { parseShrubs, parseTrees, type ShrubRecord, type TreeRecord } from '../layers';
 
 type Entry = Manifest['tiles'][number];
@@ -27,6 +28,8 @@ export interface NearFiles {
   road: { solid: Triangles; hide: Uint8Array } | null;
   /** What is in the way beside the roads (`far/`, routing/obstacles.ts). */
   ways: Uint8Array | null;
+  /** Full records of the survey's walls and the houses beside them (`NearWhat.records`). */
+  records?: WallBuilding[];
   trees: TreeRecord[];
   shrubs: ShrubRecord[];
   invented: PointObject[];
@@ -51,6 +54,8 @@ export interface NearWhat {
   /** The simple street furniture keeps away from kerbs; the street kit reads them itself. */
   kerbs: boolean;
   classes(t: Entry, signal: AbortSignal): Promise<Uint8Array | null>;
+  /** Is the full data.json of this tile needed? The map data in `far/` leaves out whose wall something is, and its colour. */
+  records?(id: string): boolean;
   /** Of those that wait to be read the lowest goes first. */
   rank?(id: string): number;
   /** `ways` lie in the folder `far/`, or here when the world was surveyed just now. */
@@ -117,11 +122,11 @@ export class NearStore {
     const own = (name: string): string | null => (name in t.files ? `${base}/tiles/${t.id}/${name}` : null);
     const street = this.built.has(t.id) ? `${base}/${m.roads!.path}/${t.id}` : null;
     return [own('trees.bin'), own('shrubs.bin'), own('furniture.json'), this.fenced.has(t.id) ? `${base}/${m.barriers!.path}/${t.id}.json` : null, this.streets.has(t.id) ? `${base}/${m.roads!.path}/${t.id}/edges.json` : null,
-      own('height.bin'), own('buildings_col.bin'), street && `${street}/collision.bin`, street && `${street}/terrain_hide.bin`, this.what.ways ? null : `${base}/${m.far!.path}/${t.id}.bin`];
+      own('height.bin'), own('buildings_col.bin'), street && `${street}/collision.bin`, street && `${street}/terrain_hide.bin`, this.what.ways ? null : `${base}/${m.far!.path}/${t.id}.bin`, this.what.records?.(t.id) ? own('data.json') : null];
   }
 
   private parse(t: Entry, files: (ArrayBuffer | null)[], classes: Uint8Array | null, whole: boolean): NearFiles {
-    const [trees, shrubs, furniture, fences, edges, height, walls, solid, hide, ways] = files;
+    const [trees, shrubs, furniture, fences, edges, height, walls, solid, hide, ways, data] = files;
     const fenced = json<BarrierFile>(fences!);
     const { kerbs = [], parking = [] } = json<StreetEdges>(edges!) ?? {};
     return {
@@ -129,6 +134,7 @@ export class NearStore {
       walls: walls ? triangles(walls) : null,
       road: solid && hide ? { solid: triangles(solid), hide: new Uint8Array(hide) } : null,
       ways: ways ? new Uint8Array(ways) : (this.what.ways?.get(t.id) ?? null),
+      records: data ? wallRecords(json<{ buildings: WallBuilding[] }>(data)!.buildings) : undefined,
       trees: trees ? parseTrees(trees, t.x0, t.z0) : [],
       shrubs: shrubs ? parseShrubs(shrubs, t.x0, t.z0) : [],
       invented: json<InventedFurniture>(furniture!)?.points ?? [],

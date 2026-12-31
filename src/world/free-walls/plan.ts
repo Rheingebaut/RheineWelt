@@ -32,6 +32,8 @@ const GARDEN = 1.9;
 const RIM = 0.45;
 /** No thicker than this: what is thicker is something one can be in. */
 const THICK = 1.2;
+/** A house no farther from a wall than this is the one it joins. */
+const JOIN = 0.8;
 const STONE: Rgb = [0.62, 0.6, 0.55];
 
 const area = (r: readonly number[]): number => {
@@ -70,7 +72,25 @@ const apart = (a: readonly number[], b: readonly number[]): number => {
   return d;
 };
 
-export const isWall = (b: WallBuilding): boolean => b.fn === WALL && b.source !== 'landmark' && b.wallFrom !== 'landmark';
+/** By its function alone: all that the short records in `far/` (far.ts, `slimMap`) can tell. */
+export const maybeWall = (b: { fn?: string }): boolean => b.fn === WALL;
+/** Needs the full record of data.json: only that one says what a landmark's model stands for. */
+export const isWall = (b: WallBuilding): boolean => maybeWall(b) && b.source !== 'landmark' && b.wallFrom !== 'landmark';
+
+/** Of the full records of a tile those that the walls are planned from: the walls, and the houses beside them. */
+export function wallRecords(buildings: readonly WallBuilding[]): WallBuilding[] {
+  const boxOf = (r: readonly number[]): [number, number, number, number] => {
+    const b: [number, number, number, number] = [Infinity, -Infinity, Infinity, -Infinity];
+    for (let i = 0; i < r.length; i += 2) [b[0], b[1], b[2], b[3]] = [Math.min(b[0], r[i]!), Math.max(b[1], r[i]!), Math.min(b[2], r[i + 1]!), Math.max(b[3], r[i + 1]!)];
+    return b;
+  };
+  const walls = buildings.filter(maybeWall).map((b) => boxOf(b.ring));
+  return buildings.filter((b) => {
+    if (maybeWall(b)) return true;
+    const [x0, x1, z0, z1] = boxOf(b.ring);
+    return walls.some((w) => x0 < w[1] + JOIN && x1 > w[0] - JOIN && z0 < w[3] + JOIN && z1 > w[2] - JOIN);
+  });
+}
 
 /** `buildings`: also those of the neighbouring tiles; `basins`: outlines of mapped fountains; `gone`: walls that something else stands for. */
 export function planWalls(own: readonly WallBuilding[], buildings: readonly WallBuilding[], basins: readonly (readonly number[])[], looks: Readonly<Record<string, GateLook>>, gone: ReadonlySet<string>, groundAt: GroundAt): FreeWall[] {
@@ -93,7 +113,7 @@ export function planWalls(own: readonly WallBuilding[], buildings: readonly Wall
       out.push({ ...base, sort: 'rim', look: 'concrete', colour: STONE, top: high + RIM });
       continue;
     }
-    const house = buildings.filter((h) => h.fn?.startsWith('31001') && (h.h ?? 0) > 3.2 && thickness(h.ring) > THICK && apart(ring, h.ring) < 0.8).sort((p, q) => (q.h ?? 0) - (p.h ?? 0));
+    const house = buildings.filter((h) => h.fn?.startsWith('31001') && (h.h ?? 0) > 3.2 && thickness(h.ring) > THICK && apart(ring, h.ring) < JOIN).sort((p, q) => (q.h ?? 0) - (p.h ?? 0));
     const gate = house.map((h) => looks[h.id]).find(Boolean);
     const measured = b.h !== undefined && Math.abs(b.h - DEFAULT) > 0.05;
     // never as high as the eaves of the house it runs up to

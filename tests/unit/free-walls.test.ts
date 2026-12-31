@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { planWalls, thickness, type WallBuilding } from '../../src/world/free-walls/plan';
+import type { TileData } from '../../src/core/types';
+import { slimMap } from '../../src/world/far';
+import { maybeWall, planWalls, thickness, wallRecords, type WallBuilding } from '../../src/world/free-walls/plan';
 import { aged, slabs, wallBoxes, withoutSlabs } from '../../src/world/free-walls';
 
 const box = (x0: number, z0: number, x1: number, z1: number): number[] => [x0, z0, x1, z0, x1, z1, x0, z1];
@@ -28,6 +30,19 @@ describe('walls that the survey has among the buildings', () => {
     expect(w!.sort).toBe('gate');
     expect(w!.free![0]).toBe(0);
     expect(wallBoxes([w!]).length).toBe(4);
+  });
+  it('are planned from the full records: the short ones in far/ do not say that a landmark stands for a wall', () => {
+    // the bandstand on the Heinrich-Heine-Platz stood behind walls of 7.3 m
+    const stage = wall('stage', box(0, 40, 9, 40.4), 7.3, { wallFrom: 'landmark', source: 'landmark' });
+    const all = [stage, wall('w', box(0, 0, 9.8, 0.4)), house, { ...house, id: 'far off', ring: box(50, 50, 60, 60) }];
+    const short = slimMap({ roads: [], buildings: all } as unknown as TileData).buildings;
+    expect(short.filter(maybeWall).map((b) => b.id)).toEqual(['stage', 'w']); // enough to know that the full ones are needed
+    expect(plan(short).map((w) => w.id)).toContain('stage');
+    const full = wallRecords(all);
+    expect(full.map((b) => b.id)).toEqual(['stage', 'w', 'house']);
+    const walls = planWalls(full, full, [], {}, new Set(), flat);
+    expect(walls.map((w) => w.id)).toEqual(['w']);
+    expect(walls[0]!.colour).toEqual(house.wall);
   });
   it('only the slab goes, not the front of a house behind it', () => {
     const v = [0, 40, 0, 9, 40, 0, 9, 43, 0.4, 0, 40, 0.6, 9, 40, 0.6, 5, 48, 3];
