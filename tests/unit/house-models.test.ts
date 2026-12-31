@@ -80,7 +80,20 @@ describe('houses with a model of their own', () => {
       expect(top).toBeGreaterThan(30);
       // the city left the ends of its flying buttresses open; the tool gives those faces a second side
       if (['st-suitbertus', 'herz-jesu-derendorf', 'st-mariae-empfaengnis', 'liebfrauen-flingern'].includes(h.id)) continue;
-      expect([...edges].filter(([k, e]) => e.n % 2 && !e.low && new Set(k.split(' ')).size > 1).map(([k]) => k)).toEqual([]);
+      const open = [...edges].filter(([k, e]) => e.n % 2 && !e.low && new Set(k.split(' ')).size > 1).map(([k]) => k);
+      // three corners on one line (within the same 4 cm) are a seam without width, not a hole
+      const seam = (k: string): boolean => {
+        const [a, b] = k.split(' ').map(Number) as [number, number];
+        const has = (q: number, r: number): boolean => open.includes([q, r].sort((x, y) => x - y).join(' '));
+        return seen.some((_, c) => {
+          if (c === a || c === b || !has(a, c) || !has(b, c)) return false;
+          const long = (q: number, r: number): number => Math.hypot(...seen[q]!.map((x, i) => x - seen[r]![i]!));
+          const [x, y, z] = [long(a, b), long(b, c), long(a, c)].sort((q, r) => q - r) as [number, number, number];
+          const half = (x + y + z) / 2;
+          return (2 * Math.sqrt(Math.max(0, half * (half - x) * (half - y) * (half - z)))) / z < 0.04;
+        });
+      };
+      expect(open.filter((k) => !seam(k))).toEqual([]);
     }
   });
 });

@@ -121,9 +121,9 @@ class Wall:
         self.m, self.stone, self.sill = m, stone, sill
         self.fr = Frame((x, 0, z), (look[1], 0, -look[0]))
 
-    def opening(self, t, w, y0, y1, mat="glass", rise=None, frame=.16, pointed=False, lit=True, lean=False):
+    def opening(self, t, w, y0, y1, mat="glass", rise=None, frame=.16, pointed=False, lit=True, lean=False, bar=True):
         """A window with a round or pointed head, before the wall by a hand's breadth; near also its frame of brick, bars or louvres. `lean`: high up or small, with fewer of all.
-        `mat` "blind": the frame alone, the wall shows in it."""
+        `mat` "blind": the frame alone, the wall shows in it; `bar`: a line down its middle."""
         m, fr = self.m, self.fr
         seg = 4 if m.far else 6 if lean else 10
         op = Pointed(t, w, y0, y1, seg) if pointed else Op(t, w, y0, y1, w / 2 if rise is None else rise, seg)
@@ -150,7 +150,7 @@ class Wall:
                     box(m, "trim", fr, t + k - .03, t + k + .03, y0, y1 - .35 * w, .03, .07, self.sill, "f")
             else:
                 box(m, "trim", fr, t - .02, t + .02, y0, y1 - .05, .03, .055, DARK, "f")
-        else:
+        elif bar:
             box(m, "trim", fr, t - .025, t + .025, y0, y1 - .05, .03, .06, DARK, "flr")
         if mat == "glass":
             box(m, "trim", fr, t - w / 2 - .15, t + w / 2 + .15, y0 - .16, y0, 0, .16, self.sill, "flrtd")
@@ -179,9 +179,9 @@ class Wall:
         for t in () if self.m.far else np.linspace(t0, t1, round((t1 - t0) / step) + 1):
             box(self.m, "trim", self.fr, t - .06, t + .06, y0, y1, .03, .1, STONE, "flr")
 
-    def rose(self, t, y, r, petals=0):
+    def rose(self, t, y, r, petals=0, lean=False):
         """A round window: one pane with a lattice, or a plate of stone with a pane in the middle and `petals` round it."""
-        m, fr, seg = self.m, self.fr, 12 if self.m.far else 40
+        m, fr, seg = self.m, self.fr, 12 if self.m.far else 20 if lean else 40
         if petals:
             fill(m, "trim", fr, [oval(t, y, r, r, seg)], .03, self.sill)
             self.pane(t, y, .24 * r, .06)
@@ -522,6 +522,71 @@ def liebfrauen(m):
         at[55].strip(t - 1, t + 1, 41.1, 43.4, 1)
 
 
+PALE = lin("#B0A590")
+
+
+def adolfus(m):
+    """St. Adolfus in Pempelfort: pale stone, round arches, two square towers side by side with an arch between them, an octagon over the crossing."""
+    m.group = "looks"
+    look = dict(stone=("trim", LIGHT_STONE), sill=GREY_STONE)
+    a, b, c, d = (-.297, -.955), (.297, .955), (-.955, .297), (.955, -.297)
+    walls = {0: (-6203.51, -9774.92, d), 1: (-6210.41, -9797.1, a), 2: (-6236.09, -9764.96, (.295, .955)), 52: (-6236.06, -9764.86, (.295, .955)), 3: (-6217.3, -9794.96, c), 4: (-6206.9, -9791.82, a), 5: (-6243.99, -9790.36, a),
+             6: (-6259.56, -9764.04, b), 7: (-6254.3, -9787.15, c), 8: (-6234.98, -9761.36, d), 9: (-6203.78, -9781.77, d), 10: (-6245.32, -9758.28, (.274, .962)), 11: (-6215.03, -9787.66, b),
+             12: (-6247.73, -9753.55, b), 13: (-6205.71, -9782, a), 14: (-6262.03, -9753.89, (-.471, .882)), 16: (-6255.56, -9750.43, (.882, .471)), 27: (-6259.88, -9757.95, (-.884, -.467)),
+             36: (-6230.32, -9758.96, d), 40: (-6229.88, -9762.95, d), 45: (-6210.16, -9768.9, (.926, .378)), 46: (-6214.71, -9768.72, (-.506, .862)), 47: (-6213.25, -9767.86, (.04, .999))}
+    eight = {22: (-6249.51, -9770.4, (-.474, .88)), 23: (-6248.62, -9779.13, (-.88, -.474)), 24: (-6240.78, -9769.51, (.88, .474)), 25: (-6239.89, -9778.24, (.474, -.881)),
+             29: (-6245.33, -9768.15, (.287, .958)), 30: (-6244.07, -9780.49, (-.287, -.958)), 31: (-6250.88, -9774.95, (-.958, .287)), 32: (-6238.53, -9773.69, (.958, -.288))}
+    walls |= eight
+    at = {k: Wall(m, x, z, to, **look) for k, (x, z, to) in walls.items()}
+    small, bell = {"frame": .1, "lit": False, "lean": True}, {"mat": "louvre", "frame": .1, "lean": True}
+    # the towers: which wall, its middle, which of the two, down to where it stands free
+    for k, t, first, free in ((0, 3.65, 1, 0), (0, 19.4, 0, 0), (1, 3.45, 0, 0), (52, 30.5, 1, 0), (3, 3.65, 0, 56), (3, 19.6, 1, 56), (11, 3.6, 0, 60), (13, 3.6, 1, 60)):
+        w = at[k]
+        windows(m, walls, [((k,), t + .85 * np.arange(-2, 3), .55, 66.9, 69.9, bell)], pointed=False, **look)
+        for g in (-.85, 0, .85):
+            w.slit(t + g, .4, 70.6, 71.3)
+        w.stripe(t - 3.5, t + 3.5, 66.1, 66.4)
+        if first:
+            windows(m, walls, [((k,), t + .85 * (np.arange(4) - 1.5), .55, 62.2, 65.5, bell)], pointed=False, **look)
+        else:
+            w.opening(t, 1.7, 60.5, 64.9, "blind", frame=.15, lean=True, bar=False)
+            w.slit(t, .5, 61.3, 63)
+        if free > 58:
+            continue
+        w.stripe(t - 3.5, t + 3.5, 59, 59.3)
+        for g in (-1.35, 1.35):
+            w.slit(t + g, .35, 56, 57.2)
+        if free:
+            continue
+        for g in (-.65, .65):
+            w.slit(t + g, .35, 49.6, 50.6)
+        w.stripe(t - 3.5, t + 3.5, 54, 54.25)
+        w.stripe(t - 3.5, t + 3.5, 47.7, 47.95)
+    front = at[0]
+    front.opening(11.6, 7, 50, 58.5, "blind", frame=.35, bar=False)
+    windows(m, walls, [((0,), 11.6 + .65 * (np.arange(6) - 2.5), .4, 56, 57.7, small), ((0,), (3.65, 19.35), 1, 40.8, 42.4, small)], pointed=False, **look)
+    at[52].opening(30.5, 2.8, 36.5, 42.7, "door", frame=.7)
+    windows(m, walls, [((52,), (29.7, 31.25), .85, 45, 46.7, small)], pointed=False, **look)
+    for t in (2.95, 6.7):  # the porch
+        at[9].opening(t, 3, 39.7, 44.5, rise=.6)
+    aisle, nave = (7.8, 13, 17.85), (24.35, 25.85, 29.6, 31.1, 34.7, 36.2, 40, 41.45, 46.45, 47.9)
+    windows(m, walls, [
+        ((2,), aisle, 1.5, 41, 44.2, {}), ((1,), (21.1, 26.2, 31.1), 1.5, 41, 44.2, {}), ((6,), nave, 1, 49.3, 51.6, {"lean": True}),
+        ((4,), (11.8, 16.7, 18.2, 22.1, 23.55, 27, 28.45, 32.3, 33.75), 1, 49.3, 51.9, {"lean": True}),
+        ((5,), (3, 7.7), 1.5, 46, 49.9, {}), ((5,), (5.35,), 1.5, 46, 51.3, {}), (tuple(eight), (2.4,), 1, 60.6, 63.1, {"lean": True}),
+        ((12,), (1.75, 2.55, 15.55, 16.35), .5, 40.8, 42.4, small), ((14,), 4 + .6 * (np.arange(5) - 2), .4, 45, 45.8, small), ((14,), (1.95, 3.25, 4.55, 5.85), .75, 41.5, 43.2, {"lean": True}),
+        ((16,), (2.25, 3.8, 5.35), .9, 41.4, 43, {"lean": True}), ((27,), (1.9, 2.65), .5, 41.8, 43.3, small), ((36,), (2.2,), 1.2, 40.8, 42.5, {"lean": True}), ((40,), (2.1,), 1.6, 36.5, 41.4, {"mat": "door"}),
+        ((45, 46, 47), (1,), .7, 41.7, 43.4, {"lean": True}),
+    ], pointed=False, **look)
+    for k, places, y, r in ((4, (49.2, 54.9), 51.6, .85), (6, (3.4, 9.1), 51.6, .85), (7, (3.4, 7.7, 22.6, 26.9), 51.2, .9), (8, (3.6, 7.9, 22.4, 26.9), 51.4, .9), (12, (5.95, 12.1), 41.8, .5)):
+        for t in places:
+            at[k].rose(t, y, r, lean=True)
+    at[10].rose(5.3, 49.9, 1.9, petals=8)
+    for k, t0, y in ((10, 1.1, 53.6), (5, 0, 45.4)):
+        at[k].slit(5.4, .5, 54.7, 55.9)
+        at[k].stripe(t0, 10.8 - t0, y, y + .25)
+
+
 PLACES = {
     "herz-jesu": dict(square="-1_0", ids=("DENW20AL00008NJe", "DENW20AL00008Nwa"), at=(-80, 40.9, 355), looks=herz_jesu),
     "st-suitbertus": dict(square="-12_-12", ids=("DENW20AL00003Qo9",), at=(-5960, 36.6, -5848), looks=suitbertus, brick=GREY_BRICK),
@@ -530,6 +595,7 @@ PLACES = {
                                 other=((lambda p: (p[:, 2] < -10631.5) | (p[:, 2] < -10630.65) & (abs(p[:, 0] + 5982.2) < 2.2), BRICK, None), (lambda p: p[:, 1] > 74, SOOT, 2.4))),
     "st-mariae-empfaengnis": dict(square="-11_-17", ids=("DENW20AL0000qWYd", "DENW20AL0000qWZ1", "DENW20AL0001cgSK"), at=(-5366, 36, -8240), looks=empfaengnis, brick=GREYWACKE, blocks=2.4, footing=.9, spires=83),
     "liebfrauen-flingern": dict(square="-8_-18", ids=("DENW20AL0000v48m",), at=(-3817, 40, -8772), looks=liebfrauen, brick=SALLOW, footing=.9, upturned=79.78),
+    "st-adolfus": dict(square="-13_-20", ids=("DENW20AL0000pyxW",), at=(-6234, 37.4, -9774), looks=adolfus, brick=PALE, blocks=2.4, footing=.9),
 }
 MATERIALS = {k: {"rough": .9} for k in ("brick", "slate", "bitumen", "trim", "glass")}
 
