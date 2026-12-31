@@ -528,6 +528,8 @@ class Generator:
             if num:
                 cum = np.cumsum([l for _, l in num])
                 b.eaves = float(num[int(np.searchsorted(cum, cum[-1] / 2))][0])
+                if b.id in self.shapes:
+                    b.eaves = self.eaves_above_extension(b, num)
             else:
                 b.eaves = float(b.top)
             areas = [(Polygon(r[0][:, [0, 2]]).area, np.degrees(np.arccos(min(1, abs(n[1]))))) for r, n in b.roofs]
@@ -579,6 +581,19 @@ class Generator:
             done.add(i)
             self.choose_front(b)
         self.places()
+
+    def eaves_above_extension(self, b, num):
+        """The many short walls of a low extension must not set the eaves of the house: where the registered storeys do not fit
+        below them, the next level counts that a fifth of the walls reach and that the storeys fit."""
+        seen = self.observed.get(b.id, {}).get("storeys")
+        if not seen or (b.eaves - b.ground - 0.5) / seen >= 2.3:
+            return b.eaves
+        total = sum(l for _, l in num)
+        for y in sorted({y for y, _ in num if y > b.eaves + 1}):
+            if sum(l for q, l in num if q > y - 0.3) >= 0.2 * total and 2.3 < (y - b.ground - 0.5) / seen < 4.2:
+                self.stats["(eaves taken above a low extension)"] += 1
+                return y
+        return b.eaves
 
     @staticmethod
     def look_alike(a, b):
@@ -1109,7 +1124,7 @@ class Generator:
             mat = "tiles" if tiled else "gravel" if flat and area > 60 and b.kind not in ("garage", "annex", "shed") else "bitumen" if b.kind != "plain" else "concrete"
             if b.kind == "landmark" and tiled:
                 mat = "slate"
-            col = tile_col if tiled else b.wall if b.kind == "plain" else self.flat_colour(b, rings)
+            col = tile_col if tiled else b.wall if b.kind == "plain" else self.flat_colour(b, rings, pi)
             self.near[(*key, mat)].add(pts, n, uv, idx, col)
             self.far[(*key, "far")].add(pts, n, uv * 0, idx, col)
             for a, c, (p, q, out, st), d in outer:
@@ -1185,7 +1200,11 @@ class Generator:
             return
 
     def roof_colour(self, b, polys):
-        """Tile colour from the aerial photo: the best-lit slope, pulled to real tile colours."""
+        """Tile colour: read from the city's model, or from the aerial photo: the best-lit slope, pulled to real tile colours."""
+        read = self.colours.get(b.id) or {}
+        if "roofs" in read and "roof" in read:
+            self.stats["(roof colour from the city model)"] += 1
+            return tuple(np.clip(np.array(read["roof"]) * b.rng.uniform(0.97, 1.03), 0.05, 0.9))
         best = None
         for rings, n in polys:
             if not 0.25 < abs(n[1]) < 0.985:
@@ -1204,7 +1223,10 @@ class Generator:
         k = float(np.clip(v / 0.55, 0.8, 1.2)) * b.rng.uniform(0.94, 1.06)
         return tuple(np.clip(np.array(mix(t, c * 0.75, 0.3)) * k, 0.05, 0.9))
 
-    def flat_colour(self, b, rings):
+    def flat_colour(self, b, rings, i=None):
+        read = (self.colours.get(b.id) or {}).get("roofs") or []
+        if i is not None and i < len(read) and read[i]:
+            return tuple(np.clip(read[i], 0.16, 0.8))
         g = Polygon(rings[0][:, [0, 2]]).buffer(-0.4)
         c = self.photo_colour(g) if not g.is_empty and g.geom_type == "Polygon" else None
         if c is None:
@@ -1295,6 +1317,8 @@ class Generator:
                 "files": {f: (d / f).stat().st_size for f in ("near.glb", "far.glb", "instances.bin")},
                 "landmarks": [b.id for b in self.buildings if b.kind == "landmark" and b.tile == tid], "chunks": chunks,
             }
+            if real := sorted({b.id for b in self.buildings if b.tile == tid and (c := self.colours.get(b.id)) and "roofs" in c and c.get("ok")}):
+                idx["real"] = real  # read from pictures of these very houses: the game may leave their colours alone
             (d / "index.json").write_text(json.dumps(idx, separators=(",", ":")))
             report.append({k: idx[k] for k in ("tile", "instances", "nearTris", "instTris", "farTris", "files")})
         return report
