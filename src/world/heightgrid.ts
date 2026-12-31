@@ -56,6 +56,8 @@ export class HeightField {
   /** Answers where no tile is held (loading by distance: roughly, for all of the city). */
   beyond: GroundAt = () => null;
   private framed = false;
+  /** The tile that was asked for last: a loader asks a quarter of a million times in a row about the same one. */
+  private last: { ix: number; iz: number; t: HeightTile | undefined } = { ix: NaN, iz: NaN, t: undefined };
   bounds: Bounds = { x0: 0, x1: 0, z0: 0, z1: 0 };
 
   add(t: HeightTile): void {
@@ -82,7 +84,13 @@ export class HeightField {
     if (!Number.isFinite(x) || !Number.isFinite(z)) return null;
     const ix = Math.floor(x / this.size);
     const iz = Math.floor(z / this.size);
-    let t = this.tiles.get(this.key(ix, iz));
+    const { last } = this;
+    if (last.ix !== ix || last.iz !== iz) {
+      last.t = this.tiles.get(this.key(ix, iz));
+      last.ix = ix;
+      last.iz = iz;
+    }
+    let { t } = last;
     if (t) return sampleTile(t, x, z);
     // exactly on the far edge of the last tile: that sample belongs to the neighbour on this side
     if (x === ix * this.size) t = this.tiles.get(this.key(ix - 1, iz));
@@ -95,7 +103,9 @@ export class HeightField {
     return `${ix}_${iz}`;
   }
 
+  /** Called whenever a tile has come or gone. */
   private updateBounds(): void {
+    this.last.ix = NaN;
     if (this.framed) return;
     this.bounds = this.tiles.size ? boundsOfTiles(this.tiles.values()) : { x0: 0, x1: 0, z0: 0, z1: 0 };
   }
