@@ -575,6 +575,8 @@ class Generator:
                     continue  # sections of one tower block
                 if b.mat == o.mat == "render" and np.abs(np.array(b.wall) - o.wall).max() < 0.05:
                     k = np.array(pick(b.rng, [(1.03, 1.0, 0.90), (0.90, 0.90, 0.91), (1.04, 0.98, 0.93), (0.95, 0.97, 0.90)]))
+                    if (c := self.colours.get(b.id)) and "roofs" in c and c.get("ok"):
+                        continue  # its colour is known; the dice were thrown, so the rest of the house stays as it was
                     b.wall = tuple(np.clip(np.array(b.wall) * k, 0, 0.95))
                     for f in b.facades:
                         f.col = tuple(np.clip(np.array(f.col) * k, 0, 0.95))
@@ -648,6 +650,8 @@ class Generator:
             if measured and f.src is not None and b.mat == "render":
                 ratio = np.clip(np.asarray(f.src) / np.maximum(c["wall"], 0.05), 0.88, 1.10)
                 f.col = tuple(np.clip(np.array(b.wall) * (0.5 + 0.5 * ratio), 0, 0.95))
+                if "roofs" in c:  # read wall by wall, the light already taken out: a white front with a pink back stays that
+                    f.col = tuple(np.clip(np.array(b.wall) * np.clip(np.asarray(f.src) / np.maximum(c["wall"], 0.05), 0.6, 1.6), 0, 0.95))
 
     def choose_front(self, b):
         """The wall with the best mix of near street, facing it, being free and wide enough."""
