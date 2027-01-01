@@ -4,6 +4,8 @@
   { "at": "slip road at 6080 west, 4484 north: guard rail w144403279 of the map, slantwise through the lane", "tile": "-13_-9", "sort": "guard", "run": [-6112.1, -4470.1], "out": [0, 62] },
   { "at": "slip road at 6053 west, 4496 north: the end of the wall w1510943713 of the map", "tile": "-13_-9", "sort": "concrete", "run": [-6066.2, -4500], "out": [9.5, 14] },
   { "at": "slip road at 6051 west, 4496 north: the end of the guard rail w1512771872 beside that wall", "tile": "-13_-9", "sort": "guard", "run": [-6051.13, -4496.34], "out": [0, 4] },
-  { "at": "slip road at 6910 west, 1436 north: guard rail by rule, runs from the edge into the lane", "tile": "-14_-3", "sort": "guard", "run": [-6868.42, -1392.26], "out": [40, 101] }
+  { "at": "slip road at 6910 west, 1436 north: guard rail by rule, runs from the edge into the lane", "tile": "-14_-3", "sort": "guard", "run": [-6868.42, -1392.26], "out": [40, 101] },
+  { "at": "slip road at 3139 east, 9480 north: guard rail by rule, crosses the lane", "tile": "6_-19", "sort": "guard", "run": [3141.03, -9500], "out": [0, 52] },
+  { "at": "slip road at 3550 east, 11905 north: guard rail by rule, lies along the lane", "tile": "7_-24", "sort": "guard", "run": [3549.18, -11917.36], "out": [0, 19.1] }
  ]
 }
