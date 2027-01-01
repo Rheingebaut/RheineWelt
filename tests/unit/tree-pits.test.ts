@@ -73,6 +73,30 @@ describe('tree pits', () => {
     expect(b.knock).toBe('breaks');
     expect(b.shape.kind === 'box' && b.shape.half[1] * 2).toBeCloseTo(HOOP.size[1]);
   });
+  it('are round where trees stand free in wide paving, one shape for all that stand together', () => {
+    /** Paving from z = 3.2 to 40. */
+    class Square extends Street {
+      override at(x: number, z: number): Surface {
+        return z >= 7 && z < 40 ? Surface.pavement : super.at(x, z);
+      }
+    }
+    const plan = (trees: [number, number][]): PitPlan => {
+      const t = town('Testplatz', trees);
+      return placePits(new Site(t.tiles, [{ line: [220, 3, -20, 3], up: 0.12, behind: 'pavement', depth: [4, 4], drops: [] } as never], new Square(), height), t.tiles, () => 4);
+    };
+    const round = (p: PitPlan): boolean[] => p.pits.map((q) => q.kind === 'ring' || q.kind === 'disc');
+    const grid: [number, number][] = [0, 1, 2].flatMap((i) => [0, 1].map((j): [number, number] => [60 + i * 8, 20 + j * 8]));
+    expect(round(plan([[20, 20]]))).toEqual([true]);
+    expect(round(plan(grid))).toEqual(grid.map(() => true));
+    // the row at the kerb stays as it is, also beside a square; one that is no good turns its whole group
+    expect(round(plan([...row, [60, 30]]))).toEqual([...row.map(() => false), true]);
+    expect(round(plan([[60, 20], [60, 30], [60, 39.5]]))).toEqual([false, false, false]);
+    for (const p of plan([[20, 20], ...grid]).pits) {
+      expect([p.hx, p.x, p.z]).toEqual([p.hz, p.tree.x, p.tree.z].map((v) => expect.closeTo(v, 6)));
+    }
+    expect(plan(grid)).toEqual(plan(grid));
+    expect(plan([...grid].reverse()).pits.map((p) => p.kind).reverse()).toEqual(plan(grid).pits.map((p) => p.kind));
+  });
   it('on uneven paving are smaller squares that lie as the street runs, above every bump', () => {
     const rough = (x: number, z: number): number => 40 + 0.06 * Math.sin(x * 3.1) * Math.cos(z * 2.3);
     const { plan } = town('Teststraße', row, 4, rough);

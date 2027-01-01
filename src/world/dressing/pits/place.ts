@@ -8,8 +8,9 @@ import { BLOCK, PAINT_BYTES, PAINT_CELL, type Paint } from '../gardens/paint';
 import { MAIN, type Site, type SiteTile } from '../site';
 import { Surface } from '../surface-map';
 
-/** All but `heap` are rectangles that lie as the street runs. `heap`: no opening with an edge, only earth heaped round a trunk that stands in the kerb or at a wall. */
-export type PitKind = 'stone' | 'steel' | 'grate' | 'heap';
+/** `ring` and `disc` are round: stones and a cast grating where a tree stands free (`OPEN`). The others but `heap` are rectangles that lie as the street runs. `heap`: no opening with an edge, only earth heaped round a trunk that stands in the kerb or at a wall. */
+export type PitKind = 'stone' | 'steel' | 'grate' | 'ring' | 'disc' | 'heap';
+export const isRound = (kind: PitKind): boolean => kind === 'ring' || kind === 'disc' || kind === 'heap';
 export interface Pit {
   /** The trunk; the opening lies round it, not always in the middle. */
   tree: { x: number; z: number };
@@ -41,6 +42,10 @@ const CLOSE = 0.1;
 const STEP = 0.1;
 /** A square where a pit made to measure finds no room: half its side, how uneven the paving may be there (metres), how steep. */
 const SQUARE = { least: 0.4, most: 0.8, bump: 0.09, slope: 0.35 };
+/** A tree stands free: no kerb so near, paving all round it so far, no other trunk so near, metres. */
+const OPEN = { kerb: 3.5, paved: 1.3, trunk: 2.6 };
+/** Trunks up to so far apart, and not much farther than the next one, are one group and get one shape. */
+const GROUP = { far: 14, more: 1.4 };
 /** Radius of a heap of earth, metres. */
 const HEAP = { least: 0.4, most: 0.7 };
 /** The paving may rise or fall so much over a pit, and be so uneven, metres: else there is a step in it. */
@@ -120,6 +125,7 @@ export function placePits(site: Site, tiles: readonly SiteTile[], classAt: (x: n
   const out: PitPlan = { pits: [], hoops: [] };
   const painted = paintReader(paint);
   const paved = pavedAt(site, classAt, painted);
+  const hard = hardAt(site, classAt, painted);
   const trees = tiles.flatMap((t) => t.trees);
   const cells = new Map<number, { x: number; z: number }[]>();
   const cell = (x: number, z: number): number => Math.floor(x / 4) * 100003 + Math.floor(z / 4);
@@ -133,6 +139,42 @@ export function placePits(site: Site, tiles: readonly SiteTile[], classAt: (x: n
     let d = Infinity;
     for (const i of [-4, 0, 4]) for (const j of [-4, 0, 4]) for (const o of cells.get(cell(t.x + i, t.z + j)) ?? []) if (o !== t) d = Math.min(d, Math.hypot(o.x - t.x, o.z - t.z));
     return d;
+  };
+
+  /** Trunks within `far`, the nearest first. */
+  const around = (t: { x: number; z: number }, far: number): { o: { x: number; z: number }; d: number }[] => {
+    const found: { o: { x: number; z: number }; d: number }[] = [];
+    for (let i = -far - 4; i <= far + 4; i += 4) for (let j = -far - 4; j <= far + 4; j += 4) {
+      for (const o of cells.get(cell(t.x + i, t.z + j)) ?? []) {
+        const d = Math.hypot(o.x - t.x, o.z - t.z);
+        if (o !== t && d <= far && !found.some((f) => f.o === o)) found.push({ o, d });
+      }
+    }
+    return found.sort((a, b) => a.d - b.d);
+  };
+  const stands = (t: { x: number; z: number }): boolean => {
+    if (!hard(t.x, t.z) || site.kerbs.nearest(t.x, t.z, OPEN.kerb) || site.surface.touches(t.x, t.z, 2, [Surface.drive]) || neighbour(t) < OPEN.trunk) return false;
+    for (let i = 0; i < 8; i++) if (!hard(t.x + OPEN.paved * Math.cos(i * 0.7854), t.z + OPEN.paved * Math.sin(i * 0.7854))) return false;
+    return true;
+  };
+  const free = new Map<object, boolean>();
+  /** Does a pit fit round here? Where the tree and all that stand in a row or a grid with it stand free; so one group has one shape. */
+  const standsFree = (t: { x: number; z: number }): boolean => {
+    const known = free.get(t);
+    if (known !== undefined) return known;
+    const group = new Set([t]);
+    let all = true;
+    for (const o of group) {
+      if (!stands(o)) {
+        all = false;
+        break;
+      }
+      const near = around(o, GROUP.far).filter((n) => hard(n.o.x, n.o.z));
+      for (const n of near) if (n.d <= near[0]!.d * GROUP.more) group.add(n.o);
+    }
+    if (all) for (const o of group) free.set(o, true);
+    else free.set(t, false);
+    return all;
   };
 
   /** The street and the way at a trunk, and how a pit lies there. */
@@ -159,6 +201,9 @@ export function placePits(site: Site, tiles: readonly SiteTile[], classAt: (x: n
     const style = styleOf(where, own, second);
     // a yard behind the houses has no grating
     if (style.kind === 'grate' && ground === Surface.none && !(way && way.distance < way.road.width / 2 + 5)) style.kind = 'stone';
+
+    const round = standsFree(t);
+    if (round) style.hoops = false;
 
     // it grows to each side as far as the paving goes and nothing stands there
     const most = Math.min(style.half, MOST, neighbour(t) / 2 - 0.1);
@@ -196,7 +241,8 @@ export function placePits(site: Site, tiles: readonly SiteTile[], classAt: (x: n
     let kind = style.kind;
     const least = Math.min(...reach);
     if (kind === 'grate' && least < 0.55) kind = 'steel';
-    if (kind === 'grate') reach.fill(least);
+    if (round) kind = kind === 'grate' ? 'disc' : 'ring';
+    if (kind === 'grate' || round) reach.fill(least);
     const [hx, hz] = [(reach[0] + reach[1]) / 2, (reach[2] + reach[3]) / 2];
     if (hx < LEAST || hz < LEAST) return false;
     const [x, z] = at((reach[1] - reach[0]) / 2, (reach[3] - reach[2]) / 2);
@@ -229,7 +275,7 @@ export function placePits(site: Site, tiles: readonly SiteTile[], classAt: (x: n
     return true;
   };
 
-  /** On steep or uneven paving, or with little room: a square with the trunk in its middle, as large as fits; its stones go deep. */
+  /** On steep or uneven paving, or with little room: a square, or a ring where it stands free, with the trunk in its middle, as large as fits; its stones go deep. */
   const square = (t: { x: number; z: number }): boolean => {
     const { way, rotation } = lies(t);
     for (let half = Math.min(SQUARE.most, neighbour(t) / 2 - 0.1); half >= SQUARE.least; half -= STEP) {
@@ -243,7 +289,7 @@ export function placePits(site: Site, tiles: readonly SiteTile[], classAt: (x: n
       const [level, du, dv] = [mean(() => 1 / 9), mean((a) => a / 6), mean((_, b) => b / 6)];
       const off = Math.max(...grid.map(([a, b, y]) => Math.abs(y! - level - a * du - b * dv)));
       if (off > SQUARE.bump || Math.hypot(du, dv) > SQUARE.slope * half) continue;
-      out.pits.push({ tree: { x: t.x, z: t.z }, kind: 'stone', x: t.x, y: level + off, z: t.z, hx: half, hz: half, rotation, pitch: Math.atan(-dv / half), roll: Math.atan(-du / half), tone: hash(streetSum(way, t), 23) });
+      out.pits.push({ tree: { x: t.x, z: t.z }, kind: standsFree(t) ? 'ring' : 'stone', x: t.x, y: level + off, z: t.z, hx: half, hz: half, rotation, pitch: Math.atan(-dv / half), roll: Math.atan(-du / half), tone: hash(streetSum(way, t), 23) });
       return true;
     }
     return false;
@@ -273,7 +319,6 @@ export function placePits(site: Site, tiles: readonly SiteTile[], classAt: (x: n
     out.pits.push({ tree: { x: t.x, z: t.z }, kind: 'heap', x: t.x, y, z: t.z, hx: r, hz: r, rotation: 0, pitch: Math.atan(-sz), roll: Math.atan(-sx), tone: hash(t.x, t.z) });
   };
 
-  const hard = hardAt(site, classAt, painted);
   for (const t of trees) {
     if (!Number.isFinite(t.x) || !Number.isFinite(t.z) || (site.area && !site.wants([t.x, t.z]))) continue;
     // bridges stay as they are; where others lay out the ground, or a walk leads to a door, a flat square without hoops

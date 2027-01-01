@@ -5,7 +5,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { Placed } from '../catalogue';
 import { Of, Shape, thingsMaterial } from '../gardens/look';
 import type { LayerItem, LayerModel } from '../layer';
-import { HOOP, type Pit, type PitKind } from './place';
+import { HOOP, isRound, type Pit, type PitKind } from './place';
 
 /** The openings are modelled with this half size and stretched to theirs. */
 const HALF = 0.85;
@@ -15,14 +15,15 @@ const NEAR = 26;
 const FAR = 95;
 const SOIL = new THREE.Color(0x33261a);
 
-/** Earth with crumbs, from edge to edge; `high`: how far it bulges in the middle. */
-function soil(full: boolean, high: number): THREE.BufferGeometry {
+/** Earth with crumbs, from edge to edge, square or `round`; `high`: how far it bulges in the middle. */
+function soil(full: boolean, round: boolean, high: number): THREE.BufferGeometry {
   const n = full ? 9 : 2;
   const g = new THREE.PlaneGeometry(2 * HALF, 2 * HALF, n, n).rotateX(-Math.PI / 2);
   const p = g.getAttribute('position');
   const colour = new Float32Array(p.count * 3);
   for (let i = 0; i < p.count; i++) {
-    const [x, z] = [p.getX(i) / HALF, p.getZ(i) / HALF];
+    let [x, z] = [p.getX(i) / HALF, p.getZ(i) / HALF];
+    if (round) [x, z] = [x * Math.sqrt(1 - (z * z) / 2), z * Math.sqrt(1 - (x * x) / 2)]; // the square's grid on a disc
     const r = Math.min(1, Math.hypot(x, z));
     const chance = (k: number): number => ((Math.sin(i * 12.9898 + k * 78.233) * 43758.5453) % 1 + 1) % 1;
     p.setXYZ(i, x * HALF, 0.022 + high * (1 - r * r) + (full && r < 0.95 ? 0.014 * chance(1) : 0), z * HALF);
@@ -72,6 +73,15 @@ const FRAMES: Record<Exclude<PitKind, 'heap'>, (g: Shape) => void> = {
       g.box(x, -DEEP, z, side % 2 ? 0.1 : long - 0.012, DEEP + h, side % 2 ? long - 0.012 : 0.1, tone, Of.paint);
     }
   },
+  ring(g) {
+    const n = g.full ? 22 : 12;
+    const long = (2 * Math.PI * (HALF + 0.05)) / n;
+    for (let i = 0; i < n; i++) {
+      const a = ((i + 0.5) / n) * Math.PI * 2;
+      const tone = g.full ? 0xffffff - 0x101010 * ((i * 7) % 4) : 0xe8e8e8;
+      g.box(Math.cos(a) * HALF, -DEEP, Math.sin(a) * HALF, 0.1, DEEP + 0.05 + (g.full ? 0.008 * Math.sin(i * 5.3) : 0), long - (g.full ? 0.012 : 0), tone, Of.paint, [0, -a, 0]);
+    }
+  },
   steel(g) {
     for (const s of [-1, 1]) {
       g.box(s * HALF, -0.05, 0, 0.014, 0.12, 2 * HALF + 0.014, 0xffffff, Of.paint);
@@ -95,6 +105,22 @@ const FRAMES: Record<Exclude<PitKind, 'heap'>, (g: Shape) => void> = {
       else for (const s of [-1, 1]) g.box(x, y, (s * (HALF + hole)) / 2, wide, h - 0.003, HALF - hole, 0xffffff, Of.paint);
     }
     if (g.full) for (const z of [-0.62, 0.62]) g.box(0, y, z, 2 * HALF - 0.1, h - 0.001, 0.035, 0xffffff, Of.paint);
+  },
+  disc(g) {
+    const [y, h, hole] = [0.004, 0.026, 0.4];
+    const n = g.full ? 32 : 12;
+    // three rings, and bars between them that leave slots
+    for (const [r, wide] of [[HALF - 0.03, 0.06], [(HALF + hole) / 2, 0.035], [hole, 0.05]] as const) {
+      for (let i = 0; i < n; i++) {
+        const a = ((i + 0.5) / n) * Math.PI * 2;
+        g.box(Math.cos(a) * r, y, Math.sin(a) * r, wide, h + (r > 0.7 ? 0.004 : 0), 2 * (r + wide / 2) * Math.tan(Math.PI / n), 0xffffff, Of.paint, [0, -a, 0]);
+      }
+    }
+    const bars = g.full ? 40 : 14;
+    for (let i = 0; i < bars; i++) {
+      const a = (i / bars) * Math.PI * 2;
+      g.box((Math.cos(a) * (HALF + hole)) / 2, y, (Math.sin(a) * (HALF + hole)) / 2, HALF - hole, h - 0.003, ((Math.PI * (HALF + hole)) / bars) * 0.5, 0xffffff, Of.paint, [0, -a, 0]);
+    }
   },
 };
 
@@ -131,7 +157,7 @@ export function pitModels(): Map<string, LayerModel> {
   };
   const models = new Map<string, LayerModel>();
   for (const kind of Object.keys(FRAMES) as (keyof typeof FRAMES)[]) {
-    const level = (full: boolean) => ({ parts: [{ geometry: make(full, [soil(full, kind === 'grate' ? -0.01 : 0.045)], FRAMES[kind]), material }], to: full ? NEAR : FAR, shadow: 'receive' as const });
+    const level = (full: boolean) => ({ parts: [{ geometry: make(full, [soil(full, isRound(kind), kind === 'grate' || kind === 'disc' ? -0.01 : 0.045)], FRAMES[kind]), material }], to: full ? NEAR : FAR, shadow: 'receive' as const });
     models.set(`pit-${kind}`, { levels: [level(true), level(false)], radius: 1.5 });
   }
   models.set('pit-heap', { levels: [true, false].map((full) => ({ parts: [{ geometry: heapOf(full), material }], to: full ? NEAR : FAR, shadow: 'receive' as const })), radius: 1 });
@@ -144,6 +170,8 @@ const TONES: Record<PitKind | 'hoop', readonly string[]> = {
   stone: ['#9b9890', '#8a8880', '#a39c8e', '#7f7c78'],
   steel: ['#6b4a35', '#777a7a', '#5a4334'],
   grate: ['#3a3836', '#4a3a30', '#33363a'],
+  ring: ['#9b9890', '#8a8880', '#a39c8e', '#7f7c78'],
+  disc: ['#3a3836', '#4a3a30', '#33363a'],
   heap: ['#ffffff'],
   hoop: ['#9da1a2', '#8f9495', '#2f4a3a', '#33363a', '#a4a7a6'],
 };
