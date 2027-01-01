@@ -64,6 +64,26 @@ def seen_backs(tri, px=5):
     return count > 4
 
 
+def cut(tri, kind, height, those):
+    """Splits walls at one height, so that the foot of a house can wear another colour."""
+    n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+    y = tri[:, :, 1]
+    those = those & (abs(n[:, 1]) < .17 * np.linalg.norm(n, axis=1)) & (y.min(1) < height - .01) & (y.max(1) > height + .01)
+    parts, kinds = [tri[~those]], [kind[~those]]
+    for t, k in zip(tri[those], kind[those]):
+        for side in (1, -1):
+            ring = []
+            for p, q in zip(t, np.roll(t, -1, 0)):
+                a, b = side * (p[1] - height), side * (q[1] - height)
+                if a >= 0:
+                    ring.append(p)
+                if a * b < 0:
+                    ring.append(p + (q - p) * a / (a - b))
+            parts.append(np.array([(ring[0], ring[i], ring[i + 1]) for i in range(1, len(ring) - 1)]))
+            kinds.append(np.full(len(ring) - 2, k))
+    return np.concatenate(parts), np.concatenate(kinds)
+
+
 def body(m, tri, kind, ground, brick=BRICK, blocks=None, other=(), spires=None):
     """Walls of brick, slopes of slate, level roofs of felt, steps of stone; what lies below the ground is left out.
     `blocks`: the bricks are drawn this much larger and read as courses of stone.
@@ -748,6 +768,52 @@ def rochus_tower(m):
             at[k].slit(mid + .1 + s, .4, 90.7, 91.9)
 
 
+LIME_WHITE = lin("#C9C2B3")
+
+
+def blasius(m):
+    """St. Blasius in Hamm: rendered in warm white, round arches, a tower over the front with two rows of sound openings, low cross arms and a round choir."""
+    m.group = "looks"
+    look = dict(stone=("trim", LIGHT_STONE), sill=GREY_STONE)
+    a, b, c, d = (-.681, -.733), (.681, .733), (-.733, .681), (.733, -.681)
+    at = {k: Wall(m, x, z, to, **look) for k, (x, z, to) in {
+        0: (-8883.29, -6445.69, a), 1: (-8898.66, -6431.41, c), 2: (-8893.81, -6426.19, b), 3: (-8858.47, -6411.12, d), 4: (-8890.07, -6429.66, c), 5: (-8865.51, -6416.53, d), 6: (-8859.24, -6419.56, d),
+        7: (-8893.63, -6436.08, c), 10: (-8887.22, -6448.14, a), 11: (-8871.35, -6399.73, b), 12: (-8878.44, -6440.47, d), 13: (-8876.1, -6404.84, c),
+        17: (-8893.53, -6421.16, c), 23: (-8889.73, -6417.07, b), 28: (-8854.11, -6416.21, (.681, .732))}.items()}
+    small, bell = {"frame": .1, "lit": False, "lean": True}, {"mat": "louvre", "frame": .14, "lean": True}
+    def row(k, ts, w, y0, y1, **more):
+        for t in ts:
+            at[k].opening(t, w, y0, y1, **more)
+    for k, mid in ((0, 10.45), (2, 10.48), (5, 29.95), (7, 3.56)):
+        for y0, y1 in ((67.7, 71), (62.4, 65.7)):
+            row(k, (mid - 1.65, mid, mid + 1.65), 1.05, y0, y1, **bell)
+        for y in (66.6, 61.35, 71.75):
+            at[k].stripe(mid - 3.4, mid + 3.4, y, y + .2)
+        for s in (-1.5, 1.5):
+            at[k].slit(mid + s, .35, 57.3, 58.5)
+    at[0].slit(10.45, .5, 51.5, 54.4)
+    at[0].rose(10.55, 47.9, .75, lean=True)
+    row(10, (2, 3.05, 15.5, 16.55), .8, 40.2, 41.8, **small)
+    at[10].opening(9.3, 2.4, 36, 40.6, "door", frame=.4)
+    for k, ts in ((1, (2.3, 3.75, 5.2)), (12, (2.1, 3.65, 5.2))):
+        row(k, ts, .75, 46.7, 48.6, **small)
+    row(1, (2.65, 4.7), .7, 40.3, 42.2, **small)
+    row(12, (2.5, 4.6), .7, 39.8, 41.7, **small)
+    at[12].opening(3.6, .7, 43.5, 45.1, **small)
+    row(4, (3.05, 5.9, 7.7, 10.6, 12.4, 15.3, 17.1, 20, 21.85, 24.75, 26.55, 31.35), 1.1, 47.95, 50.5, lean=True)
+    row(3, (3.75, 8.55, 10.35, 13.25, 15.1, 18, 19.8, 22.7, 24.5, 27.4, 29.2, 32.05), 1.1, 47.95, 50.5, lean=True)
+    row(1, (18.8, 23.5, 28.2, 32.9), 1.35, 41.2, 43.7)
+    row(6, (2.9, 7.6, 17, 21.75), 1.35, 41, 43.3)
+    row(11, (2, 3.4, 4.75, 19.35, 20.7, 22.05), .85, 40.8, 42.8, lean=True)
+    row(13, (2.55, 3.65), .8, 41.1, 43.1, lean=True)
+    row(17, (2.35, 3.35), .75, 40, 41.8, lean=True)
+    for k, t, top in ((23, 1.55, 41.6), (28, 1.45, 41.6)):
+        at[k].opening(t, 1.5, 36, top, "door", frame=.3)
+    for deg, kind in ((-25, "glass"), (9, "blind"), (43, "glass"), (77, "blind"), (111, "glass")):  # the round choir
+        to = np.sin(np.radians(deg)), np.cos(np.radians(deg))
+        Wall(m, -8862.75 + 5.3 * to[0], -6407.99 + 5.3 * to[1], to, **look).opening(0, 1.15, 45.2, 48.6, kind, lean=True, bar=kind == "glass")
+
+
 PLACES = {
     "herz-jesu": dict(square="-1_0", ids=("DENW20AL00008NJe", "DENW20AL00008Nwa"), at=(-80, 40.9, 355), looks=herz_jesu),
     "st-suitbertus": dict(square="-12_-12", ids=("DENW20AL00003Qo9",), at=(-5960, 36.6, -5848), looks=suitbertus, brick=GREY_BRICK),
@@ -763,6 +829,7 @@ PLACES = {
                         other=[(lambda p: (p[:, 2] > -10033) & (np.hypot(p[:, 0] + 5855.91, p[:, 2] + 10044.22) > 12.35) & ~((p[:, 0] < -5863.6) & (p[:, 2] < -10030.2)), PLASTER, "plain")]),
     "st-rochus": dict(square="-11_-19", ids=("DENW20AL0000qW0v", "DENW20AL0000qW0W"), at=(-5394, 39.3, -9122), looks=rochus, brick=RED_BROWN, footing=.9, other=[(lambda p: p[:, 1] > 46, COPPER, "plain")]),
     "st-rochus-tower": dict(square="-11_-19", ids=("DENW20AL0000NzVn",), at=(-5413.7, 38.3, -9083.7), looks=rochus_tower, brick=PALE, blocks=2.4, footing=.9),
+    "st-blasius": dict(square="-18_-13", ids=("DENW20AL0000rODA",), at=(-8876, 36.8, -6424), looks=blasius, footing=.9, foot=(39.2, GREYWACKE, 2.4, lambda p: p[:, 1] > 0), other=[(lambda p: p[:, 1] > 0, LIME_WHITE, "plain")]),
 }
 MATERIALS = {k: {"rough": .9} for k in ("brick", "slate", "bitumen", "trim", "glass")}
 
@@ -796,11 +863,16 @@ def main():
         tri, kind = np.concatenate([tri, tri[backs][:, ::-1]]), np.concatenate([kind, kind[backs]])
         print("open edges:", int(backs.sum()), "of", len(backs), "faces get a back")
     print(a.place, len(tri), "triangles,", "closed," if whole else "open,", "foot", round(tri[:, :, 1].min(), 2), "top", round(tri[:, :, 1].max(), 2))
+    other = list(place.get("other", ()))
+    if place.get("foot"):  # height, colour, blocks and which walls
+        height, colour, blocks, where = place["foot"]
+        tri, kind = cut(tri, kind, height, where(tri.mean(1)))
+        other.insert(0, (lambda p: where(p) & (p[:, 1] < height), colour, blocks))
     out = ROOT / "public/models/house-models"
     for far, name in ((True, f"{a.place}.glb"), (False, f"{a.place}-near.glb")):
         m = Mesh(far)
         m.base = at[1]
-        body(m, tri, kind, at[1], place.get("brick", BRICK), place.get("blocks"), place.get("other", ()), place.get("spires"))
+        body(m, tri, kind, at[1], place.get("brick", BRICK), place.get("blocks"), other, place.get("spires"))
         place["looks"](m)
         used = {k[1] for k in m.b}
         got = write_glb(out / name, m, at, {k: v for k, v in MATERIALS.items() if k in used}, "house-models")
