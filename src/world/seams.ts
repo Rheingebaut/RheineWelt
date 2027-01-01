@@ -37,8 +37,8 @@ const BORDER = { wide: 0.16, up: 0.016 };
 const UP = 0.5;
 /** Width of the baked slopes behind pavements (tools/bake/roads_geom.py). */
 const SLOPE = 0.45;
-/** Ground so far above or below the edge belongs to another level: paving on the roof of a tunnel, a trench beside it. A seam down to it would hang there as a wall, metres. */
-const HANGS = 2.5;
+/** Ground so far above or below the edge belongs to another level: paving on the roof of a tunnel, a trench beside it. Nothing goes down to it, or it would hang there as a wall, metres. */
+const HANGS = 0.6;
 
 type Point = [x: number, y: number, z: number];
 interface Line {
@@ -243,6 +243,7 @@ export async function seams(surfaces: readonly Surface[], heightAt: HeightAt, ti
       if (n < 2) continue;
       let along = 0;
       let joined = false;
+      let lined = false; // the row before had its strips
       let yardWay: number | Drive | null = null;
       for (let i = 0; i < n + (line.closed ? 1 : 0); i++) {
         if (i % 100 === 99) await breathe();
@@ -260,14 +261,17 @@ export async function seams(surfaces: readonly Surface[], heightAt: HeightAt, ti
         const beside = cover.at(p[0] + ox * 0.2, p[2] + oz * 0.2);
         const beyond = cover.at(p[0] + ox * 0.42, p[2] + oz * 0.42);
         const ground = (d: number): number => heightAt(p[0] + ox * d, p[2] + oz * d) ?? p[1];
-        const wanted = beside !== Lies.own && beyond !== Lies.own && beside !== Lies.hard && (isHard || beside === Lies.nothing) && Math.abs(ground(UP) - p[1]) < HANGS;
-        if (!wanted) {
-          joined = false;
+        const wanted = beside !== Lies.own && beyond !== Lies.own && beside !== Lies.hard && (isHard || beside === Lies.nothing);
+        // at the brink of another level there is the edging stone alone, flat on the paving
+        const brink = [0.02, SLOPE, UP].some((d) => Math.abs(ground(d) - p[1]) > HANGS);
+        if (!wanted || (brink && !isHard)) {
+          joined = lined = false;
           yardWay = null;
           continue;
         }
         /** Height of what lies `d` metres beside the line. */
         const y = (d: number): number => {
+          if (brink) return p[1];
           if (beside === Lies.nothing) return Math.max(ground(d), p[1] + (ground(SLOPE) - p[1]) * Math.min(1, d / 0.15));
           if (beyond === Lies.green && cover.at(p[0] + ox * 0.75, p[2] + oz * 0.75) === Lies.green) return p[1]; // level verge
           return p[1] + (ground(SLOPE) - p[1]) * Math.min(1, d / SLOPE);
@@ -285,10 +289,14 @@ export async function seams(surfaces: readonly Surface[], heightAt: HeightAt, ti
           };
           stone.row([on(wide + 0.02), on(wide), at(-0.01, up), at(0.004, up - 0.002), at(0.012, -0.05)],
             [[0, along], [0.02, along], [wide, along], [wide + 0.02, along], [wide + 0.07, along]], [[1, 1], [0.1, 1], [0.1, 1], [1, 1], [1, 1]], joined);
+          if (brink) {
+            [joined, lined, yardWay] = [true, false, null];
+            continue;
+          }
           const w = [at(0, 0.012), at(reach === WORN ? 0.1 : reach / 3, 0.014), at(reach, 0.014)];
           // on paved ground there is no bare earth
           const bare = way === null ? strong : 0;
-          worn.row(w, plain(w), [[0.45, bare], [0.2, way === null ? weak : 0], [0, 0]], joined);
+          worn.row(w, plain(w), [[0.45, bare], [0.2, way === null ? weak : 0], [0, 0]], lined);
           if (way !== null) {
             const slope = [0, 0.17, 0.34, UP].map((d): Point => {
               const [x, z] = [p[0] + ox * d, p[2] + oz * d];
@@ -314,7 +322,7 @@ export async function seams(surfaces: readonly Surface[], heightAt: HeightAt, ti
           });
           fringe.row(w, plain(w), [1, 1, 1, 0.8, 0.55, 0.3, 0].map((o) => [0, o] as const), joined);
         }
-        joined = true;
+        joined = lined = true;
       }
     }
   }

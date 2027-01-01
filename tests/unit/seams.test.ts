@@ -40,9 +40,15 @@ it('the edging stone lies on slabs that rise towards the kerb, in its full width
 it('paving on the roof of a tunnel gets no seam down to the trench beside it', async () => {
   const roof = [{ geometry: slab(0, 10, 50, 12, 7), kind: 'path_paving' }];
   const yards = (): number => 0;
-  expect(await seams(roof, () => 0, tile, yards)).toEqual([]);
-  // a low wall is no other level
-  expect((await seams(roof, () => 5.5, tile, yards)).map((s) => s.kind)).toEqual(['kerb', 'path_earth_edge', 'yard_paving']);
+  // its edging stone stays on the roof, and nothing hangs down
+  for (const ground of [0, 5.5, 9]) {
+    const made = await seams(roof, () => ground, tile, yards);
+    expect(made.map((s) => s.kind)).toEqual(['kerb']);
+    const P = made[0]!.geometry.getAttribute('position');
+    for (let i = 0; i < P.count; i++) expect(Math.abs(P.getY(i) - 7)).toBeLessThan(0.1);
+  }
+  // a step is no other level
+  expect((await seams(roof, () => 6.7, tile, yards)).map((s) => s.kind)).toEqual(['kerb', 'path_earth_edge', 'yard_paving']);
 });
 
 describe('a path that leads to a pavement', () => {
