@@ -103,6 +103,18 @@ const FLAT_SHINE = 'reflectedLight.indirectSpecular *= 1.0 - 0.5 * wxPool;';
 
 const f = (n: number): string => n.toFixed(3);
 
+/** Switch `softWet`: the edge of the dry place below a roof or a crown follows its outline, soft over some thirty centimetres. The map of roofs has a point
+ * every 25 cm: four looks round the spot and a slow change with height take its steps out. A ragged line instead looks like peeling paint. */
+const SOFT_EDGE = /* glsl */ `float open = 0.0;
+    if ( wxGround.x > 0.0 && wxN.y > 0.55 ) {
+      vec2 aside = vec2( 0.16, 0.06 );
+      for ( int i = 0; i < 4; i ++ ) {
+        vec2 over = wxAbove( wxP.xz + aside ) - wxP.y;
+        open += 0.25 * ( 1.0 - smoothstep( 0.3, 1.9, over.x ) ) * ( 1.0 - 0.6 * smoothstep( 0.6, 2.6, over.y ) );
+        aside = vec2( - aside.y, aside.x );
+      }
+    } else open = wxOpen( wxP + vec3( wxN.x * 0.7, 0.0, wxN.z * 0.7 ) );`;
+
 function block(k: Kind, standard: boolean, shine: string | null, street: boolean): string {
   return /* glsl */ `
   float wxFilm = 0.0, wxPool = 0.0, wxWet = 0.0;
@@ -115,7 +127,7 @@ function block(k: Kind, standard: boolean, shine: string | null, street: boolean
     vec4 n1 = texture2D( wxNoise, wxP.xz * 0.19 ), n2 = texture2D( wxNoise, wxP.xz * 0.031 );
     // a ragged edge below a roof: wind carries some of it in
     vec2 blown = ( vec2( n1.r, n1.a ) - 0.5 ) * 1.6 * smoothstep( 0.55, 0.92, wxN.y );
-    float open = wxOpen( wxP + vec3( wxN.x * 0.7 + blown.x, 0.0, wxN.z * 0.7 + blown.y ) );
+    ${isOn('softWet') && k.puddles ? SOFT_EDGE : 'float open = wxOpen( wxP + vec3( wxN.x * 0.7 + blown.x, 0.0, wxN.z * 0.7 + blown.y ) );'}
     wxWet = smoothstep( 0.05, 0.6, wxGround.x ) * open;
     float uneven = n1.r * 0.45 + n2.r * 0.55;
     float level = smoothstep( 0.55, 0.92, wxN.y );

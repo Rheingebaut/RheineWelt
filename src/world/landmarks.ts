@@ -11,8 +11,9 @@ import type { LandmarkEntry } from '../core/types';
 import { dataUrl } from '../core/base';
 import { measureBounds } from '../core/bounds';
 import { isOn } from '../core/switches';
-import { cutOut, finishInUse, recolour, type Finish } from './landmark-finish';
-import { LAMPS } from './light-clock';
+import { FLOOD_PARS, floodUniforms } from './floodlights';
+import { cutOut, finishInUse, keepDry, recolour, turnHand, type Finish } from './landmark-finish';
+import { LAMPS, minuteOfDay } from './light-clock';
 import { LAYER_DETAIL } from './look';
 import { farCaster, meshesOf, trianglesOf } from './meshes';
 import { calmLandmark, calmsLandmark } from './house-families';
@@ -43,19 +44,25 @@ function waterMaterial(covering: number): THREE.Material {
  * Window panes: uv runs 0..1 (x 4096) across one window, vertex colour = its light at night.
  * With a first coordinate of 4 or more it is no window but a floodlit wall or a lamp (tools/bake/landmarks/city.py):
  * vertex colour = the colour by day, 4 white, 5 blue, 6 red, 7 warm light at night, |second coordinate| = its strength,
- * negative = shiny like tinted glass.
+ * negative = shiny like tinted glass. Where the region names the lamps (floodlights.ts), a wall's strength is worked out from them instead.
+ * Above 7.1 it is an old wall in the open with its dirt (strength below 0.9), but for
+ * 7.25 with a strength from 0.9 on = the glowing glass of a lantern: at night only. By day its corners fall into one point, so that one looks through the cage.
  */
-function glassMaterial(night: { value: number }): THREE.Material {
+function glassMaterial(night: { value: number }, name: string): THREE.Material {
+  const flood = floodUniforms(name);
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.05, vertexColors: true });
   mat.name = 'landmark-glass';
+  mat.userData.flood = flood; // for measuring in a test: a count of 0 = lamps out
   mat.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, flood);
     s.uniforms.uNight = night;
     s.uniforms.uLampsLow = LAMPS.low;
     s.uniforms.uLampsHigh = LAMPS.high;
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec2 pane; varying vec2 vPane;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPane = pane / 4096.;');
+      .replace('#include <common>', '#include <common>\nuniform float uNight; attribute vec2 pane; varying vec2 vPane;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPane = pane / 4096.;\nif (abs(vPane.x - 7.25) < .05 && vPane.y > .9 && uNight < .15) transformed = vec3(0.);');
     s.fragmentShader = s.fragmentShader
+      .replace('#include <clipping_planes_pars_fragment>', `#include <clipping_planes_pars_fragment>${FLOOD_PARS}`)
       .replace('#include <common>', `#include <common>
 uniform float uNight; varying vec2 vPane;
 vec3 lamp;
@@ -78,7 +85,21 @@ float paneNoise(vec3 p) {
         bool litWall = vPane.x > 3.5;
         if (litWall) {
           vec3 at = cameraPosition - vViewPosition * mat3(viewMatrix);
-          float grain = vPane.y < 0. ? 1. : .93 + .14 * paneNoise(at * 1.7) * (.4 + .6 * paneNoise(at * 9.));
+          float grain = 1.;
+          if (vPane.x > 7.1 && vPane.y >= 0. && vPane.y < .9) { // an old wall in the open: 7.2 clean … 7.9 where rain and splashes leave their dirt
+            float dirt = clamp((vPane.x - 7.2) / .7, 0., 1.), off = length(vViewPosition);
+            at.xz = mod(at.xz, 64.); // small numbers: the hash below runs out of digits at world coordinates
+            float cloud = paneNoise(at * vec3(.6, 1.1, .6)) * .6 + paneNoise(at * 2.6) * .4;
+            float runs = paneNoise(vec3(at.x * 5., at.y * .4, at.z * 5.));
+            float worn = .4 * smoothstep(.45, .8, cloud) * (.4 + dirt) + dirt * dirt * (.3 + 1.1 * smoothstep(.35, .75, runs));
+            // the grain of plaster and stone, as long as it is wider than a pixel
+            float fine = off < 45. ? (paneNoise(at * 19.) - .5) * .16 * smoothstep(45., 15., off) : 0.;
+            // red stone was cut from many beds: every block a little different
+            float red = smoothstep(1.45, 1.7, lamp.r / max(lamp.g, .001));
+            float bed = red * (paneHash(floor(at * vec3(.9, 2.3, .9))) - .5) * .32;
+            lamp *= mix(vec3(1.), vec3(.55, .56, .54), clamp(worn, 0., 1.) * .62) * (1. + bed);
+            grain = 1. + fine;
+          } else if (vPane.y >= 0.) grain = .93 + .14 * paneNoise(at * 1.7) * (.4 + .6 * paneNoise(at * 9.));
           diffuseColor.rgb = lamp * grain;
           vec3 hue = vPane.x < 4.5 ? vec3(1., .98, .9) : vPane.x < 5.5 ? vec3(.02, .05, 1.) : vPane.x < 6.5 ? vec3(1., .06, .03) : vec3(1., .66, .34);
           // white and warm light shows a wall in its own colour; coloured lamps paint it; a lit room shines through tinted panes in its own light
@@ -97,6 +118,26 @@ float paneNoise(vec3 p) {
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
+        if (litWall && uNight > 0. && uFloodNow.x > .5) {
+          vec3 spot = cameraPosition - vViewPosition * mat3(viewMatrix);
+          if (spot.y < uFloodNow.y) {
+            vec3 n = normalize(normal * mat3(viewMatrix));
+            diffuseColor.rgb *= 1. - uFloodNow.w * uNight * (1. - .7 * max(n.y, 0.)); // what lies open to the sky keeps its light
+            if (vPane.y > 0.) {
+              float steep, flood = floodAt(spot, n, steep), off = length(vViewPosition);
+              if (vPane.x > 7.1) { // stone after photos: relief as long as it is wider than a pixel
+                float near = 1. - smoothstep(9., 30., off);
+                flood *= floodStone(spot, steep, near);
+                float close = 1. - smoothstep(6., 16., off);
+                if (close > 0.) { // pores of the plaster, lit from below
+                  vec3 p = vec3(mod(spot.x, 64.), spot.y, mod(spot.z, 64.)) * 46.;
+                  flood *= 1. + close * steep * clamp((paneNoise(p) - paneNoise(p - vec3(0., .7, 0.))) * .55, -.3, .3);
+                }
+              }
+              lamp *= uFloodTint * (flood + uFloodNow.z) / vPane.y;
+            }
+          }
+        }
         totalEmissiveRadiance += lamp * uNight * 1.5 * (litWall ? 1. : mix(.55 + .7 * smoothstep(.1, .8, vPane.y), .55, drape));`,
       )
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor = vec3(.10); material.specularColorBlended = vec3(.10);');
@@ -144,7 +185,10 @@ export class Landmark {
   private casterMat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
   private info: LandmarkInfo | null = null;
   /** Corrections of the region, where their switch is on. */
-  private finish: Finish | null;
+  private finish: Omit<Finish, 'switch'> | null;
+  /** The hands of the tower's clock, their places in the file, and the minute they show. */
+  private hands: { hand: THREE.Mesh; file: THREE.Matrix4 }[] = [];
+  private minute = -1;
 
   constructor(
     private base: string,
@@ -154,7 +198,7 @@ export class Landmark {
     private night: { value: number },
     private passages: Passages | null = null,
   ) {
-    this.glass = glassMaterial(night);
+    this.glass = glassMaterial(night, entry.name);
     this.finish = finishInUse(entry.name);
     this.group.name = `landmark ${entry.name}`;
     this.group.position.set(entry.anchor[0], entry.anchor[1], entry.anchor[2]);
@@ -179,10 +223,11 @@ export class Landmark {
     return [...this.parts.values()].map((p) => p.box);
   }
 
-  private async level(files: string[], into: THREE.Group, detail: boolean, extra = false, signal?: AbortSignal): Promise<void> {
+  /** `ours`: the files lie with the game, not with the world. */
+  private async level(files: string[], into: THREE.Group, detail: boolean, ours = !!this.finish?.files, signal?: AbortSignal): Promise<void> {
     const breathe = resting(pause, signal);
     const info = this.info!;
-    const from = extra ? dataUrl('/models/landmarks') : `${this.base}/${this.entry.path}`;
+    const from = ours ? dataUrl('/models/landmarks') : `${this.base}/${this.entry.path}`;
     for (const f of files) {
       const gltf = await readModel(this.loader, `${from}/${f}`, signal);
       gltf.scene.updateMatrixWorld(true);
@@ -190,7 +235,7 @@ export class Landmark {
       for (const o of meshesOf(gltf.scene)) {
         await breathe();
         const name = (o.material as THREE.Material).name;
-        if (!extra && this.finish?.cut) cutOut(o.geometry, o.matrixWorld, this.finish.cut);
+        if (!ours && this.finish?.cut) cutOut(o.geometry, o.matrixWorld, this.finish.cut);
         this.part(o, name, detail);
         const wet = name === 'water';
         if (name === 'glass') {
@@ -204,6 +249,7 @@ export class Landmark {
         } else {
           o.material = this.mats[info.materials[name]?.textures ?? 'trim'] ?? this.mats.trim!;
           if (this.finish) recolour(o.geometry, o.name.endsWith(name) ? o.name.slice(0, -name.length) : o.name, name, this.finish.colours);
+          if (this.finish?.dry?.includes(name)) keepDry(o.geometry);
           if (name === 'stone' && !this.finish?.keepSteps) liftSteps(o.geometry);
           if (isOn('houseFamilies') && calmsLandmark(this.entry.name)) calmLandmark(o.geometry, name);
           // the file's own tree starts at the landmark's origin
@@ -212,6 +258,11 @@ export class Landmark {
         if (detail) {
           // full detail throws shadows in the nearest band only (see look.ts)
           o.userData.shadow = wet ? 'receive' : 'both';
+          if (ours && this.finish?.clock && o.name.startsWith('clock_')) {
+            o.userData.shadow = 'none';
+            this.hands.push({ hand: o, file: o.matrix.clone() });
+            this.minute = -1;
+          }
           o.layers.set(LAYER_DETAIL);
           this.triangles += trianglesOf(o.geometry);
         } else {
@@ -227,7 +278,7 @@ export class Landmark {
   /** The simple level: small, loaded with the world. */
   async loadFar(): Promise<void> {
     this.info = (await (await fetch(`${this.base}/${this.entry.path}/manifest.json`)).json()) as LandmarkInfo;
-    await this.level(this.entry.far, this.far, false);
+    await this.level(this.finish?.files?.far ?? this.entry.far, this.far, false);
     if (this.entry.name === STORE.landmark) this.group.add(roofName(this.group.position, this.night));
     // parts of their own names; without a file in `extraNear` they show at every distance
     if (this.finish?.extra) await this.level(this.finish.extra, this.far, false, true);
@@ -251,7 +302,8 @@ export class Landmark {
     const summer = this.info.states?.summer;
     const more = (typeof summer === 'object' ? (summer.files ?? []) : []).filter((f) => !this.entry.near.includes(f));
     try {
-      await this.level([...this.entry.near, ...more], this.near, true, false, signal);
+      await this.level(this.finish?.files?.near ?? [...this.entry.near, ...more], this.near, true, undefined, signal);
+      await this.level((this.finish?.near ?? []).filter((n) => isOn(n.switch)).map((n) => n.file), this.near, true, true, signal);
       if (this.finish?.extraNear) await this.level(this.finish.extraNear, this.near, true, true, signal);
       await ready?.(this.near);
     } catch (e) {
@@ -275,6 +327,7 @@ export class Landmark {
       for (const m of p.far) m.visible = true;
     }
     this.near.clear();
+    this.hands = [];
   }
 
   /**
@@ -284,6 +337,10 @@ export class Landmark {
   update(eye: THREE.Vector3, share = 1): void {
     this.share = share;
     if (this.replaced) this.group.visible = false;
+    if (this.hands.length && this.minute !== minuteOfDay()) {
+      this.minute = minuteOfDay();
+      for (const { hand, file } of this.hands) turnHand(hand, file, this.finish!.clock!, this.minute);
+    }
     for (const [key, p] of this.parts) {
       const off = (key.startsWith('winter_') && this.season !== 'winter') || (key.startsWith('summer_') && this.season !== 'summer');
       const d = p.box.distanceToPoint(eye);

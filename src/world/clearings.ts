@@ -36,8 +36,12 @@ function within(some: Iterable<Strip>, p: { x: number; z: number }): boolean {
   for (const s of some) {
     if (p.x < s.x0 || p.x > s.x1 || p.z < s.z0 || p.z > s.z1) continue;
     for (let i = 0; i + 1 < s.line.length; i++) {
-      const [[ax, az], [bx, bz]] = [s.line[i] as [number, number], s.line[i + 1] as [number, number]];
-      const [dx, dz] = [bx - ax, bz - az];
+      const a = s.line[i]!;
+      const b = s.line[i + 1]!;
+      const ax = a[0]!;
+      const az = a[1]!;
+      const dx = b[0]! - ax;
+      const dz = b[1]! - az;
       const t = Math.min(1, Math.max(0, ((p.x - ax) * dx + (p.z - az) * dz) / (dx * dx + dz * dz || 1)));
       if ((ax + dx * t - p.x) ** 2 + (az + dz * t - p.z) ** 2 < s.half ** 2) return true;
     }

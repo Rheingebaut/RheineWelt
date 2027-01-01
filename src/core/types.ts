@@ -623,6 +623,8 @@ export interface WorldApi extends RoadApi {
    * more than 2 m above that is left out: it is the one over the tunnel one is in. Without it: the topmost.
    */
   standAt: GroundAt;
+  /** As `standAt`, but never waits for a file: rough where the square is not read. */
+  roughStandAt?: GroundAt;
   /** Height of the street for what is put onto it: as `standAt`, but over a road tunnel its lid, not the ground dug out under it. */
   streetAt?(x: number, z: number): number | null;
   /** Drawn height of a carriageway above `standAt`, metres (0 beside it): put soles and tyres this much higher. */

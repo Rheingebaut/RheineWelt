@@ -34,3 +34,18 @@ it('leaves the verge alone where a drive runs onto a street without a kerb', asy
   expect(await crossVerges([{ geometry: g, kind: 'verge_grass' }], [{ garages: 1, nx: 0, nz: 1, pavement: null, mouth: null, paving: 'yard', lanes: [{ x: 21, z: 2, long: 8 }, { x: 19, z: 2, long: 8 }] }])).toEqual([]);
   expect(area(g)).toBeCloseTo(80, 3);
 });
+
+it('the path to a house door goes on across the green slope up to the pavement, and a drive leaves the slope alone', async () => {
+  // a slope 0.45 m deep behind a pavement that begins at z = 10; the door is at z = 7.4
+  const slope = (): THREE.BufferGeometry => new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 9.55, 40, 0, 9.55, 40, 0.1, 10, 0, 0.1, 10], 3)).setIndex([0, 2, 1, 0, 3, 2]);
+  const path: Drive = { garages: 0, nx: 0, nz: 1, pavement: 2.2, mouth: null, paving: 'yard', walk: true, lanes: [20.65, 20.2, 19.8, 19.35].map((x) => ({ x, z: 7.4, long: 2.6 })) };
+  const g = slope();
+  const laid = await crossVerges([{ geometry: g, kind: 'bank_grass' }], [path]);
+  expect(laid.map((s) => s.kind)).toEqual(['yard_paving', 'kerb', 'kerb']);
+  expect(area(laid[0]!.geometry)).toBeCloseTo(1.3 * 0.45, 3);
+  expect(laid.reduce((n, s) => n + area(s.geometry), area(g))).toBeCloseTo(18, 3);
+  const { walk, ...drive } = path;
+  void walk;
+  expect(await crossVerges([{ geometry: slope(), kind: 'bank_grass' }], [{ ...drive, garages: 1 }])).toEqual([]);
+  expect(await crossVerges([{ geometry: slope(), kind: 'bank_grass' }], [{ ...path, pavement: null }])).toEqual([]);
+});

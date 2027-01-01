@@ -13,6 +13,8 @@ import { floorNear } from './floor';
 import { PROFILES, type CarProfile, type Frame, type Point } from './profiles';
 import { FIXED_DT, G_ALL, G_BARRIER, G_BUILDING, G_CAR, G_KERB_FACE, G_WALKER, Physics, RAPIER, groups } from './physics';
 import { AxleLock } from './tyres';
+import { roadTyres, ROAD, type RoadTyres } from '../vehicles/road-feel/tyres';
+import { BITE, KerbBite } from '../vehicles/road-feel/kerbs';
 import { solidOf } from '../vehicles/solids';
 import { isOn } from '../core/switches';
 
@@ -139,6 +141,9 @@ export const LONG = {
   loose: 0.7,
 };
 
+/** Air pressing a vehicle down, as a share of its weight. */
+const press = (speed: number): number => CAR.downforce * Math.min(2, (speed / 40) ** 2);
+
 /** The body of an ordinary car; `profile.frame` replaces it for everything of another size. */
 export function frameOf(p: CarProfile): Frame {
   if (p.frame) return p.frame;
@@ -254,6 +259,7 @@ export class Car {
     readonly profile: CarProfile = PROFILES.estate,
   ) {
     this.frame = frameOf(profile);
+    this.road = roadTyres(profile);
     this.brakes = profile.brakes ?? { hand: CAR.handbrake, rolling: CAR.rollingBrake, engine: CAR.engineBrake };
     const { half, inertia } = this.frame;
     const y = (groundAt(x, z) ?? 0) + this.frame.rideHeight + 0.15;
@@ -339,6 +345,12 @@ export class Car {
   private sinceCall = Infinity;
   /** Grip of the ground under the rear wheels in the last step. */
   private rearGround = 1;
+  /** Real tyres and brakes instead of the profile's (switch `roadTyres`); null = as the profile says. */
+  protected readonly road: RoadTyres | null;
+  /** Kerbs cost speed and lift the corner (switch `roadKerbs`). */
+  private bite = BITE.on ? new KerbBite() : null;
+  /** Mean grip of the ground under all wheels in the last step, for the brakes of `road`. */
+  private ground = 1;
 
   /** Is the wheel one the engine turns? */
   isDriven(wheel: number): boolean {
@@ -355,6 +367,22 @@ export class Car {
     return Math.atan2(v.x * f.z - v.z * f.x - swing, along);
   }
 
+  /** How well the tyres hold on dry asphalt at this speed. */
+  protected tyreGrip(speed: number): number {
+    // the air presses every vehicle down; on road tyres that keeps the wheels on a bumpy road and adds nothing in a bend
+    if (!this.road) return this.profile.grip;
+    // a pulled handbrake is for play, not for the road: the turn it calls stays the one of the profile
+    const played = this.rearLock.amount;
+    return this.profile.grip * (played + ((1 - played) * this.road.factor) / (1 + press(speed)));
+  }
+
+  /** Impulse per wheel and step (N·s) at full pedal, before the weather takes its share. */
+  protected fullBrake(dt: number): number {
+    const { road, profile } = this;
+    // racing cars exchange their grip for a higher one when fast (racer.ts): the brakes follow
+    return road ? (profile.mass * road.stops * Math.max(1, (profile.grip * road.factor) / road.holds) * this.ground * dt) / 4 : profile.brake;
+  }
+
   /** Call once per fixed step, BEFORE the physics step. `controls` null = parked with the brake on. */
   fixedUpdate(controls: CarControls | null, dt: number): void {
     this.deflate(this.damage?.flat ?? NONE);
@@ -363,7 +391,8 @@ export class Car {
     const abs = Math.abs(speed);
     const here = this.body.translation();
     this.sky = this.skyAt(here.x, here.z, here.y - this.rideHeight);
-    const pedal = p.brake * this.sky;
+    const pedal = this.fullBrake(dt) * this.sky;
+    const grip = this.tyreGrip(speed);
     const t = controls ? clamp(controls.throttle, -1, 1) : 0;
     const asked = controls ? clamp(controls.steer, -1, 1) : 0;
     const fast = EASY.on ? clamp((abs - 6) / 34, 0, 1) : 0;
@@ -432,7 +461,7 @@ export class Car {
       // a stick pushed all the way asks for a drift: the tail gives a little, whatever drives the car
       if (steep > 0 && !this.handbrake && abs > 6) rearGrip = Math.min(rearGrip, 1 - EASY.stick.tail * steep);
       // as much lock as the tyres can use at this speed, and more to catch a slide
-      const usable = Math.atan((this.wheelbase * p.grip * this.sky * 9.81) / Math.max(1, speed * speed)) * (controls?.stick && EASY.on ? 1 + (EASY.stick.steep - 1) * steep : CAR.steerMargin + (EASY.marginFast - CAR.steerMargin) * fast);
+      const usable = Math.atan((this.wheelbase * grip * this.sky * 9.81) / Math.max(1, speed * speed)) * (controls?.stick && EASY.on ? 1 + (EASY.stick.steep - 1) * steep : CAR.steerMargin + (EASY.marginFast - CAR.steerMargin) * fast);
       const slip = this.slipAngle();
       let lock = clamp(usable, CAR.steerMin, p.steerLock / (1 + (abs / CAR.steerCalm) * clamp((abs - 2.5) / 2, 0, 1)));
       if (wheel * slip > 0) lock = Math.min(p.steerLock, lock + Math.abs(slip));
@@ -452,7 +481,7 @@ export class Car {
     }
     if (controls && this.flats.length) {
       const side = this.flats.reduce((sum, i) => sum + (i % 2 ? -1 : 1) * (i < 2 ? FLAT.pull.front : FLAT.pull.rear), 0);
-      const lock = clamp(Math.atan((this.wheelbase * p.grip * 9.81) / Math.max(1, speed * speed)), CAR.steerMin, p.steerLock);
+      const lock = clamp(Math.atan((this.wheelbase * grip * 9.81) / Math.max(1, speed * speed)), CAR.steerMin, p.steerLock);
       steerTarget = clamp(steerTarget + side * lock * clamp(speed / 6, 0, 1), -p.steerLock, p.steerLock);
       const over = abs - FLAT.tops[this.flats.length]!;
       const { x, y, z } = this.body.linvel();
@@ -464,14 +493,14 @@ export class Car {
     const air = this.drag * Math.hypot(v.x, v.y, v.z) * dt;
     this.body.applyImpulse({ x: -v.x * air, y: -v.y * air, z: -v.z * air }, true);
     if (this.wheelsOnGround() > 0) {
-      const press = CAR.downforce * Math.min(2, (speed / 40) ** 2);
-      this.body.applyImpulse({ x: 0, y: -press * p.mass * 9.81 * dt, z: 0 }, true);
+      this.body.applyImpulse({ x: 0, y: -press(speed) * p.mass * 9.81 * dt, z: 0 }, true);
     }
     const maxStep = CAR.steerRate * dt * (1 - FLAT.slower * this.flats.filter((i) => i < 2).length);
     this.steer += clamp(steerTarget - this.steer, -maxStep, maxStep);
     this.wheelSpin += (spin - this.wheelSpin) * Math.min(1, dt * 8);
 
     const driven = p.driven === 'all' ? 4 : 2;
+    let under = 0;
     for (let i = 0; i < 4; i++) {
       const front = i < 2;
       this.vehicle.setWheelSteering(i, front ? this.steer : 0);
@@ -482,12 +511,36 @@ export class Car {
       const at = this.vehicle.wheelContactPoint(i);
       const hold = at ? this.gripAt(at.x, at.z, at.y) : 1;
       if (i === 3) this.rearGround = hold;
+      under += hold / 4;
       const ground = hold ** (front ? CAR.gripPower.front : CAR.gripPower.rear);
-      this.vehicle.setWheelFrictionSlip(i, p.grip * ground * (at ? this.skyAt(at.x, at.z, at.y) : 1) * (front ? 1 : rearGrip) * (this.flats.includes(i) ? FLAT.grip : 1));
+      this.vehicle.setWheelFrictionSlip(i, grip * (front || !this.road ? 1 : ROAD.rear) * ground * (at ? this.skyAt(at.x, at.z, at.y) : 1) * (front ? 1 : rearGrip) * (this.flats.includes(i) ? FLAT.grip : 1));
     }
+    this.ground = under;
     // wheel rays must not hit the person standing next to (or "in") the car, nor drive up an invisible barrier
     this.vehicle.updateVehicle(dt, undefined, groups(G_ALL, G_ALL & ~G_WALKER & ~G_CAR & ~G_BARRIER & ~G_KERB_FACE));
+    this.feelKerbs(dt);
     this.hold(engine === 0 && brake >= this.brakes.hand || (this.handbrake && engine === 0));
+  }
+
+  /** A step under a wheel: some speed goes, and the corner above it is thrown up. */
+  private feelKerbs(dt: number): void {
+    if (!this.bite) return;
+    const speed = this.speed();
+    const { mass, wheels } = this.profile;
+    const q = this.body.rotation();
+    const p = this.body.translation();
+    for (let i = 0; i < 4; i++) {
+      const at = this.vehicle.wheelContactPoint(i);
+      const n = this.vehicle.wheelContactNormal(i);
+      const bite = this.bite.step(i, at && n && this.vehicle.wheelIsInContact(i) ? { at, n } : null, this.profile.wheelRadius, speed, dt);
+      if (!bite) continue;
+      const v = this.body.linvel();
+      this.body.setLinvel({ x: v.x * (1 - bite.slows), y: v.y, z: v.z * (1 - bite.slows) }, true);
+      const w = wheels[i]!;
+      const [tx, ty, tz] = [2 * (q.y * w.z - q.z * w.y), 2 * (q.z * w.x - q.x * w.z), 2 * (q.x * w.y - q.y * w.x)];
+      const corner = { x: p.x + w.x + q.w * tx + q.y * tz - q.z * ty, y: p.y + w.y + q.w * ty + q.z * tx - q.x * tz, z: p.z + w.z + q.w * tz + q.x * ty - q.y * tx };
+      this.body.applyImpulseAtPoint({ x: 0, y: (mass / 4) * bite.lifts, z: 0 }, corner, true);
+    }
   }
 
   /** Wheels lose their air, or get it back with the repair. */
@@ -527,7 +580,7 @@ export class Car {
     const left = grounded ? clamp(ax * f.z - az * f.x, -1.6, 1.6) : 0;
     const { roll, pitch } = this.profile.lean;
     // pushed to the left by the tyres, the body leans to the right
-    for (const [key, target] of [['roll', left * roll], ['pitch', along * pitch]] as const) {
+    for (const [key, target] of [['roll', left * roll], ['pitch', along * pitch * (this.road ? ROAD.dive : 1)]] as const) {
       this.leanRate[key] += ((target - this.lean[key]) * 110 - this.leanRate[key] * 11) * dt;
       this.lean[key] += this.leanRate[key] * dt;
     }

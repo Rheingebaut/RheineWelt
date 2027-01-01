@@ -436,7 +436,7 @@ The controller raises the same actions from its own table (see "Controller").
 - `input.onAction(name, handler)` calls on every press, `input.actionDown(name)` tells whether it is held.
 - Texts name keys only through `prompt('interact')`, which gives the mark `{interact}`; content files write the
   same mark. Interface draws the key's name or the controller's symbol there (`Prompts.write`, `Prompts.nodes`).
-- Lists work with `menuUp`, `menuDown`, `menuConfirm` and `menuBack` alone.
+- Lists work with `menuUp`, `menuDown`, `menuConfirm` and `menuBack` alone. A list with `MenuSpec.esc` (the large timetable) also closes with Esc; over any other list Esc opens the pause menu.
 - Aiming is `input.aim` in radians, whatever the device; `assist` in it is the controller's aim help (0 with the mouse).
 
 | Action | Key | Counts in | Effect |
@@ -544,6 +544,9 @@ rumble rules). Reading the browser's gamepads: `src/player/gamepad.ts`. `main.ts
 save game. Write only through `writeSettings(patch)`, which keeps the other keys. `quality`:
 `low | medium | high`, missing = automatic. `controller`: `sensitivity` (factor), `invertY`,
 `rumble`, `labels` (`playstation | letters`), `aimAssist` (0..1), `mappings` (by the pad's name).
+`switches`: the parts the player turned on or off (`{ tramWires: false }`), only what differs from the default; read once at the start, under the address ([switches.md](../dev/switches.md)).
+A driven browser reads them only with `?as=player`. In a test: open the page with it, `localStorage.setItem('suedwaerts.settings.v1', JSON.stringify({ switches: { tramWires: false } }))`, reload;
+`__game.switches()` gives what is really on.
 
 ## Events (`src/core/events.ts`)
 

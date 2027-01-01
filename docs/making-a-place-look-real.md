@@ -179,12 +179,16 @@ Each builder ends with a short list of rules that hold beyond its own place. The
 - A post belongs to the tile of the line it serves, not to the tile its foot stands in, or posts just over the border vanish.
 - Run a placement rule over every tile of the city in a unit test before the first picture. Ours found masts in houses and wires through a depot in minutes; no camera would have passed there.
 - Look at the class in the map before you filter by name: much of what everybody calls the tram is `light_rail`.
+- Let the test look at what is drawn, not at the plan's own idea of it. Ours shared the plan's guess of how deep a bridge is, found nothing wrong, and hung wires through girders.
+- Count what is there as well as what is wrong. A rule that leaves the wire out wherever it is in doubt has no faults and long gaps.
 
 **Taking pictures you can trust**
 - Compare pairs only in the same light, and judge every place in summer, winter and dusk.
 - Stop the clock while loading, set the weather, wait for the squares and the leaves, put the player off the road.
 - Choose the camera so that unfinished houses fall outside the frame, instead of cropping afterwards. In July take dusk pictures at about 22:10; at 21:30 no window is lit.
 - Judge from driver height and from a raised view, not only from below.
+- Try a new camera on the empty place first: ours stood once in a tree and once in a bus shelter, and each cost a whole turn.
+- To show that something throws light, take the same spot with it off. A bright ground alone proves nothing.
 - Never edit source while a picture run is going.
 
 **Measuring speed**
@@ -192,6 +196,35 @@ Each builder ends with a short list of rules that hold beyond its own place. The
 - Move the camera as the game moves (small steps per picture), or the game takes it for a jump and lays everything at once.
 - One game browser at a time on a 16 GB machine.
 - Give every picture script a hard limit that stops it, its browser and its server by their pids: closing the browser can hang and block everybody behind it.
+
+**Ground from above**
+- Derive the ground from a top view before you build it: the state's open aerial photos beside the game seen from above, then list where widths, surfaces, verges, islands and markings differ. Oblique photos mislead about what lies on the ground.
+- A red-brown band on a pavement is the cycle path. Lay it from the map data, on the pavement or on the carriageway as the data say, never as decoration.
+- A railing stands on the edge it guards. When a pavement moves, move its railing with it, and let the ground run whole under the railing.
+
+**Before you call something done**
+- Check that it is on for players. A fix behind a switch that is off shows in your test address and nowhere else; keep a list of such switches and take each pair with a plain player address.
+- A pair proves only what is in both halves. Say which other changes were joined into the "after" side.
+- Take the newest world pack and read main before work on a landmark, and name the place on the coordination issue first. We built a market square that had landed in main the same morning.
+- Compare the lists of shader programs, not their count.
+
+**Houses**
+- Neighbours in a row differ from house to house; a whole row in one tone looks generated.
+- The kind of a house (age and type) can be read from open data for most houses; one field per house serves fronts, depth and roofs better than three separate guesses.
+- A wall keeps the material the survey names: plaster stays plaster, clinker stays clinker.
+
+**From the night of 28 to 29 December**
+- A missing value is no value. Where the map gives no surface, the field is absent, not false; a rule that reads "not tagged as paved" as "asphalt" turns a guess into a fact. Ask for the tag itself, and where it is missing keep what lies there.
+- Asphalt on a footpath only where the map says so or a stated reason speaks for it.
+- A rule found at one crossing is not a rule for the town. Before a rule for the whole region goes on, measure what it changes everywhere (ours would have paved about 32,200 m² of lawn strip) and look at five other places with it on and off.
+- An air photo of 10 cm a pixel settles widths, bands and edges. It does not settle the stone: joints are not visible. Somebody who knows the street decides that.
+- New paving looks freshly laid. A cycle band needs wear: darker, faded unevenly, rubbed where wheels run, dirt at the edges.
+- Parts that reach out of a house (terraces, awnings) are checked against the trees in front of it.
+- One browser for many builders needs a hard time limit in every turn script, which stops picture script, browser and server by their own process numbers and always gives the turn back. One script that hung on closing its browser held the line for five hours.
+- Average draw calls over many frames; a single frame swings by about 200. Do not trust the first frame time after loading.
+- Press pictures come from the game's photo mode, not from screenshots of the running game: at full size people and trees are coarse otherwise, and markers get into the frame.
+- Before changing the order of drawing, rank the cost: leave out one part at a time in the running page and see what the graphics chip saves. Ours went to trees and shrubs, smoothing and ambient shadow; sky and draw order were within the noise.
+- Let wall joints reach a little under the stones (2 mm), or single dark pixels show from afar.
 
 ## For a new region: the order we would take again
 

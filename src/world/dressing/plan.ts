@@ -15,6 +15,7 @@ import { placeWear } from './place-wear';
 import { placeWeeds, type Weeds } from './place-weeds';
 import { hoopBodies, placePits, type PitPlan } from './pits/place';
 import { placeGraffiti, type Faces, type Graffito } from './place-graffiti';
+import { causeMarks } from './reasons/marks';
 import { placePosters, type Poster } from './posters/place';
 import { quarterOf } from './quarter';
 import { designGardens, type GardenPart } from './gardens/design';
@@ -22,6 +23,8 @@ import type { SignBook } from './sign-facts';
 import { STREET, Site, readDecks, type Area, type Deck, type KeepFree, type SiteTile } from './site';
 import type { SurfaceMap } from './surface-map';
 import { dressingParts, type DressingParts } from './switches';
+import { Beams } from '../tram-wires/beams';
+import { planRailWires, type RailWires } from '../rail-wires/plan';
 import { planTramWires, type TramWires } from '../tram-wires/plan';
 
 export interface DressingStats {
@@ -56,6 +59,8 @@ export interface DressingPlan {
   carports: Carport[];
   /** Overhead line of the trams (../tram-wires/); null = switched off. Its masts are among the objects. */
   tramWires: TramWires | null;
+  /** The same of the railway (../rail-wires/). */
+  railWires: RailWires | null;
   /** Outlines of buildings that are drawn as bus shelters instead. */
   shelters: number[][];
   stats: DressingStats;
@@ -77,6 +82,8 @@ export interface PlanInput {
   /** Standing faces of bridges, and the landmarks nobody sprays at. */
   faces?: readonly Faces[];
   quiet?: readonly { x: number; z: number }[];
+  /** Lying surfaces of the drawn bridges, for the overhead line. */
+  beams?: readonly Float32Array[];
   kit: StreetCatalogue;
   cars: CarCatalogue;
   /** Traffic signs (switch `signs`); without them the kit's simple signs stand. */
@@ -87,6 +94,7 @@ export function planDressing(input: PlanInput, on: DressingParts = dressingParts
   const t0 = performance.now();
   const shelters = shelterOutlines(input.tiles);
   const site = new Site(input.tiles, input.edges.kerbs, input.surface, input.standAt, input.keepFree, new Set(shelters.values()), input.decks, input.area);
+  if ((on.tramWires || on.railWires) && input.beams) site.beams = new Beams(input.beams);
   if (on.tracks) {
     const rails = input.tiles.flatMap((t) => t.rails ?? []);
     site.gone = kerbGone(rails);
@@ -97,18 +105,22 @@ export function planDressing(input: PlanInput, on: DressingParts = dressingParts
   const tramWires = on.tramWires ? planTramWires(site, input.tiles, plan.placed, input.own ?? null) : null;
   // a mast that takes the place of a lamp carries its light
   if (tramWires) plan.placed = [...plan.placed.filter((o) => !tramWires.lamps.includes(o.id)), ...tramWires.masts];
-  if (on.wear && on.fineWeeds) plan.decals.push(...placeWear(site, input.edges.parking));
-  const cars = on.parked ? placeCars(site, input.edges.parking, input.cars) : null;
+  const railWires = on.railWires ? planRailWires(site, input.tiles, plan.placed, input.own ?? null) : null;
+  if (railWires) plan.placed.push(...railWires.masts);
+  // on pavements by the one rule, on the carriageway and where cars stand by the other
+  if (on.wear && on.fineWeeds) plan.decals.push(...placeWear(site, on.reasons ? [] : input.edges.parking));
+  if (on.wear && on.reasons) plan.decals.push(...causeMarks(site, input.edges.parking, input.signs?.facts.stops));
+  const cars = on.parked ? placeCars(site, input.edges.parking, input.cars, on.reasons) : null;
   const bicycles = on.parked ? placeBicycles(site, plan, input.kit) : [];
   const objects = [...plan.placed, ...bicycles];
   const quarter = quarterOf(site, input.tiles);
-  const gardens = on.gardens && input.own ? designGardens({ site, tiles: input.tiles, own: input.own, doors: input.tiles.flatMap((t) => t.doors ?? []), classAt: classesOf(input.tiles, input.own), onePaving: on.onePaving, streetFronts: on.streetFronts, shopRows: on.shopRows, houseModels: on.houseModels, slabs: input.slabs, groups: on.groups }) : null;
+  const gardens = on.gardens && input.own ? designGardens({ site, tiles: input.tiles, own: input.own, doors: input.tiles.flatMap((t) => t.doors ?? []), classAt: classesOf(input.tiles, input.own), onePaving: on.onePaving, streetFronts: on.streetFronts, shopRows: on.shopRows, houseModels: on.houseModels, slabs: input.slabs, groups: on.groups, straight: on.straightFences }) : null;
   const carports = on.carports ? chooseCarports(input.tiles, new Set(shelters.values()), input.own ?? null) : [];
   const own = input.own ?? input.area ?? null;
   const pits = on.pits ? placePits(site, input.tiles, (input.own && classesOf(input.tiles, input.own)) ?? undefined, gardens?.paint ?? null) : null;
-  const weeds = on.weeds ? placeWeeds(site, input.tiles, objects, input.kit, quarter, own, input.own ? undefined : Infinity, pits?.pits, on.fineWeeds) : null;
+  const weeds = on.weeds ? placeWeeds(site, on.reasons ? pavedTrams(input.tiles) : input.tiles, objects, input.kit, quarter, own, input.own ? undefined : Infinity, pits?.pits, on.fineWeeds) : null;
   const graffiti = on.graffiti ? placeGraffiti(site, input.tiles, objects, input.kit, quarter, own, input.faces ?? [], input.quiet ?? [], on.shelters) : [];
-  const posters = on.posters ? placePosters(site, input.tiles, objects, input.kit, quarter, own, on.shelters) : [];
+  const posters = on.posters ? placePosters(site, input.tiles, objects, input.kit, quarter, own, on.reasons, on.shelters) : [];
   const graves = on.graves === false ? [] : placeGraves(site);
   return {
     objects,
@@ -123,10 +135,14 @@ export function planDressing(input: PlanInput, on: DressingParts = dressingParts
     pits,
     carports,
     tramWires,
+    railWires,
     shelters: [...shelters.values()],
     stats: { kit: plan.stats, cars: cars?.stats ?? null, bicycles: bicycles.length, decals: plan.decals.length, placeMs: performance.now() - t0 },
   };
 }
+
+/** The bake lays every tram and light rail track in a paved bed: nothing grows tall beside it, whether the map calls it `embedded` or not. */
+export const pavedTrams = (tiles: readonly SiteTile[]): SiteTile[] => tiles.map((t) => ({ ...t, rails: (t.rails ?? []).map((r) => (/^(tram|light_rail)$/.test(r.class) ? { ...r, embedded: true as const } : r)) }));
 
 /** The ground class at a point, from the tiles that bring theirs; 0 = not known. */
 function classesOf(tiles: readonly SiteTile[], own: Area): ((x: number, z: number) => number) | undefined {

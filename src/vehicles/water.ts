@@ -92,7 +92,8 @@ export class Water {
 
   /** By the map alone, whatever the level of the river. */
   private onMap(x: number, z: number): boolean {
-    return this.surfaces.some((s) => this.on(s, x, z));
+    for (const s of this.surfaces) if (this.on(s, x, z)) return true;
+    return false;
   }
 
   private mapType(x: number, z: number): string | null {

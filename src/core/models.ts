@@ -20,6 +20,7 @@ import { letGo } from '../vehicles/let-go';
 import { dressVehicle } from '../vehicles/paint';
 import { refit, withCabin } from '../vehicles/file-cabins';
 import { bodyFile, bodyUrl, FineBodies, hasBody, isBody } from '../vehicles/bodies';
+import { ownFile } from '../vehicles/own-bodies';
 import { isOn } from './switches';
 
 /** The meshes that bend with joints. */
@@ -418,7 +419,7 @@ export class Models {
   private file(path: string): Promise<GLTF | null> {
     let p = this.files.get(path);
     if (!p) {
-      p = this.loader.loadAsync(isBody(path) ? bodyUrl(path) : `${this.base}/${path}`).then((g) => (path.startsWith('vehicles/') || isBody(path) ? sharePictures(g) : g)).then((g) => refit(path, dressVehicle(path, withoutFile(g)))).catch((err: unknown) => {
+      p = this.loader.loadAsync(isBody(path) ? bodyUrl(path) : `${this.base}/${ownFile(path)}`).then((g) => (path.startsWith('vehicles/') || isBody(path) ? sharePictures(g) : g)).then((g) => refit(path, dressVehicle(path, withoutFile(g)))).catch((err: unknown) => {
         console.warn(`models: could not load ${path}, keeping the placeholder`, err);
         return null;
       });

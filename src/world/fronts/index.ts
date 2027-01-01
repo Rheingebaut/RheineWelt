@@ -7,7 +7,7 @@ import { insideRing } from '../lines';
 import { LAYER_DETAIL } from '../look';
 import { breathe as pause, type Rest } from '../tiles/pace';
 import { DRESSED, EMPTY, MODE, layers, pictureGeometry } from './look';
-import { dice, isRoomWindow, planFronts, storeysOf, type Front, type House, type Opening } from './plan';
+import { dice, isRoomWindow, planFronts, storeysOf, type Front, type House, type Known, type Matter, type Opening, type Rgb } from './plan';
 
 /** What is read of a tile's data.json. */
 export interface FrontData {
@@ -101,10 +101,12 @@ const at = (homes: readonly Home[], x: number, z: number): Home | undefined =>
 
 const linear = (c: readonly number[]): [number, number, number] => c.map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)) as [number, number, number];
 
+const gamma = (v: number): number => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
+
 /** Ids of the houses that get their front here; the fronts with depth (../house-depth) leave them alone. */
 export const onTheList = (data: FrontData): Set<string> => new Set(homesOf(data).map((h) => h.id));
 
-export async function dressFronts(data: FrontData, chunks: readonly ChunkLike[], kitMaterial: THREE.Material, breathe: Rest = pause): Promise<void> {
+export async function dressFronts(data: FrontData, chunks: readonly ChunkLike[], kitMaterial: THREE.Material, breathe: Rest = pause, parapet?: THREE.BufferGeometry): Promise<void> {
   const homes = homesOf(data);
   if (!homes.length) return;
 
@@ -128,6 +130,7 @@ export async function dressFronts(data: FrontData, chunks: readonly ChunkLike[],
   const skins: Skin[] = [];
   const blanks = new Map<string, Blank>();
   const low = new Map<Home, number[]>();
+  const matters = new Map<Home, Map<string, [number, number, number, number]>>(); // area and colour (linear, times area) of a house's walls, by matter
   const v = new THREE.Vector3();
   for (const chunk of chunks) {
     for (const mesh of [...chunk.near.children, ...chunk.far.children] as THREE.Mesh[]) {
@@ -162,6 +165,9 @@ export async function dressFronts(data: FrontData, chunks: readonly ChunkLike[],
         const d = cx * nx + cz * nz;
         const key = `${home.id} ${Math.round(Math.atan2(nx, nz) * 30)} ${Math.round(d * 5)}`;
         const area = Math.abs((t[1]! - t[0]!) * (p[2]![1] - p[0]![1]) - (t[2]! - t[0]!) * (p[1]![1] - p[0]![1])) / 2;
+        const of = matters.get(home) ?? matters.set(home, new Map()).get(home)!;
+        const sum = of.get(mat) ?? of.set(mat, [0, 0, 0, 0]).get(mat)!;
+        [area, C.getX(index[k]!) * area, C.getY(index[k]!) * area, C.getZ(index[k]!) * area].forEach((x, q) => (sum[q]! += x));
         const b = blanks.get(key) ?? { home, nx, nz, d, t0: Infinity, t1: -Infinity, y0: Infinity, y1: -Infinity, area: 0 };
         blanks.set(key, { ...b, t0: Math.min(b.t0, ...t), t1: Math.max(b.t1, ...t), y0: Math.min(b.y0, ...p.map((c) => c[1])), y1: Math.max(b.y1, ...p.map((c) => c[1])), area: b.area + area });
       }
@@ -172,7 +178,10 @@ export async function dressFronts(data: FrontData, chunks: readonly ChunkLike[],
     const l = (low.get(h) ?? []).sort((a, b) => a - b);
     h.ground = l[l.length >> 1] ?? 0;
     h.openings = seats.get(h)!.map((s) => s.o);
+    h.known = (listed.known as Record<string, Known>)[h.id];
     if (!h.eaves) h.eaves = h.ground + 60;
+    const [matter, sum] = [...(matters.get(h) ?? [])].sort((a, b) => b[1][0] - a[1][0])[0] ?? [];
+    if (sum?.[0]) h.built = { matter: matter as Matter, paint: sum.slice(1).map((x) => gamma(x / sum[0])) as unknown as Rgb };
   }
   const real = homes.filter((h) => low.has(h));
   const plans = planFronts(real);
@@ -215,6 +224,40 @@ export async function dressFronts(data: FrontData, chunks: readonly ChunkLike[],
   const pictures = new Map<ChunkLike, Picture[]>();
   const put = (chunk: ChunkLike, p: Picture): void => void (pictures.get(chunk) ?? pictures.set(chunk, []).get(chunk)!).push(p);
   const none = [1, 1, 1] as const;
+  // ---- long balconies with a solid parapet before the rows of wide windows to the street, from the second floor above the ground on
+  type Slab = { chunk: ChunkLike; o: Opening; tint: readonly [number, number, number] };
+  const slabs: Slab[] = [];
+  const long = (home: Home, own: readonly Seat[], tint: Slab['tint']): void => {
+    const rows = new Map<string, Seat[]>();
+    const mine: Slab[] = [];
+    for (const s of own) {
+      const o = s.o;
+      if (!isRoomWindow(o) || o.w < 1.15 || o.y - home.ground < 3 || o.nx * home.toRoad[0] + o.nz * home.toRoad[1] < 0.5) continue;
+      const key = [Math.round(Math.atan2(o.nx, o.nz) * 30), Math.round((o.x * o.nx + o.z * o.nz) * 4), Math.round(o.y * 4)].join();
+      rows.set(key, [...(rows.get(key) ?? []), s]);
+    }
+    for (const row of rows.values()) {
+      const t = (o: Opening): number => o.x * o.nz - o.z * o.nx;
+      row.sort((a, b) => t(a.o) - t(b.o));
+      const runs: Seat[][] = [];
+      for (const s of row) {
+        const last = runs.at(-1)?.at(-1);
+        if (last && t(s.o) - t(last.o) - (s.o.w + last.o.w) / 2 < 2.6) runs.at(-1)!.push(s);
+        else runs.push([s]);
+      }
+      for (const run of runs) {
+        const [a, b] = [run[0]!.o, run.at(-1)!.o];
+        const [t0, t1, y] = [t(a) - a.w / 2 - 0.35, t(b) + b.w / 2 + 0.35, a.y - 0.88];
+        const mid = (t0 + t1) / 2 - t(a);
+        const o: Opening = { ...a, part: 'balcony_solid', x: a.x + a.nz * mid, z: a.z - a.nx * mid, y, w: t1 - t0, h: 1 };
+        // nothing may be in its way: a door's roof, an awning, a window of the stairs at another height
+        if (run.length < 2 || own.some(({ o: q }) => !run.some((s) => s.o === q) && /^(win|strip|door|shop|awning|canopy|signarm)/.test(q.part) && q.nx * a.nx + q.nz * a.nz > 0.98 && Math.abs((q.x - a.x) * a.nx + (q.z - a.z) * a.nz) < 1.5 && t(q) + q.w / 2 > t0 && t(q) - q.w / 2 < t1 && q.y < y + 0.95 && q.y + q.h > y - 0.2)) continue;
+        mine.push({ chunk: run[0]!.chunk, o, tint });
+      }
+    }
+    // one alone looks forgotten: only one above the other
+    slabs.push(...mine.filter((s) => mine.some((q) => q !== s && Math.hypot(q.o.x - s.o.x, q.o.z - s.o.z) < 1)));
+  };
   for (const home of real) {
     const f = plans.get(home.id)!;
     const own = seats.get(home)!;
@@ -258,6 +301,7 @@ export async function dressFronts(data: FrontData, chunks: readonly ChunkLike[],
       const [t1, t2] = [mesh.geometry.getAttribute('iTint1') as THREE.BufferAttribute, mesh.geometry.getAttribute('iTint2') as THREE.BufferAttribute];
       const key = `${home.id}${Math.round(o.x * 10)}${Math.round(o.y * 10)}${Math.round(o.z * 10)}`;
       if (/^(win|strip|door|garage|shop)/.test(o.part)) t1.setXYZ(i, ...paint);
+      if (/^balcony_(solid|panel)/.test(o.part)) t2.setXYZ(i, ...linear(f.parapet));
       if (o.part === 'surround' || o.part === 'shutter') clear(s);
       if (/^(win|strip)/.test(o.part)) {
         t2.setXYZ(i, ...frame);
@@ -293,6 +337,7 @@ export async function dressFronts(data: FrontData, chunks: readonly ChunkLike[],
       }
       t1.needsUpdate = t2.needsUpdate = mesh.instanceMatrix.needsUpdate = true;
     }
+    if (f.balconies) long(home, own, linear(f.parapet));
     // ---- a wide bare wall to the street gets the windows its storeys would have
     const storeys = storeysOf(home);
     const typical = own.filter((s) => isRoomWindow(s.o) && s.o.w < 1.9).map((s) => s.o).sort((a, b) => a.w - b.w);
@@ -318,6 +363,21 @@ export async function dressFronts(data: FrontData, chunks: readonly ChunkLike[],
     }
   }
 
+  if (parapet) for (const chunk of new Set(slabs.map((s) => s.chunk))) {
+    const list = slabs.filter((s) => s.chunk === chunk);
+    const g = parapet.clone();
+    const mesh = new THREE.InstancedMesh(g, kitMaterial, list.length);
+    list.forEach(({ o }, i) => mesh.setMatrixAt(i, new THREE.Matrix4().makeRotationY(Math.atan2(o.nx, o.nz)).setPosition(o.x, o.y, o.z)));
+    g.setAttribute('iSize', new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(({ o }) => [o.w, o.h, 1.25, 0])), 4));
+    g.setAttribute('iTint1', new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(() => [1, 1, 1, 0.5])), 4));
+    g.setAttribute('iTint2', new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(({ tint }) => [...tint, 0])), 4));
+    mesh.boundingSphere = chunk.box.getBoundingSphere(new THREE.Sphere());
+    mesh.boundingSphere.radius += 3;
+    mesh.name = 'long balconies';
+    mesh.userData.shadow = 'receive';
+    mesh.layers.set(LAYER_DETAIL);
+    chunk.near.add(mesh);
+  }
   // ---- one mesh per block of houses, in the material of the kit
   const m = new THREE.Matrix4();
   const up = new THREE.Vector3(0, 1, 0);

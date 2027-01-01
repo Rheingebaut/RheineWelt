@@ -74,7 +74,7 @@ export async function launch(profile = null) {
 }
 
 /** Runs in the page before the game: the same dice every time, and drawing that can be stopped from outside. */
-function prepare() {
+export function prepare() {
   let s = 0x2005;
   Math.random = () => {
     s = (s + 0x6d2b79f5) | 0;
@@ -137,7 +137,7 @@ function prepare() {
  * The machine keeps translated shaders for ever. One constant a hair different in all of them: they are
  * translated anew, as for somebody who starts the game for the first time.
  */
-function newShaders(digits) {
+export function newShaders(digits) {
   const G = WebGL2RenderingContext.prototype;
   const own = G.shaderSource;
   G.shaderSource = function (shader, text) {
