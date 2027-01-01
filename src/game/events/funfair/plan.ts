@@ -106,6 +106,12 @@ export function solids(): BoxCollision[] {
   ];
 }
 
+/** The day in the saved game on which the large prize was won; saves from before the fair have none. */
+export function wonOn(raw: unknown): string | null {
+  const won = raw && typeof raw === 'object' ? (raw as { won?: unknown }).won : null;
+  return typeof won === 'string' ? won : null;
+}
+
 // ---------------------------------------------------------------- what moves, by the seconds the fair has run
 
 const TAU = 2 * Math.PI;

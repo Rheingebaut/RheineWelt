@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import def from '@region/content/funfair/fair.json';
 import { dayMatches, numberOf } from '../../../src/game/calendar/dates';
+import { SaveService } from '../../../src/core/save';
 import event from '@region/content/events/rheinkirmes.json';
 import { BALLS, Cans, CANS, payOut } from '../../../src/game/events/funfair/cans';
-import { at, fromWorld, gondola, isBooth, LANE, liftAt, lowest, onLane, ROUND, solids, STANDS, standOf, swingAt, WHEEL } from '../../../src/game/events/funfair/plan';
+import { at, fromWorld, gondola, isBooth, LANE, liftAt, lowest, onLane, ROUND, solids, STANDS, standOf, swingAt, WHEEL, wonOn } from '../../../src/game/events/funfair/plan';
 
 describe('cans', () => {
   it('fall when a ball touches them, with all that stood on them', () => {
@@ -59,6 +60,29 @@ describe('the fair', () => {
   it('runs on ten days of July', () => {
     expect(event.days).toHaveLength(10);
     expect(event.days.some((d) => dayMatches(d, numberOf('2006-07-23')!))).toBe(true);
+  });
+});
+
+describe('the saved game', () => {
+  const disk = () => {
+    const data = new Map<string, string>();
+    return { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v), removeItem: (k: string) => void data.delete(k) };
+  };
+  it('of a time before the fair has nothing won, and keeps all it had when the fair writes', () => {
+    const store = disk();
+    const player = { x: 1, z: 2, heading: 3, mode: 'foot' as const, vehicles: {} };
+    const old = new SaveService(store);
+    old.set('game', { money: 1234 });
+    old.set('player', player);
+    const now = new SaveService(store);
+    expect(wonOn(now.get('funfair'))).toBeNull();
+    now.set('funfair', { won: '2006-07-16' });
+    const again = new SaveService(store);
+    expect(wonOn(again.get('funfair'))).toBe('2006-07-16');
+    expect([again.get('game'), again.get('player')]).toEqual([{ money: 1234 }, player]);
+  });
+  it('with something else in that place does no harm', () => {
+    for (const raw of [undefined, null, 5, 'x', [], {}, { won: 7 }]) expect(wonOn(raw)).toBeNull();
   });
 });
 

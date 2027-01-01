@@ -5,14 +5,14 @@ import * as THREE from 'three';
 import def from '@region/content/funfair/fair.json';
 import { formatEuro, toCents } from '../../../core/money';
 import { plain } from '../../../world/riverside/build';
-import { bankMaterial } from '../../../world/riverside/look';
+import { litBy } from '../../../world/riverside/look';
 import { Shape, type V } from '../../../world/riverside/shape';
 import { Strollers } from '../../../world/riverside/strollers';
 import { fireLight } from '../../../world/night/fire-light';
 import { lampHeads } from '../../../world/night/glow';
 import { warmUp } from '../../../world/night/dark';
 import type { EventPart, EventRun } from '../../calendar';
-import type { Crowds, Lot, Reveller } from '../shared/crowd';
+import type { Crowds, Reveller } from '../shared/crowd';
 import { marketCrowd } from '../fishmarket/crowd';
 import { KINDS } from '../fishmarket/people';
 import { WayIn } from '../way-in';
@@ -20,7 +20,7 @@ import type { Action, EventContext } from '..';
 import { goods, shell } from './booths';
 import { CansScene } from './cans-scene';
 import { STEPS, visitors } from './people';
-import { ALONG, ARCH, at, away, chainPace, CHAINS, fromWorld, gondola as gondolaAt, GROUND, isBooth, LANE, liftAt, onLane, SHIP, solids, STANDS, standOf, swingAt, TOWER, wheelTurn, WHEEL, type Stand } from './plan';
+import { ALONG, ARCH, at, away, chainPace, CHAINS, fromWorld, gondola as gondolaAt, GROUND, isBooth, LANE, liftAt, onLane, SHIP, solids, STANDS, standOf, swingAt, wonOn, TOWER, wheelTurn, WHEEL, type Stand } from './plan';
 import { arch, chainsCrown, chainSeat, chainsStand, garlands, gondola, GONDOLAS, lift, scooter, SEATS, ship, shipStand, tables, tent, towerStand, wheelRim, wheelStand } from './rides';
 import { WheelRide } from './wheel-ride';
 
@@ -35,7 +35,7 @@ const SLICE = 3;
 /** The light of all the bulbs on people and ground: one warm light over the lane that goes along with the player. Strength, metres it reaches, height. */
 const SHINE = { strength: 0.3, reach: 48, up: 7 };
 /** Stands in one drawing. */
-const TOGETHER = 4;
+const TOGETHER = 8;
 /** Metres round a counter in which E does something. */
 const REACH = 2.4;
 /** Radians a second of the chain carousel, and how far its seats fly out. */
@@ -67,7 +67,7 @@ export class FunFair implements EventPart {
   /** Counts up when what is being put up is no longer wanted. */
   private turn = 0;
   private heights = new Map<number, number>();
-  private people: { who: Reveller[]; sewing: Generator<void, void>; lot: Lot | null; strollers: Strollers | null } | null = null;
+  private people: { who: Reveller[]; sewing: Generator<void, void>; strollers: Strollers | null } | null = null;
   private shines = false;
   private solid = false;
   /** Seconds the rides have run, radians the carousel has turned. */
@@ -76,26 +76,35 @@ export class FunFair implements EventPart {
   private flown = -1;
   private pending = 0;
   private won: string | null;
+  private first: THREE.InstancedMesh | null = null;
+  /** The night as its lamps see it: none before it opens and after it closes. */
+  private readonly night = { value: 0 };
+  private readonly material = litBy(this.night);
+  private halo: THREE.Object3D[] = [];
 
   constructor(private c: EventContext) {
     this.way = new WayIn(c, def.event, def.text.offer, this.start);
-    this.won = (c.save.get('funfair') as { won?: string } | null)?.won ?? null;
+    this.won = wonOn(c.save.get('funfair'));
     this.cans = new CansScene(c, standOf(def.cans.stand), def.cans, () => this.won !== null && this.won === this.today, () => {
       this.won = this.today;
       c.save.set('funfair', { won: this.won ?? undefined });
-    });
+    }, this.material);
     this.ride = new WheelRide(c, standOf(def.ride.stand), toCents(def.ride.price));
     c.actions.push((key) => this.action(key));
     c.marks.push(() => this.marks());
     c.events.on('input.decline', () => this.stop());
     void marketCrowd(c.scene, c.models.figures).then((crowds) => (this.crowds = crowds));
-    // one of many at once is a shader of its own: drawn once while the game loads
+  }
+
+  /** One of many at once is a shader of its own: drawn once when the fair comes, and never on a day without it. */
+  private warm(): void {
+    if (this.first) return;
     const m = new Shape();
     m.box(0, 0, 0, 0.01, 0.01, 0.01, plain('#ffffff'));
-    const one = new THREE.InstancedMesh(m.geometry(), bankMaterial(c.world.night), 1);
+    const one = (this.first = new THREE.InstancedMesh(m.geometry(), this.material, 1));
     one.setMatrixAt(0, new THREE.Matrix4().makeTranslation(0, -900, 0));
     one.userData.shadow = 'none';
-    c.scene.add(warmUp(one));
+    this.c.scene.add(warmUp(one));
   }
 
   /** The day of the fair, also after midnight. */
@@ -107,6 +116,7 @@ export class FunFair implements EventPart {
 
   begin(run: EventRun): void {
     this.running = run;
+    this.warm();
   }
 
   update(dt: number, run: EventRun): void {
@@ -119,7 +129,11 @@ export class FunFair implements EventPart {
     this.build();
     if (!this.playing) this.way.update(dt, run, !!this.built, '');
     if (run.phase !== 'on') this.stop();
-    this.time += dt;
+    const open = run.phase === 'on';
+    this.night.value = open ? this.c.world.night.value : 0;
+    for (const o of this.halo) o.visible = open;
+    // closed, all stands still at the bottom
+    this.time = open ? this.time + dt : 0;
     this.spun += dt * SPIN * chainPace(this.time);
     this.turnRides();
     this.cans.update(dt);
@@ -181,8 +195,7 @@ export class FunFair implements EventPart {
   }
 
   private *pieces(): Generator<void, Built> {
-    const { c } = this;
-    const material = bankMaterial(c.world.night);
+    const { material } = this;
     const root = new THREE.Group();
     root.name = 'fair';
     const near: THREE.Mesh[] = [];
@@ -258,7 +271,8 @@ export class FunFair implements EventPart {
     wheelRim(ring);
     yield;
     mesh(ring, 'wheel', 'cast', rim);
-    rim.add(this.halos(Array.from({ length: WHEEL.cars * 2 }, (_, i) => [Math.sin((i / WHEEL.cars) * Math.PI) * WHEEL.r, Math.cos((i / WHEEL.cars) * Math.PI) * WHEEL.r, i % 2 ? 1.5 : -1.5])));
+    const round = this.halos(Array.from({ length: WHEEL.cars * 2 }, (_, i) => [Math.sin((i / WHEEL.cars) * Math.PI) * WHEEL.r, Math.cos((i / WHEEL.cars) * Math.PI) * WHEEL.r, i % 2 ? 1.5 : -1.5]));
+    rim.add(round);
     yield;
     const cars = GONDOLAS.map((colour) => {
       const m = new Shape();
@@ -305,7 +319,9 @@ export class FunFair implements EventPart {
       const p = at(q, u, 0.6);
       return [p.x, GROUND + (isBooth(q.kind) ? 4.4 : 5.6), p.z];
     }));
-    root.add(this.halos(glow));
+    const over = this.halos(glow);
+    root.add(over);
+    this.halo = [over, round];
     for (const o of near) o.visible = false;
     this.flown = -1;
     return { root, near, rim, cars, crown, seats, ship: swing, lift: falls };
@@ -364,6 +380,7 @@ export class FunFair implements EventPart {
     const { c } = this;
     const b = this.built!;
     for (const o of b.near) o.visible = far < NEAR;
+    this.cans.root.visible = far < NEAR;
     const here = far < PEOPLE && b.root.visible && c.world.isLoaded(onLane(0, 0).x, onLane(0, 0).z) && c.world.isLoaded(onLane(LANE.long, 0).x, onLane(LANE.long, 0).z);
     if (here && !this.solid) {
       this.solid = true;
@@ -386,22 +403,16 @@ export class FunFair implements EventPart {
   private peopleCome(crowds: Crowds): void {
     if (!this.people) {
       const who = visitors(this.ground, def.cans.stand);
-      this.people = { who, sewing: crowds.sew(who), lot: null, strollers: null };
+      this.people = { who, sewing: crowds.sew(who), strollers: null };
       return;
     }
     const q = this.people;
     if (q.strollers || !q.sewing.next().done) return;
-    if (!q.lot) {
-      q.lot = crowds.lot('fair', q.who);
-      this.c.scene.add(q.lot.root);
-      return;
-    }
     const line = [7, LANE.long - 6].map((s) => onLane(s, 0)).map((p) => [p.x, p.z] as const);
-    q.strollers = new Strollers(crowds, [{ line, half: 2.1, people: 46 }], KINDS.slice(0, 8), this.ground, ['own', 'summer', 'own', 'shopping', 'summer']);
+    q.strollers = new Strollers(crowds, [{ line, half: 2.1, people: 46 }], KINDS.slice(0, 8), this.ground, ['own', 'summer', 'own', 'shopping', 'summer'], q.who);
     this.c.scene.add(q.strollers.root);
   }
   private peopleGo(): void {
-    this.people?.lot?.drop();
     this.people?.strollers?.drop();
     this.people = null;
     this.crowds?.aside(null);
@@ -414,6 +425,7 @@ export class FunFair implements EventPart {
     this.heights.clear();
     const b = this.built;
     this.built = null;
+    this.halo = [];
     this.shine(0, this.start);
     if (this.solid) this.c.player.addObstacles('fair', []);
     this.solid = false;
@@ -469,7 +481,7 @@ export class FunFair implements EventPart {
     let triangles = 0;
     b?.root.traverse((o) => void ((o as THREE.Mesh).isMesh && (triangles += ((o as THREE.Mesh).geometry.getAttribute('position').count / 3) * ((o as THREE.InstancedMesh).count ?? 1))));
     return {
-      built: !!b, shown: !!b?.root.visible, building: !!this.work, solid: this.solid, people: this.people ? (this.people.lot?.list.length ?? 0) + (this.people.strollers?.count ?? 0) : 0,
+      built: !!b, shown: !!b?.root.visible, building: !!this.work, solid: this.solid, people: this.people ? (this.people.strollers ? this.people.who.length + this.people.strollers.count : 0) : 0,
       phase: this.running?.phase ?? null, time: this.time, triangles: Math.round(triangles), won: this.won, cans: this.cans.state(), ride: this.ride.state(),
       spots: Object.fromEntries(STANDS.map((q) => [q.id, { ...at(q, 0, 1.2), heading: q.heading + Math.PI }])), where: fromWorld(this.c.player.getPosition().x, this.c.player.getPosition().z),
     };

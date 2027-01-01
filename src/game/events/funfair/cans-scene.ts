@@ -2,7 +2,6 @@
 import * as THREE from 'three';
 import { prompt } from '../../../core/actions';
 import { formatEuro, toCents } from '../../../core/money';
-import { bankMaterial } from '../../../world/riverside/look';
 import { Shape } from '../../../world/riverside/shape';
 import { Sight } from '../feasts/bird';
 import type { EventContext } from '..';
@@ -31,6 +30,8 @@ interface Falling {
 export class CansScene {
   readonly root = new THREE.Group();
   private cans: THREE.Mesh[] = [];
+  /** All of them in one drawing while nobody plays. */
+  private pile: THREE.Mesh;
   private ball: THREE.Mesh;
   private falling = new Map<number, Falling>();
   private game = new Cans();
@@ -44,8 +45,7 @@ export class CansScene {
   playing = false;
 
   /** `wonToday` and `won`: the large prize is paid once a day. */
-  constructor(private c: EventContext, private q: Stand, private prices: Prices, private wonToday: () => boolean, private won: () => void) {
-    const material = bankMaterial(c.world.night);
+  constructor(private c: EventContext, private q: Stand, private prices: Prices, private wonToday: () => boolean, private won: () => void, material: THREE.Material) {
     const tin = new Shape();
     can(tin, CAN.r, CAN.h);
     const g = tin.geometry();
@@ -54,7 +54,13 @@ export class CansScene {
     this.cans = CANS.map(() => new THREE.Mesh(g, material));
     this.ball = new THREE.Mesh(round.geometry(), material);
     this.ball.visible = false;
-    for (const o of [...this.cans, this.ball]) {
+    const all = new Shape();
+    for (const q of CANS) {
+      all.warp = ([x, y, z]) => [x + q.x, y + SHELF.y + q.y, z + SHELF.w];
+      can(all, CAN.r, CAN.h);
+    }
+    this.pile = new THREE.Mesh(all.geometry(), material);
+    for (const o of [...this.cans, this.ball, this.pile]) {
       o.userData.shadow = 'none';
       this.root.add(o);
     }
@@ -69,8 +75,9 @@ export class CansScene {
     this.falling.clear();
     this.flight = null;
     this.ball.visible = false;
+    this.pile.visible = !this.playing;
     this.cans.forEach((o, i) => {
-      o.visible = true;
+      o.visible = this.playing;
       o.position.set(CANS[i]!.x, SHELF.y + CANS[i]!.y, SHELF.w);
       o.rotation.set(0, i * 1.7, 0);
     });

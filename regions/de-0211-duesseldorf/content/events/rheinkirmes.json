@@ -2,7 +2,7 @@
   "id": "rheinkirmes",
   "title": "Große Kirmes am Rhein",
   "text": "Zehn Tage im Juli steht auf den Oberkasseler Wiesen die größte Kirmes am Rhein: Riesenrad mit Blick auf die Altstadt, Dosenwerfen, Bratwurst und gebrannte Mandeln.",
-  "note": "The fair is real: ten days in July round the feast of St Apollinaris (23 July), on this meadow. The exact days differ by up to a week from year to year and were not looked up: the same ten days of every year are assumed. Stands and names are invented.",
+  "note": "The fair is real: ten days in July round the feast of St Apollinaris (23 July), on this meadow. The exact days differ by up to a week from year to year and were not looked up: the same ten days of every year are ASSUMED. To correct them, change `days` here and nothing else: 07-15 is that day in every year, 2006-07-15 only in that one. Stands and names are invented.",
   "days": ["07-15", "07-16", "07-17", "07-18", "07-19", "07-20", "07-21", "07-22", "07-23", "07-24"],
   "hours": [13, 25],
   "ahead": 12,
