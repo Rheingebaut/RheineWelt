@@ -158,9 +158,15 @@ Each builder ends with a short list of rules that hold beyond its own place. The
 - Balconies and parapets by rule need a wall behind every metre of them; on a stepped front they hang in the air.
 - Look at the finished picture at full size, up to its edges. On a small overview we called a fault gone that was still there.
 
+**Water and bridges**
+- A picture from the air sees the deck, not what is under it. Whatever is read from it (ground classes, colours) is wrong under every bridge: look at each bridge once from the water.
+- Three ways can meet high up on a footbridge. A meeting is the end of a road only if the ground is there too.
+- A sentence about a fault can mean the game or the real place. Look at the aerial photo and the data before you build what it seems to ask for.
+
 **Landmarks and statues**
 - The survey decides the plan, photos decide heights and divisions; check the photo's scale against a second known height. Take side count and door direction from the air picture and photos, never from the older model.
 - Start from the straightest side view and one known length. Look for the far side before mirroring the near one, and list what no photo shows. Never invent an inscription.
+- A clock or a sign made of lamps is checked against a photo whose time is known, lamp by lamp, and read off the game's picture from where people stand, not off the code.
 - Joints are part of the wall, not strips on it. Every recess needs a hole in the wall behind it. Window panes are never blue: mix pale blinds and dark rooms.
 - Vary brick tone every half metre. Armour, hair and harness are separate bodies with sharp edges, not one smooth skin.
 - A mapped fence along a monument's own railing is the same railing: draw one.
