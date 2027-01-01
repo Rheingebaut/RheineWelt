@@ -162,6 +162,7 @@ Each builder ends with a short list of rules that hold beyond its own place. The
 - A picture from the air sees the deck, not what is under it. Whatever is read from it (ground classes, colours) is wrong under every bridge: look at each bridge once from the water.
 - Three ways can meet high up on a footbridge. A meeting is the end of a road only if the ground is there too.
 - A deck in the picture leans and throws a shadow, so what is left of it beside the bridge is a thin strip or an island. Look for small low islands beside the deck, not only for what lies under it.
+- What grows by the map of the ground must ask for the ground, not for the highest floor: otherwise a footbridge over a lawn has a lawn on its planks.
 - A sentence about a fault can mean the game or the real place. Look at the aerial photo and the data before you build what it seems to ask for.
 
 **Landmarks and statues**

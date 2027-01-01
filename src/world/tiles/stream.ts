@@ -583,7 +583,7 @@ export class TileStream {
       this.shared = new Set([...this.houses.kit.values()].flatMap((g) => [g.index, ...Object.values(g.attributes)]));
     }
     if (models) {
-      this.vegetation = new Vegetation(models, [], this.colours, this.streetAt, host.sun, (x, z) => this.at(x, z)?.n ?? -1, this.streets?.cover);
+      this.vegetation = new Vegetation(models, [], this.colours, this.streetAt, host.sun, (x, z) => this.at(x, z)?.n ?? -1, this.streets?.cover, (x, z) => host.field.exactAt(x, z));
       this.vegetation.forest.prepare();
       this.vegetation.forest.shown = this.shownNumbers;
       host.view.add(this.vegetation);
