@@ -1,0 +1,12 @@
+{
+  "id": "bratwurst",
+  "name": "Bratwurst",
+  "plural": "Bratwürste",
+  "kind": "consumable",
+  "info": "60 Sekunden lang etwas schneller rennen",
+  "price": 2.5,
+  "effect": {
+    "runFactor": 1.1,
+    "seconds": 60
+  }
+}

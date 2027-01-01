@@ -19,9 +19,10 @@ import type { CalendarControl } from '../calendar/calendar';
 import { Fair } from './feasts/fair';
 import { Martin } from './feasts/martin';
 import { evening } from './pubs/evening';
-import type { MenuSpec } from '../menu';
+import type { MenuItem, MenuSpec } from '../menu';
 import { CartwheelContest } from './cartwheel';
 import { FishMarket } from './fishmarket';
+import { FunFair } from './funfair';
 import { Ghost } from './ghost';
 import type { Closures } from './closures';
 import { ConcertEvening } from './concert/evening';
@@ -50,6 +51,8 @@ export interface EventContext {
   actions: ((key: string) => Action | null)[];
   /** Takes money and saves; false = he has not enough, and nothing was taken. */
   pay(cents: number, label: string): boolean;
+  /** Rows for `openList`: things from content/items/ at their price, paid and put in the bag. */
+  goods(ids: readonly string[], label: string): MenuItem[];
   openList(spec: MenuSpec): boolean;
   closeList(): void;
   /** The people on the pavements (switch `walkers`), or null. */
@@ -81,6 +84,7 @@ export const EVENT_PARTS: Readonly<Record<string, { switch: SwitchName; make(c: 
   carnival: { switch: 'carnival', make: (c) => new Carnival(c) },
   cartwheel: { switch: 'cartwheel', make: (c) => new CartwheelContest(c) },
   fishmarket: { switch: 'fishmarket', make: (c) => new FishMarket(c) },
+  funfair: { switch: 'funfair', make: (c) => new FunFair(c) },
   ghost: { switch: 'ghost', make: (c) => new Ghost(c) },
   pubs: { switch: 'pubs', make: () => evening },
   concert: { switch: 'concert', make: (c) => new ConcertEvening(c) },

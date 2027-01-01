@@ -58,6 +58,7 @@
 
     { "id": "camp-zelt", "from": "pascalito", "now": true, "when": { "camp": "pitched" }, "text": "Du ZELTEST? Im Dezember?? Ey, mein Sofa hat Heizung. Lass mir ne Wurst über. Und nich ins Feuer pinkeln, das riecht man bis Bilk." },
     { "id": "camp-mama", "from": "mama", "now": true, "when": { "camp": "morning" }, "text": "Dein Bett ist unbenutzt. Sag mir nicht, du hast DRAUSSEN geschlafen. Mütze auf? Es ist immer noch Gans da. Mama" },
-    { "id": "konzert", "from": "pascalito", "event": "arena-konzert", "when": { "minutes": 12 }, "text": "EY!! DTH, Zusatzkonzert am 30. in der Arena. Halb Düsseldorf geht hin. Karten gibts am Tor, 38 Euro. Zieh Schuhe an, die Bier abkönnen." }
+    { "id": "konzert", "from": "pascalito", "event": "arena-konzert", "when": { "minutes": 12 }, "text": "EY!! DTH, Zusatzkonzert am 30. in der Arena. Halb Düsseldorf geht hin. Karten gibts am Tor, 38 Euro. Zieh Schuhe an, die Bier abkönnen." },
+    { "id": "kirmes", "from": "nadine", "event": "rheinkirmes", "when": { "minutes": 26 }, "text": "Im Juli ist wieder Kirmes auf den Oberkasseler Wiesen. Riesenrad, Mandeln, Dosenwerfen. Wer alle sechs abräumt, kriegt Geld. Ich nie. Nadine" }
   ]
 }

@@ -1,0 +1,45 @@
+{
+  "about": "The big July fair on the Festwiese Oberkassel. `lane` = middle of a paved way of the real fairground, world metres; a stand has its place along it: `s` metres from the first point, on its `side`, its front `off` metres from the middle. Lane, outline and the two ways in: OpenStreetMap (ODbL). What stands where, and every name, is invented. See docs/rheinkirmes.md.",
+  "event": "rheinkirmes",
+  "lane": [[-7104.9, -8740.2], [-7135.3, -8601.1]],
+  "ground": 31.7,
+  "text": {
+    "offer": "Große Kirmes am Rhein",
+    "arch": "Große Kirmes am Rhein"
+  },
+  "stands": [
+    { "id": "wurst", "kind": "sausage", "side": "west", "s": 10, "off": 6, "name": "Pützkes Wurstbraterei" },
+    { "id": "mandeln", "kind": "nuts", "side": "west", "s": 19, "off": 6, "name": "Mandel-Trude" },
+    { "id": "lose", "kind": "lottery", "side": "west", "s": 28, "off": 6, "name": "Losbude Glückspilz" },
+    { "id": "scooter", "kind": "scooter", "side": "west", "s": 48, "off": 7, "name": "Autoscooter Rumms" },
+    { "id": "pfeile", "kind": "darts", "side": "west", "s": 69, "off": 6, "name": "Pfeil und Ballon" },
+    { "id": "turm", "kind": "tower", "side": "west", "s": 80, "off": 12, "name": "Fahrstuhl 0211" },
+    { "id": "schiff", "kind": "ship", "side": "west", "s": 96, "off": 7.5, "name": "Schiffschaukel Sturmflut" },
+    { "id": "zelt", "kind": "tent", "side": "west", "s": 125, "off": 7, "name": "Festzelt Gummistiefel" },
+    { "id": "crepes", "kind": "crepes", "side": "east", "s": 8, "off": 6, "name": "Crêpes Mireille" },
+    { "id": "zucker", "kind": "sweets", "side": "east", "s": 17, "off": 6, "name": "Zuckerwolke" },
+    { "id": "fisch", "kind": "fish", "side": "east", "s": 26, "off": 6, "name": "Fischbrötchen Kuddel" },
+    { "id": "schiessen", "kind": "shooting", "side": "east", "s": 35, "off": 6, "name": "Schießhalle Treffnix" },
+    { "id": "riesenrad", "kind": "wheel", "side": "east", "s": 53, "off": 12, "name": "Rheinblick-Rad" },
+    { "id": "dosen", "kind": "cans", "side": "east", "s": 72, "off": 6, "name": "Dosenwerfen Knollmann" },
+    { "id": "eis", "kind": "ice", "side": "east", "s": 81, "off": 6, "name": "Eis-Ede" },
+    { "id": "flieger", "kind": "chains", "side": "east", "s": 99, "off": 8, "name": "Kettenflieger Wellenjupp" },
+    { "id": "greifer", "kind": "lottery", "side": "east", "s": 117, "off": 6, "name": "Plüschparadies" },
+    { "id": "grill", "kind": "sausage", "side": "east", "s": 126, "off": 6, "name": "Schwenkgrill Jupp" },
+    { "id": "bier", "kind": "drinks", "side": "east", "s": 135, "off": 6, "name": "Ausschank Tünnes" }
+  ],
+  "food": {
+    "wurst": { "hint": "etwas essen", "note": "Heiß, fettig, gut. Kommt in die Tasche.", "sells": ["bratwurst"] },
+    "mandeln": { "hint": "Mandeln kaufen", "note": "Frisch aus dem Kupferkessel. Kommt in die Tasche.", "sells": ["gebrannte-mandeln"] }
+  },
+  "cans": {
+    "stand": "dosen",
+    "price": 3,
+    "prize": 8,
+    "again": 3
+  },
+  "ride": {
+    "stand": "riesenrad",
+    "price": 4
+  }
+}

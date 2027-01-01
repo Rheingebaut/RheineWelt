@@ -8,12 +8,13 @@ import SQUARE from '@region/content/riverside/castle-square.json';
 import HARBOUR from '@region/content/riverside/old-harbour.json';
 import FRONTS from '@region/content/riverside/fronts.json';
 import { paintCamp } from '../campers/picture';
+import { paintFair } from '../../game/events/funfair/picture';
 import { PLACES } from './bank';
 
 const BARS = PLACES.flatMap((p) => p.bars);
 
 const N = 512;
-const LAYERS = ['plain', 'basalt', 'ashlar', 'setts', 'asphalt', 'slabs', 'wood', 'sandstone', 'plaster', 'leaf', 'shelves', 'signs', 'faces', 'fans', 'posters', 'ice', 'market', 'camp', 'lawn', 'fronts', 'brick', 'blocks', 'mosaic'] as const;
+const LAYERS = ['plain', 'basalt', 'ashlar', 'setts', 'asphalt', 'slabs', 'wood', 'sandstone', 'plaster', 'leaf', 'shelves', 'signs', 'faces', 'fans', 'posters', 'ice', 'market', 'camp', 'lawn', 'fronts', 'brick', 'blocks', 'mosaic', 'funfair'] as const;
 export type LayerName = (typeof LAYERS)[number];
 export const layer = (name: LayerName): number => LAYERS.indexOf(name);
 
@@ -319,6 +320,8 @@ const CANVAS: Partial<Record<LayerName, (p: CanvasRenderingContext2D) => void>> 
   },
   /** Boards, signs and windows of the camp sites at the lake. */
   camp: paintCamp,
+  /** Names of booths and rides at the big fair. */
+  funfair: (p) => isOn('funfair') && paintFair(p),
   /** Boards of the businesses in the houses at the bank. */
   fronts: (p) => {
     p.textAlign = 'center';
@@ -468,13 +471,18 @@ export function groundMaterial(night: { value: number }): THREE.MeshStandardMate
 
 /** `night` 0 = day … 1 = night, the world's own value. */
 export function bankMaterial(night: { value: number }): THREE.MeshStandardMaterial {
-  if (shared) return shared;
-  const pictures = { value: picture() };
+  return (shared ??= litBy(night));
+}
+
+let pictures: { value: THREE.DataArrayTexture } | null = null;
+/** The same with a night of its own, for whoever puts his lights out before morning. No program of its own. */
+export function litBy(night: { value: number }): THREE.MeshStandardMaterial {
+  const shown = (pictures ??= { value: picture() });
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, side: THREE.DoubleSide });
   m.name = 'riverside';
   m.onBeforeCompile = (s) => {
     s.uniforms.uNight = night;
-    s.uniforms.uPictures = pictures;
+    s.uniforms.uPictures = shown;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aAt; attribute float aGlow; varying vec3 vAt; varying float vGlow;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = aAt; vGlow = aGlow;');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform mediump sampler2DArray uPictures; uniform float uNight; varying vec3 vAt; varying float vGlow;')
@@ -489,5 +497,5 @@ export function bankMaterial(night: { value: number }): THREE.MeshStandardMateri
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vec3(1., .74, .43) * max(vGlow, 0.) * (.04 + .96 * uNight);');
   };
   m.customProgramCacheKey = () => 'riverside';
-  return (shared = m);
+  return m;
 }
