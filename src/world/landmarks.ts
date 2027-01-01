@@ -11,7 +11,7 @@ import type { LandmarkEntry } from '../core/types';
 import { dataUrl } from '../core/base';
 import { measureBounds } from '../core/bounds';
 import { isOn } from '../core/switches';
-import { cutOut, finishInUse, recolour, type Finish } from './landmark-finish';
+import { cutOut, finishInUse, girthOf, recolour, widen, type Finish } from './landmark-finish';
 import { LAMPS, LAMP_GROWS, lampRule, lampsInPlace } from './light-clock';
 import { LAYER_DETAIL } from './look';
 import { farCaster, meshesOf, trianglesOf } from './meshes';
@@ -185,11 +185,16 @@ export class Landmark {
       const gltf = await readModel(this.loader, `${from}/${f}`, signal);
       gltf.scene.updateMatrixWorld(true);
       measureBounds(gltf.scene); // the files' own sizes read as zero: parts vanished when their middle left the picture
+      // a model built anew with the right width is not widened a second time
+      const girth = extra ? undefined : this.finish?.girth;
+      const wide = girth && Math.max(...meshesOf(gltf.scene).map((o) => girthOf(o.geometry, o.matrixWorld, girth)));
+      const grows = girth && Math.abs(wide! - girth.was.radius) < 0.15;
       for (const o of meshesOf(gltf.scene)) {
         await breathe();
         const name = (o.material as THREE.Material).name;
         if (!extra && this.finish?.cut) cutOut(o.geometry, o.matrixWorld, this.finish.cut);
         if (name === 'glass' && this.entry.name === 'rheinturm' && isOn('clockLamps')) lampsInPlace(o.geometry, o.matrixWorld);
+        if (grows && widen(o.geometry, o.matrixWorld, girth)) o.geometry.computeBoundingBox();
         this.part(o, name, detail);
         const wet = name === 'water';
         if (name === 'glass') {

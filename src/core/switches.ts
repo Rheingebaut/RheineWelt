@@ -439,6 +439,8 @@ const DEFAULTS = {
   /** The light clock on the Rheinturm: lamps and red rings at the portholes of the real one, amber at the full minute, to be read from the bank and
    *  from half a kilometre (src/world/light-clock.ts, docs/dev/light-clock.md). Off: the lamps of the world as it was baked. */
   clockLamps: PLAYER,
+  /** The Rheinturm as wide as the real one: shaft, bowl, glass, platforms and mast (src/world/landmark-finish.ts, docs/dev/light-clock.md). */
+  towerForm: PLAYER,
   /** Finer bodies, wheels and glass for the cars of the vehicle pack (src/vehicles/bodies/). */
   ruhrsideCars: PLAYER,
   /** Cars that reach the end of an exit drive on in the town, and town cars drive up the entries (src/traffic/motorway/ramps.ts). */

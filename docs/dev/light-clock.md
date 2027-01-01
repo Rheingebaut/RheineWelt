@@ -1,7 +1,7 @@
-# The light clock of the Rheinturm (switch `clockLamps`)
+# The Rheinturm: its light clock (switch `clockLamps`) and its width (`towerForm`)
 
-Code: `src/world/light-clock.ts`. Model: `tools/bake/landmarks/rheinturm.py`. The published model is corrected
-as it is loaded; a model that is right already stays as it is, so the switch may stay on when the world is baked anew.
+Code: `src/world/light-clock.ts`, `src/world/landmark-finish.ts` (`girth`). Model: `tools/bake/landmarks/rheinturm.py`. Both switches correct the published
+model as it is loaded and leave a model alone that is right already, so they may stay when the world is baked anew.
 
 ## How the clock is read
 
@@ -32,3 +32,9 @@ Which porthole is the first was counted on a photograph from below, between the 
 - The simple model (from 650 m on, less on lower quality) has no lenses in the dark portholes: no amber there until it is baked anew.
 - A test with made-up corners is not enough here: run a correction once over the real `near.glb` and `far.glb`. The first version did nothing on them and
   passed its tests.
+
+## Width
+
+Published: shaft 17.4 m across above the foot and 8.6 m at 150 m, roof 35.5 m, platforms 30.5 and 26.5 m. Bowl, drum and mast after a photograph from
+afar, its scale taken from the distance of the portholes. The city's 3D model is wider than all of these and was not followed. What is solid stays as baked:
+it was wide enough.
