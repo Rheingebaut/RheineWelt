@@ -583,6 +583,8 @@ export interface StreetTileInput {
   file?: ArrayBuffer;
   /** Left out of the streets: stairs go down there. */
   openings?: readonly Outline[];
+  /** Paving goes there, and its new edge gets a seam as any other (src/world/brook-crossings/). Kerbs and lanes stay. */
+  pavingCut?: readonly Outline[];
   /** Tracks: the ballast is brown with rust near them. */
   rails?: readonly RailLine[];
   /** The kerbs without their jags: carriageway and paving go with them. */
@@ -844,6 +846,7 @@ export class Streets {
         }
         settle(o.geometry);
         if (t.openings?.length) cutGeometry(o.geometry, t.openings);
+        if (t.pavingCut?.length && /^(pave|bank|verge)_/.test(String(o.userData.kind))) cutGeometry(o.geometry, t.pavingCut);
         await breathe();
         if (courses && ALONG_KERBS.test(String(o.userData.kind))) await paced(courses.laying(o.geometry), breathe);
         if (!real && !replaced(String(o.userData.kind))) await place({ geometry: o.geometry, kind: String(o.userData.kind) });

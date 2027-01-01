@@ -226,3 +226,17 @@ export function boxesOf(c: Crossing): BoxCollision[] {
     ];
   });
 }
+
+/** An edging stone that holds the end of a paving: flush with it, a hand wide, its foot in the ground. `line`: along the paving's edge. */
+export function edging(f: Form, line: readonly V[]): void {
+  const [p, q] = [line[0]!, line.at(-1)!];
+  const long = Math.hypot(q[0] - p[0], q[2] - p[2]);
+  const [nx, nz] = [(q[2] - p[2]) / long, -(q[0] - p[0]) / long];
+  const side = (v: V, by: number, y: number): V => [v[0] + nx * by, v[1] + y, v[2] + nz * by];
+  for (let i = 0; i + 1 < line.length; i++) {
+    const [a, b] = [line[i]!, line[i + 1]!];
+    f.quad(side(a, -0.06, 0.012), side(b, -0.06, 0.012), side(b, 0.06, 0.012), side(a, 0.06, 0.012), SLABS);
+    for (const by of [-0.06, 0.06]) f.quad(side(a, by, -0.4), side(b, by, -0.4), side(b, by, 0.012), side(a, by, 0.012), SLABS);
+  }
+  for (const e of [p, q]) f.quad(side(e, -0.06, -0.4), side(e, 0.06, -0.4), side(e, 0.06, 0.012), side(e, -0.06, 0.012), SLABS);
+}

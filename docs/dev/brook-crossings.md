@@ -12,7 +12,7 @@ The height survey from the air keeps small bridges in the ground: where a path c
 6. Mapped railings along the walls go, the bridge brings its own. The part of a mapped railing beyond the bridge stays if it is long enough.
 7. The banks beside the walls are grass (`grassBanks`, in the picture worker): the picture from the air has the paving of the dam there. Bushes keep 6 m from the walls, and no bank plant grows below the deck. Trees stay, they come from a survey.
 
-The ground is not dug within 2 m of a raised pavement beside the bridge: its rim would hang in the air. Headwalls of culverts are in the survey of houses as solid blocks (`51009_1700`, up to 3.2 m high) that stand across the brook; near a bridge that brings its own they go (`wallsAcross`).
+The ground is not dug within 2 m of a raised pavement beside the bridge: its rim would hang in the air. Where a street ends at the bridge of a narrower path, the street kit lets the last metres of its pavements droop into the hollow of the brook, with a green hem round them that looks like a pale band in the lawn. Such a pavement is cut square 1.8 m before the bridge (`pavementEnds`), gets an edging stone, and the ground below it shows again (`shownAgain`). Headwalls of culverts are in the survey of houses as solid blocks (`51009_1700`, up to 3.2 m high) that stand across the brook; near a bridge that brings its own they go (`wallsAcross`).
 
 The bake has a deck for every mapped bridge. On a dam it lies nearly flat on the ground; where it stands more than 0.6 m over it, the place is a bridge already and is left alone. Look for such a deck before adding a bridge anywhere: the first version put a second one under a real one.
 

@@ -39,7 +39,8 @@ import { clearWalls, roofsGone } from '../boulevard/tile';
 import { STREET as CANAL } from '../canal-street/plan';
 import { editTile as editCanal, fabricGone } from '../canal-street/tile';
 import { editTile as editHarbour } from '../harbour-bridges/tile';
-import { crossingBoxes, crossingMeshes, forgetCrossings, openTile } from '../brook-crossings';
+import { crossingBoxes, crossingMeshes, forgetCrossings, openTile, pavingCut } from '../brook-crossings';
+import { shownAgain } from '../brook-crossings/plan';
 import { patchesIn } from '../laid-patches';
 import { bridgesGone, clearSlope, editTile, housesGone, plantsAt, streetEdit } from '../riverside/tile';
 import { Dressing, DressingPlanner, cutOutlines } from '../dressing';
@@ -1801,8 +1802,9 @@ export class TileStream {
     const files = this.near.now(t.id);
     const shore = shoreGeometry(painted(ground, files.heights, t.data?.water ?? []), level.now ? (x, z) => level.now!.groundAt(x, z) ?? host.field.groundAt(x, z) : host.field.groundAt, { x0: t.x0, z0: t.z0, size: m.tileSize });
     const openings = host.openings?.of(t.x0, t.z0, m.tileSize) ?? [];
+    const gone = pavingCut(t.id);
     streets.into = into;
-    await streets.loadTile({ id: t.id, light, signal, x0: t.x0, z0: t.z0, size: m.tileSize, photo: t.photo!, ground, hide: mended?.hide ?? files.road!.hide, file: mended?.file, openings, rails: t.data?.rails ?? [], groundAt: this.roughAt, roads: t.data?.roads, levels: files.levels, even: files.even, drives: p.drives, laid: p.laid && laidIn(p.laid, t.x0, t.z0, m.tileSize), stops: { roads: t.data?.roads ?? [], areas: t.data?.areas ?? [], points: t.data?.points ?? [], trees: files.trees, buildings: t.data?.buildings ?? [], pois: t.data?.pois } }, shore ? [{ geometry: shore, kind: 'path_gravel_edge' }] : [], leaveOut(bridges?.edit(t.id) ?? null, streetEdit(t.id)), host.field.groundAt);
+    await streets.loadTile({ id: t.id, light, signal, x0: t.x0, z0: t.z0, size: m.tileSize, photo: t.photo!, ground, hide: shownAgain(mended?.hide ?? files.road!.hide, gone, { x0: t.x0, z0: t.z0, size: m.tileSize, samples: m.samples }), file: mended?.file, openings, pavingCut: gone, rails: t.data?.rails ?? [], groundAt: this.roughAt, roads: t.data?.roads, levels: files.levels, even: files.even, drives: p.drives, laid: p.laid && laidIn(p.laid, t.x0, t.z0, m.tileSize), stops: { roads: t.data?.roads ?? [], areas: t.data?.areas ?? [], points: t.data?.points ?? [], trees: files.trees, buildings: t.data?.buildings ?? [], pois: t.data?.pois } }, shore ? [{ geometry: shore, kind: 'path_gravel_edge' }] : [], leaveOut(bridges?.edit(t.id) ?? null, streetEdit(t.id)), host.field.groundAt);
     streets.into = null;
   }
 

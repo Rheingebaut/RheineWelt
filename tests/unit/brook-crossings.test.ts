@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { clearOf, covered, lineAt, openCrossings, placeOf, SLAB, taut, toWall, topAt, wallsAcross } from '../../src/world/brook-crossings/plan';
+import { clearOf, covered, lineAt, openCrossings, pavementEnds, placeOf, shownAgain, SLAB, taut, toWall, topAt, wallsAcross } from '../../src/world/brook-crossings/plan';
 import { boxesOf, postsOf } from '../../src/world/brook-crossings/build';
 import { sampleTile } from '../../src/world/heightgrid';
 
@@ -113,4 +113,34 @@ it('takes surveyed headwalls across the brook away, and only those', () => {
   const block = (x: number, z: number, h = 1.2, fn = '51009_1700') => ({ fn, h, ring: [x, z, x + 1, z, x + 1, z + 6, x, z + 6] });
   const gone = wallsAcross([block(57, 47), block(57, 47, 9), block(57, 47, 1.2, '31001_2000'), block(57, 55), block(90, 47)], crossings, [brook]);
   expect(gone).toEqual([block(57, 47).ring]);
+});
+
+it('ends drooping pavements of a wider street square before the bridge, and leaves level ones and the street of the bridge', () => {
+  const t = made();
+  const { crossings } = dig(t);
+  const [c] = crossings;
+  const end = placeOf(c!, c!.long, 0)[1];
+  const far = end > 50 ? end + 20 : end - 20;
+  const street = { id: 's', line: [50, end, 50, far], width: 7, bridge: false };
+  // a pavement 2 m wide on either side, from the bridge on
+  const paving = (low: number) => {
+    const d = Math.sign(far - end);
+    const strip = (x: number) => [[x, 0, low], [x + 2, 0, low], [x, 1.5, 40.1], [x + 2, 1.5, 40.1], [x, 20, 40.1], [x + 2, 20, 40.1]].flatMap(([a, b, y]) => [a!, y!, end + d * b!]);
+    const two = [0, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4];
+    return { vertices: Float32Array.from([...strip(44), ...strip(54)]), indices: Uint32Array.from([...two, ...two.map((i) => i + 6)]) };
+  };
+  const [e, ...more] = pavementEnds(crossings, [street], paving(39.2));
+  expect(more).toHaveLength(0);
+  expect(e!.edges).toHaveLength(2);
+  for (const p of e!.edges.flat()) {
+    expect(Math.abs(p[2] - end)).toBeCloseTo(1.8, 3);
+    expect(p[1]).toBeCloseTo(40.1, 2);
+  }
+  expect(pavementEnds(crossings, [street], paving(40.1))).toHaveLength(0);
+  expect(pavementEnds(crossings, [{ ...street, width: 2 }], paving(39.2))).toHaveLength(0);
+  const hide = shownAgain(new Uint8Array(625).fill(255), [e!.ring], t);
+  const marked = (x: number, z: number) => (hide[((Math.floor(z / 2) * 50 + Math.floor(x / 2)) * 2) >> 3]! >> ((Math.floor(z / 2) * 50 + Math.floor(x / 2)) * 2 & 7)) & 1;
+  expect(marked(45, end)).toBe(0);
+  expect(marked(45, far)).toBe(1);
+  expect(marked(20, end)).toBe(1);
 });

@@ -406,3 +406,86 @@ export function wallsAcross(buildings: readonly { fn?: string; h?: number; ring?
     return here && water.some((w) => w.line && !w.tunnel && across(w.line)) ? [ring] : [];
   });
 }
+
+/** Where a street ends at the bridge of a narrower path, the last metres of its pavements droop into the hollow of the brook. They go, square to the street. */
+const END = { back: 1.8, narrower: 2, droops: 0.12, wide: 4.5, beyond: 2.5, step: 0.25 };
+export interface PavementEnd {
+  /** What is cut out of the paving. */
+  ring: XZ[];
+  /** The new edge in runs, [x, y, z] on the paving. */
+  edges: [number, number, number][][];
+}
+type Street = Way & { class?: string };
+/** `paving`: the raised pavements of the tile. */
+export function pavementEnds(crossings: readonly Crossing[], ways: readonly Street[], paving: Triangles): PavementEnd[] {
+  return crossings.flatMap((c) => [0, c.long].flatMap((s) => {
+    const [x, z] = placeOf(c, s, 0);
+    return ways.flatMap((w): PavementEnd[] => {
+      if (w.bridge || w.id === c.id || w.width < c.sides[1].o - c.sides[0].o + END.narrower) return [];
+      const l = w.line;
+      const n = l.length;
+      const [first, last] = [Math.hypot(l[0]! - x, l[1]! - z), Math.hypot(l[n - 2]! - x, l[n - 1]! - z)];
+      if (Math.min(first, last) > 0.5) return [];
+      const [qx, qz] = first <= last ? [l[2]!, l[3]!] : [l[n - 4]!, l[n - 3]!];
+      const far = Math.hypot(qx - x, qz - z);
+      if (far < END.back) return [];
+      const [dx, dz] = [(qx - x) / far, (qz - z) / far];
+      const at = (a: number, b: number): XZ => [x + dx * a - dz * b, z + dz * a + dx * b];
+      const wide = w.width / 2 + END.wide;
+      const top = topOf(paving, x, z, wide + END.beyond);
+      const deck = Math.min(...c.sides.map((e) => lineAt(e, s)));
+      let droops = false;
+      for (let a = -END.beyond; a < END.back; a += END.step) for (let b = -wide; b <= wide; b += END.step) if (Math.abs(b) > w.width / 2 + 0.3) droops ||= (top(...at(a, b)) ?? Infinity) < deck - END.droops;
+      if (!droops) return [];
+      const edges: PavementEnd['edges'] = [[]];
+      for (let b = -wide; b <= wide; b += END.step / 2) {
+        const [px, pz] = at(END.back + 0.02, b);
+        const y = Math.abs(b) > w.width / 2 + 0.3 ? top(px, pz) : null;
+        if (y === null) edges.push([]);
+        else edges.at(-1)!.push([at(END.back, b)[0], y, at(END.back, b)[1]]);
+      }
+      return [{ ring: [at(-END.beyond, -wide), at(END.back, -wide), at(END.back, wide), at(-END.beyond, wide)], edges: edges.filter((e) => e.length > 2) }];
+    });
+  }));
+}
+
+/** Height of the highest triangle over a place not more than `r` metres from one. */
+function topOf({ vertices: v, indices }: Triangles, x0: number, z0: number, r: number): (x: number, z: number) => number | null {
+  const t: number[] = [];
+  for (let k = 0; k < indices.length; k += 3) {
+    const [a, b, c] = [indices[k]! * 3, indices[k + 1]! * 3, indices[k + 2]! * 3];
+    if (Math.min(v[a]!, v[b]!, v[c]!) < x0 + r && Math.max(v[a]!, v[b]!, v[c]!) > x0 - r && Math.min(v[a + 2]!, v[b + 2]!, v[c + 2]!) < z0 + r && Math.max(v[a + 2]!, v[b + 2]!, v[c + 2]!) > z0 - r) t.push(indices[k]!, indices[k + 1]!, indices[k + 2]!);
+  }
+  return (x, z) => {
+    let y = -Infinity;
+    for (let k = 0; k < t.length; k += 3) {
+      const [a, b, c] = [t[k]! * 3, t[k + 1]! * 3, t[k + 2]! * 3];
+      const [ax, bx, cx, az, bz, cz] = [v[a]!, v[b]!, v[c]!, v[a + 2]!, v[b + 2]!, v[c + 2]!];
+      if (Math.min(ax, bx, cx) > x || Math.max(ax, bx, cx) < x || Math.min(az, bz, cz) > z || Math.max(az, bz, cz) < z) continue;
+      const det = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+      if (Math.abs(det) < 1e-9) continue;
+      const [p, q] = [((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / det, ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / det];
+      if (p >= -1e-6 && q >= -1e-6 && p + q <= 1 + 1e-6) y = Math.max(y, p * v[a + 1]! + q * v[b + 1]! + (1 - p - q) * v[c + 1]!);
+    }
+    return y > -Infinity ? y : null;
+  };
+}
+
+/** The ground shows again where paving was taken away: `hide` marks the triangles of the height grid that streets cover. */
+export function shownAgain(hide: Uint8Array, rings: readonly (readonly (readonly [number, number])[])[], t: { x0: number; z0: number; size: number; samples: number }): Uint8Array {
+  if (!rings.length) return hide;
+  const out = hide.slice();
+  const n = t.samples - 1;
+  const step = t.size / n;
+  for (const r of rings) {
+    const [X, Z] = [r.map((p) => p[0]), r.map((p) => p[1])];
+    const flat = r.flat();
+    for (let j = Math.max(0, Math.floor((Math.min(...Z) - t.z0) / step)); j <= Math.min(n - 1, (Math.max(...Z) - t.z0) / step); j++) for (let i = Math.max(0, Math.floor((Math.min(...X) - t.x0) / step)); i <= Math.min(n - 1, (Math.max(...X) - t.x0) / step); i++) for (const far of [0, 1]) {
+      let cut = false;
+      for (let a = 0; a <= 6; a++) for (let b = 0; a + b <= 6; b++) cut ||= insideRing(t.x0 + (i + (far ? 1 - a / 6 : a / 6)) * step, t.z0 + (j + (far ? 1 - b / 6 : b / 6)) * step, flat);
+      const k = (j * n + i) * 2 + far;
+      if (cut) out[k >> 3]! &= ~(1 << (k & 7));
+    }
+  }
+  return out;
+}
