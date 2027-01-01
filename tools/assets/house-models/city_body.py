@@ -814,6 +814,108 @@ def blasius(m):
         Wall(m, -8862.75 + 5.3 * to[0], -6407.99 + 5.3 * to[1], to, **look).opening(0, 1.15, 45.2, 48.6, kind, lean=True, bar=kind == "glass")
 
 
+CHALK = lin("#CFCAC3")
+SALMON = lin("#AC8B7B")
+CLOISTER = lin("#B3A998")
+
+
+def margareta(m):
+    """Basilica St. Margareta in Gerresheim: reddish walls with white fields set into them, an octagon over the crossing, three tall windows over the west door; the long convent house joins in the north."""
+    m.group = "looks"
+    look = dict(stone=("trim", SALMON), sill=SALMON)
+    s, n, e, w = (.047, .999), (-.047, -.999), (.999, -.048), (-.999, .048)
+    at = {k: Wall(m, x, z, to, **look) for k, (x, z, to) in {
+        0: (-163.55, -9379.69, (.998, -.06)), 1: (-179.42, -9414.79, (-.998, .06)), 2: (-177.71, -9386.5, n), 3: (-220.47, -9379.29, w), 4: (-219.86, -9366.33, s), 5: (-192.31, -9360.7, s), 6: (-219.09, -9360.64, s),
+        7: (-175.32, -9379.81, n), 8: (-165.72, -9415.62, (-.06, -.998)), 9: (-201.43, -9383.91, n), 10: (-172.71, -9379.14, (.06, .998)), 11: (-193.5, -9385.75, w), 12: (-180.86, -9361.25, e), 13: (-220.15, -9383.02, w), 15: (-193.48, -9385.29, n),
+        25: (-174.73, -9368.47, e), 26: (-175.4, -9362.03, e), 30: (-169.82, -9371.95, (.974, .225)), 31: (-170.26, -9377.03, (.755, -.656)), 32: (-173.67, -9368.61, (.391, .92)),
+        33: (-169.42, -9373.67, (.996, -.087)), 34: (-170.72, -9370.45, (.857, .515)), 35: (-172.05, -9369.29, (.656, .755)), 36: (-169.57, -9375.42, (.921, -.391))}.items()}
+    eight = [Wall(m, x, z, to, **look) for x, z, to in (
+        (-192.24, -9371.16, (-.673, .74)), (-189.54, -9378.69, (-.74, -.673)), (-182, -9375.98, (.673, -.74)), (-184.71, -9368.45, (.74, .673)),
+        (-192.45, -9375.48, w), (-181.8, -9371.65, e), (-189.04, -9368.24, s), (-185.21, -9378.89, n))]
+    white = {"stone": ("trim", CHALK), "sill": CHALK}
+    seg, round_ = 4 if m.far else 6, 12 if m.far else 20
+
+    def fields(wall, rings, windows=(), rounds=(), holes=(), mat="glass"):
+        """White fields `rings` on the reddish wall with openings in them: windows (t, w, y0, y1, rise), round windows (t, y, r), small round holes (t, y, r)."""
+        plain = Wall(m, 0, 0, (0, 1), **white)
+        plain.fr = wall.fr
+        cut = [((t, y0), Op(t, w, y0, y1, w / 2 if rise is None else rise, seg).ring()) for t, w, y0, y1, rise in windows]
+        cut += [((t, y), oval(t, y, r, r, round_)) for t, y, r in rounds] + [((t, y), oval(t, y, r, r, 8 if m.far else 20)) for t, y, r in holes]
+        for ring in rings:
+            a = np.array(ring, float)
+            b = np.roll(a, -1, 0)
+            inside = [c for (t, y), c in cut if np.sum(((a[:, 1] > y) != (b[:, 1] > y)) & (t < (b[:, 0] - a[:, 0]) * (y - a[:, 1]) / (b[:, 1] - a[:, 1] + 1e-9) + a[:, 0])) % 2]
+            fill(m, "trim", wall.fr, [a, *inside], .03, CHALK)
+        for t, w, y0, y1, rise in windows:
+            plain.opening(t, w, y0, y1, mat, rise=rise, frame=.08, lean=True)
+        for t, y, r in rounds:
+            plain.rose(t, y, r, lean=True)
+        for t, y, r in holes:
+            wall.pane(t, y, r, .03)
+
+    def flat(t0, t1, y0, y1):
+        return [(t0, y0), (t1, y0), (t1, y1), (t0, y1)]
+
+    def arched(t0, t1, y0, y1):
+        return Op((t0 + t1) / 2, t1 - t0, y0, y1, (t1 - t0) / 2, seg).ring()
+
+    # the west front
+    west = at[3]
+    fields(west, [flat(3.7, 5.75, 66.6, 74.9), arched(6.45, 8.5, 66.6, 75), flat(9.2, 11.25, 66.6, 74.9), flat(3.7, 5, 59.8, 65.5), flat(9.95, 11.25, 59.8, 65.5),
+                  [(3.75, 75.6), (5.7, 75.6), (5.7, 77.7), (4.9, 77.1)], [(6.5, 75.6), (8.5, 75.6), (8.5, 78.6), (7.5, 79.5), (6.5, 78.6)], [(9.25, 75.6), (11.2, 75.6), (10.1, 77.1), (9.25, 77.8)],
+                  flat(1, 2, 70.1, 74.7)],
+           [(4.8, 1, 67.9, 71.9, None), (7.45, 1, 68, 74.4, None), (10.1, 1, 67.9, 71.9, None)], holes=[(5.1, 76.4, .33), (7.45, 78.3, .33), (9.85, 76.5, .33), (10.6, 62, .4)])
+    west.opening(7.45, 3.8, 57.6, 65, "blind", frame=.35, bar=False)
+    west.opening(7.45, 2, 57.6, 64, "door", frame=.5)
+    west.stripe(2.5, 12.4, 66, 66.2)
+    fields(at[13], [arched(17, 20.85, 60, 67), [(1.35, 60), (3.7, 60), (3.7, 66.9), (2.5, 66.5), (1.7, 65.8), (1.35, 65)]], holes=[(18.93, 66.5, .25)])
+    if not m.far:
+        band(m, "trim", at[13].fr, oval(18.93, 64, 1.1, 1.1, 20), oval(18.93, 64, 1.25, 1.25, 20), 0, .12, SALMON)
+    # the cross arms
+    for k, mid, side, t0, t1, rows in ((2, 10.05, 2.85, 5, 15.2, (72.8, 70.75, 68.75)), (5, 5.85, 2.8, .65, 11, (72.4, 70.55, 68.8))):
+        gable = [(t1, 75.1), (mid - .2, 79.4), (t0, 75.1)]
+        fields(at[k], [[(t0, 66.3), (t1, 66.3), *gable], flat(t0 + .4, t1, 60.1, 65.8)] if k == 2 else [[(t0, 60.1), (t1, 60.1), *gable]],
+               [(mid + s, .95, 67.9, 71.6, None) for s in (-side, side)], [(mid, y, .62) for y in rows], [(mid - 1.95, 76.2, .33), (mid, 77.95, .33), (mid + 1.95, 76.2, .33)])
+    at[2].stripe(5, 15.2, 65.95, 66.15)
+    fields(at[11], [flat(1.4, 6.3, 71.3, 74.8), flat(18.9, 23.9, 71, 74.8)])
+    fields(at[12], [flat(1, 6.6, 73, 74.8), flat(18.4, 23.4, 70.8, 74.8)], holes=[(3.2, 71.9, .18), (5.4, 71.8, .18)])
+    # nave and choir
+    fields(at[4], [flat(t0, t1, 71, 74.7) for t0, t1 in ((1.4, 5.5), (5.9, 9.8), (11, 18.9), (19.5, 26.9), (39.4, 43.9))], [(t, 1.1, 71.05, 74.15, None) for t in (4.65, 6.6, 13.8, 15.95, 22.65, 24.7, 41.45)])
+    fields(at[7], [flat(t0, t1, 71.1, 74.75) for t0, t1 in ((.9, 5.6), (18.2, 25.3), (26.3, 34.2), (35.4, 39.2), (39.7, 42.3))], [(t, 1.1, 71.15, 74.35, None) for t in (3.6, 20.55, 22.6, 29.25, 31.3, 38.5, 40.55)])
+    fan = .75
+    fields(at[6], [flat(1, 7.1, 60, 65.9), flat(7.1, 8.8, 64.1, 65.9), flat(8.8, 14.2, 60, 65.9), flat(15, 18.4, 60, 65.9), flat(19.4, 26.5, 60, 65.9)],
+           [(3.6, 1.85, 64.3, 65.7, fan), (12.7, 1.85, 64.3, 65.7, fan)], [(t, 64.8, .9) for t in (16.65, 21.6, 25.35)])
+    at[6].opening(7.95, 1.6, 57.6, 63.5, "door", frame=.5)
+    fields(at[9], [flat(t0, t1, 60.1, 66.05) for t0, t1 in ((.45, 3.7), (4.55, 7.65), (8.5, 12.6), (13.45, 17.7))],
+           [(11.3, 2.1, 63.8, 65.6, .9), (15.1, 2.1, 63.8, 65.6, .9)], [(2.15, 64.55, 1.1), (6.2, 64.55, 1.1)])
+    fields(at[15], [flat(.15, 3.1, 60, 65.5), flat(3.9, 6.9, 61.8, 65.5)], rounds=[(1.5, 64.1, 1.15), (5.45, 64.1, 1.15)])
+    # the octagon
+    for wall in eight:
+        fields(wall, [arched(.75, 3.58, 82, 86), flat(.65, 3.68, 87.1, 90.9), [(.95, 91.3), (3.38, 91.3), (2.17, 93.3)]], [(2.17, 1.25, 82.9, 85, None), (2.17, 1.45, 87.7, 90, None), (2.17, .5, 91.5, 92.7, None)], mat="louvre")
+        wall.stripe(.1, 4.23, 86.4, 86.6)
+        wall.stripe(.1, 4.23, 81.4, 81.6)
+    # the choir
+    for k in (31, 32, 33, 34):
+        fields(at[k], [flat(.08, 1.68, 61, 71.2)], [(.88, .95, 65.3, 70.6, None)])
+    for k in (30, 35, 36):
+        fields(at[k], [flat(.08, .62, 61, 71.2), flat(1.14, 1.68, 61, 71.2)])
+    fields(at[25], [[(.6, 71.9), (10.8, 71.9), (10.8, 75.1), (5.6, 79.4), (.6, 75.1)]], holes=[(2.5, 76.2, .33), (5.5, 78.5, .33), (8.5, 76.2, .33)])
+    fields(at[26], [flat(.4, 6, 60, 63.6)], [(2.5, .9, 61.8, 63.3, None)])
+    # the convent house
+    up, low = (2.3, 4.95, 7.6, 11.4, 13.9, 16.55, 19.25, 22, 24.65, 27.35, 30, 33.15), (2.4, 5.65, 7.9, 12.6, 25.6, 29.4, 33.8)
+    for t in up:
+        at[0].strip(t - .45, t + .45, 65.7, 67.1, .9)
+        at[1].strip(35.1 - t - .45, 35.1 - t + .45, 65.7, 67.1, .9)
+    for t in low:
+        at[0].strip(t - .55, t + .55, 61.3, 63.2, 1.1)
+    at[0].opening(19, 1.5, 57, 61, "door", rise=.1, frame=.25)
+    for t in (4.4, 6.9, 9.4):
+        for y in (61.3, 65.3):
+            at[8].strip(t - .5, t + .5, y, y + 1.6, 1)
+    for t, y in () if m.far else ((2.4, 72.4), (4.8, 69.7)):
+        at[10].pane(t, y, .3, .03)
+
+
 PLACES = {
     "herz-jesu": dict(square="-1_0", ids=("DENW20AL00008NJe", "DENW20AL00008Nwa"), at=(-80, 40.9, 355), looks=herz_jesu),
     "st-suitbertus": dict(square="-12_-12", ids=("DENW20AL00003Qo9",), at=(-5960, 36.6, -5848), looks=suitbertus, brick=GREY_BRICK),
@@ -830,6 +932,8 @@ PLACES = {
     "st-rochus": dict(square="-11_-19", ids=("DENW20AL0000qW0v", "DENW20AL0000qW0W"), at=(-5394, 39.3, -9122), looks=rochus, brick=RED_BROWN, footing=.9, other=[(lambda p: p[:, 1] > 46, COPPER, "plain")]),
     "st-rochus-tower": dict(square="-11_-19", ids=("DENW20AL0000NzVn",), at=(-5413.7, 38.3, -9083.7), looks=rochus_tower, brick=PALE, blocks=2.4, footing=.9),
     "st-blasius": dict(square="-18_-13", ids=("DENW20AL0000rODA",), at=(-8876, 36.8, -6424), looks=blasius, footing=.9, foot=(39.2, GREYWACKE, 2.4, lambda p: p[:, 1] > 0), other=[(lambda p: p[:, 1] > 0, LIME_WHITE, "plain")]),
+    "st-margareta": dict(square="-1_-19", ids=("DENW20AL000024pu", "DENW20AL000024pQ"), at=(-193, 58.5, -9384), looks=margareta, footing=1.6, foot=(59.8, GREY_STONE, 2.4, lambda p: (p[:, 2] > -9379) | (p[:, 2] > -9386.6) & (p[:, 0] < -177.7)),
+                         other=[(lambda p: (p[:, 2] < -9387) | (p[:, 0] > -176.9) & (p[:, 2] < -9379.05), CLOISTER, "plain"), (lambda p: p[:, 1] > 0, SALMON, "plain")]),
 }
 MATERIALS = {k: {"rough": .9} for k in ("brick", "slate", "bitumen", "trim", "glass")}
 
