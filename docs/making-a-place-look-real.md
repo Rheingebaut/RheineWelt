@@ -196,6 +196,13 @@ Each builder ends with a short list of rules that hold beyond its own place. The
 - Run a placement rule over every tile of the city in a unit test before the first picture. Ours found masts in houses and wires through a depot in minutes; no camera would have passed there.
 - Look at the class in the map before you filter by name: much of what everybody calls the tram is `light_rail`.
 
+**Small bridges over brooks**
+- A bridge is only seen as one when its water is seen going through: open the bed, leave the passage dark, keep bushes off the side view.
+- First look for what stands there already, a baked deck or a headwall among the surveyed houses. We once built a second bridge under a real one.
+- When you take something away, ask what comes to light below it. A pavement cut back left the map's asphalt as a grey tongue in the lawn; the colour of the ground has to change with the shape.
+- A model on an offline drawing shows its form, never its surface. Judge the corner in the game before you call it done.
+- Garden bushes come in many kinds, and every kind costs draw calls. A few kinds along a brook are enough.
+
 **Taking pictures you can trust**
 - Compare pairs only in the same light, and judge every place in summer, winter and dusk.
 - Stop the clock while loading, set the weather, wait for the squares and the leaves, put the player off the road.
