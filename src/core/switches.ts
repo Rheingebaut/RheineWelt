@@ -73,6 +73,8 @@ const DEFAULTS = {
   streetKit: PLAYER,
   /** Arrows on the lanes before junctions as the open map has them, by rule where it is silent (src/world/lane-arrows/). Off: the pattern of the baked world. */
   laneArrows: PLAYER,
+  /** Cycle lanes along the kerb as the open map has them, and the marking on the carriageway at some bus stops (src/world/road-paint/). */
+  roadPaint: PLAYER,
   /** Official traffic signs, town signs, direction signs (src/world/dressing/place-signs.ts); needs streetKit. */
   signs: PLAYER,
   /** Stop signs with frame, name and lines at bus and tram stops (src/world/stops/); needs streetKit and signs. */

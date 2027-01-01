@@ -19,6 +19,7 @@ import { dataUrl } from '../core/base';
 import type { AreaShape, PointObject, RailLine, RoadLine, StreetEdges, WaterShape } from '../core/types';
 import { varietyPars } from './ground-variety';
 import { layArrows, loadArrows, rowsOf, type ArrowData } from './lane-arrows';
+import { RoadPaint, loadRoadPaint, type PaintData } from './road-paint';
 import { LAYER_DETAIL } from './look';
 import { pushTo } from './lines';
 import { LyingOn } from './lying-on';
@@ -691,14 +692,14 @@ export class Streets {
   private loader = new GLTFLoader();
 
   /** `lines`: tiles whose road marks are taken from public/models/street/lines/ instead of the baked world. */
-  private constructor(private base: string, private kit: GroundKit, private marks: THREE.DataArrayTexture, private lines: ReadonlySet<string>, private laneArrows: ArrowData | null) {
+  private constructor(private base: string, private kit: GroundKit, private marks: THREE.DataArrayTexture, private lines: ReadonlySet<string>, private laneArrows: ArrowData | null, private paint: PaintData | null) {
     this.group.name = 'streets';
     this.group.add(warmShadow());
   }
 
   static async create(base: string, kit: GroundKit): Promise<Streets> {
-    const [marks, lines, arrows] = await Promise.all([loadStack(dataUrl('/textures/streets/marks.webp'), 256, 512, MARKS.length - 1, false), isOn('lanePatterns') ? patternTiles() : [], isOn('laneArrows') ? loadArrows() : null]);
-    return new Streets(base, kit, marks, new Set(lines), arrows);
+    const [marks, lines, arrows, paint] = await Promise.all([loadStack(dataUrl('/textures/streets/marks.webp'), 256, 512, MARKS.length - 1, false), isOn('lanePatterns') ? patternTiles() : [], isOn('laneArrows') ? loadArrows() : null, isOn('roadPaint') ? loadRoadPaint() : null]);
+    return new Streets(base, kit, marks, new Set(lines), arrows, paint);
   }
 
   /**
@@ -809,6 +810,8 @@ export class Streets {
     const TRACKS = /^(tram_|rail$|sleeper|ballast)/;
     const onGround = /^(path_|drive_|ballast|rail$|sleeper)/;
     const rows = rowsOf(this.laneArrows, t.id, t.x0, t.z0);
+    const paint = this.paint && t.roads ? new RoadPaint(t.roads, this.paint, t) : null;
+    let stops: ReturnType<typeof standsOf> = [];
     const replaced = (kind: string): boolean => rows !== null && kind.startsWith('mark_arrow'); // the map's arrows come instead
     // with tracks of their real shape everything is first collected, then dressed
     const todo: Surface[] = [];
@@ -844,6 +847,7 @@ export class Streets {
         }
         settle(o.geometry);
         if (t.openings?.length) cutGeometry(o.geometry, t.openings);
+        if (gltf === marks && o.userData.kind === 'mark_line') await paint?.clear(o.geometry, breathe);
         await breathe();
         if (courses && ALONG_KERBS.test(String(o.userData.kind))) await paced(courses.laying(o.geometry), breathe);
         if (!real && !replaced(String(o.userData.kind))) await place({ geometry: o.geometry, kind: String(o.userData.kind) });
@@ -855,6 +859,7 @@ export class Streets {
       const stands = standsOf(kerbs, t.stops.areas, t.stops.points, t.stops.buildings);
       await breathe();
       const bands = driveways(kerbs, t.stops.roads);
+      stops = stands;
       keepStands(t.id, stands, bands);
       await breathe();
       const paved = await paveStands(pieces, stands, t.stops.trees, breathe);
@@ -904,10 +909,9 @@ export class Streets {
         await sort(s.geometry, s.kind);
       }
     }
-    if (rows?.length) {
-      const surfaces = [roads, marks].flatMap((g) => (g.scene.children as THREE.Mesh[]).map((o) => ({ geometry: o.geometry, kind: String(o.userData.kind) })));
-      for (const p of (await layArrows(rows, surfaces, breathe)).pieces) await sort(p.geometry, p.kind);
-    }
+    const surfacesOf = (...from: (typeof roads)[]): Surface[] => from.flatMap((g) => (g.scene.children as THREE.Mesh[]).map((o) => ({ geometry: o.geometry, kind: String(o.userData.kind) })));
+    if (rows?.length) for (const p of (await layArrows(rows, surfacesOf(roads, marks), breathe)).pieces) await sort(p.geometry, p.kind);
+    if (paint) for (const p of await paint.lay(surfacesOf(roads), stops, breathe)) await sort(p.geometry, p.kind);
     t.signal?.throwIfAborted();
     if (heightAt && isOn('cleanGround')) {
       const strips = await seams(pieces, heightAt, t, t.laid, pavedDrives(t.drives ?? []));

@@ -43,7 +43,7 @@ const LOOK = 5;
 /** A painted lane is this wide; a double line or the strip beside an edge line is none. */
 const LANE = [1.9, 5.2] as const;
 const CELL = 4;
-const ABOVE = 0.005;
+export const ABOVE = 0.005;
 
 type Point = [right: number, forward: number];
 const WORDS = ['l', 's', 'r', 'ls', 'lr', 'sr', 'lsr'];
@@ -89,11 +89,11 @@ function shapeOf(word: string): [Point, Point, Point][] {
 const SHAPES = new Map(WORDS.map((w) => [w, shapeOf(w)]));
 
 /** Height of the uppermost of some triangles at a point; looks only near the given places. */
-class Sheet {
+export class Sheet {
   private cells = new Map<number, number[]>();
   private static key = (i: number, j: number): number => (i + 40000) * 80000 + j + 40000;
 
-  constructor(near: readonly ArrowRow[], reach: number) {
+  constructor(near: readonly (readonly [number, number, ...unknown[]])[], reach: number) {
     for (const [x, z] of near) {
       for (let i = Math.floor((x - reach) / CELL); i <= Math.floor((x + reach) / CELL); i++) {
         for (let j = Math.floor((z - reach) / CELL); j <= Math.floor((z + reach) / CELL); j++) this.cells.set(Sheet.key(i, j), []);
@@ -136,7 +136,7 @@ class Sheet {
   }
 }
 
-const isRoad = (kind: string): boolean => (kind.startsWith('road_') || kind.startsWith('drive_') || kind === 'tram_bed') && !kind.endsWith('_edge');
+export const isRoad = (kind: string): boolean => (kind.startsWith('road_') || kind.startsWith('drive_') || kind === 'tram_bed') && !kind.endsWith('_edge');
 const isInTheWay = (kind: string): boolean => kind === 'mark_area' || kind === 'mark_thirty' || kind === 'mark_bicycle';
 
 /** Middles of the lanes of a row, from the lane lines and edges that are there; null = the lines do not tell. */
