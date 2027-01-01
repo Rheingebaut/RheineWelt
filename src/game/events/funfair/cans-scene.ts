@@ -154,7 +154,7 @@ export class CansScene {
       this.won();
       this.c.earn(toCents(euros), this.q.name);
       this.c.events.emit('sound.play', { name: 'ui_confirm', gain: 1 });
-      this.note = `${first ? 'Abgeräumt! Der Chef zahlt und guckt sauer.' : 'Schon wieder abgeräumt. Geld zurück, mehr gibt es heute nicht.'} ${more}`;
+      this.note = `${first ? 'Abgeräumt! Der Stand zahlt, mit langem Gesicht.' : 'Schon wieder abgeräumt. Geld zurück, mehr gibt es heute nicht.'} ${more}`;
     } else this.note = `${this.game.fallen} von ${CANS.length}. Dafür gibt es einen Händedruck. ${more}`;
   }
 
