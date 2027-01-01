@@ -4,6 +4,7 @@
 // ten times as large and not needed until the streets are built: the worker makes them then.
 import type { Drive } from '../drives/plan';
 import { openBundle } from '../bundles';
+import { paintSum, type GroundPaint } from './ground-paint';
 import type { Plan } from './plan';
 
 /** Goes up whenever the same map would give another plan: a file of another version is left aside. */
@@ -18,9 +19,19 @@ export interface BakedSpec {
   version: number;
   /** Tile id → file. */
   tiles: Record<string, string>;
+  /** Tiles whose ground the region lays itself (switch `palaceTones`): the plan with that ground in it, and what was laid (`paintSum`). */
+  painted?: Record<string, { file: string; paint: string }>;
 }
 
 const LAYERS = ['classes', 'drawn', 'angle', 'distance'] as const;
+
+/** The file of a tile's plan: with `laid`, only one made with the same ground of the region. */
+export function planFile(baked: BakedSpec, id: string, laid?: readonly GroundPaint[]): string | undefined {
+  if (baked.version !== BAKED_VERSION) return undefined;
+  if (!laid) return baked.tiles[id];
+  const p = baked.painted?.[id];
+  return p?.paint === paintSum(laid) ? p.file : undefined;
+}
 
 /** The parts of a plan by name, not yet packed. */
 export function planParts({ ground, drives }: Pick<Plan, 'ground' | 'drives'>): [string, Uint8Array][] {

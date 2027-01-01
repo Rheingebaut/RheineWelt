@@ -25,7 +25,7 @@ export interface PlanRequest {
   reasons?: { x0: number; z0: number; streets: string | null; decks: string | null; crossings?: boolean; known?: boolean; land?: boolean };
   /** The promenade of a canal street is paved in it (switch `canalStreet`): corner of the tile. */
   pave?: { x0: number; z0: number };
-  /** Ground of the region laid over the two pictures (ground-paint.ts); such a tile is not baked. */
+  /** Ground of the region laid over the two pictures (ground-paint.ts); baked as a second plan of the tile. */
   paint?: { tile: string; ground: GroundPaint[] };
   /** Drives of garages are laid into the ground (switch `garageDrives`). */
   drives?: { base: string; world: DrivesWorld; tile: Pick<Manifest['tiles'][number], 'id' | 'x0' | 'z0'> };

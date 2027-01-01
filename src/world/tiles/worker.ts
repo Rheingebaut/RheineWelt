@@ -82,7 +82,7 @@ const room = (n: number): OffscreenCanvasRenderingContext2D => new OffscreenCanv
 
 /** The two pictures of a tile with the region's ground laid over them; without any they stay the files they are. */
 async function overlaid(q: PictureRequest, photo: Blob | null, surface: Blob | null, signal?: AbortSignal): Promise<[ImageBitmapSource | null, ImageBitmapSource | null]> {
-  if (!q.paint) return [photo, surface];
+  if (!q.paint || (!photo && !surface)) return [photo, surface];
   const { areas } = (await (await read(`${q.url}/data.json`, signal)).json()) as { areas: { id: string; rings: number[][] }[] };
   const [p, s] = await Promise.all([photo, surface].map(async (b) => {
     if (!b) return null;
@@ -160,8 +160,8 @@ async function work(q: PictureRequest, signal: AbortSignal): Promise<PictureAnsw
   }
   const planned = q.surface && (q.tidy || q.drives) ? planOf(q, signal) : null;
   planned?.catch(() => undefined); // told where it is awaited
-  // the region's ground on the photo asks the classes of the file; the plan has its own
-  const files = await Promise.all([q.surface && (!planned || q.paint) ? blob(`${q.url}/surface.png`, signal) : null, q.classesOnly ? null : blob(`${q.url}/ground.webp`, signal)]);
+  // where the region's ground lies only on one class, the photo asks the classes of the file; the plan has its own
+  const files = await Promise.all([q.surface && (!planned || (!q.classesOnly && q.paint?.ground.some((p) => p.on))) ? blob(`${q.url}/surface.png`, signal) : null, q.classesOnly ? null : blob(`${q.url}/ground.webp`, signal)]);
   const [photoFile, laidOver] = await overlaid(q, files[1], files[0], signal);
   const surfaceFile = planned ? null : laidOver;
   const upright = surfaceFile && (await createImageBitmap(surfaceFile, plain));

@@ -106,7 +106,7 @@ import { makeThings, type Things } from './things';
 import { Towers, towersOf } from './towers';
 import type { PictureAnswer, PictureRequest } from './worker';
 import { useBundles } from '../bundles';
-import { BAKED_SWITCHES, BAKED_VERSION } from './baked';
+import { BAKED_SWITCHES, planFile } from './baked';
 import { planRequest, type PlanRequest } from './plan';
 
 /** What the Player offers beyond `CollisionSink` for tiles that come and go. */
@@ -1456,12 +1456,12 @@ export class TileStream {
   /** The join tool's ground plan of a tile, if it was made with what this game asks for. */
   private bakedOf(id: string): Pick<PictureRequest, 'baked'> {
     const { baked } = this.manifest;
-    const file = baked?.tiles[id];
+    const file = baked && planFile(baked, id, paintOf(id).paint?.ground);
     // baked plans still lay a path to the door of a house that has a model with a path of its own
     const { x0, z0 } = this.byId.get(id)!;
     const ownPath = isOn('houseModels') && HOUSES.some(({ at: [x, , z] }) => x! >= x0 && x! < x0 + this.size && z! >= z0 && z! < z0 + this.size);
-    // nor do they know the ground that the region lays itself, or pavements laid by `pavedCrossings` and `knownPaving`
-    const fits = file && !ownPath && !paintOf(id).paint && !isOn('pavedCrossings') && !isOn('knownPaving') && baked.version === BAKED_VERSION && this.tidy === BAKED_SWITCHES.tidy && isOn('garageDrives') === BAKED_SWITCHES.drives && isOn('streetLand') === BAKED_SWITCHES.land;
+    // nor do they know pavements laid by `pavedCrossings` and `knownPaving`
+    const fits = file && !ownPath && !isOn('pavedCrossings') && !isOn('knownPaving') && this.tidy === BAKED_SWITCHES.tidy && isOn('garageDrives') === BAKED_SWITCHES.drives && isOn('streetLand') === BAKED_SWITCHES.land;
     return fits ? { baked: new URL(`${this.base}/${baked.path}/${file}`, location.href).href } : {};
   }
 

@@ -5,7 +5,12 @@
 //
 // It runs the game's own code (src/world/tiles/plan.ts) through vite, so run it from the tree that is built. `--keep`
 // holds results under a sum of all that went into them, so that a later join only works out what has changed. A tile
-// that cannot be planned cleanly gets no file: the game then plans it itself.
+// that cannot be planned cleanly gets no file: the game then plans it itself. A tile whose ground the region lays itself
+// (content/ground/paint.json, switch `palaceTones`) gets a second plan with that ground in it: `baked.painted`.
+//
+//   node tools/plan.mjs <joined world> --painted-to <new folder>
+//
+// writes only those second plans into `plan/` of another folder, with the manifest the world then needs; the world is only read.
 import { createHash } from 'node:crypto';
 import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -16,7 +21,7 @@ import { isMainThread, parentPort, Worker, workerData } from 'node:worker_thread
 import { gzipSync } from 'node:zlib';
 import { createServer } from 'vite';
 import { grayPng } from './png_gray.mjs';
-import { alias } from './region.mjs';
+import { alias, regionDir } from './region.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -25,17 +30,27 @@ async function game() {
   const plan = await vite.ssrLoadModule('/src/world/tiles/plan.ts');
   const baked = await vite.ssrLoadModule('/src/world/tiles/baked.ts');
   const land = await vite.ssrLoadModule('/src/world/street-land.ts');
-  return { vite, ...plan, ...baked, ...land };
+  const ground = await vite.ssrLoadModule('/src/world/tiles/ground-paint.ts');
+  return { vite, ...plan, ...baked, ...land, ...ground };
+}
+
+/** The ground the region lays itself, by tile. */
+function paints() {
+  const file = join(regionDir(root), 'content/ground/paint.json');
+  return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')).tiles : {};
 }
 
 /** Files of the region have an address of vite, not of the disk. */
 const onDisk = (path) => (path.startsWith('/regions/') ? join(root, path.replace(/\?.*$/, '')) : path);
 const manifestOf = (world) => JSON.parse(readFileSync(join(world, 'manifest.json'), 'utf8'));
-const asked = (g, world, m, t) => g.planRequest(world, m, t, { tidy: g.BAKED_SWITCHES.tidy, drives: g.BAKED_SWITCHES.drives, even: true, land: g.BAKED_SWITCHES.land });
+const asked = (g, world, m, t, ground) => ({
+  ...g.planRequest(world, m, t, { tidy: g.BAKED_SWITCHES.tidy, drives: g.BAKED_SWITCHES.drives, even: true, land: g.BAKED_SWITCHES.land }),
+  ...(ground && { paint: { tile: t.id, ground } }),
+});
 
 /** Every file the plan of a tile may read. */
-function inputs(g, world, m, t) {
-  const q = asked(g, world, m, t);
+function inputs(g, world, m, t, ground) {
+  const q = asked(g, world, m, t, ground);
   const files = [`${q.url}/surface.png`, `${q.url}/data.json`];
   const streets = q.reasons?.streets;
   if (streets) files.push(streets, ...['edges.json', 'terrain_hide.bin'].map((n) => streets.replace(/[^/]*$/, n)));
@@ -67,6 +82,7 @@ async function make() {
   const g = await game();
   const m = manifestOf(world);
   const entry = new Map(m.tiles.map((t) => [t.id, t]));
+  const laid = paints();
   // a plan made after a complaint is a poorer one: the game may do better by itself
   let complaints = [];
   console.warn = (...a) => complaints.push(a.map((v) => (v instanceof Error ? v.message : String(v))).join(' '));
@@ -77,8 +93,12 @@ async function make() {
     }
     complaints = [];
     try {
-      const q = asked(g, world, m, entry.get(job.id));
-      const plan = await g.makePlan(q, async () => grayPng(await readFile(`${q.url}/surface.png`)).data);
+      const q = asked(g, world, m, entry.get(job.id), job.painted && laid[job.id]);
+      const plan = await g.makePlan(q, async () => {
+        const classes = grayPng(await readFile(`${q.url}/surface.png`)).data;
+        if (q.paint) g.layClasses(q.paint.ground, job.id, JSON.parse(await readFile(`${q.url}/data.json`, 'utf8')).areas, classes);
+        return classes;
+      });
       if (complaints.length) throw new Error(complaints.join('; '));
       const packed = gzipSync(g.joinParts(g.planParts(plan)), { level: 6 });
       writeFileSync(`${join(out, job.key)}.new`, packed);
@@ -100,10 +120,12 @@ async function main() {
   const keep = value('keep');
   const jobs = Number(value('jobs')) || Math.max(1, Math.min(8, availableParallelism() - 2));
   const only = value('tiles')?.split(',');
+  const apart = value('painted-to');
   const world = args[0] && resolve(args[0]);
-  if (!world) throw new Error('usage: node tools/plan.mjs <joined world> [--keep <folder>] [--jobs <n>] [--tiles <id,id>]');
-  const target = join(world, 'manifest.json');
-  const dir = join(world, 'plan');
+  if (!world) throw new Error('usage: node tools/plan.mjs <joined world> [--keep <folder>] [--jobs <n>] [--tiles <id,id>] [--painted-to <new folder>]');
+  if (apart && (keep || existsSync(apart))) throw new Error('--painted-to takes a folder that does not exist yet, and no --keep');
+  const target = join(apart ? resolve(apart) : world, 'manifest.json');
+  const dir = join(dirname(target), 'plan');
   for (const p of [target, dir]) if (lstatSync(p, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error(`${p} is a link into another world: nothing written`);
   const t0 = Date.now();
   const g = await game();
@@ -125,28 +147,33 @@ async function main() {
   // neighbours one after another: they read the same files
   const tiles = m.tiles.filter((t) => 'surface.png' in t.files && (!only || only.includes(t.id))).sort((a, b) => a.ix - b.ix || a.iz - b.iz);
   const files = {};
+  const painted = {};
+  const laid = paints();
   const todo = [];
   const used = new Set();
   let kept = 0;
   let bytes = 0;
   const failed = [];
-  const place = (id, key) => {
+  const place = ({ id, key, painted: own }) => {
     const name = `${id}.${key.slice(0, 10)}`;
     if (keep) copyFileSync(join(out, key), join(dir, name), constants.COPYFILE_FICLONE); // a clone where the disk can: no second copy
     else renameSync(join(out, key), join(dir, name));
-    files[id] = name;
+    if (own) painted[id] = { file: name, paint: own };
+    else files[id] = name;
     bytes += lstatSync(join(dir, name)).size;
   };
-  for (const t of tiles) {
-    const { q, files: read } = inputs(g, world, m, t);
+  const wanted = tiles.flatMap((t) => [...(apart ? [] : [{ t }]), ...(laid[t.id] ? [{ t, ground: laid[t.id] }] : [])]);
+  for (const { t, ground } of wanted) {
+    const { q, files: read } = inputs(g, world, m, t, ground);
     const h = createHash('sha256').update(codeSum).update(JSON.stringify(q).replaceAll(world, ''));
     for (const f of read) h.update(sum(f));
     const key = h.digest('hex');
     used.add(key);
+    const job = { id: t.id, key, ...(ground && { painted: g.paintSum(ground) }) };
     if (keep && existsSync(join(out, key))) {
-      place(t.id, key);
+      place(job);
       kept++;
-    } else todo.push({ id: t.id, key });
+    } else todo.push(job);
   }
   const { BAKED_VERSION } = g;
   await g.vite.close();
@@ -155,7 +182,7 @@ async function main() {
     const worker = new Worker(fileURLToPath(import.meta.url), { workerData: { world, out } });
     worker.on('message', (a) => {
       if (a?.error) failed.push(`${a.id}: ${a.error}`);
-      else if (a) place(a.id, a.key);
+      else if (a) place(a);
       worker.postMessage(todo[next++] ?? null);
     });
     worker.on('error', broke);
@@ -163,9 +190,10 @@ async function main() {
   })));
   // results no tile of this join asks for any more go
   if (keep && !only) for (const f of readdirSync(out)) if (/^[0-9a-f]{64}$/.test(f) && !used.has(f)) rmSync(join(out, f));
-  writeFileSync(target, JSON.stringify({ ...m, baked: { path: 'plan', version: BAKED_VERSION, tiles: files } }));
+  if (apart && m.baked?.version !== BAKED_VERSION) throw new Error(`the world has plans of version ${m.baked?.version}, not ${BAKED_VERSION}: join it anew`);
+  writeFileSync(target, JSON.stringify({ ...m, baked: { ...(apart ? m.baked : { path: 'plan', version: BAKED_VERSION, tiles: files }), ...(Object.keys(painted).length && { painted }) } }));
   for (const f of failed.slice(0, 5)) console.log(`plan: not made, ${f}`);
-  console.log(`plan: ${Object.keys(files).length} tiles (${kept} kept, ${failed.length} not made), ${(bytes / 1e6).toFixed(0)} MB, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+  console.log(`plan: ${Object.keys(files).length} tiles and ${Object.keys(painted).length} with the region's ground (${kept} kept, ${failed.length} not made), ${(bytes / 1e6).toFixed(0)} MB, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
 }
 
 if (isMainThread) await main();
