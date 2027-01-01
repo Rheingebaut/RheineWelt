@@ -48,7 +48,7 @@ export function roundOutline(step: number): { at: XZ; o: number }[] {
 export const barrel = (o: number): number => ROUND.eaves + (ROUND.roof - ROUND.eaves) * Math.sqrt(Math.max(0, 1 - (o / ROUND.half) ** 2));
 
 /** What of the baked houses is not drawn. */
-export const instead = (): number[][] => [WAREHOUSE].flatMap((h) => h.instead);
+export const instead = (): number[][] => [WAREHOUSE, MOSAIC].flatMap((h) => h.instead);
 /** The same draw of lots for the same place, every time. */
 export function lot(...k: number[]): number {
   let h = 2166136261;
