@@ -49,8 +49,9 @@ it('catches both ways where both are measured', () => {
 
 it('stands on the storey of its road', () => {
   // ground at 10, a deck at 17 over it; the street over a tunnel at 30 whose floor is 22
-  const under = (ground: number, deck: number) => ({ groundAt: () => ground, standAt: (_x: number, _z: number, from = Infinity) => (deck <= from + 2 ? deck : ground), solidTop: () => deck, roadAt: () => null });
+  const under = (ground: number, deck: number) => ({ groundAt: () => ground, standAt: (_x: number, _z: number, from = Infinity) => (deck <= from + 2 ? deck : ground), solidTop: (_x: number, _z: number, below = Infinity) => (deck < below ? deck : null), roadAt: () => null });
   expect(footOf(camera(), under(10, 17))).toBe(10);
+  expect(footOf(camera(), { ...under(10, 10.5), standAt: () => 10 })).toBe(10.5); // a road laid above the terrain
   expect(footOf(camera({ bridge: true }), under(10, 17))).toBe(17);
   expect(footOf(camera({ bridge: true }), under(10, 10))).toBeNull();
   expect(footOf(camera(), { groundAt: () => null, standAt: () => 3, solidTop: () => 3, roadAt: () => null })).toBeNull();

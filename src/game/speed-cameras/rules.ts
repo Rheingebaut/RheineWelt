@@ -90,6 +90,9 @@ function runsHere(c: SpeedCamera, r: RoadLine): boolean {
   return cos > TRAP.along;
 }
 
+/** No road is laid higher than this above the terrain; a guard rail is. */
+const LAID = 0.7;
+
 /** Height of the road a camera belongs to: on a bridge the deck, otherwise what lies on the ground, also under a bridge. Tunnels can lie one over the other: there it is the one that runs the way of its cars. */
 export function footOf(c: SpeedCamera, h: Heights): number | null {
   const ground = h.groundAt(c.x, c.z);
@@ -98,7 +101,12 @@ export function footOf(c: SpeedCamera, h: Heights): number | null {
     const deck = h.solidTop(c.x, c.z);
     return deck !== null && deck > ground + 2 ? deck : null; // not there (yet): better none than one in the water
   }
-  if (c.kind !== 'tunnel') return h.standAt(c.x, c.z, ground);
+  if (c.kind !== 'tunnel') {
+    // a road can be laid up to half a metre above the terrain: its surface is a solid of its own
+    const stand = h.standAt(c.x, c.z, ground);
+    const laid = h.solidTop(c.x, c.z, ground + LAID);
+    return stand !== null && laid !== null && laid > stand ? laid : stand;
+  }
   for (let y = h.solidTop(c.x, c.z); y !== null && y > ground - 1; y = h.solidTop(c.x, c.z, y - 0.05)) {
     const road = h.roadAt(c.x, y, c.z);
     if (road?.tunnel && runsHere(c, road)) return y;
