@@ -11,6 +11,8 @@ const FLOWS = new Set(['river', 'stream', 'ditch', 'drain']);
 /** The longest bridge that is looked at, metres, and the widest brook. */
 const LONG = 30;
 const WIDEST = 6;
+/** The baked world has a deck for every bridge. One that stands so far over the ground is a bridge already; on a dam it lies nearly flat. */
+const CLEAR = 0.6;
 /** The bed is looked for so far from the middle of the way, metres along the brook. */
 const LOOK = 12;
 /** The deck lies at least this high over the bed: lower, no opening would show over the water. */
@@ -29,6 +31,11 @@ const OPEN = 0.25;
 /** The deck's underside below its top; the walls go this far beyond what is dug. */
 export const SLAB = 0.35;
 const WING = 0.6;
+/** From the opening to where the wing walls begin; their length, their angle to the wall, their thickness; the filled ground behind reaches so far. */
+const SHOULDER = 0.36;
+const OUT = { long: 2.2, angle: 0.96, thick: 0.22, fill: 5 };
+/** Up to this difference of its two ends the edge of a deck is laid dead level. */
+const EVEN = 0.3;
 
 export type XZ = readonly [number, number];
 export interface Crossing {
@@ -50,14 +57,48 @@ export interface Side {
   to: number;
   open: [number, number];
   bed: number;
-  /** Height of the deck's edge every `STEP` metres from `from` to `to`. */
+  /** Height of the deck's edge every `STEP` metres from `from` to `to`, its sags pulled straight. */
   top: number[];
+  /** The line the coping lies on, at `from` and at `to`: straight, nowhere below the deck. */
+  line: [number, number];
+  /** Walls that turn out into the banks, at the lower and the upper end of the opening. */
+  wings: [Wing, Wing];
 }
+/** From the wall at `s` (on the edge) to `end` (metres along and across the way); its top there. */
+export interface Wing { s: number; end: XZ; y: number }
 export const STEP = 0.5;
 export const placeOf = (c: Crossing, s: number, o: number): XZ => [c.a[0] + c.u[0] * s + c.n[0] * o, c.a[1] + c.u[1] * s + c.n[1] * o];
 
 type Way = Pick<RoadLine, 'id' | 'line' | 'width' | 'surface'> & { bridge?: unknown };
 type Fence = Pick<BarrierLine, 'kind' | 'line'>;
+
+/** How far in from its edges the deck is pulled straight. */
+const RISEN = 0.9;
+const along = (w: Side, s: number): number => Math.max(0, Math.min(1, (s - w.from) / (w.to - w.from)));
+/** Height of the deck's edge and of the line under the coping, metres along the way. */
+export function topAt(w: Side, s: number): number {
+  const t = along(w, s) * (w.top.length - 1);
+  const i = Math.min(w.top.length - 2, Math.floor(t));
+  return w.top[i]! + (w.top[i + 1]! - w.top[i]!) * (t - i);
+}
+export const lineAt = (w: Side, s: number): number => w.line[0] + (w.line[1] - w.line[0]) * along(w, s);
+/** A string pulled over a row of heights. */
+export function taut(y: readonly number[]): number[] {
+  const on: number[] = [];
+  y.forEach((v, i) => {
+    while (on.length > 1) {
+      const [p, q] = [on.at(-2)!, on.at(-1)!];
+      if (y[q]! > y[p]! + ((v - y[p]!) * (q - p)) / (i - p)) break;
+      on.pop();
+    }
+    on.push(i);
+  });
+  return y.map((_, i) => {
+    const k = Math.max(1, on.findIndex((o) => o >= i));
+    const [p, q] = [on[k - 1]!, on[k]!];
+    return y[p]! + ((y[q]! - y[p]!) * (i - p)) / (q - p);
+  });
+}
 
 /** Where a line from p in direction d meets a segment: metres along d, and the share of the segment. */
 function meet(p: XZ, d: XZ, ax: number, az: number, bx: number, bz: number): [number, number] | null {
@@ -80,9 +121,9 @@ function toBrook(lines: readonly (readonly number[])[], x: number, z: number): n
 
 /**
  * Digs out the brooks below the bridges of a tile. `heights` is changed; returned are the bridges and the old ground between their edges
- * as triangles. `paved`: is this paving? Bridges nearer to the border of the tile than what they change stay: the next tile would not match.
+ * as triangles. `paved`: is this paving? `decked`: height of the baked deck over a place. Bridges nearer to the border of the tile than what they change stay: the next tile would not match.
  */
-export function openCrossings(t: HeightTile, heights: Float32Array, ways: readonly Way[], water: readonly WaterShape[], fences: readonly Fence[], paved: (x: number, z: number) => boolean): { crossings: Crossing[]; deck: Triangles | null } {
+export function openCrossings(t: HeightTile, heights: Float32Array, ways: readonly Way[], water: readonly WaterShape[], fences: readonly Fence[], paved: (x: number, z: number) => boolean, decked: (x: number, z: number) => number | null = () => null): { crossings: Crossing[]; deck: Triangles | null } {
   const before = t;
   const ground = (x: number, z: number): number => sampleTile(before, x, z) ?? NaN;
   const brooks = water.filter((w) => w.line && !w.tunnel && !w.modelled && FLOWS.has(w.kind) && (w.width ?? 2) <= WIDEST);
@@ -144,6 +185,7 @@ export function openCrossings(t: HeightTile, heights: Float32Array, ways: readon
     const [left, right] = beds;
     const deck = ground(...at(middle.s, 0));
     if (!left || !right || !(deck - Math.max(left.bed, right.bed) >= LEAST)) continue;
+    if ((decked(...at(middle.s, 0)) ?? deck) - deck > CLEAR) continue;
     const bedAt = (o: number): number => left.bed + (right.bed - left.bed) * Math.max(0, Math.min(1, (o + edges[0]) / (edges[0] + edges[1])));
     // dig
     const lines = brooks.map((w) => w.line!);
@@ -167,6 +209,36 @@ export function openCrossings(t: HeightTile, heights: Float32Array, ways: readon
     }
     if (border || !dug.length) continue;
     for (const [k, y] of dug) heights[k] = Math.min(heights[k]!, y);
+    const now = { ...t, heights };
+    const sides = [-1, 1].map((side, i): Side => {
+      const o = side * edges[i]!;
+      const c = crossing(o) ?? middle;
+      const isDug = (q: number): boolean => ground(...at(q, o)) - (sampleTile(now, ...at(q, o)) ?? NaN) > 0.05;
+      let [from, to] = [c.s, c.s];
+      // as far as it was dug in one piece: another bridge may stand close by
+      while (from > c.s - LONG / 2 && (isDug(from - 0.25) || c.s - from < 1)) from -= 0.25;
+      while (to < c.s + LONG / 2 && (isDug(to + 0.25) || to - c.s < 1)) to += 0.25;
+      [from, to] = [from - WING, to + WING];
+      const wide = Math.min(Math.max(1, c.width / c.slant), to - from - 1);
+      const count = Math.ceil((to - from) / STEP);
+      const open: [number, number] = [c.s - wide / 2, c.s + wide / 2];
+      const top = taut(Array.from({ length: count + 1 }, (_, k) => ground(...at(from + ((to - from) * k) / count, o))));
+      const fall = Math.abs(top.at(-1)! - top[0]!) > EVEN ? top.at(-1)! - top[0]! : 0;
+      const up = Math.max(...top.map((y, k) => y - (fall * k) / count));
+      const wings = ([-1, 1] as const).map((d): Wing => {
+        const s = open[d < 0 ? 0 : 1] + d * SHOULDER;
+        const end: XZ = [s + d * Math.cos(OUT.angle) * OUT.long, o + side * Math.sin(OUT.angle) * OUT.long];
+        const bank = sampleTile(now, ...at(...end)) ?? up;
+        return { s, end, y: Math.max((i ? right.bed : left.bed) + 0.6, Math.min(up + Math.min(0, fall) - 0.25, bank + 0.15)) };
+      }) as [Wing, Wing];
+      return { o, from, to, open, bed: i ? right.bed : left.bed, top, line: [up, up + fall], wings };
+    }) as [Side, Side];
+    // the dam sags along its edges: there the deck is pulled straight, but stays below the baked one
+    const risen = (x: number, y: number, z: number): number => {
+      const [s, o] = [(x - a[0]) * u[0] + (z - a[1]) * u[1], (x - a[0]) * n[0] + (z - a[1]) * n[1]];
+      const up = Math.max(...sides.map((w) => (s <= w.from || s >= w.to ? 0 : (topAt(w, s) - ground(...at(s, w.o))) * Math.max(0, 1 - Math.abs(o - w.o) / RISEN))));
+      return up > 0 ? Math.max(y, Math.min(y + up, (decked(x, z) ?? Infinity) - 0.03)) : y;
+    };
     // the old ground between the edges, where it was dug out
     const low = new Set(dug.map(([k]) => k));
     const cells = new Set(dug.flatMap(([k]) => [k, k - 1, k - t.samples, k - t.samples - 1]));
@@ -182,23 +254,33 @@ export function openCrossings(t: HeightTile, heights: Float32Array, ways: readon
         });
       }
       const first = vertices.length / 3;
-      for (const p of poly) vertices.push(...p);
+      for (const [x, y, z] of poly as [number, number, number][]) vertices.push(x, risen(x, y, z), z);
       for (let i = 2; i < poly.length; i++) indices.push(first, first + i - 1, first + i);
     }
-    const now = { ...t, heights };
-    const sides = [-1, 1].map((side, i): Side => {
-      const o = side * edges[i]!;
-      const c = crossing(o) ?? middle;
-      let [from, to] = [c.s, c.s];
-      for (let s = c.s - LONG / 2; s <= c.s + LONG / 2; s += 0.25) {
+    // the ground behind the wing walls, filled up to the coping and running out into the bank
+    for (const w of sides) for (const v of w.wings) {
+      const d = Math.sign(v.end[0] - v.s);
+      const far = d < 0 ? Math.max(w.from, v.s - OUT.fill) : Math.min(w.to, v.s + OUT.fill);
+      const way = Math.sign(w.o);
+      const [T, V] = [8, 4];
+      const first = vertices.length / 3;
+      for (let p = 0; p <= T; p++) for (let q = 0; q <= V; q++) {
+        const [f, g] = [p / T, q / V];
+        const s = (v.s + (far - v.s) * f) * (1 - g) + (v.s + (v.end[0] - v.s) * f + d * OUT.thick * 0.6) * g;
+        const o = (w.o + way * 0.03) * (1 - g) + (w.o + way * 0.03 + (v.end[1] - w.o) * f) * g;
         const [x, z] = at(s, o);
-        if (ground(x, z) - (sampleTile(now, x, z) ?? NaN) > 0.05) [from, to] = [Math.min(from, s), Math.max(to, s)];
+        const low = (sampleTile(now, x, z) ?? 0) - 0.08;
+        const start = lineAt(w, v.s) - 0.06;
+        const made = (start + (Math.min(start, ground(x, z)) - start) * f) * (1 - g) + (start + (v.y - 0.06 - start) * f) * g;
+        // along the slab it stays up, its rim runs into the bank
+        const ease = Math.max(0, (f - 0.6) / 0.4) ** 2;
+        vertices.push(x, made + (low - made) * ease, z);
       }
-      [from, to] = [from - WING, to + WING];
-      const wide = Math.min(Math.max(1, c.width / c.slant), to - from - 1);
-      const count = Math.ceil((to - from) / STEP);
-      return { o, from, to, open: [c.s - wide / 2, c.s + wide / 2], bed: i ? right.bed : left.bed, top: Array.from({ length: count + 1 }, (_, k) => ground(...at(from + ((to - from) * k) / count, o))) };
-    }) as [Side, Side];
+      for (let p = 0; p < T; p++) for (let q = 0; q < V; q++) {
+        const c = first + p * (V + 1) + q;
+        for (const [e, f, g] of [[c, c + 1, c + V + 1], [c + 1, c + V + 2, c + V + 1]] as const) indices.push(...(d * way > 0 ? [e, g, f] : [e, f, g]));
+      }
+    }
     crossings.push({ id, a, u, n, long, sides, railed: rails.every(Boolean) });
   }
   return { crossings, deck: indices.length ? { vertices: Float32Array.from(vertices), indices: Uint32Array.from(indices) } : null };
@@ -209,3 +291,81 @@ export function toWall(c: Crossing, x: number, z: number): number {
   const [s, o] = [(x - c.a[0]) * c.u[0] + (z - c.a[1]) * c.u[1], (x - c.a[0]) * c.n[0] + (z - c.a[1]) * c.n[1]];
   return Math.min(...c.sides.map((w) => Math.hypot(o - w.o, Math.max(0, w.from - s, s - w.to))));
 }
+
+/** Is a place below the deck, or on the filled ground behind a wing wall? */
+export function covered(c: Crossing, x: number, z: number): boolean {
+  const [s, o] = [(x - c.a[0]) * c.u[0] + (z - c.a[1]) * c.u[1], (x - c.a[0]) * c.n[0] + (z - c.a[1]) * c.n[1]];
+  const [l, r] = c.sides;
+  if (o > l.o - 0.15 && o < r.o + 0.15) return s > Math.min(l.from, r.from) && s < Math.max(l.to, r.to);
+  const w = o < 0 ? l : r;
+  const out = Math.abs(o - w.o);
+  return out < Math.sin(OUT.angle) * OUT.long && w.wings.some((v) => {
+    const d = Math.sign(v.end[0] - v.s);
+    const behind = (s - v.s) * d - out / Math.tan(OUT.angle);
+    return behind > -0.1 && behind < OUT.fill * (1 - out / 2.6);
+  });
+}
+
+/** Lines of mapped railings without what stands along the walls: the bridge brings its own. Short rests go as well. */
+export function clearOf<T extends { line: number[]; whole?: number[] }>(runs: readonly T[], crossings: readonly Crossing[]): T[] {
+  const on = (x: number, z: number): boolean => crossings.some((c) => c.sides.some((w) => {
+    const [s, o] = [(x - c.a[0]) * c.u[0] + (z - c.a[1]) * c.u[1], (x - c.a[0]) * c.n[0] + (z - c.a[1]) * c.n[1]];
+    return Math.abs(o - w.o) < 1.2 && s > w.from - 1.5 && s < w.to + 1.5;
+  }));
+  return runs.flatMap((r) => {
+    const points: XZ[] = [];
+    for (let i = 0; i + 3 < r.line.length; i += 2) {
+      const [ax, az, bx, bz] = r.line.slice(i, i + 4) as [number, number, number, number];
+      const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 0.25));
+      for (let k = i ? 1 : 0; k <= n; k++) points.push([ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n]);
+    }
+    if (!points.some((p) => on(...p))) return [r];
+    const pieces: XZ[][] = [[]];
+    for (const p of points) if (on(...p)) pieces.push([]);
+      else pieces.at(-1)!.push(p);
+    return pieces.flatMap((p, i) => (p.length < 9 ? [] : [{ ...r, line: thin(p), ...(r.whole && { whole: [i ? 0 : r.whole[0] ?? 0, i < pieces.length - 1 ? 0 : r.whole[1] ?? 0] }) }]));
+  });
+}
+/** Leaves out points on a straight line between their neighbours. */
+const thin = (p: readonly XZ[]): number[] => p.filter((q, i) => {
+  const [a, b] = [p[i - 1], p[i + 1]];
+  return !a || !b || Math.abs((q[0] - a[0]) * (b[1] - a[1]) - (q[1] - a[1]) * (b[0] - a[0])) > 1e-4;
+}).flat();
+
+const [PAVING, LAWN] = [new Set([1, 2, 3]), 4];
+/** Banks beside the walls are grass: the picture from the air had the paving of the dam there. Returns the pixels it changed. */
+export function grassBanks(layers: readonly Uint8Array[], crossings: readonly Crossing[], t: HeightTile, heights: Float32Array): number[] {
+  const n = Math.sqrt(layers[0]!.length);
+  const m = t.size / n;
+  const now = { ...t, heights };
+  const out = new Set<number>();
+  for (const c of crossings) for (const w of c.sides) for (let s = w.from; s <= w.to; s += m / 2) for (let o = 0; o < 5; o += m / 2) {
+    const [x, z] = placeOf(c, s, w.o + Math.sign(w.o) * o);
+    if (!((sampleTile(t, x, z) ?? NaN) - (sampleTile(now, x, z) ?? NaN) > 0.1)) continue;
+    const k = Math.floor((z - t.z0) / m) * n + Math.floor((x - t.x0) / m);
+    for (const a of layers) if (PAVING.has(a[k]!)) {
+      a[k] = LAWN;
+      out.add(k);
+    }
+  }
+  return [...out];
+}
+
+/** Height of the baked solids over a place: the lowest floor at or over the ground. */
+export const deckOver = (solids: Triangles | null, groundAt: (x: number, z: number) => number | null) => (x: number, z: number): number | null => {
+  if (!solids) return null;
+  const { vertices: v, indices: t } = solids;
+  const ground = groundAt(x, z) ?? -Infinity;
+  let low = Infinity;
+  for (let k = 0; k < t.length; k += 3) {
+    const [a, b, c] = [t[k]! * 3, t[k + 1]! * 3, t[k + 2]! * 3];
+    const det = (v[b + 2]! - v[c + 2]!) * (v[a]! - v[c]!) + (v[c]! - v[b]!) * (v[a + 2]! - v[c + 2]!);
+    if (Math.abs(det) < 1e-9) continue;
+    const p = ((v[b + 2]! - v[c + 2]!) * (x - v[c]!) + (v[c]! - v[b]!) * (z - v[c + 2]!)) / det;
+    const q = ((v[c + 2]! - v[a + 2]!) * (x - v[c]!) + (v[a]! - v[c]!) * (z - v[c + 2]!)) / det;
+    if (p < 0 || q < 0 || p + q > 1) continue;
+    const y = p * v[a + 1]! + q * v[b + 1]! + (1 - p - q) * v[c + 1]!;
+    if (y >= ground - 0.05) low = Math.min(low, y);
+  }
+  return low < Infinity ? low : null;
+};

@@ -5,10 +5,14 @@ Switch `brookCrossings`, code in `src/world/brook-crossings/`.
 The height survey from the air keeps small bridges in the ground: where a path crosses a brook there is a dam, and the brook ends at it on both sides. Nothing tells the player that the place is a bridge. When a tile is read, `plan.ts` looks for mapped bridges (up to 30 m) that a mapped brook crosses and digs:
 
 1. The bed is looked for on both sides, up to 12 m from the edge of the deck. The dam between them goes down to it, so the water (`src/water/flat-water.ts`) runs through at one level. Beside the bed the bank rises by 0.9 m a metre.
-2. The old ground between the two edges stays as triangles of their own, at the old height: the deck. It wears the ground's material, so the paving goes on over it in one piece. It is solid like a raised pavement.
+2. The old ground between the two edges stays as triangles of their own: the deck. It wears the ground's material, so the paving goes on over it in one piece. Such dams sag along their edges; there the deck is pulled straight. It is solid like a raised pavement.
 3. The edge is the mapped railing, else the end of the paving, up to 3 m more than the mapped width.
-4. `build.ts` puts a stone wall with a coping below each edge, as wide as the ground was dug, with an opening as wide as the brook is mapped, and the dark passage between the two openings.
-5. Without a mapped railing both edges get one. Bushes keep 3 m from walls, railings and ways. Trees stay, they come from a survey.
+4. `build.ts` builds what a city builds at a small brook: a concrete frame with a straight beam round an opening as wide as the brook is mapped, wing walls that turn out into the banks and go down with them, a slab as coping that lies dead level from end to end (with the slope of the way where its ends differ by more than 0.3 m), and a railing on it with evenly spaced posts on base plates. The ground behind the wing walls is filled up to the slab. All spans found so far are about 3 m or less, so there is no arch.
+5. Rain streaks, the damp band and moss at the water are in the colours of the corners. The passage gets dark within its first third, also the water in it. Stones and reeds lie and stand at the wing walls.
+6. Mapped railings along the walls go, the bridge brings its own. The part of a mapped railing beyond the bridge stays if it is long enough.
+7. The banks beside the walls are grass (`grassBanks`, in the picture worker): the picture from the air has the paving of the dam there. Bushes keep 6 m from the walls, and no bank plant grows below the deck. Trees stay, they come from a survey.
+
+The bake has a deck for every mapped bridge. On a dam it lies nearly flat on the ground; where it stands more than 0.6 m over it, the place is a bridge already and is left alone. Look for such a deck before adding a bridge anywhere: the first version put a second one under a real one.
 
 Left as they are: decks less than 0.9 m over the bed (no opening would show over the water), wooden bridges, brooks wider than 6 m, and bridges so near to the border of a tile that the next tile would not match.
 

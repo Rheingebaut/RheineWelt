@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { openCrossings, SLAB, toWall } from '../../src/world/brook-crossings/plan';
+import { clearOf, covered, lineAt, openCrossings, placeOf, SLAB, taut, toWall, topAt } from '../../src/world/brook-crossings/plan';
+import { boxesOf, postsOf } from '../../src/world/brook-crossings/build';
 import { sampleTile } from '../../src/world/heightgrid';
 
 // a brook along x at z = 50 in a ditch 2 m deep, filled up between x = 46 and 54 where a path crosses
@@ -35,8 +36,10 @@ it('keeps the old ground between the edges as the deck, without a gap', () => {
   const { deck, crossings: [c], now } = dig(t);
   const v = deck!.vertices;
   for (let i = 0; i < v.length; i += 3) {
-    expect(v[i + 1]).toBeCloseTo(sampleTile(t, v[i]!, v[i + 2]!)!, 3);
-    expect(Math.abs(v[i]! - 50)).toBeLessThan(c!.sides[1].o + 0.01);
+    const between = Math.abs(v[i]! - 50) < c!.sides[1].o + 0.01;
+    if (between) expect(v[i + 1]).toBeCloseTo(sampleTile(t, v[i]!, v[i + 2]!)!, 3);
+    // the filled corners behind the wing walls lie below the slab
+    else expect(v[i + 1]).toBeLessThan(40);
   }
   const covered = (x: number, z: number): boolean => Array.from({ length: deck!.indices.length / 3 }, (_, k) => [0, 1, 2].map((e) => deck!.indices[k * 3 + e]! * 3)).some((p) => {
     const side = p.map((a, e) => { const b = p[(e + 1) % 3]!; return (v[b]! - v[a]!) * (z - v[a + 2]!) - (v[b + 2]! - v[a + 2]!) * (x - v[a]!); });
@@ -52,4 +55,38 @@ it('leaves bridges alone that have no dam, are too low or too near to the border
   expect(dig(low).crossings).toEqual([]);
   const t = { ...made(), x0: 47, z0: 0 }; // the way lies 3 m from the border
   expect(dig(t).crossings).toEqual([]);
+});
+
+it('leaves a bridge alone that already stands clear of the ground', () => {
+  const t = made();
+  const at = (y: number) => openCrossings(t, t.heights.slice(), [path], [brook], [], () => false, () => y).crossings.length;
+  expect([at(40.1), at(41.4)]).toEqual([1, 0]);
+});
+
+it('lays the coping dead level over a dam that sags, and pulls the deck straight along its edge', () => {
+  const t = made();
+  t.heights.forEach((h, k) => { if (Math.floor(k / n) * 2 > 44 && Math.floor(k / n) * 2 < 56 && h === 40) t.heights[k] = 39.7; });
+  const { crossings: [c] } = dig(t);
+  for (const w of c!.sides) {
+    expect(w.line[0]).toBe(w.line[1]);
+    for (let s = w.from; s <= w.to; s += 0.5) expect(lineAt(w, s)).toBeGreaterThanOrEqual(topAt(w, s) - 1e-6);
+    expect(Math.min(...w.top)).toBeGreaterThan(39.8);
+    const p = postsOf(w);
+    const steps = p.slice(1).map((s, i) => s - p[i]!);
+    expect(Math.max(...steps) - Math.min(...steps)).toBeLessThan(1e-6);
+    for (const v of w.wings) expect(v.y).toBeLessThan(w.line[0]);
+  }
+  expect(boxesOf(c!).length).toBe(14);
+  expect(taut([0, -1, 0, 2, 1])).toEqual([0, expect.closeTo(2 / 3), expect.closeTo(4 / 3), 2, 1]);
+});
+
+it('takes mapped railings away along the walls only, and plants from below the deck', () => {
+  const { crossings: [c] } = dig(made());
+  const w = c!.sides[1];
+  const [a, b] = [placeOf(c!, w.from - 12, w.o), placeOf(c!, w.to + 12, w.o)];
+  const left = clearOf([{ line: [...a, ...b], whole: [1, 1] }, { line: [0, 0, 9, 0] }], [c!]);
+  expect(left.map((r) => r.whole)).toEqual([[1, 0], [0, 1], undefined]);
+  expect(left[0]!.line.length).toBe(4);
+  expect(covered(c!, 50, 50)).toBe(true);
+  expect(covered(c!, 60, 50)).toBe(false);
 });

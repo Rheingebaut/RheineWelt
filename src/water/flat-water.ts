@@ -333,6 +333,10 @@ export function streamCuts(shapes: readonly WaterShape[], groundAt: GroundAt, op
  * `known`: levels of single ponds by their id, where the survey is no guide; `open`: streams go on below small bridges whose
  * ground is filled up in the survey (switch `brookBridges`). null = no water here.
  */
+/** The edge of a brook is no ruled line: it comes and goes by so many metres. */
+const RAGGED = 0.3;
+const uneven = (x: number, z: number): number => RAGGED * Math.sin(x * 1.37 + z * 0.61) * Math.cos(z * 1.13 - x * 0.47);
+
 export function waterLevels(shapes: readonly WaterShape[], tile: Grid, groundAt: GroundAt, walls: readonly (readonly number[])[] = [], beds = false, known: Readonly<Record<string, number>> = {}, open = false): WaterLevels | null {
   const n = tile.samples;
   const step = tile.size / (n - 1);
@@ -407,7 +411,7 @@ export function waterLevels(shapes: readonly WaterShape[], tile: Grid, groundAt:
       for (let i = 0; i + 3 < s.line.length; i += 2) {
         const [ax, az, bx, bz] = [s.line[i]!, s.line[i + 1]!, s.line[i + 2]!, s.line[i + 3]!];
         each(Math.min(ax, bx) - REACH, Math.min(az, bz) - REACH, Math.max(ax, bx) + REACH, Math.max(az, bz) + REACH, (k, x, z) => {
-          streams[k] = Math.min(streams[k]!, toSegment(x, z, ax, az, bx, bz) - half);
+          streams[k] = Math.min(streams[k]!, toSegment(x, z, ax, az, bx, bz) - half + (open ? uneven(x, z) : 0));
         });
       }
     }

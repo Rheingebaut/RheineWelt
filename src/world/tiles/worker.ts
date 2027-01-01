@@ -18,6 +18,10 @@ import { inSquare } from '../shop-rows/plan';
 import { lawnOverTunnels } from '../tunnel-lawn';
 import { WATER, wetUnder } from '../water-under-bridges';
 import { deckOnFill, hasFill } from '../deck-on-fill';
+import { deckOver, grassBanks, openCrossings } from '../brook-crossings/plan';
+import { type HeightTile, parseBuildingCollision, sampleTile } from '../heightgrid';
+import { borders } from '../laid-ground';
+import type { Triangles } from './solids';
 import { openPlan } from './baked';
 import { makePlan, mendedStreets, type Plan, type PlanRequest } from './plan';
 
@@ -102,6 +106,18 @@ async function shopsPaved(p: Plan, { url, reasons }: PictureRequest, signal: Abo
   return p;
 }
 
+/** Grass on the banks beside the walls of small bridges that are opened (switch `brookCrossings`). The solids are read only where there is one. */
+async function banksGreen(g: Plan['ground'], d: TileData, t: HeightTile, url: string, signal: AbortSignal): Promise<void> {
+  const open = (walls: Triangles | null): ReturnType<typeof openCrossings> & { heights: Float32Array } => {
+    const heights = t.heights.slice();
+    const paved = (x: number, z: number): boolean => [1, 2].includes(g.classes[Math.floor(((z - t.z0) / TILE) * CLASS_N) * CLASS_N + Math.floor(((x - t.x0) / TILE) * CLASS_N)]!);
+    return { heights, ...openCrossings(t, heights, d.roads ?? [], d.water ?? [], d.barriers ?? [], paved, deckOver(walls, (x, z) => sampleTile(t, x, z))) };
+  };
+  if (!open(null).crossings.length) return;
+  const { crossings, heights } = open(parseBuildingCollision(await (await read(`${url}/buildings_col.bin`, signal)).arrayBuffer()));
+  borders(g, grassBanks([g.classes, ...(g.drawn ? [g.drawn] : [])], crossings, t, heights), TILE / CLASS_N);
+}
+
 /** Water under the bridges of a tile, and the paths on those that are filled up. Its heights are read only where a bridge and water are. */
 async function bridgesWet(p: Plan, { url, wet, fill }: PictureRequest, signal: AbortSignal): Promise<Plan> {
   const corner = wet ?? fill;
@@ -115,6 +131,7 @@ async function bridgesWet(p: Plan, { url, wet, fill }: PictureRequest, signal: A
     const where = [{ at, samples: fill.samples }, fill.x0, fill.z0, TILE / CLASS_N] as const;
     // the picture is read again only where there is such a bridge
     if (hasFill(p.ground.classes, ways, ...where)) deckOnFill(p.ground, ways, d.barriers ?? [], ...where, await classesOf(url, signal));
+    if (fill.open) await banksGreen(p.ground, d, { x0: fill.x0, z0: fill.z0, size: TILE, samples: fill.samples, heights: at }, url, signal);
   }
   return p;
 }

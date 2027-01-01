@@ -39,7 +39,7 @@ import { clearWalls, roofsGone } from '../boulevard/tile';
 import { STREET as CANAL } from '../canal-street/plan';
 import { editTile as editCanal, fabricGone } from '../canal-street/tile';
 import { editTile as editHarbour } from '../harbour-bridges/tile';
-import { crossingMeshes, forgetCrossings, openTile } from '../brook-crossings';
+import { crossingBoxes, crossingMeshes, forgetCrossings, openTile } from '../brook-crossings';
 import { patchesIn } from '../laid-patches';
 import { bridgesGone, clearSlope, editTile, housesGone, plantsAt, streetEdit } from '../riverside/tile';
 import { Dressing, DressingPlanner, cutOutlines } from '../dressing';
@@ -1424,7 +1424,7 @@ export class TileStream {
   private planOf(t: Entry): Omit<PlanRequest, 'url'> {
     const on = { tidy: this.tidy, drives: isOn('garageDrives'), even: isOn('realPavements'), ownPaths: isOn('houseModels') ? HOUSES.map((h) => h.instead) : [] };
     const { url: _, ...q } = planRequest(new URL(this.base, location.href).href, this.manifest, t, on);
-    return { ...q, ...(isOn('canalStreet') && CANAL.tiles.includes(t.id) && { pave: { x0: t.x0, z0: t.z0 } }), ...(isOn('bridgeWater') && { wet: { x0: t.x0, z0: t.z0, samples: this.manifest.samples } }), ...(isOn('brookBridges') && { fill: { x0: t.x0, z0: t.z0, samples: this.manifest.samples } }), ...(isOn('tunnelLawn') && { lawn: { x0: t.x0, z0: t.z0 } }), ...(isOn('laidPatches') && patchesIn(t.x0, t.z0, this.size).length && { patch: { x0: t.x0, z0: t.z0 } }) };
+    return { ...q, ...(isOn('canalStreet') && CANAL.tiles.includes(t.id) && { pave: { x0: t.x0, z0: t.z0 } }), ...(isOn('bridgeWater') && { wet: { x0: t.x0, z0: t.z0, samples: this.manifest.samples } }), ...(isOn('brookBridges') && { fill: { x0: t.x0, z0: t.z0, samples: this.manifest.samples, open: isOn('brookCrossings') } }), ...(isOn('tunnelLawn') && { lawn: { x0: t.x0, z0: t.z0 } }), ...(isOn('laidPatches') && patchesIn(t.x0, t.z0, this.size).length && { patch: { x0: t.x0, z0: t.z0 } }) };
   }
 
   /** The join tool's ground plan of a tile, if it was made with what this game asks for. */
@@ -1692,9 +1692,12 @@ export class TileStream {
       if (walls) root.add(walls);
       if (ends.length) this.sink.addObjects(t.id, [], ends.map(wallOf));
     }
+    const levels = (ground.geometry.userData.waterLevels as WaterLevels | undefined)?.level;
     const water = buildWater(ground, files.heights, { id: t.id, sink: this.sink });
     if (water) root.add(water);
-    for (const o of crossingMeshes(t.id, files.heights, ground.material as THREE.Material, this.host.night)) root.add(o);
+    for (const o of crossingMeshes(t.id, files.heights, ground.material as THREE.Material, this.host.night, levels)) root.add(o);
+    const railings = crossingBoxes(t.id);
+    if (railings.length) this.sink.addObjects(t.id, [], railings);
     const pieces = chunkGround(ground, t.x0, t.z0, m.tileSize);
     this.riverGround?.finish(t.id, ground, pieces, m.samples);
     part.add(pieces);
