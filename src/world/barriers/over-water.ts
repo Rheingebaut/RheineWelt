@@ -1,8 +1,12 @@
 // No fence stands in water. The railings the map has on a bridge run along the edges of its deck, and the baked fences put them on the
 // ground below: garden fences stood in the harbour. The deck's own railing comes with the bridge's model, so a mapped one over water goes.
 // Of any other fence the stretch in the water is cut out. Walls stay: basins and moats have them. Pure.
-import type { RoadLine, WaterShape } from '../../core/types';
+import type { GroundAt, RoadLine, WaterShape } from '../../core/types';
 import type { BarrierFile, BarrierRun } from './plan';
+
+/** Ground this many metres over the lowest within `ROUND` metres is a filled bank: the railing of a small bridge stands on it, as it should. */
+const FILLED = 0.9;
+const ROUND = [4, 7, 10];
 
 type Way = Pick<RoadLine, 'line' | 'width'> & { bridge?: unknown };
 
@@ -103,27 +107,45 @@ function onLand(run: BarrierRun, inWater: (x: number, z: number) => boolean): Ba
   return parts.filter((l) => long(l) >= REST).map((l) => ({ ...plain, line: l }));
 }
 
-/** The fences of a tile without what would stand in its water. */
-export function outOfWater(file: BarrierFile, ways: readonly Way[], water: readonly WaterShape[]): BarrierFile {
+/** Does the ground go on here at the height of the bank, though the map has water? So it is where a brook runs through a pipe below a path. */
+function filled(x: number, z: number, groundAt: GroundAt): boolean {
+  const here = groundAt(x, z);
+  if (here === null) return false;
+  for (const r of ROUND) for (let k = 0; k < 12; k++) {
+    const there = groundAt(x + r * Math.cos((k * Math.PI) / 6), z + r * Math.sin((k * Math.PI) / 6));
+    if (there !== null && here - there > FILLED) return true;
+  }
+  return false;
+}
+
+/** The fences of a tile without what would stand in its water. `groundAt`: with it the railings of small bridges on filled ground stay. */
+export function outOfWater(file: BarrierFile, ways: readonly Way[], water: readonly WaterShape[], groundAt?: GroundAt): BarrierFile {
   const wet = water.filter((w) => !w.tunnel);
   if (!wet.length) return file;
   const inWater = waterOf(wet);
   const decks = ways.filter((w) => w.bridge);
-  const ofDeck = ({ line, from }: BarrierRun): boolean => {
-    if (from !== 'map' || !decks.length) return false;
-    let [all, along, over] = [0, 0, 0];
+  const along = ({ line, from }: BarrierRun): 'deck' | 'filled' | null => {
+    if (from !== 'map' || !decks.length) return null;
+    let [all, beside, over, high] = [0, 0, 0, 0];
     for (let i = 0; i + 3 < line.length; i += 2) {
       const long = Math.hypot(line[i + 2]! - line[i]!, line[i + 3]! - line[i + 1]!);
       for (let m = STEP / 2; m < long; m += STEP) {
         const [x, z] = [line[i]! + ((line[i + 2]! - line[i]!) * m) / long, line[i + 1]! + ((line[i + 3]! - line[i + 1]!) * m) / long];
         all++;
         if (!onDeck(decks, x, z)) continue;
-        along++;
-        if (inWater(x, z)) over++;
+        beside++;
+        if (!inWater(x, z)) continue;
+        over++;
+        if (groundAt && filled(x, z, groundAt)) high++;
       }
     }
-    return along >= all * ALONG && over * STEP >= WET;
+    if (beside < all * ALONG || over * STEP < WET) return null;
+    return high > over / 2 ? 'filled' : 'deck';
   };
-  const runs = file.runs.flatMap((r) => (!FENCE.test(r.t) ? [r] : ofDeck(r) ? [] : onLand(r, inWater)));
+  const runs = file.runs.flatMap((r) => {
+    if (!FENCE.test(r.t)) return [r];
+    const on = along(r);
+    return on === 'filled' ? [r] : on ? [] : onLand(r, inWater);
+  });
   return runs.length === file.runs.length && runs.every((r, i) => r === file.runs[i]) ? file : { ...file, runs };
 }

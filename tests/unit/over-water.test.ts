@@ -27,6 +27,13 @@ describe('fences and water', () => {
     expect(outOfWater(file(run('fence', [0, 5, 50, 5])), [], [river]).runs.map((r) => r.line)).toEqual([[0, 5, 23, 5], [27, 5, 50, 5]]);
   });
 
+  it('stay beside a small bridge on filled ground, and go where the ground is the water', () => {
+    const f = file(run('deck', [5, 23, 45, 23]));
+    const bank = (x: number, z: number): number => (x > 10 && x < 40 && Math.abs(z - 25) > 4 ? 29 : 31);
+    expect(outOfWater(f, [bridge], canal, bank)).toBe(f);
+    expect(left(outOfWater(f, [bridge], canal, () => 29))).toEqual([]);
+  });
+
   it('stay without a bridge or without water', () => {
     const f = file(run('deck', [5, 23, 45, 23]));
     expect(outOfWater(f, [{ ...bridge, bridge: undefined }], canal).runs.map((r) => r.line)).toEqual([[5, 23, 11, 23], [39, 23, 45, 23]]);

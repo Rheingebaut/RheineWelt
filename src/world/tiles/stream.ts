@@ -50,7 +50,7 @@ import { Levels } from '../levels';
 import type { KeepFree } from '../dressing/site';
 import { buildGroundGeometry, buildWater, chunkGround, painted } from '../ground';
 import { Far, near as touching, sheltersOf, surveyWorld } from '../far';
-import { HeightField } from '../heightgrid';
+import { HeightField, sampleTile } from '../heightgrid';
 import { Houses, loadHouseMaterials } from '../houses';
 import { Landmark } from '../landmarks';
 import { Power } from '../power';
@@ -717,7 +717,7 @@ export class TileStream {
     f.walls = liftSolids(t.id, f.walls);
     editTile(t.id, f, t.t);
     clearWalls(t.id, f);
-    if (isOn('bridgeWater') && f.fences) f.fences = outOfWater(f.fences, t.data?.roads ?? [], t.data?.water ?? []);
+    if (isOn('bridgeWater') && f.fences) f.fences = outOfWater(f.fences, t.data?.roads ?? [], t.data?.water ?? [], (x, z) => sampleTile(f.heights, x, z));
     editCanal(t.id, f, t.t);
     editHarbour(t.id, f);
     if (isOn('houseModels')) clearFronts(f);
