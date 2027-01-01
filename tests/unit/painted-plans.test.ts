@@ -22,7 +22,7 @@ describe('the pixels of an area', () => {
     return out;
   };
 
-  it('are those covered by more than half', () => {
+  it('are those covered by half or more', () => {
     expect(pixels([[20, 0, 130, 0, 130, 50, 20, 50]])).toEqual([0, 1, 2]);
     expect(pixels([[30, 0, 120, 0, 120, 50, 30, 50]])).toEqual([1]);
     expect(pixels([[0, 0, 100, 0, 100, 20, 0, 20]])).toEqual([]);
@@ -90,7 +90,7 @@ describe.skipIf(!there)('on the real tiles', () => {
     layClasses(ground, id, JSON.parse(readFileSync(`${q.url}/data.json`, 'utf8')).areas, classes);
     const made = await makePlan(q, async () => classes);
     const read = await openPlan(new Response(readFileSync(`${plans}/${m.baked!.path}/${file}`)));
-    expect(read.drives).toEqual(made.drives);
+    expect(read.drives).toEqual(JSON.parse(JSON.stringify(made.drives))); // a file knows no -0
     for (const k of ['classes', 'drawn', 'angle', 'distance'] as const) expect(Buffer.from(read.ground[k]!).equals(Buffer.from(made.ground[k]!)), k).toBe(true);
   });
 });

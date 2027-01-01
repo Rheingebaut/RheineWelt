@@ -161,7 +161,7 @@ async function work(q: PictureRequest, signal: AbortSignal): Promise<PictureAnsw
   const planned = q.surface && (q.tidy || q.drives) ? planOf(q, signal) : null;
   planned?.catch(() => undefined); // told where it is awaited
   // where the region's ground lies only on one class, the photo asks the classes of the file; the plan has its own
-  const files = await Promise.all([q.surface && (!planned || q.paint?.ground.some((p) => p.on)) ? blob(`${q.url}/surface.png`, signal) : null, q.classesOnly ? null : blob(`${q.url}/ground.webp`, signal)]);
+  const files = await Promise.all([q.surface && (!planned || (!q.classesOnly && q.paint?.ground.some((p) => p.on))) ? blob(`${q.url}/surface.png`, signal) : null, q.classesOnly ? null : blob(`${q.url}/ground.webp`, signal)]);
   const [photoFile, laidOver] = await overlaid(q, files[1], files[0], signal);
   const surfaceFile = planned ? null : laidOver;
   const upright = surfaceFile && (await createImageBitmap(surfaceFile, plain));

@@ -54,15 +54,17 @@ const ringsOf = (p: GroundPaint, areas: readonly Area[]): number[][] => (p.ring 
 
 /** Lines through a pixel by which its covered share is measured. */
 const LINES = 32;
+/** A canvas draws corners at quarters of a row; kept, so that the yards have the outline they had when a canvas laid them. */
+const quarter = (v: number): number => Math.round(v * 4) / 4;
 
-/** Calls `hit` for every pixel of an n × n tile that the rings cover by more than half (even-odd); no canvas, so that the join tool gets the same. */
+/** Calls `hit` for every pixel of an n × n tile that the rings cover by half or more (even-odd); no canvas, so that the join tool gets the same. */
 export function covered(rings: readonly number[][], [x0, z0]: readonly [number, number], n: number, hit: (k: number) => void): void {
   const s = n / TILE;
   const cuts: number[][] = Array.from({ length: n * LINES }, () => []);
   for (const r of rings) {
     for (let k = 0; k + 1 < r.length; k += 2) {
       const q = (k + 2) % r.length;
-      const [ax, ay, bx, by] = [(r[k]! - x0) * s, (r[k + 1]! - z0) * s, (r[q]! - x0) * s, (r[q + 1]! - z0) * s];
+      const [ax, ay, bx, by] = [(r[k]! - x0) * s, quarter((r[k + 1]! - z0) * s), (r[q]! - x0) * s, quarter((r[q + 1]! - z0) * s)];
       const [lo, hi] = ay < by ? [ay, by] : [by, ay];
       for (let l = Math.max(0, Math.ceil(lo * LINES - 0.5)); l < Math.min(n * LINES, hi * LINES - 0.5); l++) cuts[l]!.push(ax + ((bx - ax) * ((l + 0.5) / LINES - ay)) / (by - ay));
     }
@@ -77,7 +79,7 @@ export function covered(rings: readonly number[][], [x0, z0]: readonly [number, 
         for (let x = Math.floor(from); x < to; x++) share[x]! += Math.min(to, x + 1) - Math.max(from, x);
       }
     }
-    for (let x = 0; x < n; x++) if (share[x]! > LINES / 2) hit(y * n + x);
+    for (let x = 0; x < n; x++) if (share[x]! >= LINES / 2 - 1e-3) hit(y * n + x);
   }
 }
 
