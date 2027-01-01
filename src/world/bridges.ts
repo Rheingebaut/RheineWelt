@@ -12,6 +12,7 @@ import { lampArms } from './lamp-arms';
 import { still, wallTextures } from './meshes';
 import { Passages, type Carve } from './passages';
 import { cutGeometry, type Outline } from './openings';
+import { dashRemains } from './dash-remains';
 import { Cover, lowOnGround } from './street-cover';
 import type { Streets } from './streets';
 import { LEFT_BEHIND, follow, readModel, resting } from './give-up';
@@ -302,6 +303,7 @@ export class Bridges {
       mesh.layers.set(LAYER_DETAIL);
       tile.add(mesh);
     }
+    await paced(dashRemains(surfaces.filter((s) => s.kind === 'mark_line').map((s) => s.geometry), t), breathe);
     if (streets && this.groundAt) for (const s of surfaces) if (!s.kind.startsWith('mark_')) streets.cover.paint(t.id, s.geometry, await paced(lowOnGround(s.geometry, this.groundAt), breathe), Cover.hard);
     if (streets) for (const mesh of streets.structure(t, surfaces)) tile.add(mesh);
     else if (surfaces.length) console.warn(`bridges: ${surfaces.length} street surfaces of ${t.id} left out, the world has no streets`);
