@@ -1,5 +1,6 @@
 // Fences, walls, guard rails, railings and gates of `barriers/{tile}.json` (tools/bake/barriers.py):
 // turns the lines into panels that follow the ground and into solid boxes. Pure, no three.js.
+import kinds from '@region/content/bridges/small.json';
 import type { BarrierLine, BoxCollision, GroundAt, MapPoint, PostCollision } from '../../core/types';
 import { isOn } from '../../core/switches';
 import { ownRailings, type Ring, withoutTwins } from './own-railing';
@@ -58,6 +59,8 @@ export const SORTS: Record<string, { length: number; half: number; sunk: number 
   rail: { length: 2, half: 0.05, sunk: 0 },
   low_rail: { length: 2, half: 0.04, sunk: 0 },
   tube: { length: 2, half: 0.05, sunk: 0 },
+  /** Grey steel tube with one rail below the hand rail. */
+  rails2: { length: 2, half: 0.05, sunk: 0 },
   weld: { length: 2.5, half: 0.05, sunk: 0 },
   chain: { length: 2.5, half: 0.05, sunk: 0 },
   guard: { length: 4, half: 0.16, sunk: 0 },
@@ -185,10 +188,18 @@ export function planBarriers(file: Pick<BarrierFile, 'runs' | 'pieces'>, groundA
   return out;
 }
 
+const KNOWN: Readonly<Record<string, { t: string; h: number }>> = kinds.ways;
+/** A mapped railing of which the region knows more than the map: its own kind and height, in the plain colour of that kind. */
+const known = (r: BarrierRun): BarrierRun => {
+  const k = r.from === 'map' && r.id ? KNOWN[r.id] : undefined;
+  return k ? { ...r, ...k, c: undefined } : r;
+};
+
 /** What is drawn of a tile's file as baked: without the railings landmark models bring themselves (`own`), railings in whole runs, and with real fences only runs that close something off. */
 export function inUse(id: string, file: BarrierFile, whole = isOn('realFences'), one = isOn('oneRailing'), own: readonly Ring[] = ownRailings()): BarrierFile {
   const once = withoutTwins(file, own);
-  const f = one ? wholeRailings(id, once) : once;
+  const laid = one ? wholeRailings(id, once) : once;
+  const f = { ...laid, runs: laid.runs.map(known) };
   return whole ? completeRuns(f) : f;
 }
 
