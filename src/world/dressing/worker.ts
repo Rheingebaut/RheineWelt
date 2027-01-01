@@ -13,13 +13,14 @@ import { handOver, inUse, type BarrierFile } from '../barriers/plan';
 import { widthOf } from '../barriers/runs';
 import type { Ring } from '../barriers/own-railing';
 import { parseShrubs, parseTrees } from '../layers';
+import { openPlan, planFile } from '../tiles/baked';
 import { fetchOk, surfaceFiles } from './plan';
 import { groundPlan } from '../ground-picture';
 import type { Reasons } from '../ground-reason';
 import { doorsOf } from './gardens/doors';
 import { pointToSegment } from './geometry';
 import type { Still } from '../levels';
-import { stripsOf, type Slab } from '../drives/plan';
+import { stripsOf, type Drive, type Slab } from '../drives/plan';
 import { drivesOfTile, slabsIn } from '../drives/tile';
 import type { SiteTile } from './site';
 import { TilePlanner, hasTunnel, neighbourhood, type Books, type Crossings, type TileFiles, type TilePart } from './tile-plan';
@@ -89,11 +90,14 @@ async function classes(url: string, tidy: boolean, drives: Promise<readonly Slab
   g.drawImage(bitmap, 0, 0, M, M);
   bitmap.close();
   const { data } = g.getImageData(0, 0, M, M);
-  const all = Uint8Array.from({ length: M * M }, (_, i) => data[i * 4]!);
+  const all = new Uint8Array(M * M);
+  for (let i = 0; i < all.length; i++) all[i] = data[i * 4]!;
   if (!whole) return all;
   const { classes: made } = groundPlan(all, M, N / M, slabs, tidy, reasons);
   const at = (i: number): number => Math.floor(((i + 0.5) * M) / N);
-  return Uint8Array.from({ length: N * N }, (_, i) => made[at(Math.floor(i / N)) * M + at(i % N)]!);
+  const coarse = new Uint8Array(N * N);
+  for (let j = 0, k = 0; j < N; j++) for (let i = 0; i < N; i++, k++) coarse[k] = made[at(j) * M + at(i)]!;
+  return coarse;
 }
 let parts: Promise<{ parts: { id: number; name: string }[] }> | null = null;
 
@@ -117,7 +121,11 @@ async function read(base: string, m: Manifest, t: Manifest['tiles'][number], fen
     const dir = m.roads?.tiles.includes(t.id) ? `${base}/${m.roads.path}/${t.id}` : null;
     const [mapped, edged] = [layer(base, m, t, fences, whole, railings, alike, rings), dir ? fetchOk(`${dir}/edges.json`).then((r) => r.json() as Promise<StreetEdges>) : null];
     const line = straight && edged ? Promise.all([edged, mapped]).then(([e, map]) => new EvenKerbs(e.kerbs, e.parking, map.buildings, { x0: t.x0, z0: t.z0, size: m.tileSize, fixed: fixedBy(map) })) : null;
-    const garages = drives ? drivesOfTile(base, { ...m, even: straight, land }, t).catch(() => []) : Promise.resolve([]);
+    // the join tool has planned the drives already, and with them it leaves out reading the eight tiles round this one
+    const plan = m.baked && tidy && drives && land && straight && !laid && !known ? planFile(m.baked, t.id) : undefined;
+    const live = (): Promise<Drive[]> => drivesOfTile(base, { ...m, even: straight, land }, t).catch(() => []);
+    const baked = plan ? fetchOk(`${base}/${m.baked!.path}/${plan}`).then(openPlan).catch((e: unknown) => (console.warn(`world: baked drives of ${t.id} not used: ${e instanceof Error ? e.message : String(e)}`), null)) : null;
+    const garages = !drives ? Promise.resolve([]) : baked ? baked.then((p) => p?.drives ?? live()) : live();
     const file = dir ? bytes(`${dir}/roads.glb`) : null;
     // the same pavements as in the picture (tiles/worker.ts)
     const streets = tidy && file && edged ? Promise.all([file, edged, mapped, land ? landOf(t.x0, t.z0) : undefined]).then((all) => stillNeeded(t.id).then(() => all)).then(([f, e, map, own]) => mended({ file: f, hide: new Uint8Array((m.tileSize / 2) ** 2 / 4) }, e.kerbs, map.buildings, { x0: t.x0, z0: t.z0, size: m.tileSize }, { roads: map.roads, areas: map.areas ?? [], buildings: map.buildings, pois: map.pois }, own, laid, known).file) : file;

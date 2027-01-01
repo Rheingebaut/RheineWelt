@@ -272,33 +272,45 @@ export function wallBoxes(walls: readonly FreeWall[]): BoxCollision[] {
   return out;
 }
 
-/** Keeps the triangles that do not belong to one of these outlines: those with all corners at it go. The slabs are drawn a little wider than their outline. */
-export function withoutSlabs(v: ArrayLike<number>, index: ArrayLike<number>, rings: readonly (readonly number[])[], reach = 0.42): Uint32Array {
-  const box = rings.map((r) => {
-    const [xs, zs] = [r.filter((_, i) => !(i % 2)), r.filter((_, i) => i % 2)];
-    return [Math.min(...xs) - reach, Math.max(...xs) + reach, Math.min(...zs) - reach, Math.max(...zs) + reach] as const;
-  });
-  const inBox = (i: number, b: (typeof box)[number]): boolean => {
-    const x = v[i * 3]!;
-    const z = v[i * 3 + 2]!;
-    return x > b[0] && x < b[1] && z > b[2] && z < b[3];
+type Box = readonly [x0: number, x1: number, z0: number, z1: number];
+const boxRound = (r: readonly number[], reach: number): Box => {
+  const [xs, zs] = [r.filter((_, i) => !(i % 2)), r.filter((_, i) => i % 2)];
+  return [Math.min(...xs) - reach, Math.max(...xs) + reach, Math.min(...zs) - reach, Math.max(...zs) + reach];
+};
+const inBox = (x: number, z: number, b: Box): boolean => x > b[0] && x < b[1] && z > b[2] && z < b[3];
+
+/** Is a place nearer to one of these outlines than `by`, or inside one? For many places: an outline is measured only where its box says it may be. */
+export function atSlabs(rings: readonly (readonly number[])[], by = 0.25): (x: number, z: number) => boolean {
+  const box = rings.map((r) => boxRound(r, by + 0.01)); // rounding must not decide
+  return (x, z) => {
+    for (let k = 0; k < box.length; k++) if (inBox(x, z, box[k]!) && atRing(rings[k]!, x, z, by)) return true;
+    return false;
   };
-  const at = (i: number, k: number): boolean => atRing(rings[k]!, v[i * 3]!, v[i * 3 + 2]!, reach);
-  const keep = new Uint32Array(index.length);
-  let n = 0;
-  for (let i = 0; i < index.length; i += 3) {
-    const a = index[i]!;
-    const b = index[i + 1]!;
-    const c = index[i + 2]!;
-    let slab = false;
-    for (let k = 0; k < box.length && !slab; k++) slab = inBox(a, box[k]!) && inBox(b, box[k]!) && inBox(c, box[k]!) && at(a, k) && at(b, k) && at(c, k);
-    if (slab) continue;
-    keep[n++] = a;
-    keep[n++] = b;
-    keep[n++] = c;
-  }
-  return keep.slice(0, n);
 }
+
+/** Keeps the triangles that do not belong to one of these outlines: those with all corners at it go. The slabs are drawn a little wider than their outline. */
+export function slabCutter(rings: readonly (readonly number[])[], reach = 0.42): (v: ArrayLike<number>, index: ArrayLike<number>) => Uint32Array {
+  const box = rings.map((r) => boxRound(r, reach));
+  return (v, index) => {
+    const at = (i: number, k: number): boolean => atRing(rings[k]!, v[i * 3]!, v[i * 3 + 2]!, reach);
+    const keep = new Uint32Array(index.length);
+    let n = 0;
+    for (let i = 0; i < index.length; i += 3) {
+      const a = index[i]!;
+      const b = index[i + 1]!;
+      const c = index[i + 2]!;
+      const [x, z] = [v[a * 3]!, v[a * 3 + 2]!];
+      let slab = false;
+      for (let k = 0; k < box.length && !slab; k++) slab = inBox(x, z, box[k]!) && inBox(v[b * 3]!, v[b * 3 + 2]!, box[k]!) && inBox(v[c * 3]!, v[c * 3 + 2]!, box[k]!) && at(a, k) && at(b, k) && at(c, k);
+      if (slab) continue;
+      keep[n++] = a;
+      keep[n++] = b;
+      keep[n++] = c;
+    }
+    return keep.slice(0, n);
+  };
+}
+export const withoutSlabs = (v: ArrayLike<number>, index: ArrayLike<number>, rings: readonly (readonly number[])[]): Uint32Array => slabCutter(rings)(v, index);
 
 /** Outlines of the slabs to be taken out: all walls of the survey that are built here, also from the neighbour's side of a border. */
 export const slabs = (buildings: readonly WallBuilding[], gone: ReadonlySet<string>, basins: readonly (readonly number[])[]): (readonly number[])[] => {
