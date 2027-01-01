@@ -14,6 +14,7 @@ import { airOf } from '../../vehicles/racer';
 import { Beacon } from '../beacon';
 import type { ListMenu, MenuItem } from '../menu';
 import type { Wallet } from '../wallet';
+import { Aside } from './aside';
 import { DEALERS, GARAGE, START, TUNER, heldBack, labelOf, ownable, ownedId, repairPrice, stockOf, wordsOf, worthOf, type Dealer } from './catalogue';
 import { DAMAGE, Health, impactLoss, powerAt, smokeAt } from './damage';
 import type { Door, Loot, Spot } from './door';
@@ -24,6 +25,7 @@ import { createHall } from './hall';
 import { createFlucht } from './flucht';
 import { uncovered } from '../../core/explored';
 import type { Mixer } from '../../audio/mixer';
+import { offRoad, Settling } from './settling';
 import { createJobs, type Jobs, type JobsSave } from './jobs';
 import { payBy } from './jobs/pay';
 import { createCareer, type Career, type CareerSave } from './career';
@@ -181,6 +183,8 @@ interface Site {
   mark: Mark;
   /** Stands beside the road, off the carriageway (garage, dealers, workshop). */
   beside?: boolean;
+  /** The height of its mark is only the rough one: the ground was not there yet. */
+  rough?: boolean;
   dealer?: Dealer;
   race?: RaceDef;
 }
@@ -257,6 +261,8 @@ export function createStreet(c: StreetContext): Street | null {
   });
   const owned: string[] = [START.vehicle];
   const results: StreetSave['races'] = {};
+  /** What parts that are switched off had saved: it stays in the save until they are on again. */
+  const aside = new Aside();
   const career = createCareer({
     events, races: ALL_RACES, results: () => results, owned: () => owned, money: () => wallet.get('money'), position: () => player.getPosition(), known: uncovered, stevie: () => stevie, streich: () => streich, camp: (what) => camp?.is(what) ?? false,
     tuned: () => [...tunes.values()].reduce((n, t) => n + PART_ORDER.reduce((m, p) => m + t[p], 0), 0), job: (kind) => jobs.marks().some((m) => m.kind === kind),
@@ -291,9 +297,9 @@ export function createStreet(c: StreetContext): Street | null {
   let hard = false;
   /** The course of the running race, held in memory by the world (`world.keep`, where it exists), and seconds the countdown has waited for it. */
   let kept: { ready(): boolean; release(): void } | null = null;
-  /** Places whose road was not known when they were built; each returns true once it stands beside its road. */
-  const unsettled: (() => boolean)[] = [];
-  let settleIn = 2;
+  const isSolid = (x: number, z: number): boolean => world.isSolid?.(x, z) ?? true;
+  /** Places that do not stand beside their road yet. */
+  const settling = new Settling(isSolid);
   let settled = 0;
   let keptWait = 0;
   let cleared = 0;
@@ -419,20 +425,20 @@ export function createStreet(c: StreetContext): Street | null {
     const list: Site[] = [];
     const y = (x: number, z: number): number => (world.standAt(x, z) ?? 0) + world.roadLiftAt(x, z);
     const add = (s: Omit<Site, 'mark'>, colour: number, radius?: number): Site => {
-      const site: Site = { ...s, mark: new Mark(c.scene, s.x, y(s.x, s.z), s.z, colour, radius) };
+      // the exact height of a far place would be read from its file while the picture waits: roughly first, exactly when the ground is there
+      const rough = !!world.roughStandAt && !isSolid(s.x, s.z);
+      const site: Site = { ...s, ...(rough && { rough }), mark: new Mark(c.scene, s.x, rough ? (world.roughStandAt!(s.x, s.z) ?? 0) : y(s.x, s.z), s.z, colour, radius) };
       list.push(site);
       return site;
     };
-    /** A place beside its road. Where the road is not known yet (its part of the town not loaded), it stands where the list has it and is settled when the road comes. */
+    /** A place beside its road. Until the road and the ground beside it are there (settling.ts) it stands on the road, without a road where the list has it. */
     const settle = (s: Omit<Site, 'mark' | 'x' | 'z' | 'heading'>, x: number, z: number, colour: number, then?: (r: { x: number; z: number; heading: number; away?: 1 | -1 }) => void): void => {
-      const r = road(x, z);
-      const site = add({ ...s, x: r?.x ?? x, z: r?.z ?? z, heading: r?.heading ?? 0, ...(r?.beside && { beside: true }) }, colour);
-      if (r?.beside) return void then?.(r);
-      // no road yet, or no ground beside it yet (far from the player): asked again until it stands beside its road
-      unsettled.push(() => {
+      const r = onRoad(x, z);
+      const site = add({ ...s, x: r?.x ?? x, z: r?.z ?? z, heading: r?.heading ?? 0 }, colour);
+      settling.add(s.id, () => onRoad(x, z), () => {
         const r = road(x, z);
         if (!r?.beside) return false;
-        Object.assign(site, { x: r.x, z: r.z, heading: r.heading, ...(r.beside && { beside: true }) });
+        Object.assign(site, { x: r.x, z: r.z, heading: r.heading, beside: true, rough: false });
         site.mark.root.position.set(r.x, y(r.x, r.z), r.z);
         then?.(r);
         return true;
@@ -1373,10 +1379,7 @@ export function createStreet(c: StreetContext): Street | null {
         if (!door) return;
         sites ??= build();
         showHeld(dt, quiet);
-        if (unsettled.length && (settleIn -= dt) <= 0) {
-          settleIn = 2;
-          for (let i = unsettled.length - 1; i >= 0; i--) if (unsettled[i]!()) (unsettled.splice(i, 1), settled++);
-        }
+        settled += settling.update(dt);
         if (arrive && !quiet) {
           arrive = false;
           let car = door.current();
@@ -1439,7 +1442,14 @@ export function createStreet(c: StreetContext): Street | null {
           dressed = 0.5;
           dress();
         }
-        for (const s of sites) s.mark.update(dt, p, !running && !jobs.running && shown(s));
+        for (const s of sites) {
+          if (s.rough && isSolid(s.x, s.z)) {
+            s.rough = false;
+            // the road itself, not a bridge over it
+            s.mark.root.position.y = (world.standAt(s.x, s.z, world.groundAt(s.x, s.z) ?? undefined) ?? 0) + world.roadLiftAt(s.x, s.z);
+          }
+          s.mark.update(dt, p, !running && !jobs.running && shown(s));
+        }
         jobs.update(dt, quiet, !running);
         stevie?.update(dt, !running && !jobs.running);
         streich?.update(dt, quiet, !running && !jobs.running && !camp?.seated);
@@ -1469,7 +1479,11 @@ export function createStreet(c: StreetContext): Street | null {
               if (!pay(TAXI, 'Mitfahrt')) return;
               menu.close();
               events.emit('screen.dip', {});
-              player.teleport(g.x + Math.cos(g.heading) * 2.5, g.z - Math.sin(g.heading) * 2.5, g.heading);
+              if (settling.now(g.id)) settled++;
+              // it may never have been near and stand on the road still: then he waits at the other side, where the garage does not look for its ground
+              const road = g.beside ? null : world.nearestRoad(g.x, g.z, { for: 'car', maxDistance: 20 });
+              const to = road ? offRoad(road, GARAGE) : { x: g.x + Math.cos(g.heading) * 2.5, z: g.z - Math.sin(g.heading) * 2.5 };
+              player.teleport(to.x, to.z, g.heading);
               c.commit();
             },
           });
@@ -1498,9 +1512,10 @@ export function createStreet(c: StreetContext): Street | null {
     owns: (id) => owned.some((kind) => ownedId(kind) === id),
     bound: () =>
       running ? 'Erst das Rennen zu Ende fahren.' : stevie?.riding ? 'Erst die Schicht zu Ende fahren.' : jobs.running ? 'Erst den Auftrag zu Ende bringen.' : camp?.seated ? 'Erst aufstehen.' : c.pursuit().state().stage > 0 ? 'Nicht, solange die Polizei hinter dir her ist.' : null,
-    save: () => ({ owned: [...owned], health: health.toJSON(), races: results, tune: Object.fromEntries(tunes), guided, ...(clock && { calendar: Math.round(clock.seconds), ...(clock.shift && { shift: clock.shift }) }), jobs: jobs.save(), ...(career && { career: career.save() }), ...(stevie && { stevie: stevie.save() }), ...(streich && { streich: streich.save() }), ...(camp && { camp: camp.save() }) }),
+    save: () => aside.over({ owned: [...owned], health: health.toJSON(), races: results, tune: Object.fromEntries(tunes), guided, ...(clock && { calendar: Math.round(clock.seconds), ...(clock.shift && { shift: clock.shift }) }), jobs: jobs.save(), ...(career && { career: career.save() }), ...(stevie && { stevie: stevie.save() }), ...(streich && { streich: streich.save() }), ...(camp && { camp: camp.save() }) }),
     restore(raw, fresh) {
       const s = (!fresh && raw && typeof raw === 'object' ? raw : {}) as Partial<StreetSave>;
+      aside.take(s, { owns: ownable, race: (id) => RACES.some((d) => d.id === id) });
       owned.length = 0;
       owned.push(...new Set([START.vehicle, ...(Array.isArray(s.owned) ? s.owned.filter(ownable) : [])]));
       health.restore(s.health);

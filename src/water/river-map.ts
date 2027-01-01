@@ -9,6 +9,10 @@ const SIZE = N * RIVER_CELL;
 const SLACK = 128;
 /** Milliseconds of a picture it takes after the level has moved. */
 const HURRY = 3;
+/** Where the eye is on no map yet, after a start or a jump, water has neither current nor mirror: then it takes this much, or this share of a slow picture. */
+const FIRST = 6;
+const SHARE = 0.1;
+const MOST = 40;
 /** The bank is looked for this far. */
 export const RIVER_REACH = 96;
 
@@ -69,6 +73,7 @@ export class RiverMap {
   private work: { x: number; z: number; next: number; wet: boolean; first: { next: number; wet: Uint8Array; cells: Float32Array | null } | null } | null = null;
   /** The level has just moved: the next map may take more of each picture. */
   private hurry = false;
+  private last = 0;
 
   constructor(private waters: () => Waters) {}
 
@@ -81,6 +86,9 @@ export class RiverMap {
 
   /** Once per picture; `ms` = what it may take of it. */
   update(eye: { x: number; z: number }, ms = 0.6, now: () => number = () => performance.now()): void {
+    const from = (c: { x: number; z: number } | null): number => (c ? Math.max(Math.abs(eye.x - c.x), Math.abs(eye.z - c.z)) : Infinity);
+    // begun for a place the eye has jumped away from
+    if (this.work && from(this.work) > 2 * SLACK) this.work = null;
     if (!this.work) {
       if (this.middle && Math.max(Math.abs(eye.x - this.middle.x), Math.abs(eye.z - this.middle.z)) < SLACK) return;
       const snap = (v: number): number => Math.round(v / RIVER_CELL) * RIVER_CELL;
@@ -91,7 +99,11 @@ export class RiverMap {
     const waters = this.waters();
     const data = this.spare!.image.data as Uint16Array;
     const half = THREE.DataUtils.toHalfFloat;
-    const until = now() + (this.hurry ? Math.max(ms, HURRY) : ms);
+    const start = now();
+    const slow = Math.min(MOST, (start - this.last) * SHARE);
+    this.last = start;
+    const drawn = this.front ? { x: river.at.value.x + SIZE / 2, z: river.at.value.y + SIZE / 2 } : null;
+    const until = start + (from(drawn) > SIZE / 2 - SLACK ? Math.max(ms, FIRST, slow) : this.hurry ? Math.max(ms, HURRY) : ms);
     const place = (k: number): [number, number] => [w.x - SIZE / 2 + ((k % N) + 0.5) * RIVER_CELL, w.z - SIZE / 2 + (Math.floor(k / N) + 0.5) * RIVER_CELL];
     // first where water is at all; from that how far the bank is, exactly only close to it
     const { first } = w;

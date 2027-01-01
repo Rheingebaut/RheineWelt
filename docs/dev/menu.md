@@ -8,6 +8,7 @@ The game stays visible behind the pause menu (`.pm-back`, a CSS backdrop filter;
 |---|---|
 | `menu-shell.ts` | The frame (`createShell`), sub-pages with tabs (`tabbed`). Knows nothing of the game. |
 | `screens.ts` | Which entries each menu has; the pages both share: Grafik, Ton, Steuerung, Mitwirkende. All licence lines are here. |
+| `parts-page.ts` | Bausteine: all switches, on the start screen only ([switches.md](switches.md), "The page for players"). |
 | `menu-pages.ts` | Dein Stand, Garage, Rennen, Schummeln. |
 | `screens-style.ts` | The look, also of the two pages with the keys (`controls.ts`). Everything is prefixed `pm-`. Colours, typeface and shapes come from `look.ts` (`hud.md`, "The look"). |
 | `loading/` | Pictures of the town while it loads. Files and `list.json` (`file`, `caption`, `order`) in `public/loading/<region>/`: about 1600 px wide, 100 kB each, no lettering in them. Each start goes on after the last picture shown (`rheinewelt.loadingPicture`). Without a list the plain screen stays. |
@@ -28,4 +29,5 @@ The game stays visible behind the pause menu (`.pm-back`, a CSS backdrop filter;
 Test: `tests/play/menu.spec.ts`.
 
 A page that is longer than its card fades out at the lower edge and has "blättern" in the line of keys (`drawKeys` measures it).
+In a window up to 760 px wide the list of the start screen has the window to itself; the page one goes into covers it and has a button "Zurück". The pause menu has no such form yet.
 In a narrow window (card under 640 px) the names of races and cars have a line of their own.

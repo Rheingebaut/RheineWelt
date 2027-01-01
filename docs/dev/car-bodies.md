@@ -35,3 +35,13 @@ Vehicles without an older one of ours are in one list, `src/vehicles/new-cars.ts
 2. `uv run tools/vendor/ruhrside_cars.py <folder with their models/cars> <work folder> <id>`, then `node tools/vendor/pack_cars.mjs <work folder> public/vendor/ruhrside/cars`.
 3. Look at front, rear, hubs and steering wheel from close by: no badge, no lettering. The tool drops them by the colours of their metal and enamel; a body with other colours needs its own rule.
 4. `tests/unit/vehicles/bodies.test.ts` (parts, wheels, lamps), `tests/play/bodies.spec.ts` (pictures and counts).
+
+## Bodies of our own
+
+Switch `ownBodies` (off until the owner has seen them). `src/vehicles/own-bodies/`, files in `public/models/vehicles/own/`, made by `tools/assets/vehicles/cars/`.
+
+The estate every game starts in (`car_player`) is a design of this project, no real car. It keeps its name in the loader, so `rims.ts` turns its wheels, `file-cabins.ts` builds its cabin, and axles, seat and hull stay as they were; the file only says by `ownLamps` that its lamps are not to be cut. It has one level, like the file before it: it is only drawn for the player's car and the few others of its kind.
+
+- `skin.py`: a body is one smooth formula; points and normals of its skin are found by rays, and seams, lamps, grilles and windows are outlines along which the net is cut. `estate.py`: the design.
+- Make it: `Blender -b --factory-startup -P tools/assets/vehicles/cars/estate.py -- <work folder>`, then `node tools/vendor/pack_cars.mjs <work folder> public/models/vehicles/own`. Nothing is rendered, it takes about 20 seconds.
+- Black parts near the windscreen are `plastic`, not `trim`: the cabin fitter takes `trim` away there.

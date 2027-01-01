@@ -13,6 +13,7 @@ import { datePanel } from './date-page';
 import { h, show } from './dom';
 import { cheatsPage, garagePage, phonePage, racesPage, standPage, textPage, type PageContext } from './menu-pages';
 import { createShell, tabbed, type Page, type Shell } from './menu-shell';
+import { partsPanel } from './parts-page';
 import type { Prompts } from './prompts';
 import { soundCredits } from './sound-credits';
 
@@ -202,7 +203,7 @@ export function startScreen(hasSave: boolean, start: (fresh: boolean, who?: Avat
       hasSave
         ? { id: 'play', label: 'Neues Spiel', title: 'Alles auf Anfang?', page: ask }
         : fresh ? { id: 'play', label: 'Neues Spiel', title: WHO, page: begin } : { id: 'play', label: 'Neues Spiel', verb: 'losfahren', page: begin, run: () => start(true) },
-      { id: 'start-settings', label: 'Einstellungen', page: tabbed([{ id: 'start-tab-graphics', label: 'Grafik', ...shared.graphics }, { id: 'start-tab-sound', label: 'Ton', ...shared.sound }]) },
+      { id: 'start-settings', label: 'Einstellungen', page: tabbed([{ id: 'start-tab-graphics', label: 'Grafik', ...shared.graphics }, { id: 'start-tab-sound', label: 'Ton', ...shared.sound }, { id: 'start-tab-parts', label: 'Bausteine', ...partsPanel() }]) },
       { id: 'start-controls', label: 'Steuerung', page: hold(shared.controls) },
       { id: 'start-credits', label: 'Mitwirkende', verb: 'lesen', page: hold(shared.credits, true) },
     ],

@@ -7,13 +7,15 @@ import { isOn } from '../../core/switches';
 import { dayNumber } from '../../world/sun';
 import type { MenuSpec } from '../menu';
 import type { Clock } from '../street/clock';
-import { FIRST_DAY, SEASON_DAY, dayOf, lastDay, longDay, nextDay, numberOf, seasonOfDay } from './dates';
+import { FIRST_DAY, SEASON_DAY, dayOf, isOneOf, lastDay, longDay, nextDay, numberOf, seasonOfDay } from './dates';
 import { dayFor, loadEvents, runAt, skyOf, type Dated } from './events';
 import type { Calendar, EventPart, EventRun } from './index';
 
 /** Hours before the start at which a jump arrives, and minutes of play the clock waits for the player at most. */
 const ARRIVE = 0.5;
 const WAITS = 20;
+/** Seconds of play from one look at the marks for the maps to the next: working them out goes through all events and their days. */
+const MARKS_EVERY = 1;
 
 export interface CalendarContext {
   events: Events;
@@ -60,6 +62,8 @@ export function createCalendar(c: CalendarContext): CalendarControl | null {
   let waiting: { event: Dated; left: number } | null = null;
   let told = '';
   let shown = '';
+  /** Until the marks are looked at again; 0 = in the next picture, after anything that changes them at once. */
+  let marksIn = 0;
 
   const now = (): { day: number; hour: number } => {
     const d = clock.date();
@@ -78,6 +82,7 @@ export function createCalendar(c: CalendarContext): CalendarControl | null {
       console.error(`event part "${part}" failed and is off`, err);
       parts.delete(part);
       going.delete(part);
+      marksIn = 0;
     }
   }
 
@@ -123,13 +128,16 @@ export function createCalendar(c: CalendarContext): CalendarControl | null {
     }
   }
 
-  function say(): void {
+  function say(dt: number): void {
     const today = now().day;
     const day = dayOf(today);
     if (day !== told) {
       told = day;
       events.emit('calendar.day', { day, season: seasonOfDay(today), jumped: false });
+      marksIn = 0;
     }
+    if ((marksIn -= dt) > 0) return;
+    marksIn = MARKS_EVERY;
     const stamp = marks().map((m) => m.id).join();
     if (stamp !== shown) {
       shown = stamp;
@@ -139,7 +147,7 @@ export function createCalendar(c: CalendarContext): CalendarControl | null {
 
   const marks = (): GameEvents['map.marks']['marks'] => {
     const { day, hour } = now();
-    return all.filter((e) => parts.has(e.part) && (e.days.length > 0 && (runAt(e, day, hour) !== null || (nextDay(e.days, day) === day && hour < e.hours[1]))))
+    return all.filter((e) => parts.has(e.part) && (e.days.length > 0 && (runAt(e, day, hour) !== null || (isOneOf(e.days, day) && hour < e.hours[1]))))
       .map((e) => ({ id: `event-${e.id}`, kind: 'event' as const, name: `${e.title}, ${clockHour(e.hours[0])} Uhr`, x: e.place[0], z: e.place[1] }));
   };
 
@@ -149,6 +157,7 @@ export function createCalendar(c: CalendarContext): CalendarControl | null {
     clock!.rate = 1;
     street.goTo(day, hour ?? now().hour);
     told = dayOf(day);
+    marksIn = 0;
     events.emit('calendar.day', { day: told, season: seasonOfDay(day), jumped: true });
     c.commit();
   }
@@ -167,7 +176,7 @@ export function createCalendar(c: CalendarContext): CalendarControl | null {
     isToday(id) {
       const e = find(id);
       const { day } = now();
-      return !!e && nextDay(e.days, day) === day;
+      return !!e && isOneOf(e.days, day);
     },
     // an event that cannot be shown changes no weather
     sky: (n) => skyOf(asking.filter((e) => parts.has(e.part)), clock.first + n),
@@ -184,7 +193,7 @@ export function createCalendar(c: CalendarContext): CalendarControl | null {
       const e = find(id);
       const today = now();
       // today's is gone when it has ended: then the next one
-      const over = !!e && nextDay(e.days, today.day) === today.day && today.hour >= e.hours[1];
+      const over = !!e && isOneOf(e.days, today.day) && today.hour >= e.hours[1];
       const day = e ? dayFor(e, today.day + (over ? 1 : 0), first) : null;
       if (!e || day === null) return 'Davon weiß gerade niemand etwas.';
       const why = street.bound();
@@ -222,10 +231,12 @@ export function createCalendar(c: CalendarContext): CalendarControl | null {
     },
     register(name, part) {
       parts.set(name, part);
+      marksIn = 0;
       return () => {
         const g = going.get(name);
         going.delete(name);
         parts.delete(name);
+        marksIn = 0;
         g?.part.end();
       };
     },
@@ -234,7 +245,7 @@ export function createCalendar(c: CalendarContext): CalendarControl | null {
       look(dt);
       const pace = [...going.values()].filter((g) => g.run.phase === 'on' && g.run.here).map((g) => g.pace);
       clock.rate = waiting ? 0 : Math.min(1, ...pace);
-      say();
+      say(dt);
     },
     draw() {
       for (const [name, g] of [...going]) guard(name, () => g.part.draw?.());

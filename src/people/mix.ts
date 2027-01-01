@@ -121,11 +121,15 @@ function areaOf(ring: number[]): number {
   return Math.abs(sum) / 2;
 }
 
+/** Asked for every park in every picture: no lists for the corners, they would have to be cleared away. */
 function inside(ring: number[], x: number, z: number): boolean {
   let is = false;
   for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
-    const [ax, az, bx, bz] = [ring[j]!, ring[j + 1]!, ring[i]!, ring[i + 1]!];
-    if (az > z !== bz > z && x < ax + ((bx - ax) * (z - az)) / (bz - az)) is = !is;
+    const az = ring[j + 1]!;
+    const bz = ring[i + 1]!;
+    if (az > z === bz > z) continue;
+    const ax = ring[j]!;
+    if (x < ax + ((ring[i]! - ax) * (z - az)) / (bz - az)) is = !is;
   }
   return is;
 }

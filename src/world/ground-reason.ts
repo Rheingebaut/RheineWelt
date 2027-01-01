@@ -32,6 +32,8 @@ const YARD = 3;
 const TARRED = 16;
 /** How far a neighbour's file may hold the carriageway at the rim of a tile, metres. */
 const RIM = 4;
+/** On street land what is laid belongs to the pavement as far as this from it, metres. */
+const REACH = 12;
 /** Dust and gravel beside tracks, metres. */
 const RAILS = 9;
 
@@ -45,6 +47,10 @@ export interface Reasons {
   roads: readonly { line: readonly number[]; width?: number; bridge?: unknown; class?: string; surface?: string }[];
   /** Shops, offices, markets: `type` is the value of the map's tag. */
   pois?: readonly { type?: string; x: number; z: number }[];
+  /** Outlines of gravel that the region lays itself (content/ground/paint.json): it stays, also where a strip is taken off it. */
+  gravel?: readonly (readonly number[])[];
+  /** Outlines of street land (street-land.ts), holes among them. */
+  land?: readonly (readonly number[])[];
   x0: number;
   z0: number;
 }
@@ -188,6 +194,8 @@ export function reasonGround(picture: Uint8Array, n: number, metres: number, sla
     const to = TAGGED.test(a.kind) ? tagged : WORK.test(a.kind) ? work : null;
     if (to && a.rings[0]) paint(a.rings[0], to);
   }
+  const own = new Uint8Array(N2);
+  for (const ring of r.gravel ?? []) inside(ring, n, metres, r.x0, r.z0, (k) => (own[k] = picture[k] === GRAVEL ? 1 : 0));
   const park = new Uint8Array(N2);
   for (const a of r.areas) if (PARK.test(a.kind) && a.rings[0]) paint(a.rings[0], park);
   for (const b of r.buildings) if (!SHED.test(b.fn ?? '') && (HOME.test(b.fn ?? '31001_1000') || size(b.ring) > SMALL)) paint(b.ring, HOME.test(b.fn ?? '31001_1000') ? home : other);
@@ -232,6 +240,14 @@ export function reasonGround(picture: Uint8Array, n: number, metres: number, sla
     if (picture[k] === HOUSE || picture[k] === WATER || !town(r.x0 + ((k % n) + 0.5) * metres, r.z0 + (Math.floor(k / n) + 0.5) * metres)) continue;
     [out[k], tagged[k]] = [PAVED, 1];
   }
+  // no garden lies on street land: what the picture calls laid there is laid, and a pavement goes on over it up to the plots
+  if (r.streets && r.land?.length) {
+    const own = new Uint8Array(N2);
+    for (const ring of r.land) inside(ring, n, metres, r.x0, r.z0, (k) => (own[k]! ^= 1));
+    const walk = covered(r.streets, n, metres, r.x0, r.z0, /^pave_/);
+    const toWalk = distances(n, metres, (k) => walk[k]! > 0);
+    for (let k = 0; k < N2; k++) if (own[k] && laid(k) && !tagged[k] && !park[k] && toWalk[k]! <= REACH) [out[k], tagged[k]] = [PAVED, 1];
+  }
   const gone = new Uint8Array(N2);
   for (let k = 0; k < N2; k++) {
     if (!laid(k) || tagged[k]) continue;
@@ -246,7 +262,7 @@ export function reasonGround(picture: Uint8Array, n: number, metres: number, sla
   const loose = (k: number): boolean => !cover[k] && picture[k] === GRAVEL;
   const square = broad(n, metres, distances(n, metres, (k) => !loose(k)), HEM);
   const toPath = distances(n, metres, (k) => cover[k] === Cover.gravel || cover[k] === Cover.earth);
-  for (let k = 0; k < N2; k++) if (loose(k) && !tagged[k] && toPath[k]! < HEM && !square(k)) gone[k] = 1;
+  for (let k = 0; k < N2; k++) if (loose(k) && !tagged[k] && !own[k] && toPath[k]! < HEM && !square(k)) gone[k] = 1;
   spread(out, n, (k) => gone[k] === 1, (c) => GREEN[c] === 1, LAWN);
   // the picture calls all ground below trees a wood, on every island between the paths of a park too
   const wood = Uint8Array.from({ length: N2 }, (_, k) => (!cover[k] && out[k] === FOREST ? 1 : 0));
@@ -261,6 +277,6 @@ export function reasonGround(picture: Uint8Array, n: number, metres: number, sla
     if (within * 2 > pixels.length) for (const k of pixels) out[k] = LAWN;
   });
   // below the streets
-  spread(out, n, (k) => cover[k]! > 0 && picture[k] !== HOUSE && picture[k] !== WATER, (c) => c !== HOUSE && c !== WATER && c !== SOIL, LAWN);
+  spread(out, n, (k) => cover[k]! > 0 && !own[k] && picture[k] !== HOUSE && picture[k] !== WATER, (c) => c !== HOUSE && c !== WATER && c !== SOIL, LAWN);
   return { picture: out, park, street: cover.map((c, k) => CLASS[c]! || deck[k]!) };
 }

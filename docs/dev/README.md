@@ -9,6 +9,7 @@ One page per part, for whoever works on it. Where a page and the code differ, th
 | [line-job-interface.md](line-job-interface.md) | build a vehicle that runs a bus or tram line with the player at the controls |
 | [pursuit.md](pursuit.md) | want the police to react to something, or build a job they should excuse |
 | [crash.md](crash.md) | need the health of a vehicle, repair it, take a parked car, or change what a hit costs |
+| [driving.md](driving.md) | change how a vehicle pulls, brakes, holds or rides over things, or want its numbers |
 | [cheats.md](cheats.md) | need a vehicle or a place quickly in a play test, or add a kind of vehicle |
 | [pubs.md](pubs.md) | work on the breweries, ordering there, or the round through them |
 | [boulevard.md](boulevard.md) | work on the avenue with its moat: shop fronts, the store's windows, the Triton fountain |
@@ -19,13 +20,17 @@ One page per part, for whoever works on it. Where a page and the code differ, th
 | [history.md](history.md) | add or change a history board, its card, or the titles for reading |
 | [hud.md](hud.md) | draw something on the screen while the game runs |
 | [tram-wires.md](tram-wires.md) | change the overhead line of the trams, or put masts and wires along something else |
+| [rail-wires.md](rail-wires.md) | change the overhead line of the S-Bahn and the railway |
 | [map.md](map.md) | work on the big map or the small round one |
 | [menu.md](menu.md) | change the start screen or the pause menu |
 | [avatar.md](avatar.md) | write a text that speaks of the player, or change who can be played |
 | [warm-up.md](warm-up.md) | add anything that is drawn, above all what appears only later: its shader has to be there before one plays |
 | [statues.md](statues.md) | build a statue or monument by script from free photographs, or replace a part of a published landmark |
+| [town-hall.md](town-hall.md) | change the town hall on the Marktplatz, or rebuild another historic front from photographs |
 | [perf.md](perf.md) | want to know what a part costs per frame, or make it cheaper |
 | [small-colours.md](small-colours.md) | write a colour below zero or an alpha into the scene picture, or change its format |
+| [performance-findings.md](performance-findings.md) | want to know where start and driving lose their time, issue by issue |
+| [shown-only.md](shown-only.md) | hide and show things, read where a hidden one stands, or draw it for another picture than the main one |
 | [closed-exits.md](closed-exits.md) | change the motorways, the roads beside them or the edge of the world, or the works closures at exits that lead nowhere |
 | [fields.md](fields.md) | change the farm fields: crops, colours, rows, wheel tracks |
 | [ladders.md](ladders.md) | add a ladder on a wall, or change how one climbs |

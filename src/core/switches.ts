@@ -10,6 +10,11 @@
 // them on as before:   http://127.0.0.1:5174/?on=walkers,traffic   and   ?off=overview
 // A driven browser gets what a player gets with   ?as=player
 // Exactly these parts and nothing else, whoever opens it:   ?only=traffic,streetKit   (`?only=` alone: none)
+//
+// A player can turn every part on and off in the start menu, "Einstellungen", "Bausteine": a new switch needs its German text in
+// switch-texts.ts. His choices lie over the defaults, the address over his choices (switch-choice.ts).
+import { readChoices, settle, type Address, type States } from './switch-choice';
+
 const search = typeof location === 'undefined' ? null : new URLSearchParams(location.search);
 const PLAYER = !!search && (search.get('as') === 'player' || !(typeof navigator !== 'undefined' && navigator.webdriver));
 
@@ -28,6 +33,11 @@ const DEFAULTS = {
   dayGrade: PLAYER,
   /** Clean twigs without speckles, lean, bark and colours that differ from plant to plant, uneven hedges (src/world/vegetation/variety.ts). */
   plantVariety: PLAYER,
+  /** Hedges, evergreen shrubs and conifers in one family of greens, the olive of a lawn (`EVERGREEN` in src/world/season.ts). */
+  greenFamily: PLAYER,
+  /** Hedges and evergreen shrubs light down to the foot, clipped hedges with a flat top, straight sides and closed ends
+   *  (src/world/vegetation/variety.ts, src/world/finer/plants.ts); needs `greenFamily`, `plantVariety` and `finerProps`. */
+  clippedHedges: PLAYER,
   modelTrees: PLAYER,
   /** Cyclists on cycle ways and at the edge of the smaller streets (src/cyclists/); works with and without `traffic`. */
   cyclists: PLAYER,
@@ -71,12 +81,24 @@ const DEFAULTS = {
   finerProps: PLAYER,
   /** Street furniture from the street kit instead of the simple shapes; light things fall over (src/world/dressing/). */
   streetKit: PLAYER,
+  /** Marks and furniture of the streets stand where something causes them, a little crooked where people handle them (src/world/dressing/reasons/); needs `streetKit`. */
+  streetReasons: PLAYER,
   /** Arrows on the lanes before junctions as the open map has them, by rule where it is silent (src/world/lane-arrows/). Off: the pattern of the baked world. */
   laneArrows: PLAYER,
   /** Official traffic signs, town signs, direction signs (src/world/dressing/place-signs.ts); needs streetKit. */
   signs: PLAYER,
   /** Stop signs with frame, name and lines at bus and tram stops (src/world/stops/); needs streetKit and signs. */
   stopSigns: PLAYER,
+  /** The real departures of each stop on the timetable in its case (src/world/stops/board.ts); needs stopSigns. Off = grey bars. */
+  stopTimetables: PLAYER,
+  /** On foot in front of a timetable the action key shows it large (src/world/stops/view.ts); needs stopTimetables. */
+  timetableView: PLAYER,
+  /** A yellowed plastic film over the timetables one can stand in front of, on some with remains of stickers (src/world/stops/film.ts); needs stopTimetables. */
+  timetableFilm: PLAYER,
+  /** The timetable cases on the posts with frame, pane, lock and clamps (src/world/stops/case-look.ts); needs stopTimetables, and parkedCars for the material. */
+  mouldedCases: PLAYER,
+  /** The timetable of the stop on the board inside a modelled shelter too (src/world/stops/look.ts); needs stopTimetables and mouldedShelters. */
+  shelterTimetables: PLAYER,
   /** Parked cars and bicycles; needs streetKit. */
   parkedCars: PLAYER,
   /** Lane lines by the German patterns: dense before junctions, solid before stop lines, dashed through at side streets
@@ -150,7 +172,7 @@ const DEFAULTS = {
   /** The bumper hangs down on the side that was hit. */
   looseBumper: PLAYER,
   /** The kiosk built from boxes (`prop: "kiosk"` of a place, src/game/stands.ts), with who stands there and the shop; off = none of it (`withoutKiosks` in src/core/content.ts). */
-  boxKiosk: true,
+  boxKiosk: !PLAYER,
   /** Recorded sounds of the world: steps, engine, tyres, horn. */
   worldSounds: true,
   /** Christmas markets: Benrath, later the old town (content/market/places.json of the region). */
@@ -163,12 +185,16 @@ const DEFAULTS = {
   japanDay: PLAYER,
   /** Carnival: the opening on the market square on 11 November and the Monday parade (src/game/events/carnival/). */
   carnival: PLAYER,
+  /** The small setts of the castle square and the quays in flat bows and one calm grey (src/world/riverside/look.ts). */
+  calmSetts: PLAYER,
   /** The casemates: the river wall below the promenade with its vaulted bars, stairs, quay and ship (src/world/riverside/). */
   riverside: PLAYER,
   /** Long-term campers at the Unterbach lake: caravans, gardens, people on both camp sites (src/world/campers/). */
   campers: PLAYER,
   /** The avenue with its moat: shop fronts, the department store with its Christmas windows, the Triton fountain, the house on the square (src/world/boulevard/). */
   boulevard: PLAYER, // not approved yet
+  /** The wide steps at the castle square in long grey blocks, their side walls in broken tiles (src/world/riverside/build.ts). */
+  castleSteps: PLAYER,
   /** House fronts designed one by one for a street: storeys, windows, ground floors, lettering (src/world/street-fronts/). */
   streetFronts: PLAYER,
   /** A street with a canal down its middle: banks, bridges, rows of trees, paving (src/world/canal-street/). */
@@ -211,6 +237,8 @@ const DEFAULTS = {
   trackBed: PLAYER,
   /** Overhead line of the trams: contact and carrying wire over every track, span wires, arms and dark green masts, some with a street lamp (src/world/tram-wires/); needs `streetKit`. */
   tramWires: PLAYER,
+  /** Overhead line of the railway where the map calls the track electrified: contact and carrying wire, lattice masts with arms, wires across wide fields of tracks (src/world/rail-wires/); needs `streetKit`. */
+  railWires: PLAYER,
   /** Beside the railway tracks: signals, kilometre boards, cable troughs, litter, bushes and young birches (src/world/trackside/). */
   trackside: PLAYER,
   /** Ships on the Rhine: barges, white day-trip ships, party boats and their landing stages (src/water/ships/). Off: nobody has approved them yet. */
@@ -312,6 +340,10 @@ const DEFAULTS = {
   jet: PLAYER,
   /** Slides after the handbrake last longer and go further (LONG in src/player/car.ts). */
   longSlides: PLAYER,
+  /** Tyres and brakes of real road cars: less grip in bends, brakes that ask the ground (src/vehicles/road-feel/tyres.ts). Changes the feel for everybody: off until approved. */
+  roadTyres: false,
+  /** A kerb costs speed and throws the corner up (src/vehicles/road-feel/kerbs.ts). Changes the feel for everybody: off until approved. */
+  roadKerbs: false,
   /** Tyre smoke, tyre marks, dust, and a denser spray on wet roads, in free roam and races (src/vehicles/tyre-effects.ts). */
   tyreEffects: PLAYER,
   /** Gear changes one hears, late under full gas and early without, and tyre sound that follows the slide (src/audio/world/rules.ts). */
@@ -323,12 +355,24 @@ const DEFAULTS = {
   /** Streams stay in their bed: where the ground climbs out of the water, a stony bank is drawn instead of water (src/water/over-level.ts, src/world/surfaces.ts). */
   waterBanks: PLAYER,
   riverLevel: PLAYER, // the Rhine rises and falls by the calendar: floods, dry gravel (src/water/level/), docs/dev/river-level.md
+  /** Ponds mirror what stands at their bank and beyond it, not the water in between (src/world/surfaces.ts); needs `waterLevel`. */
+  pondMirror: PLAYER,
   /** Tidy borders between kinds of ground: edging stones and worn strips where paving meets green, soft broken blends between natural
    *  grounds (src/world/surfaces.ts, src/world/seams.ts). */
   cleanGround: PLAYER,
+  /** Pavements go on up to the plots, by the land register (src/world/street-land.ts); needs `realPavements` and `cleanGround`. */
+  streetLand: PLAYER,
   /** Kerbs of single granite stones along a smooth line, a gutter of setts, paving worked out slab by slab, and small plants in the
    *  joints that hold up close by (src/world/kerbstones.ts, src/world/streets.ts, src/world/dressing/weed-plants.ts). */
   realPavements: PLAYER,
+  /** The strip of lawn between walk and kerb is paved where people cross the street (src/world/mend/crossings.ts). Needs `cleanGround` and `realPavements`. */
+  pavedCrossings: false,
+  /** Pavements whose stones are known are laid in bands along their kerb (src/world/mend/known-paving.ts). Needs `cleanGround` and `realPavements`. */
+  knownPaving: false,
+  /** Paving and ground stand firm up to a railing beside water, on a wall, instead of sagging with the 2 m grid of the survey (src/world/railed-edge.ts). Needs `realPavements` and `oneRailing`. */
+  railedEdges: false,
+  /** Cycle paths in pavements as a band of dull red stones or asphalt, and the line of cycle lanes on the carriageway, where the map has them (src/world/cycle-paths/). Needs `realPavements`. */
+  cyclePaths: false,
   /** The ground of streets laid even: small bumps of the survey go, pavements fall evenly to the kerb (src/world/levels.ts). Moves the solid ground too. */
   levelStreets: PLAYER,
   /** A paved drive from every garage and carport to the road (src/world/drives/); needs streetKit for what is kept off it. */
@@ -343,6 +387,11 @@ const DEFAULTS = {
   groundVariety: PLAYER,
   /** Every pond and stream has a level: a flat sheet with small waves fills its bed up to it (src/water/flat-water.ts, src/world/ground.ts, src/world/surfaces.ts); needs `waterBanks`. */
   waterLevel: PLAYER,
+  /** A stream runs on inside its mapped banks where the survey saw a low bar of mud across it, instead of breaking up into puddles (src/water/flat-water.ts); needs `waterLevel`. */
+  streamBeds: PLAYER,
+  /** Small bridges are one thing: arch, walls down to the bank, parapets with pillars at their ends, setts in straight rows (src/world/bridge-kit/); in place of
+   *  loose blocks, a flat underside and a bank wall and parapet that the building data has as houses. */
+  bridgeKit: PLAYER,
   /** Small waters are calm and dark, rough only below sills and at the mouths of pipes; no pale line and no strip of gravel at the edge but a wet lip of earth; stone only where something causes it (src/world/calm-water.ts, src/water/bank-causes.ts); needs `waterLevel`. */
   calmWater: PLAYER,
   /** Tall grass, reeds and dry stalks along the water line of streams and ditches, leaves in still corners (src/water/bank-line.ts, src/world/streambank/); needs `waterLevel`. */
@@ -351,6 +400,15 @@ const DEFAULTS = {
   channelEnds: false,
   /** Walls that hold back a bank have one calm top line and the tone of old damp stone (src/world/barriers/wall-top.ts). */
   evenWalls: PLAYER,
+  /** Walls that the survey has among the buildings are drawn as walls with foot, plaster or brick and coping, at a landmark's gate with cornice, slate roof and banded piers,
+   *  instead of blank grey slabs (src/world/free-walls/). */
+  freeWalls: PLAYER,
+  /** Free walls of bricks, stone or render are level and step down by whole courses, and a gate in a high wall hangs on two piers
+   *  (src/world/barriers/plan.ts, wall-top.ts). */
+  steppedWalls: PLAYER,
+  /** Garden fences in straight runs that turn at corners and end at a wall, a fence, a gate or the pavement
+   *  (src/world/dressing/gardens/ends.ts, src/world/barriers/runs.ts); needs `realFences` and `gaerten`. */
+  straightFences: PLAYER,
   /** Beds of front gardens planted in groups with an evergreen frame and bare soil between, instead of rows (src/world/dressing/gardens/groups.ts); needs `gaerten`. */
   gardenGroups: false,
   /** Ponds stand at the height the survey saw of their surface and have a bed under it (src/water/flat-water.ts); needs `waterLevel`. */
@@ -381,6 +439,7 @@ const DEFAULTS = {
   markingWear: PLAYER,
   /** Trains, trams and light rail with voices worked out from speed, pull, curve and track, echo below the ground, doors, chime (src/traffic/rails/sound/). Off: two recorded loops. */
   trainSound: PLAYER,
+  tramSparks: PLAYER,
   /** Driver's cabs of trams, light rail and S-Bahn from inside, with desk, lever, needles and lamps (src/traffic/rails/cabin/). Off: the driver looks out before the front. */
   trainCabs: PLAYER,
   /** Trams with the paint, the mirroring windows and the lit windows of the buses (src/traffic/stock/view.ts). */
@@ -421,11 +480,25 @@ const DEFAULTS = {
   rainDrops: PLAYER,
   /** Puddles on level roads as well as in hollows, by day too (src/world/weather/shading.ts); needs `weather`. */
   flatPuddles: PLAYER,
+  /** Below a roof or a tree the edge between wet and dry ground follows the outline, soft, instead of a ragged line (src/world/weather/shading.ts). */
+  softWet: PLAYER,
   /** Fields, woods, towns and water to the horizon instead of haze at the end of the far view, windows and worn roofs on the far houses by day (src/world/overview/land.ts); needs `overview`. */
   farLand: PLAYER,
   /** The monument to Jan Wellem on the Marktplatz, modelled after photographs, in place of the rider in the town hall's model; the map's fence
    *  along its railing is not drawn a second time (src/world/landmark-finish.ts, barriers/own-railing.ts). */
   janWellem: PLAYER,
+  /** The old town hall on the Marktplatz as a finer model after photographs (small-paned windows, stepped gables, tower, portal,
+   *  flower boxes in summer) in place of the baked one (src/world/landmark-finish.ts). */
+  townHall: PLAYER,
+  /** The four lanterns round the monument on the Marktplatz as slim posts with a glass cage and a gilded crown, in place of the baked
+   *  ones (src/world/landmark-finish.ts). */
+  crownLanterns: PLAYER,
+  /** The front lions of Schloss Benrath, modelled by hand, for the simple ones of the landmark model (src/world/statues.ts). Needs `streetKit`,
+   *  whose shader they use. */
+  statues: PLAYER,
+  /** The figures in the garden of Schloss Benrath on their garland plinths, modelled by hand, for the simple ones of the landmark model
+   *  (src/world/statues.ts). Needs `streetKit`, whose material they use. */
+  gardenFigures: PLAYER,
   /** House fronts with depth: socles, sills, bands, eaves, doors and garage doors as real geometry, windows in walls the bake left bare,
    *  colours that tell neighbours apart, weathering by maths (src/world/house-depth/). */
   deepFronts: PLAYER,
@@ -436,14 +509,32 @@ const DEFAULTS = {
   houseFronts: PLAYER,
   /** Schloss Benrath: pale rose plaster, light stone steps and figures, stone edges at the pond and the lawns (src/world/landmark-finish.ts). */
   palaceLook: PLAYER,
+  /** Schloss Benrath: steps without wall dirt, grey-brown slates, clean plaster, neutral stone. Needs `palaceLook`. */
+  palaceTones: PLAYER,
+  /** Schloss Benrath: the outside stairs near by as single worn stones (public/models/landmarks/schloss-steps.glb). Needs `palaceLook`. */
+  palaceSteps: PLAYER,
+  /** Schloss Benrath: the west gatehouse as a museum shop: open door, books, cards, tubs (public/models/landmarks/schloss-shop.glb). Needs `palaceLook`. */
+  palaceShop: PLAYER,
+  /** The playground in the park of Schloss Benrath: played-in sand in timber borders, swings, tower with slide (public/models/landmarks/schloss-playground.glb). Needs `palaceLook`. */
+  parkPlayground: PLAYER,
+  /** Schloss Benrath: level ground at the foot of the terrace, no baked path strips over the steps (src/world/mend/ground.ts). */
+  palaceGround: PLAYER,
+  /** The castle tower at the Burgplatz built anew after photos: cut stone, lantern with arches, porch in its true place (content/landmarks/finish.json). */
+  castleTower: PLAYER,
   /** Finer bodies, wheels and glass for the cars of the vehicle pack (src/vehicles/bodies/). */
   ruhrsideCars: PLAYER,
+  /** Car bodies drawn for this game in the place of files of the pack, first the player's estate (src/vehicles/own-bodies/). Off until the owner has seen them. */
+  ownBodies: false,
+  /** Floodlit landmarks get their light from lamps that stand somewhere: brightest low down, shade above ledges, a warm patch on the ground (src/world/floodlights.ts). */
+  floodlightFromBelow: PLAYER,
   /** Cars that reach the end of an exit drive on in the town, and town cars drive up the entries (src/traffic/motorway/ramps.ts). */
   motorwayRamps: PLAYER,
   /** Exits and entries of the motorways that lead nowhere are shut by a works closure (src/world/closed-exits/). */
   closedExits: PLAYER,
   /** Walls and roofs of a row in calm colours: one roof family, at most two of plaster besides brick (src/world/house-families/). */
   houseFamilies: PLAYER,
+  /** Hidden parts of the scene are left out when each picture looks for new meshes and works out where everything stands (src/world/shown-only.ts). */
+  shownOnly: PLAYER,
   /** Shows and measures what each picture costs, by system (docs/dev/perf.md). */
   perf: false,
   /** Galvanised ladders on the quay walls that the player climbs out of the river and back down (src/ladders/, docs/dev/ladders.md); needs `riverside`. */
@@ -459,15 +550,19 @@ function fromAddress(key: 'on' | 'off' | 'only'): string[] {
 }
 
 /** A part that cannot work without another: turning the other off turns it off too, unless the address asks for it by name. */
-const NEEDS: Partial<Record<SwitchName, SwitchName>> = { chooseFigure: 'figures', ladders: 'riverside', stairHeads: 'underground', waitForGround: 'courseFirst', ruhrsideCars: 'carShade', mirrors: 'insideViews', clearPanes: 'insideViews', brightCabins: 'cabinLook', parachute: 'fliegen', fullClouds: 'weather', rainDrops: 'weather', flatPuddles: 'weather', farLand: 'overview', amphibian: 'swimming', signs: 'streetKit', signals: 'streetKit', parkedCars: 'streetKit', parkedBikes: 'parkedCars', mouldedBins: 'parkedCars', mouldedSignals: 'signals', mouldedStops: 'signs', mouldedSigns: 'signs', cycleSigns: 'signs', mouldedShelters: 'parkedCars', graves: 'streetKit', unkraut: 'streetKit', graffiti: 'streetKit', posters: 'streetKit', gaerten: 'streetKit', treePits: 'streetKit', tramWires: 'streetKit', paintShop: 'blaulicht', arrest: 'blaulicht', tyreShots: 'blaulicht', skyline: 'overview', dentPlace: 'clearDents', crashGlass: 'dentPlace', looseBumper: 'dentPlace', stuntJumps: 'street', trail: 'street', againKey: 'stuntJumps', winch: 'fliegen', jet: 'fliegen', airCockpits: 'airModels', railRide: 'rails', railNetwork: 'rails', calendar: 'clock', japanDay: 'calendar', skiRace: 'calendar', stationBenrath: 'stations', carports: 'streetKit' };
+const NEEDS: Partial<Record<SwitchName, SwitchName>> = { streetReasons: 'streetKit', chooseFigure: 'figures', ladders: 'riverside', stairHeads: 'underground', waitForGround: 'courseFirst', ruhrsideCars: 'carShade', mirrors: 'insideViews', clearPanes: 'insideViews', brightCabins: 'cabinLook', parachute: 'fliegen', fullClouds: 'weather', rainDrops: 'weather', flatPuddles: 'weather', farLand: 'overview', amphibian: 'swimming', signs: 'streetKit', signals: 'streetKit', parkedCars: 'streetKit', parkedBikes: 'parkedCars', mouldedBins: 'parkedCars', statues: 'streetKit', gardenFigures: 'streetKit', mouldedSignals: 'signals', mouldedStops: 'signs', stopTimetables: 'stopSigns', timetableView: 'stopTimetables', timetableFilm: 'stopTimetables', mouldedCases: 'stopTimetables', shelterTimetables: 'stopTimetables', mouldedSigns: 'signs', cycleSigns: 'signs', mouldedShelters: 'parkedCars', graves: 'streetKit', unkraut: 'streetKit', graffiti: 'streetKit', posters: 'streetKit', gaerten: 'streetKit', treePits: 'streetKit', tramWires: 'streetKit', railWires: 'streetKit', tramSparks: 'tramWires', paintShop: 'blaulicht', arrest: 'blaulicht', tyreShots: 'blaulicht', skyline: 'overview', dentPlace: 'clearDents', crashGlass: 'dentPlace', looseBumper: 'dentPlace', stuntJumps: 'street', trail: 'street', againKey: 'stuntJumps', winch: 'fliegen', jet: 'fliegen', airCockpits: 'airModels', railRide: 'rails', railNetwork: 'rails', calendar: 'clock', japanDay: 'calendar', skiRace: 'calendar', stationBenrath: 'stations', carports: 'streetKit' };
 
-const state: Record<string, boolean> = { ...DEFAULTS };
-if (search?.has('only')) for (const name of Object.keys(state)) state[name] = fromAddress('only').includes(name);
-for (const name of fromAddress('on')) if (name in state) state[name] = true;
-for (const name of fromAddress('off')) if (name in state) state[name] = false;
-for (const [name, other] of Object.entries(NEEDS)) if (fromAddress('off').includes(other) && !fromAddress('on').includes(name)) state[name] = false;
-// the free-roam game needs these four, also when a test asks for it alone with ?on=street
-if (state.street && !search?.has('only')) for (const name of ['blaulicht', 'traffic', 'fullWorld', 'weather']) if (!fromAddress('off').includes(name)) state[name] = true;
+const ADDRESS: Address = { on: fromAddress('on'), off: fromAddress('off'), only: search?.has('only') ? fromAddress('only') : null };
+/** With these choices of the page "Bausteine", after the next start. Only who plays has choices: node and a driven browser without `?as=player` ignore them. */
+export const withChoices = (choices: Readonly<States>): States => settle(DEFAULTS, NEEDS, ADDRESS, PLAYER ? choices : {});
+const state = withChoices(PLAYER ? readChoices(DEFAULTS) : {});
+
+/** For the page "Bausteine" (src/ui/parts-page.ts). */
+export const switchDefaults: Readonly<States> = DEFAULTS;
+export const switchesAtStart: Readonly<States> = { ...state };
+export const switchNeeds = (name: string): string | undefined => NEEDS[name as SwitchName];
+/** The address decides about this one, whatever the player chose. */
+export const fixedByAddress = (name: string): boolean => ADDRESS.only !== null || ADDRESS.on.includes(name) || ADDRESS.off.includes(name);
 
 /** True for a player and with `?as=player`: every part is on unless the address turns it off. */
 export const asPlayer = PLAYER;
