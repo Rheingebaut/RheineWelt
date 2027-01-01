@@ -59,13 +59,16 @@ export function wheelStand(m: Shape, q: Stand): void {
   chain(m, [5.3, 2.68, 0.55], [9.2, 2.68, 0.55]);
 }
 
+/** Its two rims, before and behind the gondolas. */
+const RIM = 1.5;
 /** What turns, round the axle: two rims with spokes and lights. */
 export function wheelRim(m: Shape): void {
   const n = WHEEL.cars;
   for (const e of [-1, 1]) for (let i = 0; i < n; i++) {
-    const [a, b] = [(i / n) * TAU, ((i + 1) / n) * TAU];
-    const w = e * 1.25;
-    m.rod(on(WHEEL.r, a, w), on(WHEEL.r, b, w), 0.13, plain(WHITE), 5);
+    // half a step beside the gondolas: no spoke stands before a guest
+    const [a, b] = [((i - 0.5) / n) * TAU, ((i + 0.5) / n) * TAU];
+    const w = e * RIM;
+    m.rod(on(WHEEL.r, a, w), on(WHEEL.r, b, w), 0.09, plain(WHITE), 5);
     m.rod(on(WHEEL.r * 0.62, a, w * 0.95), on(WHEEL.r * 0.62, b, w * 0.95), 0.08, plain(WHITE), 4);
     m.rod(on(0.5, a, e * 1.5), on(WHEEL.r, a, w), 0.055, plain('#dfe3e4'), 4);
     // the spokes shine in turn, and the rim between them
@@ -73,7 +76,7 @@ export function wheelRim(m: Shape): void {
     m.rod(on(WHEEL.r * 0.18, a, w * 1.1 + e * 0.1), on(WHEEL.r * 0.96, a, w + e * 0.1), 0.05, c, 3, 3.4);
     m.rod(on(WHEEL.r, a, w + e * 0.17), on(WHEEL.r, b, w + e * 0.17), 0.05, plain(i % 2 ? '#fff0c8' : '#ff5a3c'), 3, 3.4);
   }
-  for (let i = 0; i < n; i++) m.rod(on(WHEEL.r, (i / n) * TAU, -1.3), on(WHEEL.r, (i / n) * TAU, 1.3), 0.07, plain('#9aa0a4'), 5);
+  for (let i = 0; i < n; i++) m.rod(on(WHEEL.r, (i / n) * TAU, -RIM), on(WHEEL.r, (i / n) * TAU, RIM), 0.07, plain('#9aa0a4'), 5);
   // a star round the axle on both sides
   for (const e of [-1, 1]) for (let i = 0; i < 16; i++) {
     const [a, b, w] = [(i / 16) * TAU, ((i + 1) / 16) * TAU, e * 1.75];

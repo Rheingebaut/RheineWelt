@@ -190,7 +190,7 @@ const GOODS: Record<BoothKind, (m: Shape, n: number) => void> = {
   },
   // the cans themselves stand in the game (cans-scene.ts); beside them what there is to win
   cans: (m, n) => {
-    m.quad([-3.3, 0.9, BACK + 0.06], [3.3, 0.9, BACK + 0.06], [3.3, 2.9, BACK + 0.06], [-3.3, 2.9, BACK + 0.06], plain('#1b2f63'), 0.55);
+    m.quad([-3.3, 0.9, BACK + 0.06], [3.3, 0.9, BACK + 0.06], [3.3, 2.9, BACK + 0.06], [-3.3, 2.9, BACK + 0.06], plain('#5f8fd8'), 0.55);
     for (let i = 0; i < 26; i++) m.box(-3.1 + dice(i, 7) * 6.2, 1 + dice(i, 8) * 1.8, BACK + 0.07, 0.05, 0.05, 0.02, plain('#ffe27a'), 'u', 1.2);
     plush(m, n, 2, -3.1, -1.6);
     plush(m, n + 4, 2, 1.6, 3.1);

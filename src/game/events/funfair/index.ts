@@ -5,13 +5,14 @@ import * as THREE from 'three';
 import def from '@region/content/funfair/fair.json';
 import { formatEuro, toCents } from '../../../core/money';
 import { plain } from '../../../world/riverside/build';
-import { bankMaterial, groundMaterial } from '../../../world/riverside/look';
+import { bankMaterial } from '../../../world/riverside/look';
 import { Shape, type V } from '../../../world/riverside/shape';
 import { Strollers } from '../../../world/riverside/strollers';
+import { fireLight } from '../../../world/night/fire-light';
 import { lampHeads } from '../../../world/night/glow';
 import { warmUp } from '../../../world/night/dark';
 import type { EventPart, EventRun } from '../../calendar';
-import type { Crowds, Lot } from '../shared/crowd';
+import type { Crowds, Lot, Reveller } from '../shared/crowd';
 import { marketCrowd } from '../fishmarket/crowd';
 import { KINDS } from '../fishmarket/people';
 import { WayIn } from '../way-in';
@@ -26,13 +27,13 @@ import { WheelRide } from './wheel-ride';
 /** Metres from the fair within which it is put up, and beyond which it is taken down: the wheel is seen across the river. */
 const BUILD = 1150;
 const LEAVE = 1350;
-/** Goods, tables and floor are drawn from here on; people come from PEOPLE on. */
+/** Goods and tables are drawn from here on; people come from PEOPLE on. */
 const NEAR = 170;
 const PEOPLE = 260;
 /** Milliseconds of building in one picture. */
 const SLICE = 3;
-/** Metres of the floor over the ground: soles go in by as much. */
-const FLOOR = 0.04;
+/** The light of all the bulbs on people and ground: one warm light over the lane that goes along with the player. Strength, metres it reaches, height. */
+const SHINE = { strength: 0.3, reach: 48, up: 7 };
 /** Stands in one drawing. */
 const TOGETHER = 4;
 /** Metres round a counter in which E does something. */
@@ -65,9 +66,9 @@ export class FunFair implements EventPart {
   private work: Generator<void, Built> | null = null;
   /** Counts up when what is being put up is no longer wanted. */
   private turn = 0;
-  private floor: THREE.Mesh | null = null;
   private heights = new Map<number, number>();
-  private people: { lot: Lot; strollers: Strollers } | null = null;
+  private people: { who: Reveller[]; sewing: Generator<void, void>; lot: Lot | null; strollers: Strollers | null } | null = null;
+  private shines = false;
   private solid = false;
   /** Seconds the rides have run, radians the carousel has turned. */
   private time = 20;
@@ -128,7 +129,7 @@ export class FunFair implements EventPart {
 
   draw(): void {
     if (this.people && this.crowds) {
-      this.people.strollers.update(this.pending, this.running?.phase === 'on' ? 0.95 : 0, this.c.camera.position);
+      this.people.strollers?.update(this.pending, this.running?.phase === 'on' ? 0.95 : 0, this.c.camera.position);
       this.crowds.update(this.pending, this.c.camera);
     }
     this.pending = 0;
@@ -358,7 +359,7 @@ export class FunFair implements EventPart {
     return y;
   };
 
-  /** What is only there for those who are there: goods, floor, people, walls one runs into. */
+  /** What is only there for those who are there: goods, light, people, walls one runs into. */
   private nearBy(far: number, p: { x: number; y: number; z: number }, run: EventRun): void {
     const { c } = this;
     const b = this.built!;
@@ -368,53 +369,40 @@ export class FunFair implements EventPart {
       this.solid = true;
       c.player.addObstacles('fair', solids());
       b.root.add(this.cans.root);
-    } else if (here && !this.floor) this.layFloor();
-    else if (here && !this.people && this.crowds && run.phase === 'on') this.peopleCome(this.crowds);
+    } else if (here && this.crowds && run.phase === 'on') this.peopleCome(this.crowds);
     if (this.people && (run.phase !== 'on' || far > PEOPLE + 60)) this.peopleGo();
+    this.shine(run.phase === 'on' ? c.world.night.value * Math.max(0, Math.min(1, 1 - far / 60)) : 0, p);
     if (this.people) this.crowds!.aside(c.player.mode === 'foot' ? p : null, this.cans.playing ? 1 : 0.7);
   }
 
-  /** Gravel between the rows, in the light of the booths. */
-  private layFloor(): void {
-    const m = new Shape();
-    const y = (q: { x: number; z: number }): number => this.ground(q.x, q.z) + FLOOR - GROUND;
-    const o = onLane(LANE.long / 2, 0);
-    const v = (s: number, t: number): V => {
-      const q = onLane(s, t);
-      return [q.x - o.x, y(q), q.z - o.z];
-    };
-    const light = (s: number, t: number): number => {
-      const one = STANDS.reduce((best, q) => Math.max(best, 1 - Math.hypot(Math.max(0, Math.abs(s - q.s) - (isBooth(q.kind) ? 3 : 9)), t - q.t) / 7), 0);
-      return 0.1 + 0.5 * one * one;
-    };
-    const across = [-7.6, -5.2, -2.6, 0, 2.6, 5.2, 7.6];
-    const stone = plain('#a89f8f');
-    for (let s = -2; s < LANE.long; s += 2) for (let i = 0; i + 1 < across.length; i++) {
-      const [a, b, t, u] = [s, Math.min(s + 2, LANE.long), across[i]!, across[i + 1]!];
-      m.quad(v(a, t), v(b, t), v(b, u), v(a, u), stone, [light(a, t), light(b, t), light(b, u), light(a, u)]);
-    }
-    const mesh = new THREE.Mesh(m.geometry(), groundMaterial(this.c.world.night));
-    mesh.name = 'fair floor';
-    mesh.userData.shadow = 'receive';
-    mesh.position.set(o.x, GROUND, o.z);
-    this.built!.root.add(mesh);
-    this.built!.near.push(mesh);
-    this.floor = mesh;
+  private shine(strength: number, p: { x: number; z: number }): void {
+    if (!strength && !this.shines) return;
+    this.shines = strength > 0;
+    const at = onLane(Math.max(0, Math.min(LANE.long, fromWorld(p.x, p.z).s)), 0);
+    fireLight.set(at.x, GROUND + SHINE.up, at.z, SHINE.strength * strength, SHINE.reach);
   }
 
+  /** What they need is sewn a piece in each picture, then they are there. */
   private peopleCome(crowds: Crowds): void {
-    const line = (s: number, t: number): readonly [number, number] => {
-      const p = onLane(s, t);
-      return [p.x, p.z];
-    };
-    const lot = crowds.lot('fair', visitors(this.ground, def.cans.stand));
-    const strollers = new Strollers(crowds, [{ line: [line(7, 0), line(LANE.long - 6, 0)], half: 2.1, people: 46 }], KINDS.slice(0, 8), this.ground, ['own', 'summer', 'own', 'shopping', 'summer']);
-    this.people = { lot, strollers };
-    this.c.scene.add(lot.root, strollers.root);
+    if (!this.people) {
+      const who = visitors(this.ground, def.cans.stand);
+      this.people = { who, sewing: crowds.sew(who), lot: null, strollers: null };
+      return;
+    }
+    const q = this.people;
+    if (q.strollers || !q.sewing.next().done) return;
+    if (!q.lot) {
+      q.lot = crowds.lot('fair', q.who);
+      this.c.scene.add(q.lot.root);
+      return;
+    }
+    const line = [7, LANE.long - 6].map((s) => onLane(s, 0)).map((p) => [p.x, p.z] as const);
+    q.strollers = new Strollers(crowds, [{ line, half: 2.1, people: 46 }], KINDS.slice(0, 8), this.ground, ['own', 'summer', 'own', 'shopping', 'summer']);
+    this.c.scene.add(q.strollers.root);
   }
   private peopleGo(): void {
-    this.people?.lot.drop();
-    this.people?.strollers.drop();
+    this.people?.lot?.drop();
+    this.people?.strollers?.drop();
     this.people = null;
     this.crowds?.aside(null);
   }
@@ -426,7 +414,7 @@ export class FunFair implements EventPart {
     this.heights.clear();
     const b = this.built;
     this.built = null;
-    this.floor = null;
+    this.shine(0, this.start);
     if (this.solid) this.c.player.addObstacles('fair', []);
     this.solid = false;
     if (!b) return;
@@ -481,7 +469,7 @@ export class FunFair implements EventPart {
     let triangles = 0;
     b?.root.traverse((o) => void ((o as THREE.Mesh).isMesh && (triangles += ((o as THREE.Mesh).geometry.getAttribute('position').count / 3) * ((o as THREE.InstancedMesh).count ?? 1))));
     return {
-      built: !!b, shown: !!b?.root.visible, building: !!this.work, solid: this.solid, floor: !!this.floor, people: this.people ? this.people.lot.list.length + this.people.strollers.count : 0,
+      built: !!b, shown: !!b?.root.visible, building: !!this.work, solid: this.solid, people: this.people ? (this.people.lot?.list.length ?? 0) + (this.people.strollers?.count ?? 0) : 0,
       phase: this.running?.phase ?? null, time: this.time, triangles: Math.round(triangles), won: this.won, cans: this.cans.state(), ride: this.ride.state(),
       spots: Object.fromEntries(STANDS.map((q) => [q.id, { ...at(q, 0, 1.2), heading: q.heading + Math.PI }])), where: fromWorld(this.c.player.getPosition().x, this.c.player.getPosition().z),
     };

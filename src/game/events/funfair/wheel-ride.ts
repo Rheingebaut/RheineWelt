@@ -7,7 +7,7 @@ import { SEAT } from './rides';
 
 const TAU = 2 * Math.PI;
 /** Metres from the middle of the gondola to the eyes, towards the river. */
-const LEANS = 0.5;
+const LEANS = 0.15;
 
 export class WheelRide {
   /** The gondola he sits in; −1 = none. */
