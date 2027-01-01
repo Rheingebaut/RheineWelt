@@ -587,6 +587,48 @@ def adolfus(m):
         at[k].stripe(t0, 10.8 - t0, y, y + .25)
 
 
+CREAM = lin("#B2A99A")
+
+
+def apollinaris(m):
+    """St. Apollinaris in Oberbilk: light stone, pointed windows, one tower with pairs of sound openings under a short spire, long narrow windows round the choir."""
+    m.group = "looks"
+    look = dict(stone=("trim", GREY_STONE), sill=GREY_STONE)
+    a, b, c, d = (.059, -.998), (-.059, .998), (-.998, -.059), (.998, .059)
+    walls = {0: (-5037.42, -6801.42, b), 1: (-5000.33, -6826.32, a), 2: (-5037.6, -6833.81, c), 52: (-5037.7, -6833.82, c), 3: (-5036.83, -6811.3, c), 4: (-5026.96, -6803.92, b), 5: (-5005.49, -6832.24, a), 6: (-5027.14, -6800.81, d),
+             7: (-5027.72, -6798.48, b), 8: (-4993.2, -6819.9, a), 9: (-5026.56, -6810.69, a), 10: (-4998.47, -6804.32, d), 11: (-4993.91, -6808.08, (.653, .757)), 12: (-4989.46, -6832.34, a), 13: (-4990.07, -6811.39, d),
+             14: (-4989.78, -6816.15, (.738, -.674)), 15: (-4999.93, -6808.44, b), 16: (-5001.96, -6802.43, (.476, .88)), 17: (-5027.2, -6810.11, a), 18: (-5036.77, -6801.99, b), 19: (-5036.26, -6810.65, c),
+             20: (-5027.72, -6801.45, d), 21: (-5032.03, -6828.21, c), 27: (-5038.96, -6812.28, (-.666, -.746)), 28: (-5040.28, -6809.7, (-.761, .648)), 30: (-5040.2, -6811.18, c), 35: (-5040.33, -6826.5, c)}
+    at = {k: Wall(m, x, z, to, **look) for k, (x, z, to) in walls.items()}
+    small, bell = {"frame": .12, "lean": True}, {"mat": "louvre", "lean": True}
+    for k, t in ((0, 5.2), (3, 4.85), (6, 4.95)):  # the tower: round windows with a slit under them
+        at[k].rose(t, 65.7, .85, lean=True)
+        at[k].slit(t, .5, 62.9, 64.2)
+    at[9].slit(5, .4, 63.3, 64.5)
+    for k, long in ((0, 10.29), (3, 9.9)):
+        at[k].stripe(.9 if k == 0 else 3, long - (0 if k == 0 else 1), 55.25, 55.55)
+    for k, y in ((27, .8), (28, .8), (30, .75)):
+        for h in (46.4, 49.2, 51.8):
+            at[k].slit(y, .3, h, h + 1.2)
+    front = at[52]
+    front.rose(17.4, 52.7, 2.1, petals=8)
+    front.stripe(12.4, 15, 55.05, 55.3)
+    front.stripe(19.8, 21.3, 55.05, 55.3)
+    front.stripe(13.7, 21.3, 46.5, 46.75)
+    rows = [
+        ((17, 18, 19, 20), (3.1, 5.75), 1.8, 70.3, 75.2, bell), ((3,), (4.8,), 1.1, 46.4, 50.9, small), ((3,), (4.8,), 1.1, 40.4, 43.4, small),
+        ((0,), (5.15,), 2.4, 36.5, 43.3, {"mat": "door", "frame": .7}), ((52,), (17.3,), 2.6, 36.5, 43.6, {"mat": "door", "frame": .7}), ((52,), (15.75, 19.05), 1.2, 57.1, 60.1, small), ((52,), (17.4,), 1.3, 57.1, 61.4, small),
+        ((1,), (3.45, 9.4, 15.45, 21.45, 27.45), 2.2, 50.2, 54.6, {}), ((4,), (3.75, 9.8, 15.8, 21.95), 2.2, 50.2, 54.4, {}), ((21,), (4.1,), 2.2, 50, 54.4, {}), ((8,), (41.3,), 2.4, 50, 54.4, {}),
+        ((5,), (4, 10.1, 16.1, 22.15), 2, 41.4, 44.9, {}), ((7,), (4.1, 10.15, 16.2), 2, 41.6, 44.9, {}),
+        ((11, 14), (2.55,), 1.3, 45.2, 54.9, {}), ((13,), (2.35,), 1.3, 45.2, 54.9, {}), ((8,), (2.1,), 1.3, 45.2, 54.9, {}), ((10,), (1.9, 17.8), 1.3, 45.2, 54.5, {}), ((15,), (3.95,), 1.3, 45.2, 54.9, {}), ((16,), (1.75,), 1.3, 45.2, 54.3, {}),
+    ]
+    windows(m, walls, [r for r in rows if r[2] > 1.2 or not m.far], **look)
+    for t in (3.4, 5.95):  # the sacristy
+        at[12].strip(t - .9, t + .9, 41.8, 44.2, .9)
+    for t in (1.1, 1.95, 2.8):
+        at[35].slit(t, .4, 43, 43.8)
+
+
 PLACES = {
     "herz-jesu": dict(square="-1_0", ids=("DENW20AL00008NJe", "DENW20AL00008Nwa"), at=(-80, 40.9, 355), looks=herz_jesu),
     "st-suitbertus": dict(square="-12_-12", ids=("DENW20AL00003Qo9",), at=(-5960, 36.6, -5848), looks=suitbertus, brick=GREY_BRICK),
@@ -597,6 +639,7 @@ PLACES = {
     "liebfrauen-flingern": dict(square="-8_-18", ids=("DENW20AL0000v48m",), at=(-3817, 40, -8772), looks=liebfrauen, brick=SALLOW, footing=.9, upturned=79.78,
                                 sunk=(lambda p: (p[..., 2] < -8794) & (abs(p[..., 1] - 40.3) < .45), .15)),
     "st-adolfus": dict(square="-13_-20", ids=("DENW20AL0000pyxW",), at=(-6234, 37.4, -9774), looks=adolfus, brick=PALE, blocks=2.4, footing=.9),
+    "st-apollinaris": dict(square="-11_-14", ids=("DENW20AL0000sGSD",), at=(-5014, 37.4, -6816), looks=apollinaris, brick=CREAM, blocks=2.4, footing=.9),
 }
 MATERIALS = {k: {"rough": .9} for k in ("brick", "slate", "bitumen", "trim", "glass")}
 
