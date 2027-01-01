@@ -30,8 +30,8 @@ import { isOn } from '../../core/switches';
 import { headingToDir } from '../../core/coords';
 import type { SolidMesh } from '../../player/physics';
 import { loadBuildings } from '../buildings';
-import { drawingWalls, slabs, wallBoxes, wallsHere, wallsOn, withoutSlabs } from '../free-walls';
-import { maybeWall, toRing, type WallBuilding } from '../free-walls/plan';
+import { atSlabs, drawingWalls, slabCutter, slabs, wallBoxes, wallsHere, wallsOn, withoutSlabs } from '../free-walls';
+import { maybeWall, type WallBuilding } from '../free-walls/plan';
 import { still } from '../meshes';
 import { liftDecks, partIds, partsGone, turfOf } from '../bridge-kit';
 import { Bridges, leaveOut } from '../bridges';
@@ -1848,7 +1848,7 @@ export class TileStream {
     const rings = [...this.goneIn(t), ...coveredIn(t.id), ...this.host.drawnElsewhere.filter((r) => r.some((v, i) => i % 2 === 0 && v >= t.x0 && v < t.x0 + this.size && r[i + 1]! >= t.z0 && r[i + 1]! < t.z0 + this.size))];
     if (rings.length) await houses.cut(rings, (v, i) => cutOutlines(v, i, rings), (x, z) => rings.some((r) => insideRing(x, z, r)), light ? lightBook(t.id) : t.id, resting(breathe, signal));
     const grey = this.slabsIn(t);
-    if (grey.length) await houses.cut(grey, (v, i) => withoutSlabs(v, i, grey), (x, z) => grey.some((r) => toRing(r, x, z) < 0.25), light ? lightBook(t.id) : t.id, resting(breathe, signal));
+    if (grey.length) await houses.cut(grey, slabCutter(grey), atSlabs(grey), light ? lightBook(t.id) : t.id, resting(breathe, signal));
   }
 
   /** Where the street kit has a carport, the plain roof on posts goes. */

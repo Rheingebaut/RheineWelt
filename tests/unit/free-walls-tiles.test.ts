@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import gates from '@region/content/walls/gate-looks.json';
 import type { GroundAt } from '../../src/core/types';
 import { atRing, planWalls, toRing as distance, type FreeWall, type GateLook, type WallBuilding } from '../../src/world/free-walls/plan';
-import { slabs, withoutSlabs } from '../../src/world/free-walls';
+import { atSlabs, slabs, withoutSlabs } from '../../src/world/free-walls';
 
 interface Square { x0: number; z0: number; basins: number[][]; buildings: (WallBuilding & { own?: boolean })[] }
 const { tiles } = JSON.parse(readFileSync(new URL('../fixtures/free-walls/tiles.json', import.meta.url), 'utf8')) as { tiles: Record<string, Square> };
@@ -45,6 +45,21 @@ describe('walls of real squares', () => {
     const left = withoutSlabs(v, index, rings);
     expect(left.length).toBeLessThan(index.length);
     expect(left).toEqual(cutBefore(v, index, rings));
+  });
+
+  it.each(Object.entries(tiles))('%s: the same windows, doors and chimneys of the slabs go', (_, s) => {
+    const rings = slabs(s.buildings.filter((b) => b.own), new Set(), s.basins);
+    const at = atSlabs(rings);
+    let gone = 0;
+    for (const { ring } of s.buildings) for (let i = 0; i < ring.length; i += 2) for (let k = 0; k < 12; k++) {
+      // along every side, from its line to half a metre off it
+      const [ax, az, bx, bz] = [ring[i]!, ring[i + 1]!, ring[(i + 2) % ring.length]!, ring[(i + 3) % ring.length]!];
+      const [x, z] = [ax + ((bx - ax) * k) / 12 + Math.sin(k * 2.4) * k * 0.045, az + ((bz - az) * k) / 12 + Math.cos(k * 2.4) * k * 0.045];
+      const before = rings.some((r) => toRing(r, x, z) < 0.25);
+      if (at(x, z) !== before) throw new Error(`differs at ${x}, ${z}`);
+      if (before) gone++;
+    }
+    expect(gone).toBeGreaterThan(20);
   });
 
   it('near an outline is what its distance says', () => {
