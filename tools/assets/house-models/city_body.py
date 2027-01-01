@@ -695,6 +695,59 @@ def kreuzkirche(m):
         at[45].strip(5.3, 6.7, y, y + 1.35, .7)
 
 
+RED_BROWN = lin("#A58A78")
+COPPER = lin("#6E5D52")
+
+
+def rochus(m):
+    """St. Rochus in Pempelfort: a round church under a dome, dark metal above a low ring of brick without windows, with a glazed way in."""
+    m.group = "looks"
+    look = dict(stone=("trim", LIGHT_STONE), sill=LIGHT_STONE)
+    for x, z, to, long, step in ((-5402.85, -9111.28, (-.931, -.366), 5.2, 1.2), (-5400.92, -9102.81, (.805, .593), 6.4, 1.2), (-5405.33, -9104.98, (-.442, .897), 4.6, 1.1)):
+        Wall(m, x, z, to, **look).strip(.3, long, 39.6, 42.2, step)
+
+
+def rochus_tower(m):
+    """The old tower of St. Rochus in Pempelfort, which stands alone: light stone, four gables."""
+    m.group = "looks"
+    look = dict(stone=("trim", LIGHT_STONE), sill=LIGHT_STONE)
+    a, b, c, d = (.883, .47), (-.883, -.47), (-.47, .883), (.47, -.883)
+    at = {k: Wall(m, x, z, to, **look) for k, (x, z, to) in {
+        0: (-5416.47, -9091.05, b), 1: (-5411.19, -9074.5, a), 2: (-5416.18, -9092.87, b), 3: (-5422.7, -9080.63, c), 4: (-5404.67, -9086.73, d), 5: (-5406.24, -9085.32, d), 6: (-5421.72, -9080.92, c),
+        7: (-5411.49, -9075.46, a), 8: (-5421.92, -9080.81, c), 9: (-5405.95, -9085.44, d), 10: (-5411.41, -9075.21, a), 11: (-5422.16, -9080.68, c), 12: (-5405.64, -9085.58, d), 13: (-5416.47, -9091.36, b),
+        14: (-5411.33, -9074.91, a)}.items()}
+    small, bell = {"frame": .1, "lit": False, "lean": True}, {"mat": "louvre", "frame": .14, "lean": True}
+    for k, long in ((1, 13.86), (2, 13.86), (3, 13.04), (4, 13.04)):
+        at[k].stripe(.1, long - .1, 57.9, 58.15)
+    at[4].opening(7.75, 3, 37.5, 46.9, "door", frame=.5)
+    at[3].stripe(4.3, 8.9, 52.05, 52.3, .1)  # the cross
+    at[3].stripe(6.45, 6.75, 48.6, 52.3, .1)
+    for k, long in ((11, 12.28), (12, 12.28), (13, 12.1), (14, 12.1)):
+        for t in (long / 2 - 2.52, long / 2 + 2.52):
+            at[k].opening(t, 2.7, 61.9, 67.9, "blind", frame=.2, lean=True, bar=False)
+            at[k].opening(t, 1, 64.3, 67.2, **small)
+        at[k].stripe(.1, long - .1, 69.5, 69.75)
+    for k, long in ((0, 11.6), (8, 11.92), (9, 11.92), (10, 11.6)):
+        for t in (long / 2 - 2.38, long / 2 + 2.38):
+            for s in (-.64, .64):
+                at[k].opening(t + s, 1, 74.8, 78.5, **bell)
+            at[k].stripe(t - 1.6, t + 1.6, 79.6, 79.8)
+        at[k].stripe(.1, long - .1, 72, 72.25)
+        at[k].stripe(.1, long - .1, 81.7, 81.95)
+    for k, long in ((0, 11.6), (5, 11.59), (6, 11.59), (7, 11.17)):
+        mid = long / 2
+        for t in (mid - 2.38, mid + 2.38):
+            for s in (-1.08, 0, 1.08):
+                at[k].opening(t + s, .78, 84.9, 86.9, **bell)
+                if not m.far:
+                    at[k].slit(t + s, .6, 83.35, 84.05)
+        at[k].stripe(.1, long - .1, 89.1, 89.4)
+        at[k].rose(mid + .1, 92.55, .95, lean=True)
+        at[k].opening(mid + .1, .6, 95, 97, **small)
+        for s in (-2, 2):
+            at[k].slit(mid + .1 + s, .4, 90.7, 91.9)
+
+
 PLACES = {
     "herz-jesu": dict(square="-1_0", ids=("DENW20AL00008NJe", "DENW20AL00008Nwa"), at=(-80, 40.9, 355), looks=herz_jesu),
     "st-suitbertus": dict(square="-12_-12", ids=("DENW20AL00003Qo9",), at=(-5960, 36.6, -5848), looks=suitbertus, brick=GREY_BRICK),
@@ -708,6 +761,8 @@ PLACES = {
     "st-apollinaris": dict(square="-11_-14", ids=("DENW20AL0000sGSD",), at=(-5014, 37.4, -6816), looks=apollinaris, brick=CREAM, blocks=2.4, footing=.9),
     "kreuzkirche": dict(square="-12_-21", ids=("DENW20AL0000pyw9", "DENW20AL0000pyxa"), at=(-5849, 37.6, -10044), looks=kreuzkirche, brick=YELLOW_STONE, blocks=2.4, footing=.9,
                         other=[(lambda p: (p[:, 2] > -10033) & (np.hypot(p[:, 0] + 5855.91, p[:, 2] + 10044.22) > 12.35) & ~((p[:, 0] < -5863.6) & (p[:, 2] < -10030.2)), PLASTER, "plain")]),
+    "st-rochus": dict(square="-11_-19", ids=("DENW20AL0000qW0v", "DENW20AL0000qW0W"), at=(-5394, 39.3, -9122), looks=rochus, brick=RED_BROWN, footing=.9, other=[(lambda p: p[:, 1] > 46, COPPER, "plain")]),
+    "st-rochus-tower": dict(square="-11_-19", ids=("DENW20AL0000NzVn",), at=(-5413.7, 38.3, -9083.7), looks=rochus_tower, brick=PALE, blocks=2.4, footing=.9),
 }
 MATERIALS = {k: {"rough": .9} for k in ("brick", "slate", "bitumen", "trim", "glass")}
 

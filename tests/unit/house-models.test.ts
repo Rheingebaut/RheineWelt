@@ -77,7 +77,8 @@ describe('houses with a model of their own', () => {
         }
       }
       expect(foot).toBeLessThan(0);
-      expect(top).toBeGreaterThan(30);
+      // the round church of St. Rochus is 28 m high, its tower is a body of its own
+      expect(top).toBeGreaterThan(h.id === 'st-rochus' ? 25 : 30);
       // the city left the ends of its flying buttresses open; the tool gives those faces a second side
       if (['st-suitbertus', 'herz-jesu-derendorf', 'st-mariae-empfaengnis', 'liebfrauen-flingern'].includes(h.id)) continue;
       const open = [...edges].filter(([k, e]) => e.n % 2 && !e.low && new Set(k.split(' ')).size > 1).map(([k]) => k);
