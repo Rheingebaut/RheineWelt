@@ -40,6 +40,29 @@ const SLOPE = 0.45;
 /** Ground so far above or below the edge belongs to another level: paving on the roof of a tunnel, a trench beside it. Nothing goes down to it, or it would hang there as a wall, metres. */
 const HANGS = 0.6;
 
+/** Paving that rises more than this for each metre is no paving: the baked sheet hangs from the roof of a tunnel down its wall. */
+const CLIFF = 2.5;
+/** A piece has to fall so far to count: the steep banks of the quays keep their paving, metres. */
+const FALL = 2.5;
+/** Takes the pieces out of a paving that hang down a wall. */
+export function* offWalls(g: THREE.BufferGeometry): Steps<void> {
+  const [P, I] = [g.getAttribute('position'), g.index!];
+  const hangs = (k: number): boolean => {
+    const [a, b, c] = [I.getX(k), I.getX(k + 1), I.getX(k + 2)];
+    const [ya, yb, yc] = [P.getY(a), P.getY(b), P.getY(c)];
+    if (Math.max(ya, yb, yc) - Math.min(ya, yb, yc) < FALL) return false;
+    const [ux, uy, uz] = [P.getX(b) - P.getX(a), yb - ya, P.getZ(b) - P.getZ(a)];
+    const [vx, vy, vz] = [P.getX(c) - P.getX(a), yc - ya, P.getZ(c) - P.getZ(a)];
+    return Math.hypot(uy * vz - uz * vy, ux * vy - uy * vx) > CLIFF * Math.abs(uz * vx - ux * vz);
+  };
+  const gone = new Set<number>();
+  for (let k = 0; k < I.count; k += 3) {
+    if (k % 6000 === 5997) yield;
+    if (hangs(k)) gone.add(k);
+  }
+  if (gone.size) g.setIndex(Array.from(I.array).filter((_, k) => !gone.has(k - (k % 3))));
+}
+
 type Point = [x: number, y: number, z: number];
 interface Line {
   points: Point[];
@@ -261,6 +284,8 @@ export async function seams(surfaces: readonly Surface[], heightAt: HeightAt, ti
         const beside = cover.at(p[0] + ox * 0.2, p[2] + oz * 0.2);
         const beyond = cover.at(p[0] + ox * 0.42, p[2] + oz * 0.42);
         const ground = (d: number): number => heightAt(p[0] + ox * d, p[2] + oz * d) ?? p[1];
+        // two levels of paving can meet in one corner of the outline: no stone climbs from one to the other
+        if (Math.abs(p[1] - before[1]) > Math.max(0.2, lu * CLIFF)) joined = lined = false;
         const wanted = beside !== Lies.own && beyond !== Lies.own && beside !== Lies.hard && (isHard || beside === Lies.nothing);
         // at the brink of another level there is the edging stone alone, flat on the paving
         const brink = [0.02, SLOPE, UP].some((d) => Math.abs(ground(d) - p[1]) > HANGS);

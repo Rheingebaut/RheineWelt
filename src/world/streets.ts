@@ -28,7 +28,7 @@ import { ALONG_KERBS, Courses, coursesOf } from './laying';
 import { cutGeometry, type Outline } from './openings';
 import { WINTER_GREEN, lawn } from './season';
 import { PAVING, PAVING_PARS, Quiet, SLABS, STONES, WORKED } from './paving';
-import { meetPavements, seams, type Surface } from './seams';
+import { meetPavements, offWalls, seams, type Surface } from './seams';
 import { isCleared } from './clearings';
 import { isDriven } from './drives/driven';
 import { crossVerges } from './drives/crossing';
@@ -843,6 +843,7 @@ export class Streets {
           P.needsUpdate = true;
         }
         settle(o.geometry);
+        if (/^(pave|path)_/.test(String(o.userData.kind))) await paced(offWalls(o.geometry), breathe);
         if (t.openings?.length) cutGeometry(o.geometry, t.openings);
         await breathe();
         if (courses && ALONG_KERBS.test(String(o.userData.kind))) await paced(courses.laying(o.geometry), breathe);

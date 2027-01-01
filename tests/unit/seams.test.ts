@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { meetPavements, outlines, seams } from '../../src/world/seams';
+import { atOnce } from '../../src/world/tiles/pace';
+import { meetPavements, offWalls, outlines, seams } from '../../src/world/seams';
 
 /** A level rectangle of two triangles. */
 function slab(x0: number, z0: number, x1: number, z1: number, y = 0.1): THREE.BufferGeometry {
@@ -49,6 +50,33 @@ it('paving on the roof of a tunnel gets no seam down to the trench beside it', a
   }
   // a step is no other level
   expect((await seams(roof, () => 6.7, tile, yards)).map((s) => s.kind)).toEqual(['kerb', 'path_earth_edge', 'yard_paving']);
+});
+
+it('paving that hangs from the roof down the wall is taken out, a steep ramp stays', () => {
+  const sheet = (run: number, fall: number): THREE.BufferGeometry => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute([0, 7, 0, 4, 7, 0, 4, 7, 3, 0, 7, 3, 4 + run, 7 - fall, 0, 4 + run, 7 - fall, 3], 3));
+    g.setIndex([0, 2, 1, 0, 3, 2, 1, 2, 5, 1, 5, 4]);
+    return g;
+  };
+  const counts = ([[2, 6.6], [6, 3], [0.05, 0.12]] as const).map(([run, fall]) => {
+    const g = sheet(run, fall);
+    atOnce(offWalls(g));
+    return g.index!.count / 3;
+  });
+  expect(counts).toEqual([2, 4, 4]); // a wall, a ramp, a kerb
+});
+
+it('no edging stone climbs from one level of paving to the other', async () => {
+  const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 7, 10, 20, 7, 10, 22, 0.1, 10, 40, 0.1, 10, 40, 0.1, 12, 22, 0.1, 12, 20, 7, 12, 0, 7, 12], 3));
+  g.setIndex([0, 7, 6, 0, 6, 1, 1, 6, 5, 1, 5, 2, 2, 5, 4, 2, 4, 3]);
+  const made = await seams([{ geometry: g, kind: 'path_paving' }], () => 0, tile);
+  const { geometry } = made.find((s) => s.kind === 'kerb')!;
+  const [P, I] = [geometry.getAttribute('position'), geometry.index!];
+  for (let k = 0; k < I.count; k += 3) {
+    const ys = [0, 1, 2].map((q) => P.getY(I.getX(k + q)));
+    expect(Math.max(...ys) - Math.min(...ys)).toBeLessThan(0.2);
+  }
 });
 
 describe('a path that leads to a pavement', () => {
