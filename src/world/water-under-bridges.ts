@@ -13,6 +13,10 @@ const STANDS = 0.3;
 /** What the air picture takes for a deck. Grown ground and houses are seen beside it or stand there. */
 const DECK = new Set([0, 1, 2, 3, 9, 10, 11]);
 
+const HOUSE = 11;
+/** An island of other ground in the water: so far beside the deck it is looked for, and so many square metres it may have. */
+const ISLAND = { beside: 8, area: 500 };
+
 type Crossing = Pick<RoadLine, 'line' | 'width'> & { bridge?: unknown };
 
 /**
@@ -32,6 +36,29 @@ export function wetUnder(g: Layers, ways: readonly Crossing[], heights: { at: Fl
     return heights.at[Math.max(0, Math.min(heights.samples - 1, j)) * heights.samples + Math.max(0, Math.min(heights.samples - 1, i))]!;
   };
   const touched = new Set<number>();
+  const looked = new Set<number>();
+  /** The pixels of a small low island round one of them, or none. */
+  const island = (start: number): number[] => {
+    const found = [start];
+    const own = new Set(found);
+    let [is, water] = [true, Infinity];
+    for (let i = 0; i < found.length; i++) {
+      const k = found[i]!;
+      if (!is || found.length > ISLAND.area / (metres * metres) || was[k] === HOUSE) {
+        is = false;
+        break;
+      }
+      for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        const [x, z] = [(k % n) + a, Math.floor(k / n) + b];
+        const q = z * n + x;
+        if (x < 0 || z < 0 || x >= n || z >= n || looked.has(q)) is = false; // also: beside one that was judged already
+        else if (was[q] === WATER || touched.has(q)) water = Math.min(water, high(x0 + (x + 0.5) * metres, z0 + (z + 0.5) * metres));
+        else if (!own.has(q)) own.add(q), found.push(q);
+      }
+    }
+    found.forEach((k) => looked.add(k));
+    return is && found.every((k) => high(x0 + ((k % n) + 0.5) * metres, z0 + (Math.floor(k / n) + 0.5) * metres) < water + STANDS) ? found : [];
+  };
   const step = metres * 0.7;
   for (const { bridge, line, width } of ways) {
     if (!bridge) continue;
@@ -42,25 +69,39 @@ export function wetUnder(g: Layers, ways: readonly Crossing[], heights: { at: Fl
       const [nx, nz] = [-dz / long, dx / long];
       for (let m = 0; m <= long; m += step) {
         const [x, z] = [ax + (dx * m) / long, az + (dz * m) / long];
-        /** Metres to the first water on a side; what is grown there ends the search. */
-        const shore = (side: number): number => {
-          for (let o = 0; o <= reach; o += step) {
-            const k = pixel(x + nx * o * side, z + nz * o * side);
-            if (k < 0) return -1;
-            if (was[k] === WATER) return o;
-            if (!DECK.has(was[k]!)) return -1;
+        // across the bridge: every stretch of deck with water at both ends, also one beside the middle line
+        let from = NaN;
+        let dry = false;
+        for (let o = -reach; o <= reach; o += step) {
+          const k = pixel(x + nx * o, z + nz * o);
+          if (k < 0 || (was[k] !== WATER && !DECK.has(was[k]!))) from = NaN;
+          else if (was[k] !== WATER) dry = true;
+          else {
+            if (dry && from === from) {
+              const top = Math.max(high(x + nx * from, z + nz * from), high(x + nx * o, z + nz * o)) + STANDS;
+              for (let q = from; q < o; q += step) {
+                const [px, pz] = [x + nx * q, z + nz * q];
+                const i = pixel(px, pz);
+                if (i >= 0 && was[i] !== WATER && high(px, pz) < top) touched.add(i);
+              }
+            }
+            from = o;
+            dry = false;
           }
-          return -1;
-        };
-        const left = shore(-1);
-        const right = left < 0 ? -1 : shore(1);
-        if (right < 0 || left + right === 0) continue;
-        const top = Math.max(high(x - nx * left, z - nz * left), high(x + nx * right, z + nz * right)) + STANDS;
-        for (let o = -left; o <= right; o += step) {
-          const [px, pz] = [x + nx * o, z + nz * o];
-          const k = pixel(px, pz);
-          if (k >= 0 && was[k] !== WATER && high(px, pz) < top) touched.add(k);
         }
+      }
+    }
+  }
+  // what is left beside a bridge as an island, low and small, is a shadow or a bush on the deck
+  for (const { bridge, line, width } of ways) {
+    if (!bridge) continue;
+    const far = (width || 3) / 2 + BESIDE + ISLAND.beside;
+    for (let s = 0; s + 3 < line.length; s += 2) {
+      const [ax, az, dx, dz] = [line[s]!, line[s + 1]!, line[s + 2]! - line[s]!, line[s + 3]! - line[s + 1]!];
+      const long = Math.hypot(dx, dz);
+      for (let m = 0; m <= long; m += metres * 2) for (let o = -far; o <= far; o += metres * 2) {
+        const k = pixel(ax + (dx * m - dz * o) / long, az + (dz * m + dx * o) / long);
+        if (k >= 0 && was[k] !== WATER && !touched.has(k) && !looked.has(k)) island(k).forEach((q) => touched.add(q));
       }
     }
   }
