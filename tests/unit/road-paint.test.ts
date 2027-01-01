@@ -58,6 +58,20 @@ describe('cycle lanes', () => {
     expect(long(west!)).not.toBe(long(free!));
   });
 
+  it('goes on without a step where the next street is built a little wider, however that one is drawn', async () => {
+    const here = street({ line: [100, 300, 100, 250] });
+    const wider = [road, sheet('road_asphalt', 96.1, 200, 96.5, 250)];
+    for (const [line, sides] of [[[100, 250, 100, 200], 'e-'], [[100, 200, 100, 250], '-e']] as const) {
+      const all = spots(of(await new RoadPaint([here, street({ id: 'w2', line: [...line] })], { ways: { w1: 'e-', w2: sides }, stops: [] }, tile).lay(wider, []), 'mark_area'));
+      const middle = (from: number, to: number): number => {
+        const some = all.filter((p) => p.z > from && p.z < to);
+        return some.reduce((sum, p) => sum + p.x / some.length, 0);
+      };
+      expect(middle(270, 290) - middle(210, 230)).toBeGreaterThan(0.3); // each by its own edge
+      expect(Math.abs(middle(250.05, 251.05) - middle(248.95, 249.95))).toBeLessThan(0.08);
+    }
+  });
+
   it('a street too narrow for it gets none', async () => {
     expect(await new RoadPaint([street({ width: 5 })], data('e-'), tile).lay([sheet('road_asphalt', 97.5, 200, 102.5, 300)], [])).toEqual([]);
   });

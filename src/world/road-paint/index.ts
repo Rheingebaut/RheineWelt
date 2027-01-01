@@ -35,6 +35,8 @@ const MIDDLE = 0.6;
 /** With advisory lanes on both sides there is no middle line unless so much is left between them. */
 const CORE = 5.5;
 const STEP = 1;
+/** Each street is measured by itself: where the lane goes on in the next one, both lead over these metres to the same place. */
+const MEET = 10;
 /** A bicycle behind the beginning of a lane and every so many metres; its size. */
 const BIKE = { first: 3, every: 50, least: 8, half: 0.5, long: 1.6 } as const;
 /** The marking at a stop, one tooth at the front of the bus: a bar across, and a line back to the edge. From the kerb line to its near and far end, how far it runs back, width of the line. */
@@ -87,6 +89,39 @@ function spotsOf(line: readonly number[]): { spots: Spot[]; long: number } {
   });
   spots.forEach((p, i) => ([p.dx, p.dz] = turned[i]!));
   return { spots, long: from };
+}
+
+/** Where the line of a lane runs, metres to the right of the middle, and what it is there. */
+interface Course {
+  w: Way;
+  side: -1 | 1;
+  kind: 'e' | 'a';
+  against: boolean;
+  state: { o: number; as: 'lane' | 'mouth' | null }[];
+}
+
+/** Lanes that go on in another street of the list meet there. */
+function meet(all: readonly Course[]): void {
+  type End = { c: Course; last: boolean; out: number };
+  const ends: End[] = all.flatMap((c) => [false, true].flatMap((last) => {
+    const { o, as } = c.state[last ? c.state.length - 1 : 0]!;
+    return as ? [{ c, last, out: c.side * o }] : [];
+  }));
+  ends.forEach((a, i) => {
+    const pa = a.c.w.spots[a.last ? a.c.w.spots.length - 1 : 0]!;
+    const b = ends.find((e, k) => {
+      const p = e.c.w.spots[e.last ? e.c.w.spots.length - 1 : 0]!;
+      // the same kerb: on the same side if both are drawn the same way, else on the other
+      return k !== i && e.c.w !== a.c.w && Math.hypot(p.x - pa.x, p.z - pa.z) < 0.3 && Math.abs(p.dx * pa.dx + p.dz * pa.dz) > 0.8 && (e.last === a.last) === (e.c.side !== a.c.side);
+    });
+    if (!b) return;
+    const by = (b.out - a.out) / 2;
+    const n = a.c.w.spots.length;
+    a.c.state.forEach((q, k) => {
+      const far = (a.last ? a.c.w.long - a.c.w.spots[k]!.s : a.c.w.spots[k]!.s) / Math.min(MEET, a.c.w.long / 2);
+      if (far < 1 && n > 1) q.o += a.c.side * by * (1 - far);
+    });
+  });
 }
 
 const off = (p: Spot, o: number): [number, number] => [p.x - p.dz * o, p.z + p.dx * o];
@@ -191,17 +226,23 @@ export class RoadPaint {
       area.stroke(at(TOOTH.near, 0), at(TOOTH.far, 0), TOOTH.wide);
       area.stroke(at(TOOTH.far, 0), at(TOOTH.near, TOOTH.back), TOOTH.wide);
     }
+    const courses: Course[] = [];
     for (const w of this.ways) {
       for (const side of [-1, 1] as const) {
         await rest();
         const letter = w.sides[side < 0 ? 0 : 1]!;
-        if (letter !== '-') this.lane(w, side, letter.toLowerCase() as 'e' | 'a', side < 0 && letter === letter.toLowerCase(), stands, road, area, bikes);
+        if (letter !== '-') courses.push({ w, side, kind: letter.toLowerCase() as 'e' | 'a', against: side < 0 && letter === letter.toLowerCase(), state: this.course(w, side, stands, road) });
       }
+    }
+    meet(courses);
+    for (const c of courses) {
+      await rest();
+      this.lane(c, area, bikes);
     }
     return [...area.as('mark_area'), ...bikes.as('mark_bicycle')];
   }
 
-  private lane(w: Way, side: -1 | 1, kind: 'e' | 'a', against: boolean, stands: readonly Stand[], road: Sheet, area: Paint, bikes: Paint): void {
+  private course(w: Way, side: -1 | 1, stands: readonly Stand[], road: Sheet): Course['state'] {
     const half = w.road.width / 2;
     const parked = (w.road as { parking?: Record<string, string> }).parking;
     const cars = (parked?.[side < 0 ? 'left' : 'right'] ?? parked?.both) === 'lane' ? PARKED : 0;
@@ -220,7 +261,7 @@ export class RoadPaint {
     const edge = typical.map((e, i) => (e === null ? null : around(typical, i).reduce((sum, v, _, all) => sum + v / all.length, 0)));
     const others = this.roads.filter((r) => r.id !== w.road.id && rank(r.class) > 0 && !r.tunnel && r.name !== w.road.name);
     let last = half;
-    const state = w.spots.map((p, i): { o: number; as: 'lane' | 'mouth' | null } => {
+    return w.spots.map((p, i) => {
       const e = edge[i] ?? last;
       last = e;
       const o = side * (e - cars - WIDE);
@@ -234,6 +275,9 @@ export class RoadPaint {
       if (across.some((r) => rank(r.class) >= rank(w.road.class))) return { o, as: null };
       return { o, as: across.length || built[i] === null ? 'mouth' : 'lane' };
     });
+  }
+
+  private lane({ w, side, kind, against, state }: Course, area: Paint, bikes: Paint): void {
     for (let i = 0; i < w.spots.length;) {
       const as = state[i]!.as;
       let n = i;
