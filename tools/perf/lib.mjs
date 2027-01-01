@@ -150,7 +150,7 @@ function newShaders(digits) {
  * errors and warnings, failed requests, and data files answered with the start page (they are missing).
  * `address`: the query of the page instead of the list of switches, e.g. `as=player`.
  */
-export async function open(browser, names, { quality = null, weather = 'rain', before = null, fresh = false, title = null, address = null, beforeStart = null } = {}) {
+export async function open(browser, names, { quality = null, weather = 'rain', before = null, fresh = false, title = null, address = null, opened = null } = {}) {
   const page = await browser.newPage(SCREEN);
   const notes = new Map();
   const bytes = {};
@@ -173,6 +173,7 @@ export async function open(browser, names, { quality = null, weather = 'rain', b
   const off = Object.entries(switches()).filter(([n, on]) => on && !names.includes(n)).map(([n]) => n);
   const t0 = Date.now();
   await page.goto(`http://127.0.0.1:${PORT}/?${address ?? `start=schloss&on=${['perf', ...names].join(',')}&off=${off.join(',')}`}`);
+  await opened?.(page);
   await page.waitForFunction(() => window.__game?.isReady(), null, { timeout: 300_000, polling: 100 });
   const readyMs = Date.now() - t0;
   const atReady = { ...bytes };
@@ -194,7 +195,6 @@ export async function open(browser, names, { quality = null, weather = 'rain', b
     still.title = await gaps(await page.evaluate(() => window.__readyAt));
     still.at = await page.evaluate(() => performance.now());
   }
-  await beforeStart?.(page);
   await page.evaluate(({ q, weather }) => {
     const g = window.__game;
     window.__startAt = performance.now();

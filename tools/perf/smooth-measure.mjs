@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, 
 import { cpus } from 'node:os';
 import { join, resolve } from 'node:path';
 import { regionDir } from '../region.mjs';
-import { busyWith, countJobs, go } from './legs.mjs';
+import { busyWith, countJobs, go, timeBy } from './legs.mjs';
 import { DIST, ROOT, args, gpu, held, launch, open, outFile, serve, stand, throughQueues } from './lib.mjs';
 
 const folder = process.env.SMOOTH_WORLD ? resolve(process.env.SMOOTH_WORLD) : join(ROOT, 'public/world-full');
@@ -266,10 +266,10 @@ const listen = async (page) => {
   cdp.mark = await page.evaluate(() => { const from = performance.now(); (function __calibration() { while (performance.now() < from + 40); })(); return from; });
   return cdp;
 };
-let early = null; // the profile of the start begins before the click
+let early = null; // the profile of the start begins as soon as the page is there
 const t = await open(browser, [], {
   address: plan.address + (o.off ? `&off=${o.off}` : ''), quality: 'medium', weather: plan.weather,
-  beforeStart: async (page) => { if (o.profile && scenes[0].kind === 'start') early = await listen(page); },
+  opened: async (page) => { if (o.profile && scenes[0].kind === 'start') early = await listen(page); },
   before: async (page) => {
     await page.addInitScript(countJobs);
     await page.addInitScript(record);
@@ -376,6 +376,10 @@ const playScene = async (scene) => {
     const long = pics.filter((p) => p[1] > 50).sort((a, b) => b[1] - a[1]).slice(0, 5);
     results[scene.id].busyWith = busyWith(profiled, cdp.mark, long.map((p) => ({ from: p[0] - p[1], to: p[0] })));
     for (const [i, b] of (results[scene.id].busyWith ?? []).entries()) console.log(`profile ${scene.id}, ${Math.round(long[i][1])} ms\n  itself: ${b.own}\n  with what it calls: ${b.under}\n  way: ${b.way}`);
+    if (scene.kind === 'start') {
+      const loading = timeBy(profiled, cdp.mark, { from: 0, to: run.from });
+      writeFileSync(join(outFile('smooth'), 'start-loading.json'), JSON.stringify(loading, null, 1));
+    }
     await cdp.detach();
   }
   // what was fetched, with the second it was there: to compare two versions file by file
