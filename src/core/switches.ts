@@ -441,6 +441,8 @@ const DEFAULTS = {
   clockLamps: PLAYER,
   /** The Rheinturm as wide as the real one: shaft, bowl, glass, platforms and mast (src/world/landmark-finish.ts, docs/dev/light-clock.md). */
   towerForm: PLAYER,
+  /** Footbridge decks that dip to the ground where three ways meet are level there (src/world/deck-level.ts, the region's content/bridges/levels.json). */
+  deckLevels: PLAYER,
   /** Finer bodies, wheels and glass for the cars of the vehicle pack (src/vehicles/bodies/). */
   ruhrsideCars: PLAYER,
   /** Cars that reach the end of an exit drive on in the town, and town cars drive up the entries (src/traffic/motorway/ramps.ts). */

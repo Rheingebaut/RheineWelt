@@ -22,6 +22,7 @@
 // 90 m, or there within 12 s of sinking, the squares below and 8 s ahead get their solids first, in slices.
 import { otherCanopies } from '../carports/choose';
 import * as THREE from 'three';
+import { liftSolids } from '../deck-level';
 import { overTunnels } from '../lids';
 import { dataUrl } from '../../core/base';
 import type { Bounds, BoxCollision, GroundAt, KeepOut, Manifest, ObjectCollision, PostCollision, TileData } from '../../core/types';
@@ -710,6 +711,7 @@ export class TileStream {
     // bus shelters have a model of their own: their building goes, also as a solid
     const rings = this.goneIn(t);
     if (f.walls && rings.length) f.walls.indices = cutOutlines(f.walls.vertices, f.walls.indices, rings);
+    f.walls = liftSolids(t.id, f.walls);
     editTile(t.id, f, t.t);
     clearWalls(t.id, f);
     editCanal(t.id, f, t.t);
