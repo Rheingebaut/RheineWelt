@@ -250,9 +250,14 @@ export function planGround(raw: Uint8Array, n: number, metres: number, slabs: re
   const wide = new Uint8Array(m * m);
   const at = (v: number): number => Math.min(n - 1, Math.max(0, v - MARGIN));
   const curved = new Uint8Array(m * m);
-  for (let y = 0; y < m; y++) for (let x = 0; x < m; x++) {
-    const k = at(y) * n + at(x);
-    [wide[y * m + x], curved[y * m + x]] = [picture[k]!, reasoned?.park[k] ?? 0];
+  const park = reasoned?.park;
+  for (let y = 0; y < m; y++) {
+    const row = at(y) * n;
+    for (let x = 0; x < m; x++) {
+      const k = row + at(x);
+      wide[y * m + x] = picture[k]!;
+      if (park) curved[y * m + x] = park[k]!;
+    }
   }
   const plan = straighten(wide, curved, m, metres, slabs.map((s) => ({ ...s, x: s.x + MARGIN * metres, z: s.z + MARGIN * metres })));
   const crop = (a: Uint8Array): Uint8Array => {

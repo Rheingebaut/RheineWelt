@@ -106,33 +106,37 @@ function inside(ring: readonly number[], n: number, metres: number, x0: number, 
 
 /** Metres to the nearest pixel that counts, in two passes; good to a few per cent. */
 function distances(n: number, metres: number, counts: (k: number) => boolean): Float32Array {
-  const d = new Float32Array(n * n).fill(1e6);
-  const [a, b] = [metres, metres * Math.SQRT2];
-  for (let k = 0; k < n * n; k++) {
-    if (counts(k)) {
-      d[k] = 0;
-      continue;
+  const d = new Float32Array(n * n);
+  const a = metres;
+  const b = metres * Math.SQRT2;
+  // plain comparisons, no calls: eleven such maps of a million pixels are made for every tile
+  for (let y = 0, k = 0; y < n; y++) {
+    for (let x = 0; x < n; x++, k++) {
+      if (counts(k)) continue;
+      let v = 1e6;
+      let w: number;
+      if (x && (w = d[k - 1]! + a) < v) v = w;
+      if (y) {
+        if ((w = d[k - n]! + a) < v) v = w;
+        if (x && (w = d[k - n - 1]! + b) < v) v = w;
+        if (x < n - 1 && (w = d[k - n + 1]! + b) < v) v = w;
+      }
+      d[k] = v;
     }
-    const x = k % n;
-    let v = 1e6;
-    if (x) v = Math.min(v, d[k - 1]! + a);
-    if (k >= n) {
-      v = Math.min(v, d[k - n]! + a);
-      if (x) v = Math.min(v, d[k - n - 1]! + b);
-      if (x < n - 1) v = Math.min(v, d[k - n + 1]! + b);
-    }
-    d[k] = v;
   }
-  for (let k = n * n - 1; k >= 0; k--) {
-    const x = k % n;
-    let v = d[k]!;
-    if (x < n - 1) v = Math.min(v, d[k + 1]! + a);
-    if (k < n * n - n) {
-      v = Math.min(v, d[k + n]! + a);
-      if (x) v = Math.min(v, d[k + n - 1]! + b);
-      if (x < n - 1) v = Math.min(v, d[k + n + 1]! + b);
+  for (let y = n - 1, k = n * n - 1; y >= 0; y--) {
+    for (let x = n - 1; x >= 0; x--, k--) {
+      let v = d[k]!;
+      if (!v) continue;
+      let w: number;
+      if (x < n - 1 && (w = d[k + 1]! + a) < v) v = w;
+      if (y < n - 1) {
+        if ((w = d[k + n]! + a) < v) v = w;
+        if (x && (w = d[k + n - 1]! + b) < v) v = w;
+        if (x < n - 1 && (w = d[k + n + 1]! + b) < v) v = w;
+      }
+      d[k] = v;
     }
-    d[k] = v;
   }
   return d;
 }
@@ -145,27 +149,44 @@ function broad(n: number, metres: number, deep: Float32Array, wide: number): (k:
 
 /** Open pixels take the class next to them, from all sides at once. */
 function spread(classes: Uint8Array, n: number, open: (k: number) => boolean, from: (c: number) => boolean, else_: number): void {
-  let front: number[] = [];
-  const sides = (k: number): number[] => {
-    const [x, s] = [k % n, [] as number[]];
-    if (x) s.push(k - 1);
-    if (x < n - 1) s.push(k + 1);
-    if (k >= n) s.push(k - n);
-    if (k < n * n - n) s.push(k + n);
-    return s;
+  const N2 = n * n;
+  const todo = new Uint8Array(N2);
+  /** The class a pixel takes from its first side, left, right, above, below, that is not open itself; -1 = from none. */
+  const beside = (k: number): number => {
+    const x = k % n;
+    if (x && !todo[k - 1] && from(classes[k - 1]!)) return classes[k - 1]!;
+    if (x < n - 1 && !todo[k + 1] && from(classes[k + 1]!)) return classes[k + 1]!;
+    if (k >= n && !todo[k - n] && from(classes[k - n]!)) return classes[k - n]!;
+    if (k < N2 - n && !todo[k + n] && from(classes[k + n]!)) return classes[k + n]!;
+    return -1;
   };
-  const todo = new Uint8Array(n * n);
-  for (let k = 0; k < n * n; k++) if (open(k)) todo[k] = 1;
-  for (let k = 0; k < n * n; k++) if (todo[k] && sides(k).some((q) => !todo[q] && from(classes[q]!))) front.push(k);
+  let front: number[] = [];
+  for (let k = 0; k < N2; k++) if (open(k)) todo[k] = 1;
+  for (let k = 0; k < N2; k++) if (todo[k] && beside(k) >= 0) front.push(k);
   while (front.length) {
     const next: number[] = [];
-    const set: number[] = [];
-    for (const k of front) if (todo[k]) set.push(k, classes[sides(k).find((q) => !todo[q] && from(classes[q]!))!]!);
-    for (let i = 0; i < set.length; i += 2) [classes[set[i]!], todo[set[i]!]] = [set[i + 1]!, 0];
-    for (let i = 0; i < set.length; i += 2) for (const q of sides(set[i]!)) if (todo[q]) next.push(q);
-    front = [...new Set(next)];
+    const take = front.map(beside);
+    front.forEach((k, i) => {
+      classes[k] = take[i]!;
+      todo[k] = 0;
+    });
+    // 2 = is in the next round already
+    const ask = (q: number): void => {
+      if (todo[q] !== 1) return;
+      todo[q] = 2;
+      next.push(q);
+    };
+    for (const k of front) {
+      const x = k % n;
+      if (x) ask(k - 1);
+      if (x < n - 1) ask(k + 1);
+      if (k >= n) ask(k - n);
+      if (k < N2 - n) ask(k + n);
+    }
+    for (const q of next) todo[q] = 1;
+    front = next;
   }
-  for (let k = 0; k < n * n; k++) if (todo[k]) classes[k] = else_;
+  for (let k = 0; k < N2; k++) if (todo[k]) classes[k] = else_;
 }
 
 /** Metres: gravel narrower than this beside a path is the path's ragged hem. */
