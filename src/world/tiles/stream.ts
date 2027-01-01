@@ -39,6 +39,7 @@ import { clearWalls, roofsGone } from '../boulevard/tile';
 import { STREET as CANAL } from '../canal-street/plan';
 import { editTile as editCanal, fabricGone } from '../canal-street/tile';
 import { editTile as editHarbour } from '../harbour-bridges/tile';
+import { crossingMeshes, forgetCrossings, openTile } from '../brook-crossings';
 import { patchesIn } from '../laid-patches';
 import { bridgesGone, clearSlope, editTile, housesGone, plantsAt, streetEdit } from '../riverside/tile';
 import { Dressing, DressingPlanner, cutOutlines } from '../dressing';
@@ -532,7 +533,7 @@ export class TileStream {
       },
       ready: (id, files) => this.levelled(this.byId.get(id)!, files),
       come: (id, files) => this.come(this.byId.get(id)!, files),
-      gone: (id) => this.gone(this.byId.get(id)!),
+      gone: (id) => (forgetCrossings(id), this.gone(this.byId.get(id)!)),
     });
     host.field.frame(boundsOf(m));
     host.field.beyond = this.beyond;
@@ -720,6 +721,7 @@ export class TileStream {
     if (isOn('bridgeWater') && f.fences) f.fences = outOfWater(f.fences, t.data?.roads ?? [], t.data?.water ?? [], (x, z) => sampleTile(f.heights, x, z));
     editCanal(t.id, f, t.t);
     editHarbour(t.id, f);
+    openTile(t.id, f, t.data);
     if (isOn('houseModels')) clearFronts(f);
     if (f.walls && host.openings) f.walls = host.openings.clearWalls(f.walls, t.x0, t.z0, m.tileSize);
     const land = level.now?.take(f.heights) ?? f.heights;
@@ -1692,6 +1694,7 @@ export class TileStream {
     }
     const water = buildWater(ground, files.heights, { id: t.id, sink: this.sink });
     if (water) root.add(water);
+    for (const o of crossingMeshes(t.id, files.heights, ground.material as THREE.Material, this.host.night)) root.add(o);
     const pieces = chunkGround(ground, t.x0, t.z0, m.tileSize);
     this.riverGround?.finish(t.id, ground, pieces, m.samples);
     part.add(pieces);

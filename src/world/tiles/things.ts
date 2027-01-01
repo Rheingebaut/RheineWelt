@@ -19,6 +19,7 @@ import type { TreePlacement } from '../vegetation/forest';
 import type { VegetationManifest } from '../vegetation/pick-tree';
 import { plantWorld } from '../vegetation/plant';
 import { greenOf } from '../trackside/plan';
+import { atCrossing } from '../brook-crossings';
 import { brookBushes } from '../../water/brook-bushes';
 import type { NearFiles } from './near';
 
@@ -118,8 +119,8 @@ export function makeThings(id: string, round: readonly ThingsFrom[], o: ThingsRu
   if (isOn('brookBushes')) {
     const mine = layers.find((l) => l.id === id)!;
     const here = (x: number, z: number): boolean => x >= own.x0 && x < own.x0 + o.size && z >= own.z0 && z < own.z0 + o.size;
-    const bushes = brookBushes(layers.flatMap((l) => l.water).filter((w) => w.line && near(w.line)), layers.flatMap((l) => l.trees), layers.flatMap((l) => l.roads), groundAt, o.classAt, here);
-    mine.shrubs = [...mine.shrubs, ...bushes.filter((p) => !isCleared(p) && !isDriven(p.x, p.z))];
+    const bushes = brookBushes(layers.flatMap((l) => l.water).filter((w) => w.line && near(w.line)), layers.flatMap((l) => l.trees), layers.flatMap((l) => l.roads), groundAt, o.classAt, here, layers.flatMap((l) => l.barriers));
+    mine.shrubs = [...mine.shrubs, ...bushes.filter((p) => !isCleared(p) && !isDriven(p.x, p.z) && !atCrossing(p.x, p.z))];
   }
   const planted = o.vegetation && plantWorld(layers, o.vegetation, groundAt, o.classAt, id);
   const fences = own.near?.fences ? planBarriers(own.near.fences, standAt, (x, z) => (o.open?.(x, z) ?? false) || inStairsWay(x, z), isStand) : null;
