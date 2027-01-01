@@ -9,6 +9,7 @@ import { InstanceLayer, examplesOf, type LayerItem, type LayerModel } from '../d
 import { fittings, loadSignKit, signKit, type Outline } from '../dressing/sign-kit';
 import { boardModels, plateModel, postModels } from '../dressing/sign-layer';
 import { MotorwayDisplays, type DisplayGantry, type LitArrow } from './displays';
+import { liftRoadside } from './fallen-rails';
 import { guardMesh, type GuardLine, type Raised } from './guard';
 import { delineator, railPost } from './posts';
 import { OWN_PICTURE, signWords } from './words';
@@ -140,7 +141,7 @@ export class Roadside {
     if (!p) {
       p = fetch(`${this.base}/${id}.json`, signal && { signal }).then((r) => {
         if (!r.ok) throw new Error(`roadside ${id}: ${r.status}`);
-        return (r.json() as Promise<RoadsideTile>).then(reword);
+        return (r.json() as Promise<RoadsideTile>).then(reword).then((t) => liftRoadside(id, t));
       });
       const mine = p;
       p.catch(() => this.files.get(id) === mine && this.files.delete(id));

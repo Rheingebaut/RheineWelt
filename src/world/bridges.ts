@@ -3,6 +3,7 @@
 // (tools/bake/bake.py --bridges) has already left the replaced solids out, set the ground and
 // added the structures' collision to the tiles; here the models are drawn, and the houses get
 // their passages cut.
+import { liftRails } from './motorway/fallen-rails';
 import { boulevardCarves } from './boulevard/covers';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -280,6 +281,7 @@ export class Bridges {
         surfaces.push({ geometry: o.geometry, kind });
         continue;
       }
+      if (kind === 'galvanised') liftRails(t.id, o.geometry);
       const dirt = o.geometry.getAttribute('uv1');
       if (dirt) o.geometry.setAttribute('aDirt', dirt);
       o.material = m;

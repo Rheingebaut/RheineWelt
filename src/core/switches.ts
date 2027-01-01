@@ -331,6 +331,8 @@ const DEFAULTS = {
   realPavements: PLAYER,
   /** The ground of streets laid even: small bumps of the survey go, pavements fall evenly to the kerb (src/world/levels.ts). Moves the solid ground too. */
   levelStreets: PLAYER,
+  /** Guard rails of a bridge that lie on the ground below it are lifted onto its deck (src/world/motorway/fallen-rails.ts). */
+  fallenRails: PLAYER,
   /** A paved drive from every garage and carport to the road (src/world/drives/); needs streetKit for what is kept off it. */
   garageDrives: PLAYER,
   /** Railings, fences, guard rails and gates near the eye throw shadows (src/world/barriers/layer.ts); needs `barriers`. */
