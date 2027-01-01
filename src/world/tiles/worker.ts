@@ -14,6 +14,7 @@ import { CLASS_N, readClasses, readColours, type ReadPicture } from '../vegetati
 import { pave } from '../canal-street/ground';
 import { paveShops } from '../shop-rows/ground';
 import { inSquare } from '../shop-rows/plan';
+import { WATER, wetUnder } from '../water-under-bridges';
 import { openPlan } from './baked';
 import { makePlan, mendedStreets, type Plan, type PlanRequest } from './plan';
 
@@ -98,6 +99,17 @@ async function shopsPaved(p: Plan, { url, reasons }: PictureRequest, signal: Abo
   return p;
 }
 
+/** Water under the bridges of a tile. Its heights are read only where a bridge and water are. */
+async function bridgesWet(p: Plan, { url, wet }: PictureRequest, signal: AbortSignal): Promise<Plan> {
+  if (!wet || !p.ground.classes.includes(WATER)) return p;
+  const d = (await (await read(`${url}/data.json`, signal)).json()) as TileData;
+  const ways = [...(d.roads ?? []), ...(d.rails ?? [])].filter((r) => r.bridge);
+  if (!ways.length) return p;
+  const at = new Float32Array(await (await read(`${url}/height.bin`, signal)).arrayBuffer());
+  wetUnder(p.ground, ways, { at, samples: wet.samples }, wet.x0, wet.z0, TILE / CLASS_N);
+  return p;
+}
+
 /** The plan of the join tool where there is one that fits, else made here. */
 function planOf(q: PictureRequest, signal: AbortSignal): Promise<Plan> {
   let entry = plans.get(q.url);
@@ -115,7 +127,12 @@ function planOf(q: PictureRequest, signal: AbortSignal): Promise<Plan> {
           })
       : here();
     const { pave: at } = q;
-    const laid = at ? plan.then((p) => (pave(p.ground, at.x0, at.z0, TILE / CLASS_N), p)) : plan;
+    const dry = at ? plan.then((p) => (pave(p.ground, at.x0, at.z0, TILE / CLASS_N), p)) : plan;
+    const laid = dry.then((p) => bridgesWet(p, q, stop.signal).catch((e: unknown) => {
+      stop.signal.throwIfAborted();
+      console.warn(`world: no water under the bridges of ${q.url}: ${e instanceof Error ? e.message : String(e)}`);
+      return p;
+    }));
     const made = (entry = { plan: laid, users: 0, stop });
     plans.set(q.url, made);
     laid.then(() => (made.users = Infinity), () => plans.get(q.url) === made && plans.delete(q.url)); // may be tried again

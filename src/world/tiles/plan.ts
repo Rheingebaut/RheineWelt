@@ -23,6 +23,8 @@ export interface PlanRequest {
   reasons?: { x0: number; z0: number; streets: string | null; decks: string | null };
   /** The promenade of a canal street is paved in it (switch `canalStreet`): corner of the tile. */
   pave?: { x0: number; z0: number };
+  /** Water goes on under the bridges (switch `bridgeWater`): corner of the tile, points of its heights along an edge. */
+  wet?: { x0: number; z0: number; samples: number };
   /** Drives of garages are laid into the ground (switch `garageDrives`). */
   drives?: { base: string; world: DrivesWorld; tile: Pick<Manifest['tiles'][number], 'id' | 'x0' | 'z0'> };
 }

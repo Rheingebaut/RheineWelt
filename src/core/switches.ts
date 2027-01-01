@@ -441,6 +441,8 @@ const DEFAULTS = {
   clockLamps: PLAYER,
   /** The Rheinturm as wide as the real one: shaft, bowl, glass, platforms and mast (src/world/landmark-finish.ts, docs/dev/light-clock.md). */
   towerForm: PLAYER,
+  /** Water goes on under a bridge, where the picture from the air saw the deck and the ground was paving (src/world/water-under-bridges.ts). */
+  bridgeWater: PLAYER,
   /** Footbridge decks that dip to the ground where three ways meet are level there (src/world/deck-level.ts, the region's content/bridges/levels.json). */
   deckLevels: PLAYER,
   /** Finer bodies, wheels and glass for the cars of the vehicle pack (src/vehicles/bodies/). */
