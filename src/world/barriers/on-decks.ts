@@ -1,4 +1,4 @@
-// Guard rails and concrete edges of bridges (switch `deckBarriers`). The barrier layer stores no height, so those the map draws along a bridge
+// Guard rails, railings and concrete edges of bridges (switch `deckBarriers`). The barrier layer stores no height, so those the map draws along a bridge
 // were set on the slope or the road below it. The deck has its own rail and edge: here they are left out, drawn and solid. Which metres belong
 // to a deck is found by tools/bake/full_area/deck_barriers.py and listed in the region's content/barriers/on-decks.json. Pure.
 import data from '@region/content/barriers/on-decks.json';

@@ -1,5 +1,6 @@
 // Rails and edges of a bridge do not lie on the ground under it: the listed metres go and nothing else.
 import { existsSync, readFileSync } from 'node:fs';
+import railings from '@region/content/railings.json';
 import { describe, expect, it } from 'vitest';
 import { type DeckRow, isRow, ON_DECKS, outside, withoutDecks } from '../../src/world/barriers/on-decks';
 import type { BarrierFile, BarrierRun } from '../../src/world/barriers/plan';
@@ -34,6 +35,10 @@ it('leaves every other run as it is, and all of them while the switch is off', (
   expect(withoutDecks('x', f, true, [row]).runs).toEqual([run({ line: [0, 0, 2, 0] }), f.runs[1], f.runs[2]]);
   expect(withoutDecks('x', f, false, [row])).toBe(f);
   expect(withoutDecks('x', f, true, [])).toBe(f);
+});
+
+it('leaves the tiles alone whose railings are counted by content/railings.json', () => {
+  for (const tile of Object.keys(railings.tiles)) expect((ON_DECKS[tile] ?? []).filter(([sort]) => sort === 'rail')).toEqual([]);
 });
 
 describe.each(Object.entries(ON_DECKS))('tile %s', (tile, rows) => {

@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Guard rails and concrete edges of a bridge that the barrier layer has set on the ground under it.
+"""Guard rails, railings and concrete edges of a bridge that the barrier layer has set on the ground under it.
 
 The map draws the rail of a bridge as a line like any other, and `barriers/` stores no height: the game sets each run on the ground below its
 points. Where the line belongs to a road on a deck, that is the slope or the road under the bridge. The deck brings its own rail and edge, so
 the line is left out there (src/world/barriers/on-decks.ts). A line belongs to a deck when it runs along the deck's road, not more than BESIDE
 metres from its edge, the deck lies more than RISE metres over the ground, and no road on the ground runs along it nearer. A concrete wall that
 does so for more than half its length is the edge of the bridge from end to end and goes as a whole.
-Not touched: what a rule placed, railings (they come from content/railings.json, which counts them by tile), retaining walls, noise barriers,
-garden walls and fences.
+A railing stands nearer to its deck than a guard rail (BESIDE_RAIL), and for it a path on the ground counts like a road.
+Not touched: what a rule placed, railings in the tiles of content/railings.json (it counts them), retaining walls, noise barriers, garden
+walls and fences.
 
 python3 deck_barriers.py WORLD --out regions/de-0211-duesseldorf/content/barriers/on-decks.json     (numpy)
 """
@@ -20,25 +21,26 @@ from pathlib import Path
 import numpy as np
 
 TILE, CELL = 500, 8
-BESIDE, RISE, ALONG = 6.0, 0.7, math.cos(math.radians(15))
+BESIDE, BESIDE_RAIL, RISE, ALONG = 6.0, 3.0, 0.7, math.cos(math.radians(15))
 STEP, GAP, LEAST = 0.5, 2.0, 1.5
 CAR = {"motorway", "motorway_link", "trunk", "trunk_link", "primary", "primary_link", "secondary", "secondary_link", "tertiary", "tertiary_link",
        "residential", "unclassified", "living_street", "service", "busway"}
+WALK = {"footway", "path", "cycleway", "pedestrian", "steps", "track", "bridleway"}
 
 
 class World:
-    def __init__(self, folder):
-        self.dir, self.heights = folder, {}
+    def __init__(self, folder, counted=()):
+        self.dir, self.heights, self.counted = folder, {}, set(counted)
         self.sorts, self.roads, width = {}, defaultdict(set), {}
         for f in sorted((folder / "tiles").glob("*/data.json")):
             d = json.loads(f.read_text())
             self.sorts |= {b["id"]: (b["kind"], b.get("type")) for b in d["barriers"]}
             for r in d["roads"]:
                 width[r["id"]] = r["width"]
-                if r["class"] in CAR and not r.get("bridge") and not r.get("tunnel"):
+                if r["class"] in CAR | WALK and not r.get("bridge") and not r.get("tunnel"):
                     for a, u, n in pieces(r["line"]):
                         for s in np.arange(0, n + 4, 4):
-                            self.roads[cell(a + u * min(s, n))].add((*a, *u, n, r["width"] / 2))
+                            self.roads[cell(a + u * min(s, n))].add((*a, *u, n, r["width"] / 2, r["class"] in WALK))
         self.decks = defaultdict(list)
         for d in json.loads((folder / "bridges/crossings.json").read_text())["upperLines"]:
             p = np.array(d["line"], float)
@@ -62,26 +64,26 @@ class World:
         n = len(h) - 1
         return float(h[round((z - t[1] * TILE) / TILE * n), round((x - t[0] * TILE) / TILE * n)])
 
-    def on_deck(self, x, z, u):
+    def on_deck(self, x, z, u, railing=False):
         """Does a line through here, in this direction, belong to a deck over the ground?"""
         i, j = cell((x, z))
         near = [(i + a, j + b) for a in range(-2, 3) for b in range(-2, 3)]
         deck = min(((math.hypot(q[0] - x, q[1] - z) - q[5], q[4]) for k in near for q in self.decks.get(k, ()) if abs(u[0] * q[2] + u[1] * q[3]) > ALONG), default=None)
-        if deck is None or deck[0] > BESIDE or not deck[1] - self.ground(x, z) > RISE:
+        if deck is None or deck[0] > (BESIDE_RAIL if railing else BESIDE) or not deck[1] - self.ground(x, z) > RISE:
             return False
         for k in near:
-            for ax, az, ux, uz, n, half in self.roads.get(k, ()):
-                if abs(u[0] * ux + u[1] * uz) > ALONG:
+            for ax, az, ux, uz, n, half, walk in self.roads.get(k, ()):
+                if (railing or not walk) and abs(u[0] * ux + u[1] * uz) > ALONG:
                     s = min(n, max(0, (x - ax) * ux + (z - az) * uz))
                     if math.hypot(ax + ux * s - x, az + uz * s - z) - half < deck[0]:
                         return False
         return True
 
-    def may(self, run):
+    def may(self, run, tile):
         kind, sort = self.sorts.get(run.get("id"), ("", None))
         if run["from"] != "map" or run.get("retain"):
             return False
-        return run["t"] == "guard" or (kind == "wall" and sort == "concrete")
+        return run["t"] == "guard" or (run["t"] == "rail" and tile not in self.counted) or (kind == "wall" and sort == "concrete")
 
 
 def cell(p):
@@ -96,13 +98,13 @@ def pieces(line):
             yield a, (b - a) / n, n
 
 
-def spans(world, line):
+def spans(world, line, railing=False):
     """What of a line belongs to a deck: [from, to], metres along it."""
     out, at = [], 0.0
     for a, u, n in pieces(line):
         k = max(1, round(n / STEP))
         for i in range(k):
-            if world.on_deck(*(a + u * n * (i + 0.5) / k), u):
+            if world.on_deck(*(a + u * n * (i + 0.5) / k), u, railing):
                 f, t = at + n * i / k, at + n * (i + 1) / k
                 if out and f - out[-1][1] < GAP:
                     out[-1][1] = t
@@ -117,17 +119,19 @@ def main():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument("world", type=Path)
     a.add_argument("--out", type=Path, required=True)
+    a.add_argument("--railings", type=Path, help="content/railings.json of the region; default: two folders up from --out")
     a = a.parse_args()
-    world, found, metres = World(a.world), defaultdict(list), defaultdict(float)
-    runs = [(f.stem, r, sum(n for *_, n in pieces(r["line"]))) for f in sorted((a.world / "barriers").glob("*_*.json")) for r in json.loads(f.read_text())["runs"] if world.may(r)]
-    outs = [spans(world, r["line"]) for _, r, _ in runs]
+    counted = json.loads((a.railings or a.out.parent.parent / "railings.json").read_text())["tiles"]
+    world, found, metres = World(a.world, counted), defaultdict(list), defaultdict(float)
+    runs = [(f.stem, r, sum(n for *_, n in pieces(r["line"]))) for f in sorted((a.world / "barriers").glob("*_*.json")) for r in json.loads(f.read_text())["runs"] if world.may(r, f.stem)]
+    outs = [spans(world, r["line"], r["t"] == "rail") for _, r, _ in runs]
     share = defaultdict(lambda: [0.0, 0.0])
     for (_, r, n), out in zip(runs, outs):
         share[r["id"]][0] += sum(min(t, n) - s for s, t in out)
         share[r["id"]][1] += n
     for (tile, r, n), out in zip(runs, outs):
         on, whole = share[r["id"]]
-        if r["t"] != "guard" and on > whole / 2:
+        if r["t"] not in ("guard", "rail") and on > whole / 2:
             out = [[0, round(n + 0.1, 1)]]
         if out:
             found[tile].append([r["t"], *r["line"][:2], *r["line"][-2:], out])
