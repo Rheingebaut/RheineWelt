@@ -452,6 +452,8 @@ const DEFAULTS = {
   laidPatches: PLAYER,
   /** Paving that is red in the air photo has red stones (src/world/surfaces.ts). */
   redClinker: PLAYER,
+  /** Bridges of the harbour built by the game instead of the bake (src/world/harbour-bridges/, docs/dev/harbour-bridges.md). */
+  harbourBridges: PLAYER,
   /** Finer bodies, wheels and glass for the cars of the vehicle pack (src/vehicles/bodies/). */
   ruhrsideCars: PLAYER,
   /** Cars that reach the end of an exit drive on in the town, and town cars drive up the entries (src/traffic/motorway/ramps.ts). */

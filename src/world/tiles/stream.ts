@@ -38,6 +38,7 @@ import { worldHas } from '../boulevard/covers';
 import { clearWalls, roofsGone } from '../boulevard/tile';
 import { STREET as CANAL } from '../canal-street/plan';
 import { editTile as editCanal, fabricGone } from '../canal-street/tile';
+import { editTile as editHarbour } from '../harbour-bridges/tile';
 import { patchesIn } from '../laid-patches';
 import { bridgesGone, clearSlope, editTile, housesGone, plantsAt, streetEdit } from '../riverside/tile';
 import { Dressing, DressingPlanner, cutOutlines } from '../dressing';
@@ -718,6 +719,7 @@ export class TileStream {
     clearWalls(t.id, f);
     if (isOn('bridgeWater') && f.fences) f.fences = outOfWater(f.fences, t.data?.roads ?? [], t.data?.water ?? []);
     editCanal(t.id, f, t.t);
+    editHarbour(t.id, f);
     if (isOn('houseModels')) clearFronts(f);
     if (f.walls && host.openings) f.walls = host.openings.clearWalls(f.walls, t.x0, t.z0, m.tileSize);
     const land = level.now?.take(f.heights) ?? f.heights;
