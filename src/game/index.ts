@@ -72,6 +72,8 @@ export interface Game extends Updatable {
   earn(cents: number, label: string): void;
   /** Takes money and saves; false = not enough, nothing taken. */
   pay(cents: number, label: string): boolean;
+  /** Rows for such a list: things at their price, paid and put in the bag. */
+  goods(ids: readonly string[], label: string): MenuItem[];
   /** Shows a list in the style of the bag, instead of one that is open. False while something else has the player. */
   openList(spec: MenuSpec): boolean;
   closeList(): void;
@@ -471,6 +473,18 @@ export function createGame(ctx: GameContext): Game {
       money(-cents, label);
       commit();
       return true;
+    },
+    goods(ids, label) {
+      const stall = { id: 'stall', name: label, sells: ids.map((item) => ({ item })) } as ShopDef;
+      return goodsRows(stall, shopCtx).map((r) => ({
+        ...r,
+        run: () => {
+          const got = buy(stall, r.id.slice('buy:'.length), shopCtx);
+          if (!got) return;
+          money(-got.cents, label);
+          progressChanged();
+        },
+      }));
     },
     tellMarks,
     street,

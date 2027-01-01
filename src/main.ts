@@ -456,7 +456,7 @@ async function boot(): Promise<void> {
     if (!isOn(p.switch)) continue;
     eventParts[name] = p.make({
       scene, camera, events, world, player, models, save, quality: () => look.quality, askNight: (who, level) => look.askNight(who, level), desk: () => radio.desk,
-      actions: game.moreActions, pay: game.pay, earn: game.earn, openList: game.openList, closeList: game.closeList, walkers: () => walkers, markets: () => markets, streets: closures,
+      actions: game.moreActions, pay: game.pay, earn: game.earn, goods: game.goods, openList: game.openList, closeList: game.closeList, walkers: () => walkers, markets: () => markets, streets: closures,
       keepOff: (who, rings, more) => (riverside?.keepOff(who, rings, more), boulevard?.keepOff(who, rings, more)),
       marks: game.moreMarks, calendar: () => game.calendar, bound: () => game.street?.bound() ?? null,
       jobs: () => game.street?.jobs ?? null, giveWay: (siren) => traffic?.giveWay(siren),

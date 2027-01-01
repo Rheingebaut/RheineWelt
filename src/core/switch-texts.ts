@@ -183,6 +183,7 @@ export const SWITCH_TEXTS: Readonly<Record<string, SwitchText>> = {
   concert: p('Menschen und Feste', 'Konzert in der Arena', 'Einlass, Bühne, Band und Publikum', dated),
   cartwheel: p('Menschen und Feste', 'Radschläger', 'Der Wettbewerb der Kinder am Rheinufer im Juni', { needs: ['riverside', 'street', 'calendar'] }),
   fishmarket: p('Menschen und Feste', 'Fischmarkt', 'Stände und Marktschreier an acht Sonntagen im Jahr', dated),
+  funfair: p('Menschen und Feste', 'Rheinkirmes', 'Riesenrad und Buden auf den Oberkasseler Wiesen, zehn Tage im Juli', dated),
   ghost: p('Menschen und Feste', 'Die weiße Frau', 'Ein Spuk am Schlossturm in zwei Nächten im Jahr', dated),
   quietPlaces: x('Menschen und Feste', 'Stille Orte', 'An Gedenktafeln schweigen Radio und Hupe, und nichts zählt', { warn: 'Aus Respekt vor den Orten besser anlassen.' }),
 

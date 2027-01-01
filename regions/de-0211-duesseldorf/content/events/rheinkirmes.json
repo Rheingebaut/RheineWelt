@@ -1,0 +1,17 @@
+{
+  "id": "rheinkirmes",
+  "title": "Große Kirmes am Rhein",
+  "text": "Zehn Tage im Juli steht auf den Oberkasseler Wiesen die größte Kirmes am Rhein: Riesenrad mit Blick auf die Altstadt, Dosenwerfen, Bratwurst und gebrannte Mandeln.",
+  "note": "The fair is real: ten days in July round the feast of St Apollinaris (23 July), on this meadow. The exact days differ by up to a week from year to year and were not looked up: the same ten days of every year are assumed. Stands and names are invented.",
+  "days": ["07-15", "07-16", "07-17", "07-18", "07-19", "07-20", "07-21", "07-22", "07-23", "07-24"],
+  "hours": [13, 25],
+  "ahead": 12,
+  "after": 0,
+  "place": [-7104.9, -8740.2],
+  "radius": 230,
+  "minutes": 30,
+  "part": "funfair",
+  "closed": {
+    "areas": [[-7137.6, -8745.3, -7070.2, -8730.6, -7099.2, -8597.7, -7166.6, -8612.4]]
+  }
+}

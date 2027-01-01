@@ -8,12 +8,13 @@ import SQUARE from '@region/content/riverside/castle-square.json';
 import HARBOUR from '@region/content/riverside/old-harbour.json';
 import FRONTS from '@region/content/riverside/fronts.json';
 import { paintCamp } from '../campers/picture';
+import { paintFair } from '../../game/events/funfair/picture';
 import { PLACES } from './bank';
 
 const BARS = PLACES.flatMap((p) => p.bars);
 
 const N = 512;
-const LAYERS = ['plain', 'basalt', 'ashlar', 'setts', 'asphalt', 'slabs', 'wood', 'sandstone', 'plaster', 'leaf', 'shelves', 'signs', 'faces', 'fans', 'posters', 'ice', 'market', 'camp', 'lawn', 'fronts', 'brick', 'blocks', 'mosaic'] as const;
+const LAYERS = ['plain', 'basalt', 'ashlar', 'setts', 'asphalt', 'slabs', 'wood', 'sandstone', 'plaster', 'leaf', 'shelves', 'signs', 'faces', 'fans', 'posters', 'ice', 'market', 'camp', 'lawn', 'fronts', 'brick', 'blocks', 'mosaic', 'funfair'] as const;
 export type LayerName = (typeof LAYERS)[number];
 export const layer = (name: LayerName): number => LAYERS.indexOf(name);
 
@@ -319,6 +320,8 @@ const CANVAS: Partial<Record<LayerName, (p: CanvasRenderingContext2D) => void>> 
   },
   /** Boards, signs and windows of the camp sites at the lake. */
   camp: paintCamp,
+  /** Names of booths and rides at the big fair. */
+  funfair: (p) => isOn('funfair') && paintFair(p),
   /** Boards of the businesses in the houses at the bank. */
   fronts: (p) => {
     p.textAlign = 'center';

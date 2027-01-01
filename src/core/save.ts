@@ -32,6 +32,8 @@ export interface SaveSections {
   japanDay: unknown;
   /** Best time at the cartwheel contest, seconds (src/game/events/cartwheel/). */
   cartwheel: unknown;
+  /** Day of the fair on which the large prize at the cans was won (src/game/events/funfair/). */
+  funfair: { won?: string };
   /** Strokes on the beer mat and the round (src/game/events/pubs). */
   pubs: unknown;
   /** History boards found and read, and the titles for it (src/game/history/). */

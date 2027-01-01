@@ -1,0 +1,12 @@
+{
+  "id": "gebrannte-mandeln",
+  "name": "Gebrannte Mandeln",
+  "plural": "Tüten gebrannte Mandeln",
+  "kind": "consumable",
+  "info": "40 Sekunden lang schneller rennen",
+  "price": 3,
+  "effect": {
+    "runFactor": 1.15,
+    "seconds": 40
+  }
+}

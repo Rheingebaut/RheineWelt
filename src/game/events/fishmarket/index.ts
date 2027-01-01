@@ -11,10 +11,11 @@ import { Shape } from '../../../world/riverside/shape';
 import { Puffs } from '../../../world/weather/puffs';
 import { Strollers, strolling, type Stroll } from '../../../world/riverside/strollers';
 import type { EventPart, EventRun } from '../../calendar';
-import { Crowds, type Lot, type Reveller } from '../shared/crowd';
+import type { Crowds, Lot, Reveller } from '../shared/crowd';
 import { WayIn } from '../way-in';
 import type { Action, EventContext } from '..';
-import { atStalls, audience, CARRIED, COSTUMES, KINDS, MOVES } from './people';
+import { marketCrowd } from './crowd';
+import { atStalls, audience, KINDS } from './people';
 import { Auction, COUNT, plan, rank, type Call, type Hand } from './rules';
 import { bag, buildStall, buildTrailer, DECK, solids, type Kind, type Stall } from './stalls';
 import { bunting, CHIMNEY, gull, paving } from './trimmings';
@@ -83,10 +84,7 @@ export class FishMarket implements EventPart {
     this.smoke.mesh.renderOrder = 20;
     c.scene.add(this.smoke.mesh);
     for (let k = 0; k < 3; k++) this.gulls.push(this.flock(k));
-    void Crowds.make(c.models.figures, { kinds: KINDS, only: ['idle', 'clap', 'walk'], moves: MOVES, costumes: COSTUMES, wear: CARRIED, heads: 0.45 }).then((crowds) => {
-      this.crowds = crowds;
-      c.scene.add(crowds.warm());
-    });
+    void marketCrowd(c.scene, c.models.figures).then((crowds) => (this.crowds = crowds));
   }
 
   /** Where our setts lie: whole metres. */
