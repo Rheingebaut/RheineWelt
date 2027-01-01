@@ -64,17 +64,14 @@ def seen_backs(tri, px=5):
     return count > 4
 
 
-def cut(tri, kind, height, those):
-    """Splits walls at one height, so that the foot of a house can wear another colour."""
-    n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
-    y = tri[:, :, 1]
-    those = those & (abs(n[:, 1]) < .17 * np.linalg.norm(n, axis=1)) & (y.min(1) < height - .01) & (y.max(1) > height + .01)
+def cut(tri, kind, far, those):
+    """Splits triangles along a plane. `far`: how far each corner lies beyond it."""
+    those = those & (far.min(1) < -.01) & (far.max(1) > .01)
     parts, kinds = [tri[~those]], [kind[~those]]
-    for t, k in zip(tri[those], kind[those]):
+    for t, d, k in zip(tri[those], far[those], kind[those]):
         for side in (1, -1):
             ring = []
-            for p, q in zip(t, np.roll(t, -1, 0)):
-                a, b = side * (p[1] - height), side * (q[1] - height)
+            for p, q, a, b in zip(t, np.roll(t, -1, 0), side * d, side * np.roll(d, -1)):
                 if a >= 0:
                     ring.append(p)
                 if a * b < 0:
@@ -390,16 +387,17 @@ def antonius(m):
 
 
 SAND, GREY_STONE, SOOT = lin("#CDC3B8"), lin("#918B86"), lin("#6E6C6B")
+WING, WING_PLASTER = lin("#CAC1A4"), lin("#CEC2AD")
 
 
 def derendorf(m):
-    """Herz-Jesu in Derendorf: light sandstone, pointed windows with tracery, a tower that ends in an open octagon without a spire; the parish rooms of brick behind."""
+    """Herz-Jesu in Derendorf: light sandstone, pointed windows with tracery, a tower that ends in an open octagon without a spire."""
     m.group = "looks"
     look = dict(stone=("trim", GREY_STONE), sill=GREY_STONE)
     a, b, c, d = (-.463, -.886), (.463, .886), (-.886, .463), (.886, -.463)
     walls = {0: (-5971.28, -10625.89, a), 1: (-6019.64, -10589.53, b), 2: (-6023.38, -10600.81, c), 3: (-5996.16, -10627.09, c), 4: (-5971.27, -10600.6, d), 5: (-6008.4, -10593.29, d),
              6: (-5993.66, -10622.3, a), 7: (-6001.53, -10586.61, b), 8: (-6016.39, -10611.56, c), 9: (-5985.31, -10630.94, a), 10: (-5999.74, -10591.83, b), 11: (-5978.9, -10627.52, a),
-             12: (-5964.18, -10654.68, (-.483, -.875)), 19: (-6013.47, -10590.36, (-.3, .954)), 21: (-5979.67, -10597.46, b), 22: (-5987.41, -10641.85, (-.871, .491)), 32: (-5987.76, -10630.23, a),
+             19: (-6013.47, -10590.36, (-.3, .954)), 21: (-5979.67, -10597.46, b), 32: (-5987.76, -10630.23, a),
              33: (-5971.71, -10602.74, a), 34: (-5995.72, -10624.95, b), 35: (-5967.36, -10624.64, (.3, -.954)), 36: (-5966.73, -10617.18, (.954, .3)), 37: (-5965.51, -10621.09, d),
              38: (-5998.73, -10589.88, d), 39: (-5977.28, -10624.42, d), 41: (-5974.79, -10607.34, b), 43: (-5966.6, -10604.39, d), 52: (-5962.92, -10621.32, d), 54: (-6009.81, -10589.28, b),
              55: (-5964.69, -10615.43, (.957, .289)), 56: (-5965.69, -10626.64, (.311, -.951)), 65: (-6023.18, -10604.52, (-.954, -.3)), 66: (-5999.4, -10587.72, (.954, .3)), 67: (-5970.69, -10602.94, b)}
@@ -432,13 +430,17 @@ def derendorf(m):
         ((11,), (3.6,), 2, 41.4, 47.3, {}), ((35, 36, 37), (2.05,), 1.7, 45.1, 54.1, {}), ((39,), (1,), 1, 45.4, 49, small), ((41,), (2.1,), 2.2, 45.7, 48.9, {}), ((43,), (8.9,), 1, 45.4, 49, small),
         ((21,), (2, 5.95), 1, 40.3, 42.4, small), ((32,), (1.95, 5.85), 1, 40.3, 42.4, small), ((55, 56), (3,), 2.4, 39, 41.3, {}), ((67,), (2,), 1.2, 39.1, 40.6, small), ((52,), (2.9,), 1.2, 38.3, 40.7, door),
     ]
-    windows(m, walls, [r for r in rows if r[2] > 1.6 or not m.far], **look)  # the body alone is near the size the far level may have
+    windows(m, walls, [r for r in rows if not m.far or r[2] > 1.6 and r[5] is not door], **look)  # the body alone is near the size the far level may have
     at[7].rose(28.45, 49.15, 3.1)
     at[9].rose(6.5, 49.15, 3.1)
-    for t in () if m.far else (2.1, 3.7, 6.2, 7.9, 9.5, 11.1, 12.8, 14.3):  # the parish rooms
-        at[12].strip(t - .55, t + .55, 38, 39.3, 1.1)
-    at[12].strip(15.9, 21.9, 37.9, 42.2, 1)
-    at[22].strip(.4, 13.6, 40.5, 42.2, 1.1)
+    # the wing behind is a house of its own in the game; its end wall goes with the old church: closed here from both sides, up into its gable
+    end = np.array([(-5974.52, 36, -10636.42), (-5981.8, 36, -10632.5), (-5981.8, 43.6, -10632.5), (-5978.16, 45.97, -10634.46), (-5974.52, 43.6, -10636.42)])
+    m.add("trim", np.array([end[k] for i in (1, 2, 3) for k in ([0, i, i + 1], [0, i + 1, i])]), WING)
+    # the cut also takes one triangle out of the plaster beside that wing's last window, and the link to the church starts a foot away from its corner
+    corner = np.array([(-5982.475, 38.49, -10633.755), (-5981.78, 36.19, -10632.54), (-5981.78, 43.6, -10632.54)])
+    gap = np.array([(-5981.78, 36, -10632.54), (-5982.06, 36, -10632.36), (-5982.06, 43.6, -10632.36), (-5981.78, 43.6, -10632.54)])
+    for piece in (corner, gap[:3], gap[[0, 2, 3]]):
+        m.add("trim", np.array([piece, piece[::-1]]), WING_PLASTER)
 
 
 GREYWACKE = lin("#B2AEAA")
@@ -921,7 +923,8 @@ PLACES = {
     "st-suitbertus": dict(square="-12_-12", ids=("DENW20AL00003Qo9",), at=(-5960, 36.6, -5848), looks=suitbertus, brick=GREY_BRICK),
     "st-antonius-oberkassel": dict(square="-16_-18", ids=("DENW20AL0000nh8u",), at=(-7792, 35.9, -8916), looks=antonius, brick=TUFF, blocks=2.4, footing=.9),
     "herz-jesu-derendorf": dict(square="-12_-22", ids=("DENW20AL0000pyxX", "DENW20AL0000pyym"), at=(-5992, 37, -10617), looks=derendorf, brick=SAND, blocks=2.4, footing=.9,
-                                other=((lambda p: (p[:, 2] < -10631.5) | (p[:, 2] < -10630.65) & (abs(p[:, 0] + 5982.2) < 2.2), BRICK, None), (lambda p: p[:, 1] > 74, SOOT, 2.4))),
+                                without=(lambda t: t[:, :, 2].min(1) < -10633, lambda p: (p[..., 0] + 5974.5) * -.4712 + (p[..., 2] + 10636.4) * -.882),
+                                other=((lambda p: (p[:, 2] < -10631.5) | (p[:, 2] < -10630.65) & (abs(p[:, 0] + 5982.2) < 2.2), WING, "plain"), (lambda p: p[:, 1] > 74, SOOT, 2.4))),
     "st-mariae-empfaengnis": dict(square="-11_-17", ids=("DENW20AL0000qWYd", "DENW20AL0000qWZ1", "DENW20AL0001cgSK"), at=(-5366, 36, -8240), looks=empfaengnis, brick=GREYWACKE, blocks=2.4, footing=.9, spires=83),
     "liebfrauen-flingern": dict(square="-8_-18", ids=("DENW20AL0000v48m",), at=(-3817, 40, -8772), looks=liebfrauen, brick=SALLOW, footing=.9, upturned=79.78,
                                 sunk=(lambda p: (p[..., 2] < -8794) & (abs(p[..., 1] - 40.3) < .45), .15)),
@@ -961,6 +964,11 @@ def main():
             n = np.cross(tri[own][:, 1] - tri[own][:, 0], tri[own][:, 2] - tri[own][:, 0])
             ramp = (n[:, 1] > .1 * np.linalg.norm(n, axis=1)) & (tri[own][:, :, 1].max(1) > foot + .05)  # one walks on it: it stays where it is
             tri[own] = np.where((np.arange(3) == 1) & (tri[own][:, :, 1:2] < foot + .05) & ~ramp[:, None, None], foot - place["footing"], tri[own])
+    if place.get("without"):  # a wing that is a house of its own in the game: which triangles, and how far a point lies beyond the joint
+        those, far = place["without"]
+        tri, kind = cut(tri, kind, far(tri), those(tri))
+        stays = ~(those(tri) & (far(tri).mean(1) > 0))
+        tri, kind = tri[stays], kind[stays]
     whole = closed(tri)
     if not whole:
         backs = seen_backs(tri)
@@ -970,7 +978,8 @@ def main():
     other = list(place.get("other", ()))
     if place.get("foot"):  # height, colour, blocks and which walls
         height, colour, blocks, where = place["foot"]
-        tri, kind = cut(tri, kind, height, where(tri.mean(1)))
+        n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+        tri, kind = cut(tri, kind, tri[:, :, 1] - height, where(tri.mean(1)) & (abs(n[:, 1]) < .17 * np.linalg.norm(n, axis=1)))
         other.insert(0, (lambda p: where(p) & (p[:, 1] < height), colour, blocks))
     out = ROOT / "public/models/house-models"
     for far, name in ((True, f"{a.place}.glb"), (False, f"{a.place}-near.glb")):
