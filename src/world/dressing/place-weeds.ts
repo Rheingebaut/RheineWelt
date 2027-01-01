@@ -127,7 +127,7 @@ export function placeWeeds(site: Site, tiles: readonly SiteTile[], objects: read
     for (let i = 0; i < n; i++) {
       const [a, b, c, d, e] = [0, 1, 2, 3, 4].map((k) => hash(p.tree.x + i * 1.37 + k * 7.1, p.tree.z - i * 0.73 + k * 3.3)) as [number, number, number, number, number];
       let [u, v] = [2 * a - 1, 2 * b - 1];
-      if (heap || p.kind === 'round') [u, v] = [u * Math.sqrt(1 - (v * v) / 2), v * Math.sqrt(1 - (u * u) / 2)];
+      if (heap) [u, v] = [u * Math.sqrt(1 - (v * v) / 2), v * Math.sqrt(1 - (u * u) / 2)];
       const [x, z] = rectPoint(foot, u * hx, v * hz);
       const trunk = Math.hypot(x - p.tree.x, z - p.tree.z);
       if (!near(x, z, 0) || trunk < 0.2 || c > lush) continue;

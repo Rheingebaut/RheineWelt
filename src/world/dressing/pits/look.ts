@@ -9,19 +9,20 @@ import { HOOP, type Pit, type PitKind } from './place';
 
 /** The openings are modelled with this half size and stretched to theirs. */
 const HALF = 0.85;
+/** So far edging stones go into the ground: on a slope no gap shows below them. */
+const DEEP = 0.2;
 const NEAR = 26;
 const FAR = 95;
 const SOIL = new THREE.Color(0x33261a);
 
 /** Earth with crumbs, from edge to edge; `high`: how far it bulges in the middle. */
-function soil(full: boolean, round: boolean, high: number): THREE.BufferGeometry {
+function soil(full: boolean, high: number): THREE.BufferGeometry {
   const n = full ? 9 : 2;
   const g = new THREE.PlaneGeometry(2 * HALF, 2 * HALF, n, n).rotateX(-Math.PI / 2);
   const p = g.getAttribute('position');
   const colour = new Float32Array(p.count * 3);
   for (let i = 0; i < p.count; i++) {
-    let [x, z] = [p.getX(i) / HALF, p.getZ(i) / HALF];
-    if (round) [x, z] = [x * Math.sqrt(1 - (z * z) / 2), z * Math.sqrt(1 - (x * x) / 2)]; // the square's grid on a disc
+    const [x, z] = [p.getX(i) / HALF, p.getZ(i) / HALF];
     const r = Math.min(1, Math.hypot(x, z));
     const chance = (k: number): number => ((Math.sin(i * 12.9898 + k * 78.233) * 43758.5453) % 1 + 1) % 1;
     p.setXYZ(i, x * HALF, 0.022 + high * (1 - r * r) + (full && r < 0.95 ? 0.014 * chance(1) : 0), z * HALF);
@@ -68,15 +69,7 @@ const FRAMES: Record<Exclude<PitKind, 'heap'>, (g: Shape) => void> = {
       const h = 0.05 + (g.full ? 0.012 * Math.sin(i * 4.1 + side * 2.3) : 0);
       const [x, z] = side % 2 ? [off, along] : [along, off];
       const tone = g.full ? 0xffffff - 0x101010 * ((i * 5 + side * 3) % 4) : 0xe8e8e8;
-      g.box(x, -0.06, z, side % 2 ? 0.1 : long - 0.012, 0.06 + h, side % 2 ? long - 0.012 : 0.1, tone, Of.paint);
-    }
-  },
-  round(g) {
-    const n = g.full ? 22 : 10;
-    for (let i = 0; i < n; i++) {
-      const a = ((i + 0.5) / n) * Math.PI * 2;
-      const tone = 0xffffff - 0x101010 * ((i * 7) % 4);
-      g.box(Math.cos(a) * HALF, -0.06, Math.sin(a) * HALF, 0.11, 0.115 + (g.full ? 0.01 * Math.sin(i * 5.3) : 0), ((2 * Math.PI * HALF) / n) * (g.full ? 0.95 : 1.05), tone, Of.paint, [0, -a, 0]);
+      g.box(x, -DEEP, z, side % 2 ? 0.1 : long - 0.012, DEEP + h, side % 2 ? long - 0.012 : 0.1, tone, Of.paint);
     }
   },
   steel(g) {
@@ -138,7 +131,7 @@ export function pitModels(): Map<string, LayerModel> {
   };
   const models = new Map<string, LayerModel>();
   for (const kind of Object.keys(FRAMES) as (keyof typeof FRAMES)[]) {
-    const level = (full: boolean) => ({ parts: [{ geometry: make(full, [soil(full, kind === 'round', kind === 'grate' ? -0.01 : 0.045)], FRAMES[kind]), material }], to: full ? NEAR : FAR, shadow: 'receive' as const });
+    const level = (full: boolean) => ({ parts: [{ geometry: make(full, [soil(full, kind === 'grate' ? -0.01 : 0.045)], FRAMES[kind]), material }], to: full ? NEAR : FAR, shadow: 'receive' as const });
     models.set(`pit-${kind}`, { levels: [level(true), level(false)], radius: 1.5 });
   }
   models.set('pit-heap', { levels: [true, false].map((full) => ({ parts: [{ geometry: heapOf(full), material }], to: full ? NEAR : FAR, shadow: 'receive' as const })), radius: 1 });
@@ -149,7 +142,6 @@ export function pitModels(): Map<string, LayerModel> {
 /** Stones, steel edges, gratings and hoops as streets have them, sRGB. */
 const TONES: Record<PitKind | 'hoop', readonly string[]> = {
   stone: ['#9b9890', '#8a8880', '#a39c8e', '#7f7c78'],
-  round: ['#8d8a82', '#a29a8b', '#7b7873'],
   steel: ['#6b4a35', '#777a7a', '#5a4334'],
   grate: ['#3a3836', '#4a3a30', '#33363a'],
   heap: ['#ffffff'],
