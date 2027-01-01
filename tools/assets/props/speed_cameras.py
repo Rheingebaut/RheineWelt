@@ -101,7 +101,7 @@ def column(q):
             continue
         r, mid = R - 0.0062, (lo + hi) / 2
         if k == 0:                                                       # what one makes out behind the glass: lens, red filter, second eye
-            part.put(sheet(-0.118, 0.032, mid - 0.066, mid + 0.066, r), (*lin('#7a1a14'), 0.16))
+            part.put(sheet(-0.118, 0.032, mid - 0.066, mid + 0.066, r), (*lin('#4a1411'), 0.16))
             part.put(sheet(-0.110, 0.024, mid - 0.058, mid + 0.058, r + 0.0006), (*lin('#1a0708'), 0.09))
             part.put(disc(-0.043, mid, 0.050, r + 0.0012, 20 if q == 2 else 10), (*lin('#3b3d40'), 0.3))
             part.put(disc(-0.043, mid, 0.040, r + 0.0018, 20 if q == 2 else 10), (*lin('#05060a'), 0.05))
@@ -173,6 +173,12 @@ def housing(part, y0, q):
 
     def paint(p, n_):
         c = wear(p, n_)
+        # soot and rain: below the roof, below the band, and in two runs from the eyes
+        h = p[1] - y0
+        below = max(0, 1 - (H - h) / 0.10) if h > 0.36 else max(0, 1 - (0.33 - h) / 0.08)
+        weep = max((max(0, 1 - abs(p[0]) / 0.07) * max(0, 1 - (e - rr - h) / 0.16) if 0 < e - rr + 0.03 - h else 0) for e, rr, _ in EYES) if n_[2] < -0.5 else 0
+        d = min(0.6, 0.45 * below * (0.7 + 0.6 * rough(p, 11, 31)) + 0.45 * weep)
+        c = (*mix(c[:3], tuple(q * 0.25 for q in DUST), d), c[3])
         edge = 1 if min(abs(abs(p[0]) - W), 9) < 0.004 and min(abs(abs(p[2]) - D), 9) < 0.016 else 0   # rubbed corners
         chip = edge * max(0, rough(p, 9, 21) - 0.15)
         return (*mix(c[:3], mix(PLATE, RUST, 0.5), min(0.55, chip * 1.6)), c[3])

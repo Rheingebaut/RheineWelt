@@ -9,6 +9,7 @@ Region folders (the list for one region, with what comes from the map, is
 in its LICENSE-ODbL.md):
 
   regions/*/content/districts.json       district, quarter and park outlines
+  regions/*/content/speed-cameras.json   places of the fixed speed cameras
   regions/*/content/jobs/**              bus lines, kitchens, places to avoid
   regions/*/content/traffic/**           bus, tram and train lines and tracks
   regions/*/content/races/**             race courses found on mapped roads
@@ -20,7 +21,6 @@ Made by hand on the same map, listed to be on the safe side:
 
   regions/*/content/market/places.json   market places on mapped squares
   regions/*/content/barriers.json        invisible barriers for cars
-  regions/*/content/speed-cameras.json   places of the fixed speed cameras
   regions/*/content/pickups/**           places of things to pick up
   regions/*/content/air/stands.json      places of aircraft
   regions/*/tools/races/**               inputs of the race search

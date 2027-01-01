@@ -19,8 +19,8 @@ parking or number plates and those marked as removed are not. One entry per devi
     turn    heading the front of the housing looks: towards those cars
     limit   km/h, not for `red`; `limitFrom`: `camera`, `road`, `note` (NORMAL below) or `rule` (none mapped)
     road, class   name and class of the road it stands at; `bridge` if that is a bridge
-    twin    id of the camera across the same carriageway that catches the same cars
 
+A device mapped on the line of the road beside another one for the same cars is left out: that is the older way to map the same camera.
 Headings are radians, 0 = north (-z), positive to the left. Map data (c) OpenStreetMap contributors, ODbL 1.0.
 """
 import argparse, collections, json, math, pathlib
@@ -30,7 +30,7 @@ from pyproj import Transformer
 CAR = {"motorway", "trunk", "primary", "secondary", "tertiary", "unclassified", "residential", "living_street", "service"}
 NEAR = 40.0    # metres from a device to its road
 EDGE = 0.7     # foot behind the edge of the carriageway
-TWIN = 26.0    # two devices for the same cars no further apart than this are one place
+TWIN = 26.0    # two devices for the same cars no further apart than this may be one camera
 # the map has the limit of a building site; its own note gives the lasting one
 NORMAL = {474397327: 70}
 
@@ -116,7 +116,7 @@ extract = (reader.header().get("osmosis_replication_timestamp") or "")[:10]
 reader.close()
 
 # ---------------------------------------------------------------- one entry per device
-out = []
+out, online = [], {}
 for d in sorted(tags.keys() | checks.keys()):
     if d not in nodes or tile(*nodes[d]) not in TILES:
         continue
@@ -153,7 +153,8 @@ for d in sorted(tags.keys() | checks.keys()):
     # off the carriageway
     moved = 0
     least = r["width"] / 2 + EDGE
-    if gap < least:
+    tube = bool(r.get("tunnel") and not r.get("passage"))               # hangs from the ceiling: stays over the road
+    if gap < least and not tube:
         if abs(side) < 1:                                                  # mapped on the line: to the right of the cars
             side = 1 if apart(along, catches[0]) < 1 else -1
         s = math.copysign(least, side)
@@ -165,7 +166,7 @@ for d in sorted(tags.keys() | checks.keys()):
     mast = {"column": "column", "pole": "box"}.get(t.get("mast:type") or t.get("support") or t.get("camera:mount"))
     big = r["class"].startswith(("motorway", "trunk"))
     e = {"id": f"n{d}", "x": round(x, 1), "z": round(z, 1), "road": r.get("name") or r.get("ref") or "", "class": r["class"],
-         "kind": "tunnel" if r.get("tunnel") and not r.get("passage") else mast or ("column" if big and watches == "speed" else "box"),
+         "kind": "tunnel" if tube else mast or ("column" if big and watches == "speed" else "box"),
          "kindFrom": "map" if mast else "rule", "watches": watches, "catches": catches, "catchesFrom": how, "turn": round(turn % math.tau, 3)}
     if watches != "red":
         given = next((m for _, m, *_ in checks[d] if m), None) if number(t.get("maxspeed")) is None else number(t["maxspeed"])
@@ -175,13 +176,14 @@ for d in sorted(tags.keys() | checks.keys()):
         e["bridge"] = True
     if moved > 0.05:
         e["moved"] = round(moved, 1)
-    for o in out:
-        if "twin" not in o and o["road"] == e["road"] and math.dist((o["x"], o["z"]), (x, z)) < TWIN and apart(o["catches"][0], catches[0]) < 0.5:
-            e["twin"] = o["id"]
-            break
+    online[e["id"]] = gap < 0.5 and not tube
     out.append(e)
-    print(e["id"], (e["x"], e["z"]), e["road"], e["class"], r["width"], "maxspeed", r.get("maxspeed"), e["kind"], watches, e.get("limit"), e.get("limitFrom"), how, [round(-math.degrees(c)) % 360 for c in catches], "gap", round(gap, 1), "moved", round(moved, 1), "bridge" if r.get("bridge") else "", "twin " + e["twin"] if "twin" in e else "", t.get("name", ""))
+    print(e["id"], (e["x"], e["z"]), e["road"], e["class"], r["width"], "maxspeed", r.get("maxspeed"), e["kind"], watches, e.get("limit"), e.get("limitFrom"), how, [round(-math.degrees(c)) % 360 for c in catches], "gap", round(gap, 1), "moved", round(moved, 1), "bridge" if r.get("bridge") else "", t.get("name", ""))
 
+same = lambda e, o: o is not e and o["road"] == e["road"] and math.dist((o["x"], o["z"]), (e["x"], e["z"])) < TWIN and apart(o["catches"][0], e["catches"][0]) < 0.5
+for e in [e for e in out if online[e["id"]] and any(same(e, o) and not online[o["id"]] for o in out)]:
+    print("the same camera mapped once more on the road, left out:", e["id"])
+    out.remove(e)
 head = {"credit": "© OpenStreetMap contributors, ODbL 1.0", "extract": extract}
 a.out.write_text(json.dumps(head, ensure_ascii=False)[:-1] + ', "cameras": [\n  ' + ",\n  ".join(json.dumps(e, ensure_ascii=False) for e in out) + "\n]}\n")
-print(len(out), "cameras,", sum("twin" in e for e in out), "of them a second one at the same place;", dict(collections.Counter(e["kind"] for e in out)), dict(collections.Counter(e["watches"] for e in out)))
+print(len(out), "cameras,", dict(collections.Counter(e["kind"] for e in out)), dict(collections.Counter(e["watches"] for e in out)))

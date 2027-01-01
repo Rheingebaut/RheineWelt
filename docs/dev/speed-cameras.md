@@ -8,7 +8,7 @@ Fixed speed cameras at their real places. So far the list and the models; the ga
 - Some cameras are mapped on the line of the road. They are moved to the edge of the carriageway (`moved`), or a car would hit them.
 - A mapped limit can be that of a building site. The lasting one is in `NORMAL` in the tool.
 - `watches: "red"` is a red-light camera. It has no limit and must not flash for speed.
-- `twin`: a second camera across the same carriageway, for the same cars. Count the pair as one place.
+- Two nodes for the same cars, one on the line of the road and one beside it, are taken as one camera; the one beside the road stays.
 - The open map has only one camera in the town's road tunnels (Rheinufertunnel). More are said to hang there; the list does not have them.
 
 **Models.** `tools/assets/props/speed_cameras.py` (Blender) writes `public/models/props/speed-cameras.glb`: `column`, `box` and `tunnel` (hangs from the ceiling, origin at its plate), each near, mid and far. They are laid out for the material of the parked cars, as the bins are, so they should need no shader program of their own. The flash window takes its colour from the copy: dark as a rule, white for the flash.
