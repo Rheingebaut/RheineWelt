@@ -167,6 +167,9 @@ Each builder ends with a short list of rules that hold beyond its own place. The
 - The survey's heights are wrong under a deck as well: 5 to 15 cm over the water is enough for a pale shoal the shape of the bridge.
 - A deck in the picture leans and throws a shadow, so what is left of it beside the bridge is a thin strip or an island. Look for small low islands beside the deck, not only for what lies under it.
 - What grows by the map of the ground must ask for the ground, not for the highest floor: otherwise a footbridge over a lawn has a lawn on its planks.
+- The survey also has a dam under every small bridge. Whoever follows the bed takes it for a weir: take humps out that are low again on both sides.
+- Over a brook the survey saw the water, not the bed. Half a metre of water put on top made 58 km of brook more than a metre too wide. Fill a brook until it is as wide as mapped, no further.
+- Try a cure that helps one place on all like it, and look at twenty of them side by side as maps, before it becomes a rule. Paving put back round one bridge was right there and gave round blobs of asphalt in the lawns of others.
 - Before a landmark is built, turn the air photo so that it lies level and read every width off it in pixels. What a bridge is (a mast at one end or tubes from both) shows from the side only.
 - A sentence about a fault can mean the game or the real place. Look at the aerial photo and the data before you build what it seems to ask for.
 
