@@ -372,7 +372,7 @@ export class FunFair implements EventPart {
     } else if (here && this.crowds && run.phase === 'on') this.peopleCome(this.crowds);
     if (this.people && (run.phase !== 'on' || far > PEOPLE + 60)) this.peopleGo();
     this.shine(run.phase === 'on' ? c.world.night.value * Math.max(0, Math.min(1, 1 - far / 60)) : 0, p);
-    if (this.people) this.crowds!.aside(c.player.mode === 'foot' ? p : null, this.cans.playing ? 1 : 0.7);
+    if (this.people) this.crowds!.aside(p, c.player.mode === 'foot' ? 0.7 : 2.6); // for a car they make more room
   }
 
   private shine(strength: number, p: { x: number; z: number }): void {
