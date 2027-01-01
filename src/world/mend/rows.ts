@@ -91,7 +91,7 @@ class Ground {
   readonly kinds: string[] = [];
   private is: Is[] = [];
   readonly tris: { kind: number; t: Tri }[] = [];
-  /** Places of the corners alone, for the search. */
+  /** For the search, eight numbers a triangle: its third corner, the first and second as seen from there, twice its area, its rank. */
   private flat: number[] = [];
   private cells = new Map<number, number[]>();
   private dead = new Set<number>();
@@ -119,7 +119,9 @@ class Ground {
 
   put(kind: number, t: Tri): void {
     const n = this.tris.push({ kind, t }) - 1;
-    this.flat.push(t[0][0], t[0][2], t[1][0], t[1][2], t[2][0], t[2][2]);
+    const [cx, cz] = [t[2][0], t[2][2]];
+    const [ax, az, bx, bz] = [t[0][0] - cx, t[0][2] - cz, t[1][0] - cx, t[1][2] - cz];
+    this.flat.push(cx, cz, ax, az, bx, bz, bz * ax - bx * az, rank(this.is[kind]!));
     const [x0, x1] = [Math.min(t[0][0], t[1][0], t[2][0]), Math.max(t[0][0], t[1][0], t[2][0])];
     const [z0, z1] = [Math.min(t[0][2], t[1][2], t[2][2]), Math.max(t[0][2], t[1][2], t[2][2])];
     for (let p = Math.floor(x0 / CELL); p <= Math.floor(x1 / CELL); p++) {
@@ -153,23 +155,26 @@ class Ground {
   }
 
   private top(x: number, z: number, only?: Is): number {
-    let [best, high] = [-1, -1];
+    let best = -1;
+    let high = -1;
     const F = this.flat;
     const list = this.cells.get(Math.floor(x / CELL) * 100003 + Math.floor(z / CELL));
     if (!list) return -1;
-    for (const n of list) {
-      const is = this.is[this.tris[n]!.kind]!;
-      if (only !== undefined ? is !== only : rank(is) <= high) continue;
-      const k = n * 6;
-      const [cx, cz] = [F[k + 4]!, F[k + 5]!];
-      const [ax, az, bx, bz, px, pz] = [F[k]! - cx, F[k + 1]! - cz, F[k + 2]! - cx, F[k + 3]! - cz, x - cx, z - cz];
-      const d = bz * ax - bx * az;
+    for (let i = 0; i < list.length; i++) {
+      const n = list[i]!;
+      const k = n * 8;
+      if (only !== undefined ? this.is[this.tris[n]!.kind]! !== only : F[k + 7]! <= high) continue;
+      const d = F[k + 6]!;
       if (Math.abs(d) < 1e-9) continue;
-      const u = (bz * px - bx * pz) / d;
-      const w = (ax * pz - az * px) / d;
-      if (u < -1e-4 || w < -1e-4 || u + w > 1.0001 || this.dead.has(n)) continue;
+      const px = x - F[k]!;
+      const pz = z - F[k + 1]!;
+      const u = (F[k + 5]! * px - F[k + 4]! * pz) / d;
+      if (u < -1e-4) continue;
+      const w = (F[k + 2]! * pz - F[k + 3]! * px) / d;
+      if (w < -1e-4 || u + w > 1.0001 || this.dead.has(n)) continue;
       if (only !== undefined) return n;
-      [best, high] = [n, rank(is)];
+      best = n;
+      high = F[k + 7]!;
     }
     return best;
   }

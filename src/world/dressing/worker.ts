@@ -90,11 +90,14 @@ async function classes(url: string, tidy: boolean, drives: Promise<readonly Slab
   g.drawImage(bitmap, 0, 0, M, M);
   bitmap.close();
   const { data } = g.getImageData(0, 0, M, M);
-  const all = Uint8Array.from({ length: M * M }, (_, i) => data[i * 4]!);
+  const all = new Uint8Array(M * M);
+  for (let i = 0; i < all.length; i++) all[i] = data[i * 4]!;
   if (!whole) return all;
   const { classes: made } = groundPlan(all, M, N / M, slabs, tidy, reasons);
   const at = (i: number): number => Math.floor(((i + 0.5) * M) / N);
-  return Uint8Array.from({ length: N * N }, (_, i) => made[at(Math.floor(i / N)) * M + at(i % N)]!);
+  const coarse = new Uint8Array(N * N);
+  for (let j = 0, k = 0; j < N; j++) for (let i = 0; i < N; i++, k++) coarse[k] = made[at(j) * M + at(i)]!;
+  return coarse;
 }
 let parts: Promise<{ parts: { id: number; name: string }[] }> | null = null;
 
