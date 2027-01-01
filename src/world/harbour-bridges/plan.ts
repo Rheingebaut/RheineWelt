@@ -84,6 +84,10 @@ export function railings(): { o: number; from: number; to: number }[] {
   ];
 }
 
+/** The floor of the house's glass storeys over the lower edge of the glass: level with the way in, and how high its open door is over the sill. */
+export const HOUSE_FLOOR = 0.85;
+export const DOOR_HIGH = 2.5;
+
 type Corner = readonly [number, number, number];
 /** The floors of the bridge with the pavilion, as four corners [s, y, o] each, anticlockwise seen from above. */
 function pavilionFloors(): Corner[][] {
@@ -106,6 +110,7 @@ function pavilionFloors(): Corner[][] {
   }
   const sill = deckAt((house.door[0] + house.door[1]) / 2);
   plane(house.door[0], house.door[1], house.o[1], deck.edges[0], () => sill);
+  plane(house.s[0] + 0.3, house.s[1] - 0.3, house.o[0] + 0.3, house.o[1], () => house.glass + HOUSE_FLOOR);
   plane(p.s[0], p.s[1], p.o[0], p.o[1], () => p.y);
   plane(p.stone, p.s[1], p.o[1], p.o[1] + p.bench, () => p.y - 0.45);
   const head = deckAt((stair.s[0] + stair.s[1]) / 2);

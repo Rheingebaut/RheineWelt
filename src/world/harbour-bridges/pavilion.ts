@@ -5,7 +5,7 @@ import type { BoxCollision } from '../../core/types';
 import type { Form } from '../boulevard/form';
 import { paint } from '../boulevard/look';
 import type { Paint, V } from '../riverside/shape';
-import { deckAt, edgeOfPlanks, joints, LEDGES, PAVILION as P, PAVILION_AXIS as AXIS, railings } from './plan';
+import { deckAt, DOOR_HIGH, edgeOfPlanks, HOUSE_FLOOR, joints, LEDGES, PAVILION as P, PAVILION_AXIS as AXIS, railings } from './plan';
 
 const PLANKS = paint('planks', '#b39f92');
 const DARK_PLANKS = paint('planks', '#8b7a70');
@@ -144,6 +144,8 @@ export function buildDeckGlass(f: Form): BoxCollision[] {
   return [];
 }
 
+/** Thickness of the glass walls for who walks into them. */
+const WALL = 0.25;
 const BANDS = 8;
 /** Distance between the thin blades before the glass. */
 const BLADE = 0.34;
@@ -179,9 +181,11 @@ export function buildHouse(f: Form): BoxCollision[] {
       }
     }
     // glass storeys: rooms behind, posts, a beam at half height, blades
-    f.block(s0 + 0.15, s1 - 0.15, o0 + 0.15, o1 - 0.15, [h.glass - 0.02, h.glass - 0.02], [h.glass + 0.12, h.glass + 0.12], CONCRETE, 'u', 0, FLOOR);
-    f.block(s0 + 0.5, s1 - 0.5, o0 + 0.5, o1 - 0.5, [middle - 0.3, middle - 0.3], [middle, middle], ROOM, '', 0.3, FLOOR);
-    f.block(s0 + 4.6, s0 + 9.4, o0 + 4.2, o0 + 10.2, [h.glass, h.glass], [h.eaves - 0.5, h.eaves - 0.5], CORE, 'u', 0.25);
+    f.block(s0 + 0.15, s1 - 0.15, o0 + 0.15, o1 - 0.15, [h.glass - 0.02, h.glass - 0.02], [h.glass + HOUSE_FLOOR, h.glass + HOUSE_FLOOR], DARK, 'u', 0.4, FLOOR);
+    f.block(s0 + 0.5, s1 - 0.5, o0 + 0.5, o1 - 0.5, [middle - 0.3, middle - 0.3], [middle, middle], ROOM, '', 0.55, FLOOR);
+    f.block(s0 + 4.6, s0 + 9.4, o0 + 4.2, o0 + 10.2, [h.glass, h.glass], [h.eaves - 0.5, h.eaves - 0.5], CORE, 'u', 0.5);
+    // lamps below both ceilings, two rows round the core
+    for (const y of [middle - 0.36, h.eaves - 0.5]) for (const z of [o0 + 2.2, o1 - 2.2]) for (let x = s0 + 2.5; x < s1 - 1.5; x += 3) f.box(x, y, z, 1.8, 0.05, 0.16, WHITE, '', 1);
     for (const { a, b, out, long, door } of sides(0.06)) {
       const u = [(b[0] - a[0]) / long, (b[2] - a[2]) / long] as const;
       const p = (t: number, y: number, back = 0): V => [a[0] + u[0] * t - out[0] * back, y, a[2] + u[1] * t - out[1] * back];
@@ -191,12 +195,20 @@ export function buildHouse(f: Form): BoxCollision[] {
         f.quad(p(t0, y0, deep), p(t1, y0, deep), p(t1, y0), p(t0, y0), c);
       };
       const [d0, d1] = [h.door[0] - s0, h.door[1] - s0];
+      const head = deckAt((h.door[0] + h.door[1]) / 2) + DOOR_HIGH;
       const n = 8;
       for (let i = 0; i <= n; i++) {
         const t = (long * i) / n;
         const w = i % n ? 0.05 : 0.09;
-        f.quad(p(Math.max(0, t - w), h.glass), p(Math.min(long, t + w), h.glass), p(Math.min(long, t + w), h.eaves), p(Math.max(0, t - w), h.eaves), DARK);
-        for (const q of [Math.max(0, t - w), Math.min(long, t + w)]) f.quad(p(q, h.glass), p(q, h.glass, 0.3), p(q, h.eaves, 0.3), p(q, h.eaves), DARK);
+        // none stands in the open door
+        const y0 = door && t > d0 + 0.1 && t < d1 - 0.1 ? head : h.glass;
+        f.quad(p(Math.max(0, t - w), y0), p(Math.min(long, t + w), y0), p(Math.min(long, t + w), h.eaves), p(Math.max(0, t - w), h.eaves), DARK);
+        for (const q of [Math.max(0, t - w), Math.min(long, t + w)]) f.quad(p(q, y0), p(q, y0, 0.3), p(q, h.eaves, 0.3), p(q, h.eaves), DARK);
+      }
+      if (door) {
+        for (const t of [d0, d1]) for (const q of [t - 0.05, t + 0.05]) f.quad(p(q, h.glass), p(q, h.glass, 0.3), p(q, head, 0.3), p(q, head), DARK);
+        for (const t of [d0, d1]) f.quad(p(t - 0.05, h.glass), p(t + 0.05, h.glass), p(t + 0.05, head), p(t - 0.05, head), DARK);
+        bar(d0, d1, head, head + 0.1, 0.3, DARK);
       }
       bar(0, long, middle - 0.16, middle + 0.16, 0.3, DARK);
       bar(0, long, h.eaves - 0.16, h.eaves, 0.3, RAIL);
@@ -204,10 +216,10 @@ export function buildHouse(f: Form): BoxCollision[] {
       // closer blades in white before half of the lower storey, as sun shades
       for (let y = h.glass + BLADE; y < h.eaves - 0.25; y += BLADE) {
         if (Math.abs(y - middle) < 0.25) continue;
-        const gaps = door && y < deckAt(48.5) + 2.5 ? [[0, d0], [d1, long]] as const : [[0, long]] as const;
+        const gaps = door && y < head ? [[0, d0], [d1, long]] as const : [[0, long]] as const;
         for (const [t0, t1] of gaps) bar(t0, t1, y - 0.02, y + 0.02, 0.14, RAIL);
       }
-      for (let y = middle - 1.25; y < middle - 0.2; y += 0.17) bar(long * 0.5, long - 0.1, y, y + 0.12, 0.05, BAND);
+      for (let y = middle - 1.25; y < middle - 0.2; y += 0.17) bar(door ? d1 + 0.1 : long * 0.5, long - 0.1, y, y + 0.12, 0.05, BAND);
     }
     // the flat pyramid of the roof: bars over the glass, blinds in nine fields below it
     const [ms, mo] = [(s0 + s1) / 2, (o0 + o1) / 2];
@@ -227,7 +239,7 @@ export function buildHouse(f: Form): BoxCollision[] {
     for (const e of [-1, 1]) for (const g of [-1, 1]) across(ms, mo, ms + e * half, mo + g * half, 0.06);
     for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
       const [x, z] = [ms - half + ((i + 0.5) * 2 * half) / 3, mo - half + ((j + 0.5) * 2 * half) / 3];
-      f.box(x, h.eaves - 0.42, z, half * 0.5, 0.04, half * 0.5, BLIND, '');
+      f.box(x, h.eaves - 0.42, z, half * 0.5, 0.04, half * 0.5, BLIND, '', 0.3);
     }
     f.box(s0 + 3.6, h.eaves + 0.12, o1 - 1.1, 1.3, 0.55, 0.85, WHITE);
     // a walkway of grating round the foot
@@ -240,14 +252,27 @@ export function buildHouse(f: Form): BoxCollision[] {
       for (const t of [0, long]) f.rod(p(t, 0), p(t + (t ? 1.25 : -1.25), 1.25), 0.035, CANVAS, 4);
     }
   });
-  solid(solids, s0, s1, o0, o1, water - 2, h.eaves + 0.2);
+  // one walks in: a floor, four walls with the door left open, the core, the roof
+  solid(solids, s0, s1, o0, o1, water - 2, h.glass + HOUSE_FLOOR - 0.03);
+  solid(solids, s0, s1, o0, o1, h.eaves, h.eaves + 0.2);
+  for (const [a, b, c, d] of [[s0, s0 + WALL, o0, o1], [s1 - WALL, s1, o0, o1], [s0, s1, o0, o0 + WALL], [s0, h.door[0], o1 - WALL, o1], [h.door[1], s1, o1 - WALL, o1]] as const) solid(solids, a, b, c, d, h.glass, h.eaves);
+  solid(solids, s0 + 4.6, s0 + 9.4, o0 + 4.2, o0 + 10.2, h.glass, h.eaves);
   return solids;
 }
 
 export function buildHouseGlass(f: Form): BoxCollision[] {
   const { house: h } = P;
   inFrame(f, () => {
-    for (const { a, b } of sides(0.16)) f.quad([a[0], h.glass, a[2]], [b[0], h.glass, b[2]], [b[0], h.eaves, b[2]], [a[0], h.eaves, a[2]], RAIL);
+    const head = deckAt((h.door[0] + h.door[1]) / 2) + DOOR_HIGH;
+    for (const { a, b, door } of sides(0.16)) {
+      const pane = (x0: number, z0: number, x1: number, z1: number, y0: number): void => f.quad([x0, y0, z0], [x1, y0, z1], [x1, h.eaves, z1], [x0, h.eaves, z0], RAIL);
+      if (!door) pane(a[0], a[2], b[0], b[2], h.glass);
+      else {
+        pane(a[0], a[2], h.door[0], a[2], h.glass);
+        pane(h.door[0], a[2], h.door[1], a[2], head);
+        pane(h.door[1], a[2], b[0], b[2], h.glass);
+      }
+    }
     const [ms, mo] = [(h.s[0] + h.s[1]) / 2, (h.o[0] + h.o[1]) / 2];
     for (const { a, b } of sides(0.05)) f.tri([a[0], h.eaves, a[2]], [b[0], h.eaves, b[2]], [ms, h.top, mo], RAIL);
   });

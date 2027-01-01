@@ -4,7 +4,7 @@ import type { BoxCollision } from '../../../../src/core/types';
 import { Form } from '../../../../src/world/boulevard/form';
 import { buildDeck, buildDeckGlass, buildHouse, buildHouseGlass, buildPlatform } from '../../../../src/world/harbour-bridges/pavilion';
 import { buildMast, buildMouthDeck } from '../../../../src/world/harbour-bridges/mouth';
-import { clear, deckAt, edgeOfPlanks, landingSides, MOUTH, MOUTH_AXIS, mouthAt, onBridge, PAVILION, PAVILION_AXIS as AXIS } from '../../../../src/world/harbour-bridges/plan';
+import { HOUSE_FLOOR, clear, deckAt, edgeOfPlanks, landingSides, MOUTH, MOUTH_AXIS, mouthAt, onBridge, PAVILION, PAVILION_AXIS as AXIS } from '../../../../src/world/harbour-bridges/plan';
 import { editTile, floorsIn } from '../../../../src/world/harbour-bridges/tile';
 import { inside } from '../../../../src/world/openings';
 import { RaisedGround } from '../../../../src/world/raised';
@@ -71,7 +71,10 @@ describe('the bridge with the pavilion', () => {
     const all = Object.values(made).flatMap((m) => m.solids);
     const hit = (s: number, o: number, y: number): boolean => blocked(all, AXIS.at(s, o), y);
     for (let s = 8; s < 143; s += 0.5) expect(hit(s, (edgeOfPlanks('south', s) + edgeOfPlanks('north', s)) / 2, deckAt(s) + 1)).toBe(false);
-    for (let o = -1; o > -6.9; o -= 0.25) expect(hit(48.5, o, deckAt(48.5) + 1)).toBe(false);
+    for (let o = -1; o > -10.9; o -= 0.25) expect(hit(48.5, o, deckAt(48.5) + 1)).toBe(false);
+    // the glass beside the door holds, and the step over the sill is a low one
+    expect(hit(44, PAVILION.house.o[1] - 0.1, deckAt(48.5) + 1)).toBe(true);
+    expect(Math.abs(PAVILION.house.glass + HOUSE_FLOOR - deckAt(48.5))).toBeLessThan(0.3);
     const { stair: t, platform: p } = PAVILION;
     for (let o = 3; o < 25; o += 0.25) expect(hit((t.s[0] + t.s[1]) / 2, o, (o < t.o[0] ? deckAt(43.6) : Math.max(p.y, deckAt(43.6) + ((p.y - deckAt(43.6)) * (o - t.o[0])) / (t.o[1] - t.o[0]))) + 0.9)).toBe(false);
   });
