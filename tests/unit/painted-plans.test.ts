@@ -25,7 +25,9 @@ describe('the pixels of an area', () => {
   it('are those covered by half or more', () => {
     expect(pixels([[20, 0, 130, 0, 130, 50, 20, 50]])).toEqual([0, 1, 2]);
     expect(pixels([[30, 0, 120, 0, 120, 50, 30, 50]])).toEqual([1]);
-    expect(pixels([[0, 0, 100, 0, 100, 20, 0, 20]])).toEqual([]);
+    // top and bottom lie at quarters of a pixel, as a canvas has them: 15 m is a quarter, 20 m a half
+    expect(pixels([[0, 0, 100, 0, 100, 15, 0, 15]])).toEqual([]);
+    expect(pixels([[0, 0, 100, 0, 100, 20, 0, 20]])).toEqual([0, 1]);
   });
 
   it('leave out a hole, whichever way it runs, and end at the rim of the tile', () => {
