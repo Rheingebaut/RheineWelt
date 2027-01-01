@@ -28,7 +28,7 @@ async function game() {
 }
 
 const manifestOf = (world) => JSON.parse(readFileSync(join(world, 'manifest.json'), 'utf8'));
-const asked = (g, world, m, t) => g.planRequest(world, m, t, { tidy: g.BAKED_SWITCHES.tidy, drives: g.BAKED_SWITCHES.drives, even: true });
+const asked = (g, world, m, t) => g.planRequest(world, m, t, { ...g.BAKED_SWITCHES, even: true });
 
 /** Every file the plan of a tile may read. */
 function inputs(g, world, m, t) {
@@ -37,6 +37,7 @@ function inputs(g, world, m, t) {
   const streets = q.reasons?.streets;
   if (streets) files.push(streets, ...['edges.json', 'terrain_hide.bin'].map((n) => streets.replace(/[^/]*$/, n)));
   if (q.reasons?.decks) files.push(q.reasons.decks);
+  if (q.reasons?.heights) files.push(q.reasons.heights);
   const d = q.drives;
   if (d) {
     for (const o of d.world.tiles) {

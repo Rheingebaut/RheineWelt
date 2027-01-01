@@ -326,6 +326,8 @@ const DEFAULTS = {
   /** Tidy borders between kinds of ground: edging stones and worn strips where paving meets green, soft broken blends between natural
    *  grounds (src/world/surfaces.ts, src/world/seams.ts). */
   cleanGround: PLAYER,
+  /** Under a high bridge lies what lies beside it, not the roadway of the bridge as the photo sees it from above (src/world/ground-reason.ts). */
+  groundUnderDecks: PLAYER,
   /** Kerbs of single granite stones along a smooth line, a gutter of setts, paving worked out slab by slab, and small plants in the
    *  joints that hold up close by (src/world/kerbstones.ts, src/world/streets.ts, src/world/dressing/weed-plants.ts). */
   realPavements: PLAYER,

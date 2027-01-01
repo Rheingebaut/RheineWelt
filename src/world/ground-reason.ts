@@ -34,12 +34,20 @@ const TARRED = 16;
 const RIM = 4;
 /** Dust and gravel beside tracks, metres. */
 const RAILS = 9;
+/** So far over the ground a deck is a bridge under which the ground beside it goes on, metres. Below a lower one grass would grow through the carriageway. */
+const HIGH = 3;
+/** The ground drawn for a deck reaches that much beyond it, and between two carriageways lies such a strip, metres. */
+const WIDER = 4;
+/** What lies on top of a deck, by the kinds of the structures' file. */
+const ON_TOP = /^(road_|pave_|path_|drive_|kerb|ballast)/;
 
 export interface Reasons {
   /** `roads.glb` of the tile. */
   streets: ArrayBuffer | null;
   /** `bridges.glb` of the tile: a rebuilt motorway's carriageway is in this file and in no other. */
   decks?: ArrayBuffer | null;
+  /** `height.bin` of the tile. With it the ground under a high deck of `decks` is that beside the bridge. */
+  heights?: Float32Array | null;
   areas: readonly { kind: string; rings: number[][]; name?: string }[];
   buildings: readonly { ring: number[]; fn?: string }[];
   roads: readonly { line: readonly number[]; width?: number; bridge?: unknown; class?: string; surface?: string }[];
@@ -63,11 +71,9 @@ const coverOf = (kind: string): Cover =>
 /** … and the class of each for whoever asks. */
 const CLASS = [0, LAWN, SOIL, GRAVEL, BALLAST, ASPHALT];
 
-function covered(file: ArrayBuffer, n: number, metres: number, x0: number, z0: number, only?: RegExp): Uint8Array {
-  const out = new Uint8Array(n * n);
-  eachRoadTriangle(file, (kind, t) => {
-    if (/_edge$/.test(kind)) return;
-    const v = coverOf(kind);
+/** Calls back for every pixel a triangle lies on, with its place in it: shares of the first and the second corner. */
+function eachPixel(file: ArrayBuffer, n: number, metres: number, x0: number, z0: number, visit: (k: number, kind: string, u: number, w: number, heights: Float32Array) => void, only?: RegExp): void {
+  eachRoadTriangle(file, (kind, t, heights) => {
     const [ax, ay, bx, by, cx, cy] = [0, 1, 2, 3, 4, 5].map((i) => (t[i]! - (i % 2 ? z0 : x0)) / metres - 0.5) as [number, number, number, number, number, number];
     const d = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
     if (Math.abs(d) < 1e-9) return;
@@ -76,11 +82,37 @@ function covered(file: ArrayBuffer, n: number, metres: number, x0: number, z0: n
         const u = ((by - cy) * (x - cx) + (cx - bx) * (y - cy)) / d;
         const w = ((cy - ay) * (x - cx) + (ax - cx) * (y - cy)) / d;
         if (u < -0.01 || w < -0.01 || u + w > 1.01) continue;
-        if (v > out[y * n + x]!) out[y * n + x] = v;
+        visit(y * n + x, kind, u, w, heights);
       }
     }
   }, only);
+}
+
+function covered(file: ArrayBuffer, n: number, metres: number, x0: number, z0: number, only?: RegExp): Uint8Array {
+  const out = new Uint8Array(n * n);
+  eachPixel(file, n, metres, x0, z0, (k, kind) => {
+    if (/_edge$/.test(kind)) return;
+    const v = coverOf(kind);
+    if (v > out[k]!) out[k] = v;
+  }, only);
   return out;
+}
+
+/** 1 under a deck high over the ground, unless the same file has a way on the ground there; null where there is none. */
+function underDecks(file: ArrayBuffer, ground: Float32Array, n: number, metres: number, x0: number, z0: number): Uint8Array | null {
+  const side = Math.round(Math.sqrt(ground.length));
+  const step = (n * metres) / (side - 1);
+  const [high, low] = [new Uint8Array(n * n), new Uint8Array(n * n)];
+  let any = false;
+  eachPixel(file, n, metres, x0, z0, (k, _, u, w, h) => {
+    const at = Math.round(((Math.floor(k / n) + 0.5) * metres) / step) * side + Math.round((((k % n) + 0.5) * metres) / step);
+    const over = u * h[0]! + w * h[1]! + (1 - u - w) * h[2]! - ground[at]!;
+    if (over > HIGH) any = !!(high[k] = 1);
+    else low[k] = 1;
+  }, ON_TOP);
+  if (!any) return null;
+  const near = distances(n, metres, (k) => high[k] === 1);
+  return high.map((_, k) => (near[k]! <= WIDER && !low[k] ? 1 : 0));
 }
 
 const size = (ring: readonly number[]): number => Math.abs(ring.reduce((s, v, i) => (i % 2 ? s : s + v * ring[(i + 3) % ring.length]! - ring[i + 1]! * ring[(i + 2) % ring.length]!), 0)) / 2;
@@ -99,7 +131,7 @@ function inside(ring: readonly number[], n: number, metres: number, x0: number, 
 }
 
 /** Metres to the nearest pixel that counts, in two passes; good to a few per cent. */
-function distances(n: number, metres: number, counts: (k: number) => boolean): Float32Array {
+export function distances(n: number, metres: number, counts: (k: number) => boolean): Float32Array {
   const d = new Float32Array(n * n).fill(1e6);
   const [a, b] = [metres, metres * Math.SQRT2];
   for (let k = 0; k < n * n; k++) {
@@ -177,6 +209,8 @@ export interface Reasoned {
   park: Uint8Array;
   /** What a street or a carriageway of the structures' file covers there, 0 where nothing does: for whoever asks what the ground is, not how it is drawn. */
   street: Uint8Array;
+  /** Under high decks, below the streets there too, the class of what lies beside the bridge, 0 elsewhere. Laid last of all: a roadway cut in pieces would get other outlines all along. */
+  under: Uint8Array | null;
 }
 
 export function reasonGround(picture: Uint8Array, n: number, metres: number, slabs: readonly Slab[], r: Reasons): Reasoned {
@@ -196,6 +230,9 @@ export function reasonGround(picture: Uint8Array, n: number, metres: number, sla
     const [ex, ez] = [s.x + s.nx * s.long, s.z + s.nz * s.long];
     paint([s.x + ax, s.z + az, ex + ax, ez + az, ex - ax, ez - az, s.x - ax, s.z - az].map((v, i) => v + (i % 2 ? r.z0 : r.x0)), tagged);
   }
+  // the photo sees a bridge from above, and the class picture has its roadway as ground
+  const under = r.decks && r.heights ? underDecks(r.decks, r.heights, n, metres, r.x0, r.z0) : null;
+  if (under) for (let k = 0; k < N2; k++) if (tagged[k]) under[k] = 0;
   // what is driven on a bridge is not in the street file: the picture shows it from above
   for (const { line, width, bridge } of r.roads) {
     if (!bridge) continue;
@@ -260,7 +297,14 @@ export function reasonGround(picture: Uint8Array, n: number, metres: number, sla
     }
     if (within * 2 > pixels.length) for (const k of pixels) out[k] = LAWN;
   });
+  if (under) {
+    const beside = out.slice();
+    // streets on the ground are no neighbours: what lies beside them is
+    spread(beside, n, (k) => cover[k]! > 0 || (under[k] === 1 && (out[k] === ASPHALT || out[k] === PAVED || out[k] === BALLAST)), (c) => c !== 0 && c !== HOUSE, LAWN);
+    // a river is not poured in here: that needs the height of its level
+    for (let k = 0; k < N2; k++) under[k] = under[k] && beside[k] !== WATER && beside[k] !== HOUSE ? beside[k]! : 0;
+  }
   // below the streets
   spread(out, n, (k) => cover[k]! > 0 && picture[k] !== HOUSE && picture[k] !== WATER, (c) => c !== HOUSE && c !== WATER && c !== SOIL, LAWN);
-  return { picture: out, park, street: cover.map((c, k) => CLASS[c]! || deck[k]!) };
+  return { picture: out, park, under, street: cover.map((c, k) => CLASS[c]! || (under?.[k] ? 0 : deck[k]!)) };
 }

@@ -3,7 +3,7 @@
 // one direction for its stones. Runs in the workers that read the picture; whoever asks for a class gets the same answer. Pure.
 // Drives of garages are laid into it first, so that no lawn or earth is left on them. Classes by number: src/world/surfaces.ts.
 import type { Slab } from './drives/plan';
-import { reasonGround, type Reasons } from './ground-reason';
+import { distances, reasonGround, type Reasons } from './ground-reason';
 import { patches } from './patches';
 
 /** Metres shown by the full range of the distance channel, to both sides of a border. */
@@ -262,7 +262,24 @@ export function planGround(raw: Uint8Array, n: number, metres: number, slabs: re
   };
   const [classes, angle, distance] = [crop(plan.classes), crop(plan.angle), crop(plan.distance)];
   if (!reasoned) return { classes, angle, distance };
-  return { classes: classes.map((c, k) => (c === HOUSE || c === 8 ? c : reasoned.street[k] || c)), drawn: classes, angle, distance };
+  const is = classes.map((c, k) => (c === HOUSE || c === 8 ? c : reasoned.street[k] || c));
+  if (reasoned.under) layUnder(reasoned.under, reasoned.street, is, classes, distance, n, metres);
+  return { classes: is, drawn: classes, angle, distance };
+}
+
+/** The ground under high decks (`under`: its class, 0 elsewhere) and the way to its borders. Changes `is`, `drawn` and `distance`. */
+function layUnder(under: Uint8Array, street: Uint8Array, is: Uint8Array, drawn: Uint8Array, distance: Uint8Array, n: number, metres: number): void {
+  for (let k = 0; k < under.length; k++) {
+    if (!under[k] || !(drawn[k] === 1 || drawn[k] === PAVED || drawn[k] === 10)) continue;
+    drawn[k] = under[k]!;
+    is[k] = street[k] || under[k]!;
+  }
+  const [round, built, grown] = [distances(n, metres, (k) => under[k]! > 0), distances(n, metres, (k) => BUILT[drawn[k]!] === 1), distances(n, metres, (k) => GROWN[drawn[k]!] === 1)];
+  for (let k = 0; k < under.length; k++) {
+    if (round[k]! > REACH) continue;
+    const own = BUILT[drawn[k]!] === 1;
+    if (own || GROWN[drawn[k]!]) distance[k] = Math.round(128 + ((own ? 1 : -1) * Math.min(REACH, (own ? grown : built)[k]! - metres / 2) * 127) / REACH);
+  }
 }
 
 /** Metres an outline in a park may leave its true line. */

@@ -736,7 +736,7 @@ The ground plan of a tile (its class picture put in order and the drives of its 
 (`src/world/tiles/plan.ts`) and `tools/stable.sh` runs it before the bundles are written. Manifest entry:
 
 ```json
-"baked": { "path": "plan", "version": 1, "tiles": { "-14_-17": "-14_-17.<sum>" } }
+"baked": { "path": "plan", "version": 2, "tiles": { "-14_-17": "-14_-17.<sum>" } }
 ```
 
 - A file is packed like a bundle (below): gzip of header length, header and parts. Parts:
@@ -744,7 +744,7 @@ The ground plan of a tile (its class picture put in order and the drives of its 
   north; `drawn` only where it differs from what the ground is). The streets with mended pavements are not in the file
   (they would be ten times its size): the picture worker makes them when the streets of the tile are built.
 - The game uses it when `version` is `BAKED_VERSION` (`src/world/tiles/baked.ts`, goes up whenever the same map would
-  give another plan) and its switches are a player's (`realPavements`, `cleanGround`, `garageDrives` on). Otherwise,
+  give another plan) and its switches are a player's (`realPavements`, `cleanGround`, `garageDrives`, `groundUnderDecks` on). Otherwise,
   or when a file is missing or unreadable, the picture worker plans the tile itself as before.
 - A plan is as old as the files and code it was made from: run the tool again after either changes. With `--keep
   <folder>` only tiles whose inputs or code changed are worked out again.

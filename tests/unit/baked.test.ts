@@ -60,7 +60,7 @@ afterEach(() => vi.unstubAllGlobals());
 describe('a baked ground plan', () => {
   it('is what the picture worker would make', async () => {
     vi.stubGlobal('fetch', async (path: string) => (files[path] ? new Response(files[path]!()) : new Response(null, { status: 404 })));
-    const q = planRequest('w', manifest, { id: '0_0', x0: 0, z0: 0 }, { tidy: true, drives: true, even: true });
+    const q = planRequest('w', manifest, { id: '0_0', x0: 0, z0: 0 }, { tidy: true, under: true, drives: true, even: true });
     const made = await makePlan(q, async () => classes());
     expect(made.streets).not.toBeNull();
     const read = await openPlan(new Response(gzipSync(joinParts(planParts(made)))));
