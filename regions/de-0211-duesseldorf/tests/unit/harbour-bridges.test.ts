@@ -3,7 +3,8 @@ import { setSwitch } from '../../../../src/core/switches';
 import type { BoxCollision } from '../../../../src/core/types';
 import { Form } from '../../../../src/world/boulevard/form';
 import { buildDeck, buildDeckGlass, buildHouse, buildHouseGlass, buildPlatform } from '../../../../src/world/harbour-bridges/pavilion';
-import { clear, deckAt, edgeOfPlanks, onBridge, PAVILION, PAVILION_AXIS as AXIS } from '../../../../src/world/harbour-bridges/plan';
+import { buildMast, buildMouthDeck } from '../../../../src/world/harbour-bridges/mouth';
+import { clear, deckAt, edgeOfPlanks, landingSides, MOUTH, MOUTH_AXIS, mouthAt, onBridge, PAVILION, PAVILION_AXIS as AXIS } from '../../../../src/world/harbour-bridges/plan';
 import { editTile, floorsIn } from '../../../../src/world/harbour-bridges/tile';
 import { inside } from '../../../../src/world/openings';
 import { RaisedGround } from '../../../../src/world/raised';
@@ -96,5 +97,37 @@ describe('the bridge with the pavilion', () => {
     expect(heights.heights[below]! - PAVILION.water).toBeCloseTo(0, 4);
     expect(heights.heights[bank]! - PAVILION.water).toBeCloseTo(2, 4);
     expect(heights.heights[far]! - PAVILION.water).toBeCloseTo(0.1, 4);
+  });
+});
+
+describe('the footbridge at the harbour mouth', () => {
+  const made = [buildMouthDeck, buildMast].map((build) => {
+    const f = new Form([-7663, 43, -7466]);
+    return { f, solids: build(f) };
+  });
+  const r = new RaisedGround();
+  for (const t of [TILE, '-16_-16']) r.add(floorsIn(t)!, t);
+
+  it('has a deck without a step from landing to landing, at the height of the ramps', () => {
+    for (let s = -6; s < 109; s += 0.5) expect(Math.abs(r.topAt(...MOUTH_AXIS.at(s, 0))! - mouthAt(s))).toBeLessThan(0.05);
+    expect(mouthAt(0)).toBeCloseTo(43.74);
+    expect(mouthAt(105)).toBeCloseTo(43.35);
+    for (const [s, o] of [[-1, 3.4], [103.4, -3.8]] as const) expect(r.topAt(...MOUTH_AXIS.at(s, o))).toBeCloseTo(mouthAt(s));
+  });
+
+  it('is open along its deck and where the ramps come in, and closed on all other sides', () => {
+    const all = made.flatMap((m) => m.solids);
+    for (let s = -5; s < 108; s += 0.5) expect(blocked(all, MOUTH_AXIS.at(s, -0.25), mouthAt(s) + 1)).toBe(false);
+    expect(blocked(all, MOUTH_AXIS.at(-1, 3.5), 44.7)).toBe(false);
+    expect(blocked(all, MOUTH_AXIS.at(103.4, -3.9), 44.3)).toBe(false);
+    for (const [s, o] of [[50, -2], [50, 1.5], [-4.7, -1.8], [-5, 1.8], [107.8, 1.3], [107.7, -2.2], [104, 3]] as const) expect(blocked(all, MOUTH_AXIS.at(s, o), mouthAt(s) + 0.7)).toBe(true);
+    expect(MOUTH.ends.map((e) => landingSides(e).length)).toEqual([7, 7]);
+  });
+
+  it('carries a mast that meets over the middle, without a number that is none', () => {
+    for (const { f } of made) expect([...f.geometry().getAttribute('position').array].every(Number.isFinite)).toBe(true);
+    const y = made[1]!.f.geometry().getAttribute('position').array.filter((_, i) => i % 3 === 1);
+    expect(Math.max(...y) + 43).toBeGreaterThan(64.8);
+    expect(made.reduce((n, { f }) => n + f.triangles, 0)).toBeLessThan(25000);
   });
 });

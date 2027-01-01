@@ -113,8 +113,65 @@ function pavilionFloors(): Corner[][] {
   return out;
 }
 
+export const MOUTH = data.mouth as unknown as {
+  a: XZ; b: XZ;
+  water: number;
+  /** `ends`: height at both corners of the bridge; `bow`: how much higher the middle lies than a straight line. */
+  deck: { from: number; to: number; edges: Pair; ends: Pair; bow: number };
+  /** The landings at both ends: outline, where a ramp comes in at the last but one side or beside the first corner, and the block below. */
+  ends: { ring: Pair[]; open: Pair; block: Pair }[];
+  /** The mast: two tubes from each end, `apart` metres from the middle line at their feet, that meet at `top` [s, y]; `ties` = tubes across. */
+  tubes: { feet: Pair; apart: number; middle: number; top: Pair; r: number; ties: Pair };
+  stays: number[];
+  /** A stone post at the way in. */
+  post: Pair;
+};
+export const MOUTH_AXIS = new Axis(MOUTH.a, MOUTH.b);
+
+/** Height of the footbridge's deck; on the landings that of its ends. */
+export function mouthAt(s: number): number {
+  const { from, to, ends, bow } = MOUTH.deck;
+  const t = Math.min(1, Math.max(0, (s - from) / (to - from)));
+  return ends[0] + (ends[1] - ends[0]) * t + bow * 4 * t * (1 - t);
+}
+
+/** The edges of a landing that carry a railing: not where deck and ramp go on. */
+export function landingSides({ ring, open }: (typeof MOUTH.ends)[number]): [Pair, Pair][] {
+  const [o0, o1] = MOUTH.deck.edges;
+  const out: [Pair, Pair][] = [];
+  ring.forEach((a, i) => {
+    const b = ring[(i + 1) % ring.length]!;
+    if (Math.abs(a[0] - b[0]) < 0.01) {
+      // the side to the deck: what is left beside it
+      const [low, high] = a[1] < b[1] ? [a, b] : [b, a];
+      out.push([low, [a[0], o0]], [[a[0], o1], high]);
+    } else if (Math.abs(a[1] - b[1]) < 0.01 && open[0] >= Math.min(a[0], b[0]) - 0.1 && open[1] <= Math.max(a[0], b[0]) + 0.1 && Math.sign(a[1]) === (ring[0]![0] < 50 ? 1 : -1)) {
+      const [low, high] = a[0] < b[0] ? [a, b] : [b, a];
+      out.push([low, [open[0], a[1]]], [[open[1], a[1]], high]);
+    } else out.push([a, b]);
+  });
+  return out.filter(([a, b]) => Math.hypot(b[0] - a[0], b[1] - a[1]) > 0.15);
+}
+
+function mouthFloors(): Corner[][] {
+  const { deck: { from, to, edges: [o0, o1] }, ends } = MOUTH;
+  const out: Corner[][] = [];
+  const s = joints(from, to, 4);
+  for (let i = 0; i + 1 < s.length; i++) {
+    const [a, b] = [s[i]!, s[i + 1]!];
+    out.push([[a, mouthAt(a), o0], [a, mouthAt(a), o1], [b, mouthAt(b), o1], [b, mouthAt(b), o0]]);
+  }
+  for (const { ring } of ends) {
+    const turn = ring.reduce((n, [x, z], i) => n + x * ring[(i + 1) % ring.length]![1] - ring[(i + 1) % ring.length]![0] * z, 0);
+    const y = mouthAt(ring[0]![0]);
+    const corners = ring.map(([x, z]): Corner => [x, y, z]);
+    out.push(turn < 0 ? corners : corners.reverse());
+  }
+  return out;
+}
+
 /** All floors: convex outlines, each in the frame of its bridge. */
-export const floors = (): { axis: Axis; corners: Corner[] }[] => [...pavilionFloors().map((corners) => ({ axis: PAVILION_AXIS, corners }))];
+export const floors = (): { axis: Axis; corners: Corner[] }[] => [...pavilionFloors().map((corners) => ({ axis: PAVILION_AXIS, corners })), ...mouthFloors().map((corners) => ({ axis: MOUTH_AXIS, corners }))];
 
 /** Outlines on which decks, stairs and railings of the world go, drawn and solid. */
 export function clear(): XZ[][] {
@@ -123,12 +180,21 @@ export function clear(): XZ[][] {
     PAVILION_AXIS.ring(deck.from, deck.to + 1.6, deck.edges[0] - 0.3, deck.edges[1] + 0.3),
     PAVILION_AXIS.ring(p.s[0] - 0.5, p.s[1] + 0.5, deck.edges[1] + 0.3, p.o[1] + 2),
     PAVILION_AXIS.ring(house.s[0] - 1.5, house.s[1] + 1.5, house.o[0] - 1.5, deck.edges[0] - 0.3),
+    MOUTH_AXIS.ring(MOUTH.deck.from, MOUTH.deck.to, MOUTH.deck.edges[0] - 0.4, MOUTH.deck.edges[1] + 0.4),
+    ...MOUTH.ends.map(({ ring }) => ring.map(([s, o]) => MOUTH_AXIS.at(s, o))),
   ];
 }
 
 /** Does a mapped fence belong to one of the bridges, with both ends and its middle? */
 export function onBridge(line: readonly number[]): boolean {
-  return line.length > 2 && (onPavilion(line));
+  return line.length > 2 && (onPavilion(line) || onMouth(line));
+}
+function onMouth(line: readonly number[]): boolean {
+  for (let i = 0; i < line.length; i += 2) {
+    const [s, o] = MOUTH_AXIS.of(line[i]!, line[i + 1]!);
+    if (s < -7.5 || s > 110.5 || Math.abs(o) > (s < 2 || s > 101 ? 4.5 : 3.2)) return false;
+  }
+  return true;
 }
 function onPavilion(line: readonly number[]): boolean {
   const { deck, platform: p } = PAVILION;

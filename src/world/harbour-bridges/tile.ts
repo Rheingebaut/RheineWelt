@@ -4,7 +4,7 @@ import { isOn } from '../../core/switches';
 import { join } from '../riverside/bank';
 import type { NearFiles } from '../tiles/near';
 import type { Triangles } from '../tiles/solids';
-import { floors, onBridge, PAVILION, PAVILION_AXIS } from './plan';
+import { floors, MOUTH, MOUTH_AXIS, onBridge, PAVILION, PAVILION_AXIS } from './plan';
 
 const tileOf = (x: number, z: number): string => `${Math.floor(x / 500)}_${Math.floor(z / 500)}`;
 
@@ -29,7 +29,7 @@ const BESIDE = 10;
 
 function smoothWater(t: NearFiles['heights']): void {
   const step = t.size / (t.samples - 1);
-  for (const [axis, { water, deck }] of [[PAVILION_AXIS, PAVILION]] as const) {
+  for (const [axis, { water, deck }] of [[PAVILION_AXIS, PAVILION], [MOUTH_AXIS, MOUTH]] as const) {
     for (let j = 0; j < t.samples; j++) for (let i = 0; i < t.samples; i++) {
       const k = j * t.samples + i;
       const over = t.heights[k]! - water;

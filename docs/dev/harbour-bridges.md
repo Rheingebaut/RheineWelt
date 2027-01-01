@@ -8,6 +8,7 @@ The bake draws every bridge alike: a plain deck as wide as the map says, a thin 
 - **Materials:** those of the boulevard: no shader program more. Its pictures got one layer, `planks`: boards of a deck in the open.
 - **Heights:** the building model has the eaves and the top of the pavilion. Everything else between water and deck is an estimate from the slope of the stair and the length of shadows.
 - **Water below:** the survey could not see the water under a deck, so its heights lie 5 to 15 cm over it there and shone through as a pale shoal. `tile.ts` lays them level.
+- **The footbridge at the harbour mouth** (`mouth.ts`): two tubes rise from each end beside the deck, lean towards each other and meet with the two of the other end over the middle, 21 m above the planks. Four stays a side hang from there. The feet, the two tubes across and the landings are read off the air photo; the height of the top comes from the share of height to length in a view from the side, so it may be a metre off. The ramps behind the landings stay as baked, at the level `deckLevels` gives them.
 - **Look first from the side.** A mapped way beside a bridge may be a stair, and a stair looks like a level platform from above.
 
 `__game.harbourBridges.state()` tells which parts are built and how many triangles they have. Test: `regions/de-0211-duesseldorf/tests/unit/harbour-bridges.test.ts`.
