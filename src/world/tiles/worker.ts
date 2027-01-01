@@ -17,6 +17,7 @@ import { paveShops } from '../shop-rows/ground';
 import { inSquare } from '../shop-rows/plan';
 import { lawnOverTunnels } from '../tunnel-lawn';
 import { WATER, wetUnder } from '../water-under-bridges';
+import { deckOnFill, hasFill } from '../deck-on-fill';
 import { openPlan } from './baked';
 import { makePlan, mendedStreets, type Plan, type PlanRequest } from './plan';
 
@@ -101,14 +102,20 @@ async function shopsPaved(p: Plan, { url, reasons }: PictureRequest, signal: Abo
   return p;
 }
 
-/** Water under the bridges of a tile. Its heights are read only where a bridge and water are. */
-async function bridgesWet(p: Plan, { url, wet }: PictureRequest, signal: AbortSignal): Promise<Plan> {
-  if (!wet || !p.ground.classes.includes(WATER)) return p;
+/** Water under the bridges of a tile, and the paths on those that are filled up. Its heights are read only where a bridge and water are. */
+async function bridgesWet(p: Plan, { url, wet, fill }: PictureRequest, signal: AbortSignal): Promise<Plan> {
+  const corner = wet ?? fill;
+  if (!corner || !p.ground.classes.includes(WATER)) return p;
   const d = (await (await read(`${url}/data.json`, signal)).json()) as TileData;
   const ways = [...(d.roads ?? []), ...(d.rails ?? [])].filter((r) => r.bridge);
   if (!ways.length) return p;
   const at = new Float32Array(await (await read(`${url}/height.bin`, signal)).arrayBuffer());
-  wetUnder(p.ground, ways, { at, samples: wet.samples }, wet.x0, wet.z0, TILE / CLASS_N);
+  if (wet) wetUnder(p.ground, ways, { at, samples: wet.samples }, wet.x0, wet.z0, TILE / CLASS_N);
+  if (fill) {
+    const where = [{ at, samples: fill.samples }, fill.x0, fill.z0, TILE / CLASS_N] as const;
+    // the picture is read again only where there is such a bridge
+    if (hasFill(p.ground.classes, ways, ...where)) deckOnFill(p.ground, ways, d.barriers ?? [], ...where, await classesOf(url, signal));
+  }
   return p;
 }
 

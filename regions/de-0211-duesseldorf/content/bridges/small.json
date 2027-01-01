@@ -1,0 +1,9 @@
+{
+  "about": "Mapped railings whose kind the map leaves open, by their OpenStreetMap id: `t` as in src/world/barriers/plan.ts, `h` metres.",
+  "ways": {
+    "w1312854994": { "t": "rails2", "h": 1 },
+    "w1312854995": { "t": "rails2", "h": 1 }
+  },
+  "aboutYards": "Small bridges on filled ground round whose ends the official air photo shows real paving (src/world/deck-on-fill.ts).",
+  "yards": ["w25904696"]
+}

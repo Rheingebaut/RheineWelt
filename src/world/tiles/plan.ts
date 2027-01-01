@@ -25,6 +25,8 @@ export interface PlanRequest {
   pave?: { x0: number; z0: number };
   /** Water goes on under the bridges (switch `bridgeWater`): corner of the tile, points of its heights along an edge. */
   wet?: { x0: number; z0: number; samples: number };
+  /** The path over a brook whose bridge is filled up is laid in one piece (switch `brookBridges`): as `wet`. */
+  fill?: { x0: number; z0: number; samples: number };
   /** Grass goes on over road tunnels (switch `tunnelLawn`), and paving drawn by hand is laid (`laidPatches`): corner of the tile. */
   lawn?: { x0: number; z0: number };
   patch?: { x0: number; z0: number };
