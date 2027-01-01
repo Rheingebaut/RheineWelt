@@ -12,6 +12,7 @@ import { lampArms } from './lamp-arms';
 import { still, wallTextures } from './meshes';
 import { Passages, type Carve } from './passages';
 import { cutGeometry, type Outline } from './openings';
+import { Cover, lowOnGround } from './street-cover';
 import type { Streets } from './streets';
 import { LEFT_BEHIND, follow, readModel, resting } from './give-up';
 import { breathe as pause, paced } from './tiles/pace';
@@ -176,6 +177,8 @@ export class Bridges {
   readonly group = new THREE.Group();
   /** Where a tile's meshes go while it is being loaded piece by piece; null = straight into `group`. */
   into: THREE.Group | null = null;
+  /** The open ground: where a roadway lies on it, no plant may stand. */
+  groundAt: ((x: number, z: number) => number | null) | null = null;
   triangles = 0;
   /** Cuts through houses, of every tile. */
   readonly passages: Passages;
@@ -299,6 +302,7 @@ export class Bridges {
       mesh.layers.set(LAYER_DETAIL);
       tile.add(mesh);
     }
+    if (streets && this.groundAt) for (const s of surfaces) if (!s.kind.startsWith('mark_')) streets.cover.paint(t.id, s.geometry, await paced(lowOnGround(s.geometry, this.groundAt), breathe), Cover.hard);
     if (streets) for (const mesh of streets.structure(t, surfaces)) tile.add(mesh);
     else if (surfaces.length) console.warn(`bridges: ${surfaces.length} street surfaces of ${t.id} left out, the world has no streets`);
     (this.into ?? this.group).add(tile);

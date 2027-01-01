@@ -1,6 +1,7 @@
 // Where the streets lie as they are drawn, in squares of 25 cm: grass asks here, because the class picture of the ground
 // (half a metre a pixel) knows nothing of the kerbs, pavements and verges that are laid over it.
 import type * as THREE from 'three';
+import type { Steps } from './tiles/pace';
 
 export const enum Cover {
   none = 0,
@@ -22,6 +23,27 @@ const FLOOR = -40;
 const H_STEP = 0.005;
 
 export const coverOf = (kind: string): Cover => (/^(verge|bank)_grass/.test(kind) ? Cover.green : Cover.hard);
+
+/** A roadway this little above the ground, metres, hides the lawn below it but not the plants: they would grow through. */
+const LOW = 1.5;
+/** … and one that lies in the ground. */
+const SUNK = 0.5;
+/** The triangles of a bridge's surface where it lies on the ground, at its ends: `tris` for `paint`. */
+export function* lowOnGround(g: THREE.BufferGeometry, groundAt: (x: number, z: number) => number | null): Steps<number[]> {
+  const [P, I] = [g.getAttribute('position'), g.index!];
+  const out: number[] = [];
+  for (let k = 0; k < I.count; k += 3) {
+    if (k % 1500 === 1497) yield;
+    const c = [I.getX(k), I.getX(k + 1), I.getX(k + 2)];
+    const low = c.filter((v) => {
+      const ground = groundAt(P.getX(v), P.getZ(v));
+      const above = ground === null ? Infinity : P.getY(v) - ground;
+      return above > -SUNK && above < LOW;
+    });
+    if (low.length > 1) out.push(k);
+  }
+  return out;
+}
 
 export class StreetCover {
   private tiles = new Map<string, Map<string, Uint8Array>>();

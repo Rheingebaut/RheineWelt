@@ -1692,6 +1692,7 @@ export class TileStream {
     step('water and ground');
     if (bridges) {
       bridges.into = root;
+      bridges.groundAt = (x, z) => host.field.groundAt(x, z);
       await bridges.loadTile({ id: t.id, x0: t.x0, z0: t.z0, size: m.tileSize, photo }, streets, [...(host.openings?.clearOf(t.x0, t.z0, m.tileSize) ?? []), ...bridgesGone(t.id)], clearSlope(t.id), signal, (kind) => fabricGone(t.id, kind));
       bridges.into = null;
       await breathe();
