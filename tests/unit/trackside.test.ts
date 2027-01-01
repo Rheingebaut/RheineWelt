@@ -38,10 +38,20 @@ describe('beside the tracks', () => {
   });
 
   it('every bush belongs to one tile, and birches keep farther away', () => {
-    const { trees, shrubs } = greenOf(500, -1500, 500, () => 45, 3);
+    const { trees, shrubs } = greenOf(500, -1500, 500, () => 45, 3, () => 4);
     expect(shrubs.length).toBeGreaterThan(20);
     expect([...trees, ...shrubs].every((p) => p.x >= 500 && p.x < 1000 && p.z >= -1500 && p.z < -1000)).toBe(true);
     expect(trees.every((t) => t.species === 3 && toTrack(t.x, t.z) > 4.5)).toBe(true);
+  });
+
+  it('no bush stands in the river or on the street that the railway crosses', () => {
+    const count = (c: number): number => {
+      const { trees, shrubs } = greenOf(-9500, -6500, 500, () => 30, 3, (x) => (x < -9380 ? c : 4));
+      expect([...trees, ...shrubs].some((p) => p.x >= -9380)).toBe(true);
+      return [...trees, ...shrubs].filter((p) => p.x < -9380).length;
+    };
+    expect([count(8), count(1)]).toEqual([0, 0]);
+    expect(count(5)).toBeGreaterThan(20);
   });
 
   it('the ballast is brown at the track and grey beside it', () => {

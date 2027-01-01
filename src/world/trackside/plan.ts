@@ -75,9 +75,12 @@ export function squares(): Square[] {
   return [...made.values()];
 }
 
+/** Classes of `surface.png` where nothing grows beside a track: the list follows the line over bridges as well, above streets and rivers. */
+const BARE = new Set([1, 8]);
+
 /** Bushes, brambles and young birches of one tile, as the lists of the world have theirs. `species`: number of the birch in the tile's list. */
-export function greenOf(x0: number, z0: number, size: number, groundAt: GroundAt, species: number): { trees: TreeRecord[]; shrubs: ShrubRecord[] } {
-  const inside = (x: number, z: number): boolean => x >= x0 && x < x0 + size && z >= z0 && z < z0 + size;
+export function greenOf(x0: number, z0: number, size: number, groundAt: GroundAt, species: number, classAt: (x: number, z: number) => number): { trees: TreeRecord[]; shrubs: ShrubRecord[] } {
+  const inside = (x: number, z: number): boolean => x >= x0 && x < x0 + size && z >= z0 && z < z0 + size && !BARE.has(classAt(x, z));
   const out = { trees: [] as TreeRecord[], shrubs: [] as ShrubRecord[] };
   const seed = (x: number, z: number): number => Math.floor(hash(x, z) * 256);
   for (let i = 0; i < all.shrubs.length; i += 3) {

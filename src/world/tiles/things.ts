@@ -109,7 +109,7 @@ export function makeThings(id: string, round: readonly ThingsFrom[], o: ThingsRu
   const furniture = placeFurniture(o.kit ? layers.map((l) => ({ ...l, points: l.points.filter((p) => p.kind === 'boulder'), invented: [], barriers: [] })) : layers, standAt, kerbs);
   if (o.trackside) {
     const mine = layers.find((l) => l.id === id)!;
-    const green = greenOf(own.x0, own.z0, o.size, groundAt, own.species.length + 1);
+    const green = greenOf(own.x0, own.z0, o.size, groundAt, own.species.length + 1, o.classAt);
     mine.species = [...own.species, { name: 'Betula pendula' }];
     mine.trees = [...mine.trees, ...green.trees];
     mine.shrubs = [...mine.shrubs, ...green.shrubs];
