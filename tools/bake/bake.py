@@ -116,12 +116,12 @@ def pick_colours(bid: str, fn: str, n_walls: int, rec):
     `rec` is the building's entry in the facades file or None. Order: hand-set colour,
     measured colour, function code, palette. An entry with ok = false holds the colour of the
     neighbouring houses: fine for a house, wrong for a wall or bridge, so there the function
-    code wins."""
+    code wins. An entry may know the roof alone."""
     hand = COLOUR_OVERRIDES.get(bid, {})
     roof = hand.get("roof") or (rec or {}).get("roof")
     if "wall" in hand:
         return hand["wall"], [hand["wall"]] * n_walls, roof, "override"
-    if rec and (rec["ok"] or function_colour(fn) is None):
+    if rec and "wall" in rec and (rec["ok"] or function_colour(fn) is None):
         walls = rec["walls"] if len(rec["walls"]) == n_walls else [rec["wall"]] * n_walls
         return rec["wall"], walls, roof, "measured" if rec["ok"] else "neighbours"
     base = np.clip(wall_colour(bid, fn), 0, 1)
@@ -695,7 +695,7 @@ def bake_state_tile(raw: Path, out: Path, ek: int, nk: int, terrain: Terrain, la
         nb += 1
         height = allp[:, 1].max() - allp[:, 1].min()
         rec = measured.get(bid)
-        if rec and len(rec["walls"]) != len(walls):
+        if rec and "walls" in rec and len(rec["walls"]) != len(walls):
             log(f"  {bid}: {len(rec['walls'])} wall colours for {len(walls)} walls, using the building's colour")
         wall, colours, roof, colour_from = pick_colours(bid, fn, len(walls), rec)
         stats[colour_from, "buildings"] += 1
