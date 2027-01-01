@@ -1,0 +1,7 @@
+{
+  "about": "Houses of the city's model that stand under a bridge and reach through its deck into the road (src/world/deck-houses.ts). Found by laying every outline under every driven deck; the numbers are metres of the roof above the deck.",
+  "houses": [
+    { "at": "Dr.-Ehrhardt bridge, left lane to the west, 0.5 to 0.7", "tile": "-11_-23", "id": "DENW20AL000185ZK", "ring": [-5113.9, -11318.2, -5110.8, -11318.3, -5110.2, -11308.8, -5113.3, -11308.6] },
+    { "at": "Beckbuschstraße over the motorway, 0.3 to 0.5", "tile": "-19_-25", "id": "DENW20AL0000V1I0", "ring": [-9153.3, -12074.2, -9148.3, -12073.9, -9149.3, -12056.0, -9154.3, -12056.2] }
+  ]
+}

@@ -34,6 +34,7 @@ import { Bridges, leaveOut } from '../bridges';
 import { clearFronts, HOUSES } from '../house-models/plan';
 import { worldHas } from '../boulevard/covers';
 import { clearWalls, roofsGone } from '../boulevard/tile';
+import { deckHouses, withoutHouses } from '../deck-houses';
 import { STREET as CANAL } from '../canal-street/plan';
 import { editTile as editCanal, fabricGone } from '../canal-street/tile';
 import { bridgesGone, clearSlope, editTile, housesGone, plantsAt, streetEdit } from '../riverside/tile';
@@ -710,6 +711,7 @@ export class TileStream {
     // bus shelters have a model of their own: their building goes, also as a solid
     const rings = this.goneIn(t);
     if (f.walls && rings.length) f.walls.indices = cutOutlines(f.walls.vertices, f.walls.indices, rings);
+    if (f.walls) f.walls.indices = withoutHouses(f.walls.vertices, f.walls.indices, deckHouses(t.id));
     editTile(t.id, f, t.t);
     clearWalls(t.id, f);
     editCanal(t.id, f, t.t);
@@ -1794,7 +1796,7 @@ export class TileStream {
     const round = neighbourhood(this.tiles, t, this.size);
     await houses.loadTile(t.id, t.data?.buildings, t.data?.roads, { near: round.flatMap((o) => (o === t ? [] : (o.data?.buildings ?? []))), roads: round.flatMap((o) => o.data?.roads ?? []) }, light, signal);
     houses.into = null;
-    const rings = [...this.goneIn(t), ...this.host.drawnElsewhere.filter((r) => r.some((v, i) => i % 2 === 0 && v >= t.x0 && v < t.x0 + this.size && r[i + 1]! >= t.z0 && r[i + 1]! < t.z0 + this.size))];
+    const rings = [...this.goneIn(t), ...deckHouses(t.id), ...this.host.drawnElsewhere.filter((r) => r.some((v, i) => i % 2 === 0 && v >= t.x0 && v < t.x0 + this.size && r[i + 1]! >= t.z0 && r[i + 1]! < t.z0 + this.size))];
     if (rings.length) await houses.cut(rings, (v, i) => cutOutlines(v, i, rings), (x, z) => rings.some((r) => insideRing(x, z, r)), light ? lightBook(t.id) : t.id, resting(breathe, signal));
   }
 
