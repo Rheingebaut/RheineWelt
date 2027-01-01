@@ -146,11 +146,13 @@ export function lampsInPlace(geometry: THREE.BufferGeometry, matrix: THREE.Matri
     if (place < 0 || place > 61 || Math.abs(p.y - FOOT - heightOf(place)) > 0.45) continue;
     if (p.x * SIDE[0] + p.z * SIDE[1] > 0 && Math.abs(p.x * SIDE[1] - p.z * SIDE[0]) < 0.45) lenses.push([i, place]);
   }
-  /** Lifts a corner along the shaft, a little further out of the wall. */
+  /** How far further out of the wall: seen from afar the few flat sides of the simple shaft cut into what lies close on them. */
+  const out = lenses.length ? 0.05 : 0.45;
+  /** Lifts a corner along the shaft. */
   const lift = (i: number, from: number, to: number): void => {
     p.fromBufferAttribute(at, i).applyMatrix4(matrix);
     const r = Math.hypot(p.x, p.z);
-    const k = (r + radius(to) - radius(from) + 0.05) / r;
+    const k = (r + radius(to) - radius(from) + out) / r;
     p.set(p.x * k, p.y + to - from, p.z * k).applyMatrix4(back);
     at.setXYZ(i, p.x, p.y, p.z);
   };

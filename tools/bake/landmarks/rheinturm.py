@@ -60,7 +60,7 @@ def clock(m, far):
         r, k = radius(y)
         if far:
             if 11 <= i <= 56:
-                clock_lamp(m, spot(C, r + .12, CLOCK, y), 1.0, 0, shade(CONCRETE, .8), i, 6, k)
+                clock_lamp(m, spot(C, r + .5, CLOCK, y), 1.0, 0, shade(CONCRETE, .8), i, 6, k)
             continue
         f = spot(C, r + (.14 if y > 152 else .02), CLOCK, y)
         disc(m, f, .46, .02, shade(CONCRETE, .55), WHITE, flood(y), 12, k)
@@ -68,7 +68,7 @@ def clock(m, far):
     for y in (79.45, 118.65):  # obstruction lights all round
         r, k = radius(y)
         for a in range(0, 360, 45):
-            disc(m, spot(C, r + (.1 if far else .03), CLOCK + a, y), .75 if far else .3, 0, CONCRETE if far else lin("#8C3B30"), RED, 7.9, 6 if far else 8, k)
+            disc(m, spot(C, r + (.5 if far else .03), CLOCK + a, y), .75 if far else .3, 0, CONCRETE if far else lin("#8C3B30"), RED, 7.9, 6 if far else 8, k)
     if not far:
         for a in (DOOR, DOOR + 60, DOOR + 120, DOOR + 180, DOOR + 240, DOOR + 300):  # openings of the bowl
             for y in (157.6, 161.4):

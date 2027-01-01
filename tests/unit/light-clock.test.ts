@@ -44,7 +44,7 @@ describe('light clock of the Rheinturm', () => {
     expect(lampsInPlace(g, new THREE.Matrix4())).toBe(false);
     const at = g.getAttribute('position');
     expect(at.getY(0) - 34.7).toBeCloseTo(13 + 2.45 * 11);
-    expect(Math.hypot(at.getX(0), at.getZ(0))).toBeLessThan(7.6);
+    expect(Math.hypot(at.getX(0), at.getZ(0))).toBeLessThan(8.2);
     expect(at.getY(2) - 34.7).toBeCloseTo(79.45);
     expect(at.getY(3) - 34.7).toBeCloseTo(188.5);
   });
