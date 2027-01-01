@@ -116,16 +116,21 @@ export function updateGround(eye: { x: number; z: number }): void {
   work = null;
 }
 
+/** Garden pebbles are two to three centimetres, the gravel of the kit is for ways and has one: it is laid larger. */
+const PEBBLES = 0.4;
+
 /** GLSL. The shares are mixed between the cells by hand: four numbers share a byte, so the card cannot do it. */
 export const GARDEN_PARS = /* glsl */ `
         uniform sampler2D uGarden; uniform vec4 uGardenAt;
         vec3 gardenCell( ivec2 g ) {
           vec2 t = floor( texelFetch( uGarden, clamp( g, ivec2( 0 ), ivec2( ${N - 1} ) ), 0 ).rg * 255.0 + 0.5 );
           return vec3( mod( t.r, 16.0 ), floor( t.r / 16.0 ), mod( t.g, 16.0 ) ) / 15.0;
-        }`;
+        }
+        // grey to beige stones with dark between them; \`t\`: the kit's gravel over its mean
+        vec3 pebbles( vec3 t ) { return vec3( 0.235, 0.222, 0.196 ) * pow( t, vec3( 1.7 ) ); }`;
 
-/** For the slopes between pavement and garden (streets.ts): the paving of a garden there, and how much of it. `px`: metres a pixel. */
-export const GARDEN_PATH = /* glsl */ `${GARDEN_PARS}
+/** For the slopes between pavement and garden (streets.ts): the paving of a garden there, and how much of it. `px`: metres a pixel. `gravel`: its layer in the kit, and how often a metre it repeats. */
+export const gardenPath = (gravel: number, perMetre: number): string => /* glsl */ `${GARDEN_PARS}
         vec4 gardenPath( vec2 xz, float px ) {
           vec2 gq = ( xz - uGardenAt.xy ) * uGardenAt.z;
           if ( uGardenAt.w < 0.5 || min( gq.x, gq.y ) < 1.0 || max( gq.x, gq.y ) > ${(N - 1).toFixed(1)} ) return vec4( 0.0 );
@@ -139,8 +144,9 @@ export const GARDEN_PATH = /* glsl */ `${GARDEN_PARS}
           if ( kind > 0.5 && kind < 1.5 ) q.x += 0.5 * mod( floor( q.y ), 2.0 );
           vec2 e = ( 0.5 - abs( fract( q ) - 0.5 ) ) * size;
           float each = fract( sin( dot( floor( q ), vec2( 12.9898, 78.233 ) ) ) * 43758.5453 );
-          vec3 stone = ( kind < 0.5 ? vec3( 0.27, 0.265, 0.25 ) : kind < 1.5 ? vec3( 0.205, 0.199, 0.187 ) : kind < 2.5 ? vec3( 0.34, 0.32, 0.28 ) : vec3( 0.3, 0.275, 0.235 ) ) * ( 0.86 + 0.28 * each );
+          vec3 stone = ( kind < 0.5 ? vec3( 0.27, 0.265, 0.25 ) : kind < 1.5 ? vec3( 0.205, 0.199, 0.187 ) : vec3( 0.3, 0.275, 0.235 ) ) * ( 0.86 + 0.28 * each );
           float gap = kind > 1.5 && kind < 2.5 ? 0.0 : ( 1.0 - smoothstep( 0.004, 0.009 + px, min( e.x, e.y ) ) ) * ( 1.0 - smoothstep( 0.03, 0.12, px ) );
+          if ( kind > 1.5 && kind < 2.5 ) stone = pebbles( texture( uKitC, vec3( xz * ${(perMetre * PEBBLES).toFixed(4)}, ${gravel.toFixed(1)} ) ).rgb / uKitMean[ ${gravel} ] );
           return vec4( mix( stone, vec3( 0.075, 0.08, 0.055 ), gap * 0.8 ), smoothstep( 0.44 - px, 0.56 + px, s.z / max( s.x + s.y + s.z, 0.001 ) ) * step( 0.02, s.x + s.y + s.z ) );
         }`;
 
@@ -184,9 +190,12 @@ export const gardenColour = (plain: boolean): string => /* glsl */ `
               ${plain ? '' : 'if ( kind > 1.5 && kind < 2.5 ) paveK = smoothstep( 0.35, 0.65, gs.z / max( any, 0.001 ) + fray * 0.3 );'}
               if ( paveK > 0.0 ) {
                 vec3 stone; float gap = 0.0;
+                vec2 relief = gn * 0.25;
                 if ( kind > 1.5 && kind < 2.5 ) {
-                  float s3 = K_SCALE[ 3 ];
-                  stone = vec3( 0.34, 0.32, 0.28 ) * textureGrad( uKitC, vec3( vGroundXZ * s3, K_LAYER[ 3 ] ), gdx * s3, gdz * s3 ).rgb / uKitMean[ int( K_LAYER[ 3 ] + 0.5 ) ];
+                  float s3 = K_SCALE[ 3 ] * ${PEBBLES};
+                  vec3 uvw = vec3( vGroundXZ * s3, K_LAYER[ 3 ] );
+                  stone = pebbles( textureGrad( uKitC, uvw, gdx * s3, gdz * s3 ).rgb / uKitMean[ int( K_LAYER[ 3 ] + 0.5 ) ] );
+                  relief = ( textureGrad( uKitN, uvw, gdx * s3, gdz * s3 ).xy * 2.0 - 1.0 ) * vec2( 1.6, -1.6 );
                 } else {
                   vec2 size = kind < 0.5 ? vec2( 0.5 ) : kind < 1.5 ? ${plain ? 'vec2( 0.2, 0.1 )' : 'vec2( 0.21, 0.105 )'} : vec2( 0.4 );
                   vec2 s = q / size;
@@ -204,7 +213,7 @@ export const gardenColour = (plain: boolean): string => /* glsl */ `
                 float rim = kind > 1.5 && kind < 2.5 ? ( 1.0 - smoothstep( 0.05, 0.055 + px, abs( gs.z / max( any, 0.001 ) - 0.55 ) ) ) * ( 1.0 - smoothstep( 0.1, 0.3, px ) ) : 0.0;
                 stone = mix( stone, vec3( 0.27, 0.262, 0.245 ) * ( 0.94 + 0.12 * d2.a ), rim );` : ''}
                 gc = mix( gc, stone * mix( 1.0, grainy, 0.5 ), paveK );
-                gn *= 1.0 - 0.75 * paveK;
+                gn = mix( gn, relief, paveK );
                 gr = mix( gr, 0.86, paveK );
                 gh = mix( gh, 0.3, paveK );
               }

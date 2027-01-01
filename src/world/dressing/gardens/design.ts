@@ -89,6 +89,8 @@ type Zone = [u0: number, u1: number, w0: number, w1: number];
 
 /** A front plot no deeper than this has no lawn: nobody mows a strip between wall and pavement. Metres. */
 const NO_LAWN = 4.5;
+/** From this width on the ground beside a house is garden. Metres. */
+const SIDE_GARDEN = 2.5;
 /** What a front garden is, by its depth in metres and the lot of its house, 0 … 1. */
 export function frontLayout(room: number, lot: number): Layout {
   if (room < 0.9) return 'lawn';
@@ -266,6 +268,7 @@ export function designGardens(input: GardenInput): GardenPart {
   }
 
   // ---- the gardens
+  const fronts = new Map<number, { doorU: number; room0: number; layout: Layout }>();
   for (const h of mine) {
     plots[h.kind] = (plots[h.kind] ?? 0) + 1;
     garden(h);
@@ -277,6 +280,18 @@ export function designGardens(input: GardenInput): GardenPart {
     things, runs, hedges, plants, beds: packed, paint,
     stats: { plots, things: things.length, fenceMetres: Math.round(fenceMetres), hedgeMetres: Math.round(hedgeMetres), plants: plants.length, beds: packed.at.length / 4, paintBytes: paint.data.byteLength, ms: performance.now() - t0 },
   };
+
+  /** The front of a house: where its door is, how deep the plot is before it, and what grows there. */
+  function frontOf(h: Home): { doorU: number; room0: number; layout: Layout } {
+    let f = fronts.get(h.n);
+    if (!f) {
+      const doorU = h.door ?? (pick(h.seed, 12) - 0.5) * h.a * 0.9;
+      const open = h.kind === 'court' || h.kind === 'flats' || h.kind === 'parcel';
+      const room0 = open ? 0 : frontEdge(h, doorU > 0 ? -h.a * 0.4 : h.a * 0.4) - h.b;
+      fronts.set(h.n, (f = { doorU, room0, layout: frontLayout(room0, pick(h.seed, 17)) }));
+    }
+    return f;
+  }
 
   function garden(h: Home): void {
     const r = (k: number): number => pick(h.seed, k);
@@ -331,7 +346,7 @@ export function designGardens(input: GardenInput): GardenPart {
       }
     }
     // from the gate to the door
-    const doorU = h.door ?? (r(12) - 0.5) * h.a * 0.9;
+    const { doorU, room0, layout } = frontOf(h);
     // (a path that the drives have laid already is part of the ground)
     const laid = h.door !== null && onSlab(...fromAxes(h, h.door, houseFront(h, h.door) + 0.9)) > 0.5;
     if (laid) booked.push(zoneRect([doorU - 0.7, doorU + 0.7, h.b - 1, h.b + h.front]));
@@ -385,9 +400,12 @@ export function designGardens(input: GardenInput): GardenPart {
       rows = [u, u + wide, end, end + clamp(deep * (parcel ? 0.5 : 0.3), 2, 6)];
     }
     // ---- the front: one plan for the whole of it
-    const room0 = shared || parcel ? 0 : frontEdge(h, doorU > 0 ? -h.a * 0.4 : h.a * 0.4) - h.b;
-    const lot = r(17);
-    const layout = frontLayout(room0, lot);
+    /** Pebbles lie before the house. Beside it they fill a narrow gap; a wide one is garden, and they end at the corner of the house. */
+    const pebblesTo = (s: number): number => {
+      for (let u = 0.25; u < SIDE_GARDEN; u += 0.25) if (!mineAt(s * (h.a + u), h.b + 0.5)) return 99;
+      return h.a + 0.1;
+    };
+    const pebbles = layout === 'gravel' ? [pebblesTo(-1), pebblesTo(1)] as const : ([0, 0] as const);
     const set = (layout === 'gravel' ? DRY : SETS)[Math.floor(r(23) * (layout === 'gravel' ? DRY : SETS).length)]!;
     /** Beds in front: at the wall, and at the street when enough lawn stays between. */
     const wallBed = layout === 'beds' || layout === 'round' ? Math.min(1.1 + 0.4 * r(24), room0 * 0.45) : 0;
@@ -500,8 +518,9 @@ export function designGardens(input: GardenInput): GardenPart {
                 const cut = (layout === 'gravel' || layout === 'bed') && input.onePaving && beyondDrive(x, z);
                 if (cut) bed = 0;
                 else if (layout === 'gravel' && input.onePaving) {
-                  // it ends in a line: at the corner of the house, and before the neighbour's ground
-                  const g = Math.min(line(f - 0.2), line(e.d - 0.35));
+                  // it ends in a line: at the corner of the house, and before the neighbour's ground, unless there are pebbles too
+                  const on = e.by && frontOf(e.by).layout === 'gravel' ? 1 : line(e.d - 0.35);
+                  const g = Math.min(line(f - 0.2), on, line(pebbles[u < 0 ? 0 : 1] - Math.abs(u)));
                   if (g > pave) [pave, kind] = [g, Paving.gravel];
                 } else if (layout === 'gravel') [pave, kind] = [Math.max(pave, 0.999), pave > 0.5 ? kind : Paving.gravel];
                 else if (layout === 'bed') bed = 1;

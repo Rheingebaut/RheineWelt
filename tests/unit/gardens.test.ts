@@ -63,6 +63,40 @@ describe('gardens', () => {
     expect(frontLayout(9, 0.1)).toBe('beds');
     expect(frontLayout(6, 0.9)).toBe('round');
   });
+  it('lay pebbles before the house only, and on over the border where the neighbour has them too', () => {
+    // houses 9 m wide, 6 m apart, with 3 m before them
+    const houses = Array.from({ length: 24 }, (_, i) => [60 + i * 15, 104, 69 + i * 15, 104, 69 + i * 15, 114, 60 + i * 15, 114]);
+    const pebbles = (list: number[][]): ((x: number) => boolean) => {
+      const roads = [{ class: 'residential', name: 'Weg', width: 6, line: [20, 98, 480, 98] }] as RoadLine[];
+      const tiles = [{ id: '0_0', points: [], invented: [], barriers: [], roads, buildings: list.map((ring) => ({ ring, fn: '31001_1000', h: 9 })), areas: [], water: [], trees: [], shrubs: [] } as unknown as SiteTile];
+      const site = new Site(tiles, [], new SurfaceMap({ x0: -50, z0: -50, x1: 550, z1: 550 } as never), () => 5);
+      const { paint } = designGardens({ site, tiles, own, doors: [], onePaving: true });
+      return (x) => {
+        const [gx, gz] = [Math.floor(x / PAINT_CELL), Math.floor(102.6 / PAINT_CELL)];
+        for (let n = 0; n < paint.blocks.length / 2; n++) {
+          const [i, j] = [paint.blocks[n * 2]!, paint.blocks[n * 2 + 1]!];
+          if (i !== Math.floor(gx / BLOCK) || j !== Math.floor(gz / BLOCK)) continue;
+          const b = paint.data[(n * BLOCK * BLOCK + (gz - j * BLOCK) * BLOCK + gx - i * BLOCK) * PAINT_BYTES + 1]!;
+          return (b & 15) > 7 && ((b >> 4) & 3) === 2;
+        }
+        return false;
+      };
+    };
+    const alone = pebbles(houses);
+    const some = houses.filter((h) => alone(h[0]! + 1) || alone(h[2]! - 1));
+    expect(some.length).toBeGreaterThan(2);
+    for (const h of some) for (const x of [h[0]! - 1.5, h[0]! - 2.5, h[2]! + 1.5, h[2]! + 2.5]) expect(alone(x), `beside the house at ${x}`).toBe(false);
+    let pairs = 0;
+    for (const from of [60, 62, 64, 66]) {
+      const walls = Array.from({ length: 24 }, (_, i) => from + i * 6);
+      const joined = pebbles(walls.map((x) => [x, 104, x + 6, 104, x + 6, 114, x, 114]));
+      for (const x of walls.slice(1).filter((w) => [-2, -1.5, 1.5, 2].every((d) => joined(w + d)))) {
+        pairs++;
+        for (const d of [-0.75, -0.25, 0.25, 0.75]) expect(joined(x + d), `on the border at ${x + d}`).toBe(true);
+      }
+    }
+    expect(pairs).toBeGreaterThan(0);
+  });
   it('are mostly lawn behind the house, and a path leads to the door', () => {
     const cell = (x: number, z: number): [number, number, number] => {
       const [gx, gz] = [Math.floor(x / PAINT_CELL), Math.floor(z / PAINT_CELL)];

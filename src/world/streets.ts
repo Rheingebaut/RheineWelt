@@ -36,7 +36,7 @@ import { driveMeshes, pavedDrives } from './drives/mesh';
 import { lowered, type Drive } from './drives/plan';
 import type { LaidAt } from './ground-picture';
 import type { EvenKerbs } from './kerb-line';
-import { GARDEN_PATH, gardenGround } from './dressing/gardens/ground';
+import { gardenGround, gardenPath } from './dressing/gardens/ground';
 import { refine } from './street-refine';
 import { driveways, layDriveways } from './driveways';
 import { promenadeIn } from './canal-street/tile';
@@ -265,7 +265,7 @@ function makeMaterial(part: StreetPart, photo: THREE.Texture, rect: THREE.Vector
       ${varies && part !== 'mark' ? `${varietyPars(kit.layers)}\n      const float S_SORT[ ${n} ] = float[ ${n} ]( ${f1(sort)} );` : ''}
       ${real ? PAVING_PARS(KINDS.map((k) => STONES[k] ?? [0, 0, 0, 0])) : ''}
       ${WEAR_PARS}
-      ${real ? GARDEN_PATH : ''}
+      ${real ? gardenPath(kit.layers.indexOf('gravel'), kit.perMetre[kit.layers.indexOf('gravel')]!) : ''}
       ${DELIGHT_FN}
       ${WINTER_GREEN}${TRACKS.pars}`;
     const surface = /* glsl */ `
