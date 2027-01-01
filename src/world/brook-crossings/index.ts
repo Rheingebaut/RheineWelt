@@ -12,7 +12,7 @@ import { join } from '../riverside/bank';
 import type { NearFiles } from '../tiles/near';
 import type { Triangles } from '../tiles/solids';
 import { boxesOf, buildCrossing, edging, Weathered } from './build';
-import { clearOf, covered, type Crossing, deckOver, nearTo, openCrossings, type PavementEnd, pavementEnds, placeOf, toWall, wallsAcross } from './plan';
+import { apron, boxRound, clearOf, covered, type Crossing, deckOver, nearTo, openCrossings, type PavementEnd, pavementEnds, placeOf, toWall, wallsAcross } from './plan';
 
 interface Made { crossings: Crossing[]; deck: Triangles; ends: PavementEnd[] }
 const made = new Map<string, Made>();
@@ -42,14 +42,16 @@ export function openTile(tile: string, f: NearFiles, d: { roads?: RoadLine[]; wa
     f.road.solid = cutTriangles(f.road.solid, ends.map((e) => e.ring));
     dug = dig(); // the bank may begin where the paving ends now
   }
-  const { crossings, deck, heights } = dug;
-  if (!deck) return [];
+  const { crossings, heights } = dug;
+  if (!dug.deck) return [];
+  const deck = ends.reduce((all, e) => join(all, apron(e, (x, z) => sampleTile({ ...f.heights, heights }, x, z))), dug.deck);
   f.heights = { ...f.heights, heights };
   f.road.solid = join(f.road.solid, deck);
   f.shrubs = f.shrubs.filter((s) => s.hedge || crossings.every((c) => toWall(c, s.x, s.z) > FREE));
   if (f.fences) f.fences = { ...f.fences, runs: clearOf(f.fences.runs, crossings) };
   made.set(tile, { crossings, deck, ends });
-  return wallsAcross(d.buildings ?? [], crossings, d.water);
+  // with the overhang of their caps
+  return wallsAcross(d.buildings ?? [], crossings, d.water).map((r) => boxRound(r, 0.5));
 }
 
 /** No bush or bank plant here? */

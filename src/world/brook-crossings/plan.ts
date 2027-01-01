@@ -416,6 +416,19 @@ export function wallsAcross(buildings: readonly { fn?: string; h?: number; ring?
   });
 }
 
+/** The box round a wall, along its longest extent, `by` metres larger all round. */
+export function boxRound(ring: readonly number[], by: number): number[] {
+  const p = Array.from({ length: ring.length / 2 }, (_, i): XZ => [ring[i * 2]!, ring[i * 2 + 1]!]);
+  let [long, u]: [number, XZ] = [0, [1, 0]];
+  for (const a of p) for (const b of p) {
+    const d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (d > long) [long, u] = [d, [(b[0] - a[0]) / d, (b[1] - a[1]) / d]];
+  }
+  const [S, O] = [p.map(([x, z]) => x * u[0] + z * u[1]), p.map(([x, z]) => z * u[0] - x * u[1])];
+  const [s0, s1, o0, o1] = [Math.min(...S) - by, Math.max(...S) + by, Math.min(...O) - by, Math.max(...O) + by];
+  return [[s0, o0], [s1, o0], [s1, o1], [s0, o1]].flatMap(([s, o]) => [s! * u[0] - o! * u[1], s! * u[1] + o! * u[0]]);
+}
+
 /** Where a street ends at the bridge of a narrower path, the last metres of its pavements droop into the hollow of the brook. They go, square to the street. */
 const END = { back: 1.8, narrower: 2, droops: 0.12, wide: 4.5, beyond: 2.5, step: 0.25 };
 export interface PavementEnd {
@@ -423,13 +436,17 @@ export interface PavementEnd {
   ring: XZ[];
   /** The new edge in runs, [x, y, z] on the paving. */
   edges: [number, number, number][][];
+  /** Towards the bridge. */
+  out: XZ;
+  /** Paving of the map that is lawn now: beside the street and before its end. */
+  lawn: XZ[][];
 }
 type Street = Way & { class?: string };
-/** `paving`: the raised pavements of the tile. */
-export function pavementEnds(crossings: readonly Crossing[], ways: readonly Street[], paving: Triangles): PavementEnd[] {
+/** Ends of wider streets at the bridges: the crossing, metres along its way, the street, the direction away from the bridge. */
+export function streetEnds(crossings: readonly Crossing[], ways: readonly Street[]): { c: Crossing; s: number; w: Street; d: XZ }[] {
   return crossings.flatMap((c) => [0, c.long].flatMap((s) => {
     const [x, z] = placeOf(c, s, 0);
-    return ways.flatMap((w): PavementEnd[] => {
+    return ways.flatMap((w) => {
       if (w.bridge || w.id === c.id || w.width < c.sides[1].o - c.sides[0].o + END.narrower) return [];
       const l = w.line;
       const n = l.length;
@@ -437,25 +454,83 @@ export function pavementEnds(crossings: readonly Crossing[], ways: readonly Stre
       if (Math.min(first, last) > 0.5) return [];
       const [qx, qz] = first <= last ? [l[2]!, l[3]!] : [l[n - 4]!, l[n - 3]!];
       const far = Math.hypot(qx - x, qz - z);
-      if (far < END.back) return [];
-      const [dx, dz] = [(qx - x) / far, (qz - z) / far];
-      const at = (a: number, b: number): XZ => [x + dx * a - dz * b, z + dz * a + dx * b];
-      const wide = w.width / 2 + END.wide;
-      const top = topOf(paving, x, z, wide + END.beyond);
-      const deck = Math.min(...c.sides.map((e) => lineAt(e, s)));
-      let droops = false;
-      for (let a = -END.beyond; a < END.back; a += END.step) for (let b = -wide; b <= wide; b += END.step) if (Math.abs(b) > w.width / 2 + 0.3) droops ||= (top(...at(a, b)) ?? Infinity) < deck - END.droops;
-      if (!droops) return [];
-      const edges: PavementEnd['edges'] = [[]];
-      for (let b = -wide; b <= wide; b += END.step / 2) {
-        const [px, pz] = at(END.back + 0.02, b);
-        const y = Math.abs(b) > w.width / 2 + 0.3 ? top(px, pz) : null;
-        if (y === null) edges.push([]);
-        else edges.at(-1)!.push([at(END.back, b)[0], y, at(END.back, b)[1]]);
-      }
-      return [{ ring: [at(-END.beyond, -wide), at(END.back, -wide), at(END.back, wide), at(-END.beyond, wide)], edges: edges.filter((e) => e.length > 2) }];
+      return far < END.back ? [] : [{ c, s, w, d: [(qx - x) / far, (qz - z) / far] as const }];
     });
   }));
+}
+
+/** `paving`: the raised pavements of the tile. */
+export function pavementEnds(crossings: readonly Crossing[], ways: readonly Street[], paving: Triangles): PavementEnd[] {
+  return streetEnds(crossings, ways).flatMap(({ c, s, w, d: [dx, dz] }): PavementEnd[] => {
+    const [x, z] = placeOf(c, s, 0);
+    const at = (a: number, b: number): XZ => [x + dx * a - dz * b, z + dz * a + dx * b];
+    const wide = w.width / 2 + END.wide;
+    const top = topOf(paving, x, z, wide + END.beyond);
+    const deck = Math.min(...c.sides.map((e) => lineAt(e, s)));
+    let droops = false;
+    for (let a = -END.beyond; a < END.back; a += END.step) for (let b = -wide; b <= wide; b += END.step) if (Math.abs(b) > w.width / 2 + 0.3) droops ||= (top(...at(a, b)) ?? Infinity) < deck - END.droops;
+    if (!droops) return [];
+    const edges: PavementEnd['edges'] = [[]];
+    for (let b = -wide; b <= wide; b += END.step / 2) {
+      const [px, pz] = at(END.back + 0.02, b);
+      const y = Math.abs(b) > w.width / 2 + 0.3 ? top(px, pz) : null;
+      if (y === null) edges.push([]);
+      else edges.at(-1)!.push([at(END.back, b)[0], y, at(END.back, b)[1]]);
+    }
+    return [{ ring: [at(-END.beyond, -wide), at(END.back, -wide), at(END.back, wide), at(-END.beyond, wide)], edges: edges.filter((e) => e.length > 2), out: [-dx, -dz], lawn: [[-wide, -w.width / 2 - 0.15, END.back + 0.6], [-w.width / 2 - 0.15, w.width / 2 + 0.15, -0.2], [w.width / 2 + 0.15, wide, END.back + 0.6]].map(([p, q, a]) => [at(-END.beyond, p!), at(a!, p!), at(a!, q!), at(-END.beyond, q!)]) }];
+  });
+}
+
+/** Makes the map's paving before such an end lawn, but for the way over the bridge. Returns the pixels it changed. */
+export function grassEnds(layers: readonly Uint8Array[], ends: readonly PavementEnd[], crossings: readonly Crossing[], t: Pick<HeightTile, 'x0' | 'z0' | 'size'>): number[] {
+  const n = Math.sqrt(layers[0]!.length);
+  const m = t.size / n;
+  const out = new Set<number>();
+  for (const ring of ends.flatMap((e) => e.lawn)) {
+    const [X, Z, flat] = [ring.map((p) => p[0]), ring.map((p) => p[1]), ring.flat()];
+    for (let j = Math.max(0, Math.floor((Math.min(...Z) - t.z0) / m)); j <= Math.min(n - 1, (Math.max(...Z) - t.z0) / m); j++) for (let i = Math.max(0, Math.floor((Math.min(...X) - t.x0) / m)); i <= Math.min(n - 1, (Math.max(...X) - t.x0) / m); i++) {
+      const [x, z] = [t.x0 + (i + 0.5) * m, t.z0 + (j + 0.5) * m];
+      const way = crossings.some((c) => {
+        const o = (x - c.a[0]) * c.n[0] + (z - c.a[1]) * c.n[1];
+        return o > c.sides[0].o && o < c.sides[1].o;
+      });
+      if (way || !insideRing(x, z, flat)) continue;
+      const k = j * n + i;
+      for (const a of layers) if (PAVING.has(a[k]!)) {
+        a[k] = LAWN;
+        out.add(k);
+      }
+    }
+  }
+  return [...out];
+}
+
+/** Lawn from the new edge of a paving down to the bank: `wide` metres, its rim in the ground. */
+export function apron(e: PavementEnd, groundAt: HeightAt, wide = 1.3): Triangles {
+  const [vertices, indices]: [number[], number[]] = [[], []];
+  for (const line of e.edges) {
+    const [p, q] = [line[0]!, line.at(-1)!];
+    const long = Math.hypot(q[0] - p[0], q[2] - p[2]);
+    const [ux, uz] = [(q[0] - p[0]) / long, (q[2] - p[2]) / long];
+    const low = (x: number, z: number, y: number): number => Math.min(y, (groundAt(x, z) ?? y) - 0.06);
+    // at both ends it runs out into the ground beside it
+    const rows = [[p, -0.6], ...line.map((v) => [v, 0]), [q, 0.6]] as [[number, number, number], number][];
+    const first = vertices.length / 3;
+    for (const [[x, y, z], by] of rows) for (let k = 0; k <= 4; k++) {
+      const f = k / 4;
+      const [a, b] = [x + ux * by + e.out[0] * wide * f, z + uz * by + e.out[1] * wide * f];
+      const from = y - 0.015;
+      const to = low(a, b, from);
+      // even at the edge and at the foot
+      vertices.push(a, by ? to : from + (to - from) * f * f * (3 - 2 * f), b);
+    }
+    const up = uz * e.out[0] - ux * e.out[1] > 0;
+    for (let i = 0; i + 1 < rows.length; i++) for (let k = 0; k < 4; k++) {
+      const c = first + i * 5 + k;
+      for (const [a, b, d] of [[c, c + 5, c + 1], [c + 1, c + 5, c + 6]] as const) indices.push(...(up ? [a, b, d] : [a, d, b]));
+    }
+  }
+  return { vertices: Float32Array.from(vertices), indices: Uint32Array.from(indices) };
 }
 
 /** Height of the highest triangle over a place not more than `r` metres from one. */

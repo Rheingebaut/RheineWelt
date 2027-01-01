@@ -725,7 +725,7 @@ export class TileStream {
     const across = openTile(t.id, f, t.data);
     if (across.length) {
       if (f.walls) f.walls.indices = cutOutlines(f.walls.vertices, f.walls.indices, across);
-      this.shelters.set(t.id, [...this.sheltersIn(t).filter((r) => !across.includes(r)), ...across]);
+      this.shelters.set(t.id, [...this.sheltersIn(t).filter((r) => !across.some((o) => String(o) === String(r))), ...across]);
     }
     if (isOn('houseModels')) clearFronts(f);
     if (f.walls && host.openings) f.walls = host.openings.clearWalls(f.walls, t.x0, t.z0, m.tileSize);

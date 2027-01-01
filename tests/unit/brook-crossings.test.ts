@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { clearOf, covered, lineAt, openCrossings, pavementEnds, placeOf, shownAgain, SLAB, taut, toWall, topAt, wallsAcross } from '../../src/world/brook-crossings/plan';
+import { apron, boxRound, clearOf, covered, grassEnds, lineAt, openCrossings, pavementEnds, placeOf, shownAgain, SLAB, taut, toWall, topAt, wallsAcross } from '../../src/world/brook-crossings/plan';
 import { boxesOf, postsOf } from '../../src/world/brook-crossings/build';
 import { smallBridge } from '../../src/world/brook-crossings/bridge';
 import { sampleTile } from '../../src/world/heightgrid';
@@ -139,6 +139,22 @@ it('ends drooping pavements of a wider street square before the bridge, and leav
   }
   expect(pavementEnds(crossings, [street], paving(40.1))).toHaveLength(0);
   expect(pavementEnds(crossings, [{ ...street, width: 2 }], paving(39.2))).toHaveLength(0);
+  // lawn goes down from the new edge, and the map's paving there is lawn
+  const a = apron(e!, () => 39.8);
+  for (let k = 0; k < a.indices.length; k += 3) {
+    const [p, q, r] = [0, 1, 2].map((n) => Array.from(a.vertices.slice(a.indices[k + n]! * 3, a.indices[k + n]! * 3 + 3))) as [number[], number[], number[]];
+    expect((q[2]! - p[2]!) * (r[0]! - p[0]!) - (q[0]! - p[0]!) * (r[2]! - p[2]!)).toBeGreaterThan(0);
+    for (const v of [p, q, r]) expect(v[1]).toBeGreaterThan(39.7);
+  }
+  const map = new Uint8Array(200 * 200).fill(1);
+  grassEnds([map], [e!], crossings, t);
+  const kind = (x: number, z: number) => map[Math.floor(z * 2) * 200 + Math.floor(x * 2)];
+  const d = Math.sign(far - end);
+  expect(kind(45, end + d)).toBe(4);
+  expect(kind(53, end - d)).toBe(4);
+  expect(kind(50, end - d)).toBe(1); // the way over the bridge
+  expect(kind(50, end + d * 2)).toBe(1); // the street
+  expect(kind(45, end + d * 5)).toBe(1);
   const hide = shownAgain(new Uint8Array(625).fill(255), [e!.ring], t);
   const marked = (x: number, z: number) => (hide[((Math.floor(z / 2) * 50 + Math.floor(x / 2)) * 2) >> 3]! >> ((Math.floor(z / 2) * 50 + Math.floor(x / 2)) * 2 & 7)) & 1;
   expect(marked(45, end)).toBe(0);
@@ -172,4 +188,12 @@ it('places the same bridge anywhere, from a span or from two bank lines', () => 
   expect(mid(1)).toBeCloseTo(20.2, 5);
   expect(() => smallBridge({ ...spec, span: 9 })).toThrow('not for this part');
   expect(() => smallBridge({ ...spec, span: 2, top: 7.5 })).toThrow('over the bed');
+});
+
+it('takes the whole headwall with its cap', () => {
+  const box = boxRound([0, 0, 8, 1, 8, 1.4, 0, 0.4], 0.5);
+  const [X, Z] = [box.filter((_, i) => i % 2 === 0), box.filter((_, i) => i % 2)];
+  expect(Math.min(...X)).toBeLessThan(-0.4);
+  expect(Math.max(...X)).toBeGreaterThan(8.4);
+  expect(Math.max(...Z) - Math.min(...Z)).toBeGreaterThan(2.3);
 });
