@@ -144,6 +144,8 @@ export interface GameEvents {
    * that the game moves was in it (a rival, a patrol car, a bus).
    */
   'vehicle.crash': { vehicle: string; driven: boolean; strength: number; band: 'bump' | 'crash' | 'heavy'; what: string; zone: 'front' | 'rear' | 'left' | 'right'; street: boolean; x: number; z: number };
+  /** A speed camera flashed the player's vehicle (src/game/speed-cameras/): where it was, and its way in m/s. */
+  'speed.flash': { camera: string; kmh: number; limit: number; x: number; z: number; vx: number; vz: number };
   /** A real jump of the player's vehicle is over (src/game/street/stunts/). `best` = the furthest one at this place so far. */
   'stunt.jump': { place: string; distance: number; time: number; height: number; clean: boolean; best: boolean };
   /** Crash: the damage of the player's vehicle reached another stage (0 = none … 6 = the engine is dead). */
@@ -175,7 +177,7 @@ export interface GameEvents {
 
   // ---- maps
   /** Game: people and shops the maps show; raised again when that changes. `type` = kind of business (src/core/names.ts). */
-  'map.marks': { marks: { id: string; kind: 'shop' | 'garage' | 'dealer' | 'tuner' | 'race' | 'delivery' | 'taxi' | 'ambulance' | 'fire' | 'line' | 'flucht' | 'air' | 'camp' | 'amphibian' | 'jump' | 'trail' | 'event' | 'history'; name: string; type?: string; /** A race that carries a ★. */ star?: boolean; x: number; z: number }[] };
+  'map.marks': { marks: { id: string; kind: 'shop' | 'garage' | 'dealer' | 'tuner' | 'race' | 'delivery' | 'taxi' | 'ambulance' | 'fire' | 'line' | 'flucht' | 'air' | 'camp' | 'amphibian' | 'jump' | 'trail' | 'event' | 'history' | 'camera'; name: string; type?: string; /** A race that carries a ★. */ star?: boolean; x: number; z: number }[] };
   /** Any part: set the way-point here, as if the player had done it on the map. */
   'waypoint.ask': { x: number; z: number };
   /** Interface: the player set a way-point, or cleared or reached it (null). Without a goal the arrows on the road lead there. */

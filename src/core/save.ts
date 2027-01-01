@@ -36,6 +36,8 @@ export interface SaveSections {
   pubs: unknown;
   /** History boards found and read, and the titles for it (src/game/history/). */
   history: unknown;
+  /** Speed cameras found, and the best speed at each (src/game/speed-cameras/). */
+  speedCameras: unknown;
   /** Who the player plays: `woman`, `man` or `nonbinary` (src/avatar/). Missing = not asked yet. */
   avatar: { who: string };
 }

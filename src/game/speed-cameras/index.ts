@@ -2,25 +2,34 @@
 // comes towards them faster than the limit.
 import type * as THREE from 'three';
 import list from '@region/content/speed-cameras.json';
+import type { Events, GameEvents } from '../../core/events';
+import type { SaveService } from '../../core/save';
 import { isOn } from '../../core/switches';
 import type { BoxCollision } from '../../core/types';
 import { G_BUILDING } from '../../player/physics';
 import type { Player } from '../../player/player';
 import { kindOf } from '../../vehicles/kinds';
 import type { World } from '../../world/world';
+import type { MenuItem, MenuSpec } from '../menu';
 import { CameraNote } from './note';
+import { nameOf, noteShot, readCameras, tally, type CameraRecord } from './record';
 import { caught, footOf, hangAt, TRAP, type Drive, type Shot, type SpeedCamera } from './rules';
 import { CameraView } from './view';
 
 const CAMERAS = list.cameras as SpeedCamera[];
 /** Metres at which a camera is put up; it then stays. */
 const COMES = 260;
+/** … and at which one has found it: it is on the map from then on. */
+const FOUND = 45;
 
 export interface SpeedCamerasContext {
   scene: THREE.Scene;
   world: World;
   player: Player;
   root: HTMLElement;
+  events: Events;
+  save: SaveService;
+  tellMarks(): void;
 }
 
 export class SpeedCameras {
@@ -31,16 +40,24 @@ export class SpeedCameras {
   private ready = false;
   private search = 0;
   private was: (Drive & { car: string }) | null = null;
+  private record: CameraRecord = readCameras(null);
+  /** Those of the loaded world. */
+  private here: SpeedCamera[] = [];
   last: (Shot & { id: string }) | null = null;
 
   constructor(private c: SpeedCamerasContext) {
     this.view = new CameraView(c.scene);
     this.note = new CameraNote(c.root);
+    c.events.on('game.start', () => {
+      this.record = readCameras(c.save.get('speedCameras'));
+      c.tellMarks();
+    });
   }
 
   /** While the game loads, once the streets have their materials. */
   async load(): Promise<void> {
     const { dressing } = this.c.world;
+    this.here = CAMERAS.filter((c) => this.c.world.groundAt(c.x, c.z) !== null);
     this.ready = dressing !== null && (await this.view.load(dressing, CAMERAS));
   }
 
@@ -52,7 +69,15 @@ export class SpeedCameras {
     if ((this.search -= dt) <= 0) {
       this.search = 0.4;
       const me = this.c.player.getPosition();
-      for (const c of CAMERAS) if (!this.up.has(c.id) && Math.hypot(c.x - me.x, c.z - me.z) < COMES && this.c.world.isSolid(c.x, c.z)) this.raise(c);
+      for (const c of this.here) {
+        const away = Math.hypot(c.x - me.x, c.z - me.z);
+        const u = this.up.get(c.id);
+        if (!u && away < COMES && this.c.world.isSolid(c.x, c.z)) this.raise(c);
+        else if (u && away < FOUND && Math.abs(me.y - u.foot) < TRAP.storey && !this.record.found.includes(c.id)) {
+          this.record.found.push(c.id);
+          this.keep();
+        }
+      }
     }
     this.watch(dt);
   }
@@ -71,7 +96,9 @@ export class SpeedCameras {
     if (!was || was.car !== now.car || Math.hypot(now.x - was.x, now.z - was.z) > Math.hypot(v.x, v.z) * dt * 2 + 2) return;
     for (const u of this.up.values()) {
       const shot = u.rest <= 0 ? caught(u.c, u.foot, was, now) : null;
-      if (shot) this.flash(u.c.id, shot);
+      if (!shot) continue;
+      this.flash(u.c.id, shot);
+      this.c.events.emit('speed.flash', { camera: u.c.id, ...shot, x: now.x, z: now.z, vx: now.vx, vz: now.vz });
     }
   }
 
@@ -99,13 +126,41 @@ export class SpeedCameras {
     this.view.flash(u.c, u.y);
     if (shot) {
       this.last = { ...shot, id };
-      this.note.put(shot);
+      const { before, better } = noteShot(this.record, id, shot.kmh);
+      const { done, of, sum } = tally(this.record, this.here);
+      const here = before === null ? 'Zum ersten Mal hier' : better ? `Neuer Bestwert, bisher ${before}` : `Bestwert hier: ${before}`;
+      this.note.put(shot, `${here} · ${done} von ${of} Blitzern, zusammen ${sum} km/h`, better && before !== null);
+      this.keep();
     }
     return true;
   }
 
+  private keep(): void {
+    this.c.save.set('speedCameras', { found: [...this.record.found], best: { ...this.record.best } });
+    this.c.tellMarks();
+  }
+
+  marks(): GameEvents['map.marks']['marks'] {
+    return this.here.filter((c) => this.record.found.includes(c.id)).map((c) => {
+      const best = this.record.best[c.id];
+      return { id: `blitzer-${c.id}`, kind: 'camera', name: `${nameOf(c)}${best ? ` · Bestwert ${best} km/h` : c.limit ? ` · erlaubt sind ${c.limit}` : ''}`, x: c.x, z: c.z };
+    });
+  }
+
+  /** Row in the phone; `list` shows a list in its case. */
+  phoneRow(list: (spec: MenuSpec) => void): MenuItem {
+    const { done, of, sum } = tally(this.record, this.here);
+    return { id: 'phone-speed-cameras', label: 'Blitzer', detail: `${done} von ${of} · zusammen ${sum} km/h`, enabled: true, run: () => this.all(list) };
+  }
+
+  private all(list: (spec: MenuSpec) => void): void {
+    const { best, found } = this.record;
+    const mine = this.here.filter((c) => c.watches !== 'red' && found.includes(c.id)).sort((a, b) => (best[b.id] ?? 0) - (best[a.id] ?? 0));
+    list({ id: 'phone-speed-cameras-all', title: 'Blitzer', note: mine.length ? 'Die besten Geschwindigkeiten zählen zusammen.' : 'Noch keinen gefunden. Sie stehen dort, wo sie auch in Wirklichkeit stehen.', verb: 'Wegpunkt setzen', rows: () => mine.map((c) => ({ id: c.id, label: c.road, detail: best[c.id] ? `${best[c.id]} km/h, erlaubt sind ${c.limit}` : 'noch nicht geblitzt', enabled: true, run: () => this.c.events.emit('waypoint.ask', { x: c.x, z: c.z }) })) });
+  }
+
   debugState(): Record<string, unknown> {
-    return { ready: this.ready, flashing: this.view.flashing, last: this.last, up: [...this.up.values()].map(({ c, foot, y }) => ({ id: c.id, kind: c.kind, road: c.road, foot, y })) };
+    return { ready: this.ready, flashing: this.view.flashing, last: this.last, record: this.record, up: [...this.up.values()].map(({ c, foot, y }) => ({ id: c.id, kind: c.kind, road: c.road, foot, y })) };
   }
 }
 

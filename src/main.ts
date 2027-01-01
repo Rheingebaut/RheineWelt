@@ -301,7 +301,8 @@ async function boot(): Promise<void> {
   const pubs = isOn('pubs') ? new Pubs({ scene, camera, events, world, player, models, save, root: uiRoot, quality: () => look.quality, date: () => game.street?.date() ?? null, calendar: () => game.calendar, openList: game.openList, closeList: game.closeList, pay: game.cheat.money, tellMarks: game.tellMarks, people: peopleFor(scene, models.figures, world.night) }) : null;
   if (pubs) game.moreMarks.push(() => pubs.marks()), game.moreActions.push((e) => pubs.action(e));
   const history = createHistory({ scene, events, world, player, save, openList: game.openList, closeList: game.closeList, earn: game.earn, tellMarks: game.tellMarks });
-  const speedCameras = createSpeedCameras({ scene, world, player, root: uiRoot });
+  const speedCameras = createSpeedCameras({ scene, world, player, root: uiRoot, events, save, tellMarks: game.tellMarks });
+  if (speedCameras) game.moreMarks.push(() => speedCameras.marks());
   const hushPlaces = quietZones(events);
   if (history) game.moreMarks.push(() => history.marks()), game.moreActions.push((e) => history.action(e));
   if (underground) {
@@ -317,7 +318,7 @@ async function boot(): Promise<void> {
     const phone = createPhone({
       events, root: uiRoot, prompts: ui.prompts, calendar: () => game.calendar, inbox: career.phone, desk: () => radio.desk, openList: game.openList, closeList: game.closeList,
       busy: () => player.frozen || (game.street!.racing && !career.phone.inJob),
-      more: (list) => (history ? [history.phoneRow(list)] : []),
+      more: (list) => [...(history ? [history.phoneRow(list)] : []), ...(speedCameras ? [speedCameras.phoneRow(list)] : [])],
     });
     // a thumb pressed too hard on the stick while driving takes nothing out, unless there is something to read
     player.input.onAction('phone', () => (player.input.device === 'pad' && Math.abs(player.getSpeed()) > 3 && !career.phone.unread ? undefined : phone.toggle()));

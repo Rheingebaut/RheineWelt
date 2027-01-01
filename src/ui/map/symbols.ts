@@ -3,7 +3,7 @@
 import { GUIDE } from '../../core/guide-colours';
 import { INK } from '../look';
 
-export type SymbolKind = 'way' | 'goal' | 'car' | 'race' | 'circuit' | 'checkpoint' | 'speedtrap' | 'duel' | 'drift' | 'garage' | 'dealer' | 'tuner' | 'delivery' | 'taxi' | 'ambulance' | 'fire' | 'line' | 'flucht' | 'air' | 'camp' | 'amphibian' | 'jump' | 'trail' | 'event' | 'history' | 'shop' | 'stop' | 'food' | 'store' | 'health' | 'public' | 'sight';
+export type SymbolKind = 'way' | 'goal' | 'car' | 'race' | 'circuit' | 'checkpoint' | 'speedtrap' | 'duel' | 'drift' | 'garage' | 'dealer' | 'tuner' | 'delivery' | 'taxi' | 'ambulance' | 'fire' | 'line' | 'flucht' | 'air' | 'camp' | 'amphibian' | 'jump' | 'trail' | 'event' | 'history' | 'camera' | 'shop' | 'stop' | 'food' | 'store' | 'health' | 'public' | 'sight';
 
 export const COLORS = {
   ...GUIDE, // as the arrows on the road (src/game/route.ts)
@@ -47,6 +47,7 @@ export const SYMBOLS: Record<SymbolKind, Look> = {
   camp: { title: 'Zeltplatz', color: '#c8e06a', shape: 'square', ink: INK, glyph: 'M11.2 5.4 H12.8 L20 18.2 H4 Z M12 11 L9 16.6 H15 Z' },
   amphibian: { title: 'Amphibienauto', color: '#bfe9ee', shape: 'square', ink: '#1f5f69', glyph: 'M4.4 9.4 H9 L10.6 6.4 H12 L11 9.4 H19.6 L18.4 13 H16.8 A2 2 0 0 0 13 13 H10.4 A2 2 0 0 0 6.6 13 H5.6 Z M4 15.4 Q6 13.9 8 15.4 T12 15.4 T16 15.4 T20 15.4 V17.2 Q18 18.7 16 17.2 T12 17.2 T8 17.2 T4 17.2 Z' },
   history: { title: 'Geschichtstafel', color: '#d5e4dc', shape: 'square', ink: INK, glyph: 'M7 5 H17 V15.4 H13 V19 H11 V15.4 H7 Z M8.8 7.2 V8.6 H15.2 V7.2 Z M8.8 9.8 V11.2 H15.2 V9.8 Z M8.8 12.2 V13.4 H13 V12.2 Z' },
+  camera: { title: 'Blitzer', color: '#eef2f4', shape: 'square', ink: '#a8321f', glyph: 'M5 8.2 H8.4 L9.6 6.4 H14.4 L15.6 8.2 H19 V17.4 H5 Z M12 9.6 A3.1 3.1 0 1 0 12.01 9.6 Z M12 11.2 A1.5 1.5 0 1 1 11.99 11.2 Z' },
   way: { title: 'Wegpunkt', color: COLORS.way, shape: 'diamond', ink: '#fff', glyph: 'M12 7.5 L16.5 12 L12 16.5 L7.5 12 Z' },
   goal: { title: 'Ziel', color: COLORS.goal, shape: 'disc', ink: INK, glyph: 'M8 6 H9.8 V18.5 H8 Z M10.6 6.4 L17.5 9.4 L10.6 12.6 Z' },
   car: { title: 'Dein Auto', color: '#e5503c', shape: 'square', ink: '#fff', glyph: 'M6 13 L8 8.2 H16 L18 13 V17 H16 V15.6 H8 V17 H6 Z M9 9.7 L8 12.4 H16 L15 9.7 Z' },
