@@ -3,6 +3,7 @@ import { openBed, streamCuts, waterLevels, type Cut } from '../../src/water/flat
 import { brookBushes } from '../../src/water/brook-bushes';
 import { causesOf } from '../../src/water/bank-causes';
 import { deckOnFill } from '../../src/world/deck-on-fill';
+import { inUse, type BarrierRun } from '../../src/world/barriers/plan';
 
 const brook = { id: 'w1', kind: 'stream', line: [0, 50, 100, 50], width: 2 };
 /** A bed 1.2 m deep with banks of 45°, falling to the east; a dam of 8 m across it at x = 50. */
@@ -80,4 +81,10 @@ it('plants bushes on wooded banks only, off the water, ways and bridges', () => 
   expect(brookBushes([brook], trees, [path], ground(false), () => 4, () => true)).toEqual(all);
   expect(brookBushes([brook], trees, [], ground(false), () => 1, () => true)).toEqual([]);
   expect(brookBushes([{ ...brook, width: 20 }], trees, [], ground(false), () => 4, () => true)).toEqual([]);
+});
+
+it('draws a railing as the region knows it', () => {
+  const run = (id: string): BarrierRun => ({ t: 'rail', h: 1.4, from: 'map', why: 'map', c: 'green', line: [0, 0, 4, 0], id }) as BarrierRun;
+  const { runs } = inUse('0_0', { version: 1, runs: [run('w1312854995'), run('w5')], pieces: [], hedges: [] }, false, false, []);
+  expect(runs.map((r) => [r.t, r.h])).toEqual([['rails2', 1], ['rail', 1.4]]);
 });

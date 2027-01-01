@@ -21,7 +21,7 @@ const OFF = 1;
 /** What is left between two cuts and shorter than this goes too. */
 const REST = 1;
 const ROW = 8;
-const FENCE = /^(rail|low_rail|tube|weld|chain|picket|board|jaeger|guard2?)$/;
+const FENCE = /^(rail|low_rail|tube|rails2|weld|chain|picket|board|jaeger|guard2?)$/;
 
 function onDeck(ways: readonly Way[], x: number, z: number): boolean {
   return ways.some(({ line, width }) => {
