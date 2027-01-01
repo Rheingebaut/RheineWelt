@@ -447,6 +447,8 @@ const DEFAULTS = {
   /** A brook goes on at one level below a small bridge whose ground is filled up in the survey, without a false sill,
    *  no brook is filled up wider than it is mapped (src/water/flat-water.ts), and the path over it is one piece (src/world/deck-on-fill.ts). */
   brookBridges: PLAYER,
+  /** Bushes on the banks of brooks under trees (src/water/brook-bushes.ts). */
+  brookBushes: PLAYER,
   /** Footbridge decks that dip to the ground where three ways meet are level there (src/world/deck-level.ts, the region's content/bridges/levels.json). */
   deckLevels: PLAYER,
   /** Grass goes on over road tunnels, where the ground was asphalt (src/world/tunnel-lawn.ts). */
