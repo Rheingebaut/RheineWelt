@@ -70,11 +70,11 @@ def roof_height(roofs, walls):
     return height / area if area > 0.5 else max(r[:, 1].max() for rings, _ in roofs + walls for r in rings)
 
 
-def buildings(ek, nk, photo, tiles):
+def buildings(ek, nk, photo, tiles, houses=None):
     x0, z0 = lc.state_origin(ek, nk)
     out = {t: [] for t, _, _ in tiles}
     masks = []
-    for bid, fn, roofs, walls, foot in bake.read_buildings(lc.find(f"LoD2_32_{ek}_{nk}_1_NW.gml")):
+    for bid, fn, roofs, walls, foot in bake.read_buildings(lc.find(f"LoD2_32_{ek}_{nk}_1_NW.gml"), bake.read_shapes(houses, f"{ek}_{nk}")):
         if not roofs and not walls:
             continue
         allp = np.vstack([r for rings, _ in roofs + walls for r in rings])
@@ -176,7 +176,7 @@ def sink(h, tx, tz, wet):
     return h - shapely.contains_xy(wet, gx, gz)
 
 
-def state_tile(k, terrain, osm, wet):
+def state_tile(k, terrain, osm, wet, houses=None):
     t0 = time.time()
     ek, nk = (int(v) for v in k.split("_"))
     x0, z0 = lc.state_origin(ek, nk)
@@ -186,8 +186,8 @@ def state_tile(k, terrain, osm, wet):
     rgb = np.ascontiguousarray(np.moveaxis(im[:3], 0, -1))
     one = np.asarray(Image.fromarray(rgb).resize((1000, 1000), Image.BOX))
     nir = np.asarray(Image.fromarray(im[3]).resize((1000, 1000), Image.BOX)).astype(np.float32)
-    blocks, houses = buildings(ek, nk, one, tiles)
-    points = trees(ek, nk, osm, houses, one, nir)
+    blocks, feet = buildings(ek, nk, one, tiles, houses)
+    points = trees(ek, nk, osm, feet, one, nir)
     rows = []
     for tid, tx, tz in tiles:
         a, b = round((tx - x0) * 1.024), round((tz - z0) * 1.024)
@@ -261,6 +261,7 @@ def levelled(out):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--tiles", help="state tiles E_N,E_N; default all")
+    ap.add_argument("--houses", type=Path, help="output folder of facade_gen.py: houses built with --shapes there get blocks of the same shape")
     a = ap.parse_args()
     lc.RAW_DIRS = [c.RAW_LINKS]
     c.link_raw()
@@ -279,7 +280,7 @@ def main():
     rows = {t["id"]: t for t in json.loads(mf.read_text())["tiles"]} if mf.exists() else {}
     for k in a.tiles.split(",") if a.tiles else doc["stateTiles"]:
         c.guard(2e6)
-        for r in state_tile(k, terrain, osm, wet):
+        for r in state_tile(k, terrain, osm, wet, a.houses):
             rows[r["id"]] = r
     wanted = {t["id"]: t for t in doc["tiles"]}
     for r in rows.values():

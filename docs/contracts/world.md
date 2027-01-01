@@ -578,8 +578,9 @@ the key (the test fixture) shows the plain shapes as before.
   instanced windows, doors, gutters ...) within `World.detailRange` of the eye, else its far level.
 - `facade_gen.py --shapes shapes.json` builds the listed houses on other surfaces than the state's:
   `{ id: { roofs: [[rings, normal]], walls: [[rings, normal]], foot: [ring] } }`, corners in world metres,
-  outer ring first. `--observed` gives their storeys. `bake.py` does not know these shapes yet: outlines,
-  collision and the far view's blocks stay the old ones.
+  outer ring first. `--observed` gives their storeys. It leaves the shapes it used in
+  `<out>/shapes/{E}_{N}.json`; `bake.py --houses` and `full_area/overview.py --houses` read them there, so outlines,
+  collision and the far view's blocks have the same shape. Run `tools/far.mjs` again afterwards.
 - A colour file (`--facades`) may have `roofs`, one colour or `null` for each roof face, beside `roof`.
   Such houses are named under `real` in `index.json`; the game leaves their colours alone with the
   switch `realHouseColours`.
