@@ -158,6 +158,9 @@ Each builder ends with a short list of rules that hold beyond its own place. The
 - Balconies and parapets by rule need a wall behind every metre of them; on a stepped front they hang in the air.
 - Look at the finished picture at full size, up to its edges. On a small overview we called a fault gone that was still there.
 
+**Ground over tunnels**
+- A map knows the road in a tunnel, and a ground plan made from it has asphalt over the whole tunnel. In a park that is a grey band 20 m wide nobody can explain. The ground over a tunnel takes what grows beside it, but the paths that cross it stay.
+
 **Water and bridges**
 - A picture from the air sees the deck, not what is under it. Whatever is read from it (ground classes, colours) is wrong under every bridge: look at each bridge once from the water.
 - Three ways can meet high up on a footbridge. A meeting is the end of a road only if the ground is there too.

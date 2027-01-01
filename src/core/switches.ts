@@ -446,6 +446,10 @@ const DEFAULTS = {
   bridgeWater: PLAYER,
   /** Footbridge decks that dip to the ground where three ways meet are level there (src/world/deck-level.ts, the region's content/bridges/levels.json). */
   deckLevels: PLAYER,
+  /** Grass goes on over road tunnels, where the ground was asphalt (src/world/tunnel-lawn.ts). */
+  tunnelLawn: PLAYER,
+  /** Paved places drawn by hand from the air photo (src/world/laid-patches.ts, the region's content/ground/laid.json). */
+  laidPatches: PLAYER,
   /** Finer bodies, wheels and glass for the cars of the vehicle pack (src/vehicles/bodies/). */
   ruhrsideCars: PLAYER,
   /** Cars that reach the end of an exit drive on in the town, and town cars drive up the entries (src/traffic/motorway/ramps.ts). */

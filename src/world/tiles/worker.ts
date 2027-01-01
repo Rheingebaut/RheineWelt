@@ -12,8 +12,10 @@ import { painted } from '../ground-picture';
 import type { StreetFiles } from '../mend';
 import { CLASS_N, readClasses, readColours, type ReadPicture } from '../vegetation/ground-info';
 import { pave } from '../canal-street/ground';
+import { layPatches, patchesIn } from '../laid-patches';
 import { paveShops } from '../shop-rows/ground';
 import { inSquare } from '../shop-rows/plan';
+import { lawnOverTunnels } from '../tunnel-lawn';
 import { WATER, wetUnder } from '../water-under-bridges';
 import { openPlan } from './baked';
 import { makePlan, mendedStreets, type Plan, type PlanRequest } from './plan';
@@ -110,6 +112,16 @@ async function bridgesWet(p: Plan, { url, wet }: PictureRequest, signal: AbortSi
   return p;
 }
 
+/** Grass over the road tunnels of a tile, and the paving drawn by hand. */
+async function groundMended(p: Plan, { url, lawn, patch }: PictureRequest, signal: AbortSignal): Promise<Plan> {
+  if (lawn) {
+    const d = (await (await read(`${url}/data.json`, signal)).json()) as TileData;
+    lawnOverTunnels(p.ground, d.roads ?? [], d.areas ?? [], lawn.x0, lawn.z0, TILE / CLASS_N);
+  }
+  if (patch) layPatches(p.ground, patchesIn(patch.x0, patch.z0, TILE), patch.x0, patch.z0, TILE / CLASS_N);
+  return p;
+}
+
 /** The plan of the join tool where there is one that fits, else made here. */
 function planOf(q: PictureRequest, signal: AbortSignal): Promise<Plan> {
   let entry = plans.get(q.url);
@@ -128,7 +140,12 @@ function planOf(q: PictureRequest, signal: AbortSignal): Promise<Plan> {
       : here();
     const { pave: at } = q;
     const dry = at ? plan.then((p) => (pave(p.ground, at.x0, at.z0, TILE / CLASS_N), p)) : plan;
-    const laid = dry.then((p) => bridgesWet(p, q, stop.signal).catch((e: unknown) => {
+    const whole = dry.then((p) => groundMended(p, q, stop.signal).catch((e: unknown) => {
+      stop.signal.throwIfAborted();
+      console.warn(`world: ground of ${q.url} not mended: ${e instanceof Error ? e.message : String(e)}`);
+      return p;
+    }));
+    const laid = whole.then((p) => bridgesWet(p, q, stop.signal).catch((e: unknown) => {
       stop.signal.throwIfAborted();
       console.warn(`world: no water under the bridges of ${q.url}: ${e instanceof Error ? e.message : String(e)}`);
       return p;

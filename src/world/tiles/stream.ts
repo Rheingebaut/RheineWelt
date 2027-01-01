@@ -38,6 +38,7 @@ import { worldHas } from '../boulevard/covers';
 import { clearWalls, roofsGone } from '../boulevard/tile';
 import { STREET as CANAL } from '../canal-street/plan';
 import { editTile as editCanal, fabricGone } from '../canal-street/tile';
+import { patchesIn } from '../laid-patches';
 import { bridgesGone, clearSlope, editTile, housesGone, plantsAt, streetEdit } from '../riverside/tile';
 import { Dressing, DressingPlanner, cutOutlines } from '../dressing';
 import { neighbourhood } from '../dressing/tile-plan';
@@ -1419,7 +1420,7 @@ export class TileStream {
   private planOf(t: Entry): Omit<PlanRequest, 'url'> {
     const on = { tidy: this.tidy, drives: isOn('garageDrives'), even: isOn('realPavements'), ownPaths: isOn('houseModels') ? HOUSES.map((h) => h.instead) : [] };
     const { url: _, ...q } = planRequest(new URL(this.base, location.href).href, this.manifest, t, on);
-    return { ...q, ...(isOn('canalStreet') && CANAL.tiles.includes(t.id) && { pave: { x0: t.x0, z0: t.z0 } }), ...(isOn('bridgeWater') && { wet: { x0: t.x0, z0: t.z0, samples: this.manifest.samples } }) };
+    return { ...q, ...(isOn('canalStreet') && CANAL.tiles.includes(t.id) && { pave: { x0: t.x0, z0: t.z0 } }), ...(isOn('bridgeWater') && { wet: { x0: t.x0, z0: t.z0, samples: this.manifest.samples } }), ...(isOn('tunnelLawn') && { lawn: { x0: t.x0, z0: t.z0 } }), ...(isOn('laidPatches') && patchesIn(t.x0, t.z0, this.size).length && { patch: { x0: t.x0, z0: t.z0 } }) };
   }
 
   /** The join tool's ground plan of a tile, if it was made with what this game asks for. */
