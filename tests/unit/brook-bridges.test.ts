@@ -78,6 +78,7 @@ it('plants bushes on wooded banks only, off the water, ways and bridges', () => 
     expect(Math.abs(b.x - 30)).toBeGreaterThan(3.4);
     expect(b.x).toBeLessThan(53);
   }
+  expect(all.every((s) => s.seed < 128)).toBe(true); // wild bushes, no clipped ones
   expect(brookBushes([brook], trees, [path], ground(false), () => 4, () => true)).toEqual(all);
   expect(brookBushes([brook], trees, [], ground(false), () => 1, () => true)).toEqual([]);
   expect(brookBushes([{ ...brook, width: 20 }], trees, [], ground(false), () => 4, () => true)).toEqual([]);

@@ -18,6 +18,8 @@ const WAY = 0.9;
 const BRIDGE = 2.5;
 /** Ground classes a bush grows on, and water: the class picture has it wider than the brook, `OVER` keeps the bush out of it. */
 const SOFT = new Set([4, 5, 6, 7, 8]);
+/** Seeds below this give the loose bushes that lose their leaves (`plantTile`); above it stand clipped balls and evergreens of gardens. */
+const WILD = 128;
 
 const chance = (x: number, z: number, n: number): number => {
   const h = Math.sin(Math.round(x * 10) * 12.9898 + Math.round(z * 10) * 78.233 + n * 37.719) * 43758.5453;
@@ -78,7 +80,7 @@ export function brookBushes(water: readonly WaterShape[], trees: readonly { x: n
           if (![[0, 0], [0.7, 0], [-0.7, 0], [0, 0.7], [0, -0.7]].every(([a, b]) => SOFT.has(classAt(x + a!, z + b!)))) continue;
           const [bed, here] = [groundAt(cx, cz), groundAt(x, z)];
           if (bed === null || here === null || here - bed < OVER) continue;
-          out.push({ x, z, h: 1.1 + 1.5 * chance(x, z, 7), hedge: false, seed: Math.floor(256 * chance(x, z, 8)) });
+          out.push({ x, z, h: 1.1 + 1.5 * chance(x, z, 7), hedge: false, seed: Math.floor(WILD * chance(x, z, 8)) });
         }
       }
       rest = d - long;
