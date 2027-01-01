@@ -22,7 +22,7 @@
 // 90 m, or there within 12 s of sinking, the squares below and 8 s ahead get their solids first, in slices.
 import { otherCanopies } from '../carports/choose';
 import * as THREE from 'three';
-import { withoutDecks } from '../barriers/over-water';
+import { outOfWater } from '../barriers/over-water';
 import { liftSolids } from '../deck-level';
 import { overTunnels } from '../lids';
 import { dataUrl } from '../../core/base';
@@ -715,7 +715,7 @@ export class TileStream {
     f.walls = liftSolids(t.id, f.walls);
     editTile(t.id, f, t.t);
     clearWalls(t.id, f);
-    if (isOn('bridgeWater') && f.fences) f.fences = withoutDecks(f.fences, t.data?.roads ?? [], t.data?.water ?? []);
+    if (isOn('bridgeWater') && f.fences) f.fences = outOfWater(f.fences, t.data?.roads ?? [], t.data?.water ?? []);
     editCanal(t.id, f, t.t);
     if (isOn('houseModels')) clearFronts(f);
     if (f.walls && host.openings) f.walls = host.openings.clearWalls(f.walls, t.x0, t.z0, m.tileSize);

@@ -134,7 +134,7 @@ export class DressingPlanner {
       for (const q of this.asked.values()) q.reject(this.broken);
     };
     this.send({
-      base: new URL(base, location.href).href, manifest, first, fences, whole: isOn('realFences'), railings: isOn('oneRailing'), gardens: (dressingParts().gardens || dressingParts().pits) ?? false,
+      base: new URL(base, location.href).href, manifest, first, fences, whole: isOn('realFences'), railings: isOn('oneRailing'), dry: isOn('bridgeWater'), gardens: (dressingParts().gardens || dressingParts().pits) ?? false,
       level: isOn('levelStreets'), still, even: isOn('realPavements'), drives: isOn('garageDrives'), tidy: isOn('realPavements') && isOn('cleanGround'), rings: ownRailings(),
     });
     this.signs = signBook(base);
