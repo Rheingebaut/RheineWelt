@@ -5,18 +5,19 @@ import type { Physics } from '../../player/physics';
 import { looks } from '../boulevard/look';
 import { NearParts } from '../near-parts';
 import type { World } from '../world';
-import { buildMosaic, buildWarehouse } from './build';
-import { middle, MOSAIC, WAREHOUSE } from './plan';
+import { buildMosaic, buildRound, buildWarehouse } from './build';
+import { middle, MOSAIC, ROUND, WAREHOUSE } from './plan';
 
 /** Metres at which they are built: towers are seen across the whole harbour. */
 const SEEN = 1600;
 
 export class HarbourHouses extends NearParts {
   constructor(scene: THREE.Scene, world: World, physics: Physics) {
-    const at = { warehouse: middle(WAREHOUSE.ring), mosaic: middle(MOSAIC.ring) };
+    const at = { warehouse: middle(WAREHOUSE.ring), mosaic: middle(MOSAIC.ring), round: middle(ROUND.nose) };
     super('harbour houses', scene, world, physics, looks(world.night).still, [
       { name: 'warehouse', at: at.warehouse, needs: [at.warehouse], build: buildWarehouse },
       { name: 'mosaic tower', at: at.mosaic, needs: [at.mosaic], build: buildMosaic },
+      { name: 'round tower', at: at.round, needs: [at.round], build: buildRound },
     ], SEEN);
   }
 }
