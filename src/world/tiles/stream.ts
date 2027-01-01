@@ -721,7 +721,11 @@ export class TileStream {
     if (isOn('bridgeWater') && f.fences) f.fences = outOfWater(f.fences, t.data?.roads ?? [], t.data?.water ?? [], (x, z) => sampleTile(f.heights, x, z));
     editCanal(t.id, f, t.t);
     editHarbour(t.id, f);
-    openTile(t.id, f, t.data);
+    const across = openTile(t.id, f, t.data);
+    if (across.length) {
+      if (f.walls) f.walls.indices = cutOutlines(f.walls.vertices, f.walls.indices, across);
+      this.shelters.set(t.id, [...this.sheltersIn(t).filter((r) => !across.includes(r)), ...across]);
+    }
     if (isOn('houseModels')) clearFronts(f);
     if (f.walls && host.openings) f.walls = host.openings.clearWalls(f.walls, t.x0, t.z0, m.tileSize);
     const land = level.now?.take(f.heights) ?? f.heights;

@@ -5,6 +5,7 @@
 import type { BarrierLine, RoadLine, WaterShape } from '../../core/types';
 import type { HeightTile } from '../heightgrid';
 import { sampleTile } from '../heightgrid';
+import { insideRing } from '../lines';
 import type { Triangles } from '../tiles/solids';
 
 const FLOWS = new Set(['river', 'stream', 'ditch', 'drain']);
@@ -121,9 +122,10 @@ function toBrook(lines: readonly (readonly number[])[], x: number, z: number): n
 
 /**
  * Digs out the brooks below the bridges of a tile. `heights` is changed; returned are the bridges and the old ground between their edges
- * as triangles. `paved`: is this paving? `decked`: height of the baked deck over a place. Bridges nearer to the border of the tile than what they change stay: the next tile would not match.
+ * as triangles. `paved`: is this paving? `decked`: height of the baked deck over a place; `laid`: does
+ * a raised pavement need the ground here? Dug away beside the bridge, its rim would hang in the air. Bridges nearer to the border of the tile than what they change stay: the next tile would not match.
  */
-export function openCrossings(t: HeightTile, heights: Float32Array, ways: readonly Way[], water: readonly WaterShape[], fences: readonly Fence[], paved: (x: number, z: number) => boolean, decked: (x: number, z: number) => number | null = () => null): { crossings: Crossing[]; deck: Triangles | null } {
+export function openCrossings(t: HeightTile, heights: Float32Array, ways: readonly Way[], water: readonly WaterShape[], fences: readonly Fence[], paved: (x: number, z: number) => boolean, decked: (x: number, z: number) => number | null = () => null, laid: (x: number, z: number) => boolean = () => false): { crossings: Crossing[]; deck: Triangles | null } {
   const before = t;
   const ground = (x: number, z: number): number => sampleTile(before, x, z) ?? NaN;
   const brooks = water.filter((w) => w.line && !w.tunnel && !w.modelled && FLOWS.has(w.kind) && (w.width ?? 2) <= WIDEST);
@@ -199,7 +201,9 @@ export function openCrossings(t: HeightTile, heights: Float32Array, ways: readon
       const [s, o] = [(x - a[0]) * u[0] + (z - a[1]) * u[1], (x - a[0]) * n[0] + (z - a[1]) * n[1]];
       if (o < -left.out || o > right.out || s < middle.s - LONG / 2 || s > middle.s + LONG / 2) continue;
       const under = o > -edges[0] && o < edges[1];
-      const y = bedAt(o) + BANK * Math.max(0, toBrook(lines, x, z) - half - (under ? BELOW : 0.4));
+      const off = toBrook(lines, x, z) - half;
+      if (!under && off > 0.8 && laid(x, z)) continue;
+      const y = bedAt(o) + BANK * Math.max(0, off - (under ? BELOW : 0.4));
       if (i < 1 || j < 1 || i >= t.samples - 1 || j >= t.samples - 1) {
         border ||= y < (sampleTile(before, x, z) ?? Infinity) - 0.02;
         continue;
@@ -278,7 +282,7 @@ export function openCrossings(t: HeightTile, heights: Float32Array, ways: readon
       }
       for (let p = 0; p < T; p++) for (let q = 0; q < V; q++) {
         const c = first + p * (V + 1) + q;
-        for (const [e, f, g] of [[c, c + 1, c + V + 1], [c + 1, c + V + 2, c + V + 1]] as const) indices.push(...(d * way > 0 ? [e, g, f] : [e, f, g]));
+        for (const [e, f, g] of [[c, c + 1, c + V + 1], [c + 1, c + V + 2, c + V + 1]] as const) indices.push(...(d * way > 0 ? [e, f, g] : [e, g, f]));
       }
     }
     crossings.push({ id, a, u, n, long, sides, railed: rails.every(Boolean) });
@@ -323,7 +327,7 @@ export function clearOf<T extends { line: number[]; whole?: number[] }>(runs: re
     const pieces: XZ[][] = [[]];
     for (const p of points) if (on(...p)) pieces.push([]);
       else pieces.at(-1)!.push(p);
-    return pieces.flatMap((p, i) => (p.length < 9 ? [] : [{ ...r, line: thin(p), ...(r.whole && { whole: [i ? 0 : r.whole[0] ?? 0, i < pieces.length - 1 ? 0 : r.whole[1] ?? 0] }) }]));
+    return pieces.flatMap((p, i) => (p.length < 17 ? [] : [{ ...r, line: thin(p), ...(r.whole && { whole: [i ? 0 : r.whole[0] ?? 0, i < pieces.length - 1 ? 0 : r.whole[1] ?? 0] }) }]));
   });
 }
 /** Leaves out points on a straight line between their neighbours. */
@@ -369,3 +373,36 @@ export const deckOver = (solids: Triangles | null, groundAt: (x: number, z: numb
   }
   return low < Infinity ? low : null;
 };
+
+/** Is a place on or within `r` metres of some triangles? */
+export const nearTo = ({ vertices: v, indices: t }: Triangles, r: number) => (x: number, z: number): boolean => {
+  for (let k = 0; k < t.length; k += 3) {
+    const p = [t[k]! * 3, t[k + 1]! * 3, t[k + 2]! * 3] as const;
+    const [ax, bx, cx, az, bz, cz] = [v[p[0]]!, v[p[1]]!, v[p[2]]!, v[p[0] + 2]!, v[p[1] + 2]!, v[p[2] + 2]!];
+    if (Math.min(ax, bx, cx) > x + r || Math.max(ax, bx, cx) < x - r || Math.min(az, bz, cz) > z + r || Math.max(az, bz, cz) < z - r) continue;
+    if (toBrook([[ax, az, bx, bz, cx, cz, ax, az]], x, z) < r || insideRing(x, z, [ax, az, bx, bz, cx, cz])) return true;
+  }
+  return false;
+};
+
+/** The survey of houses has the headwalls of culverts as solid blocks across the brook. The bridge brings its own: their outlines. */
+const HEADWALL = { fn: '51009_1700', high: 3.2, near: 8 };
+export function wallsAcross(buildings: readonly { fn?: string; h?: number; ring?: number[] }[], crossings: readonly Crossing[], water: readonly WaterShape[]): number[][] {
+  return buildings.flatMap(({ fn, h, ring }) => {
+    if (fn !== HEADWALL.fn || !ring || !((h ?? 99) <= HEADWALL.high)) return [];
+    const here = crossings.some((c) => c.sides.some((w) => {
+      const [x, z] = placeOf(c, (w.open[0] + w.open[1]) / 2, w.o);
+      return toBrook([[...ring, ring[0]!, ring[1]!]], x, z) < HEADWALL.near;
+    }));
+    const across = (l: readonly number[]): boolean => {
+      for (let i = 0; i + 3 < l.length; i += 2) for (let k = 0; k < ring.length; k += 2) {
+        const [ax, az, bx, bz] = [ring[k]!, ring[k + 1]!, ring[(k + 2) % ring.length]!, ring[(k + 3) % ring.length]!];
+        const d: XZ = [l[i + 2]! - l[i]!, l[i + 3]! - l[i + 1]!];
+        const m = meet([l[i]!, l[i + 1]!], d, ax, az, bx, bz);
+        if (m && m[0] >= 0 && m[0] <= 1 && m[1] >= 0 && m[1] <= 1) return true;
+      }
+      return false;
+    };
+    return here && water.some((w) => w.line && !w.tunnel && across(w.line)) ? [ring] : [];
+  });
+}

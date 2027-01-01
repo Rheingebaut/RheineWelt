@@ -11,7 +11,7 @@ import { join } from '../riverside/bank';
 import type { NearFiles } from '../tiles/near';
 import type { Triangles } from '../tiles/solids';
 import { boxesOf, buildCrossing, Weathered } from './build';
-import { clearOf, covered, type Crossing, deckOver, openCrossings, placeOf, toWall } from './plan';
+import { clearOf, covered, type Crossing, deckOver, nearTo, openCrossings, placeOf, toWall, wallsAcross } from './plan';
 
 interface Made { crossings: Crossing[]; deck: Triangles }
 const made = new Map<string, Made>();
@@ -21,9 +21,10 @@ const FREE = 6;
 /** All crossings of the tiles that are near; for the tests and the debug hook. */
 export const crossingsNow = (): Crossing[] => [...made.values()].flatMap((m) => m.crossings);
 
-export function openTile(tile: string, f: NearFiles, d: { roads?: RoadLine[]; water?: WaterShape[]; barriers?: BarrierLine[] } | null | undefined): void {
+/** Returns the outlines of buildings that go: headwalls the survey has as houses. */
+export function openTile(tile: string, f: NearFiles, d: { roads?: RoadLine[]; water?: WaterShape[]; barriers?: BarrierLine[]; buildings?: { fn?: string; h?: number; ring?: number[] }[] } | null | undefined): number[][] {
   made.delete(tile);
-  if (!isOn('brookCrossings') || !d?.water?.length || !d.roads?.some((r) => r.bridge) || !f.road) return;
+  if (!isOn('brookCrossings') || !d?.water?.length || !d.roads?.some((r) => r.bridge) || !f.road) return [];
   const { x0, z0, size } = f.heights;
   const n = f.classes ? Math.sqrt(f.classes.length) : 0;
   const paved = (x: number, z: number): boolean => {
@@ -31,13 +32,14 @@ export function openTile(tile: string, f: NearFiles, d: { roads?: RoadLine[]; wa
     return c === 1 || c === 2;
   };
   const heights = f.heights.heights.slice();
-  const { crossings, deck } = openCrossings(f.heights, heights, d.roads, d.water, d.barriers ?? [], paved, deckOver(f.walls, (x, z) => sampleTile(f.heights, x, z)));
-  if (!deck) return;
+  const { crossings, deck } = openCrossings(f.heights, heights, d.roads, d.water, d.barriers ?? [], paved, deckOver(f.walls, (x, z) => sampleTile(f.heights, x, z)), nearTo(f.road.solid, 2));
+  if (!deck) return [];
   f.heights = { ...f.heights, heights };
   f.road.solid = join(f.road.solid, deck);
   f.shrubs = f.shrubs.filter((s) => s.hedge || crossings.every((c) => toWall(c, s.x, s.z) > FREE));
   if (f.fences) f.fences = { ...f.fences, runs: clearOf(f.fences.runs, crossings) };
   made.set(tile, { crossings, deck });
+  return wallsAcross(d.buildings ?? [], crossings, d.water);
 }
 
 /** No bush or bank plant here? */

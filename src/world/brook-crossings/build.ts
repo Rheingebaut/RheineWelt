@@ -13,7 +13,7 @@ const STEEL = paint('brushed', '#90979b');
 const STONE = paint('rock', '#8b867a');
 const BLACK = paint('plain', '#15140f');
 /** The slab: how wide and thick, how far it stands out of the wall; on its inner side it reaches down to the deck. */
-const CAP = { wide: 0.42, high: 0.13, out: 0.08, inner: 0.34, piece: 1.6 };
+const CAP = { wide: 0.42, high: 0.13, out: 0.08, inner: 0.34, piece: 1.6, end: 0.4 };
 /** Posts and beam round the opening stand out a little. */
 const FRAME = { wide: 0.3, out: 0.05 };
 const WING = { thick: 0.22, cap: 0.09 };
@@ -109,7 +109,13 @@ export function buildCrossing(f: Weathered, c: Crossing, water: readonly [number
       f.quad(at(a, ya, out), at(b, yb, out), at(b, yb, [0, 0]), at(a, ya, [0, 0]), BLACK);
       // dark in the joints, closed at the two ends
       if (i) f.quad(at(a, ya + 0.004, out.map((v) => v * 0.98) as unknown as XZ), at(a, ya + 0.004, inn), at(a, ya + high - 0.004, inn), at(a, ya + high - 0.004, out), BLACK);
-      for (const [e, y] of [...(i ? [] : [[a, ya] as const]), ...(i < n - 1 ? [] : [[b, yb] as const])]) f.quad(at(e, y, out), at(e, y, inn), at(e, y + high, inn), at(e, y + high, out), own);
+      for (const [e, y] of [...(i ? [] : [[a, ya] as const]), ...(i < n - 1 ? [] : [[b, yb] as const])]) f.quad(at(e, y - inner, out), at(e, y - inner, inn), at(e, y + high, inn), at(e, y + high, out), own);
+      // its two ends stand in the ground
+      if (inner) for (const [e, y, d] of [...(i ? [] : [[a, ya, 1] as const]), ...(i < n - 1 ? [] : [[b, yb, -1] as const])]) {
+        const g: XZ = [e[0] + ((q[0] - p[0]) / long) * d * CAP.end, e[1] + ((q[1] - p[1]) / long) * d * CAP.end];
+        f.quad(at(e, y - inner, out), at(g, y - inner, out), at(g, y, out), at(e, y, out), own);
+        f.quad(at(g, y - inner, out), at(g, y - inner, inn), at(g, y, inn), at(g, y, out), own);
+      }
     }
   };
   /** Underside of the deck over the opening. */
@@ -169,8 +175,9 @@ export function buildCrossing(f: Weathered, c: Crossing, water: readonly [number
     const p = cuts[k]!;
     for (const i of [0, 1] as const) f.shaded([at(i, p, low), at(i, q, low), at(i, q, up), at(i, p, up)], [grey(p, 0.5), grey(q, 0.5), grey(q), grey(p)], CONCRETE, plain);
     f.shaded([at(0, p, up), at(1, p, up), at(1, q, up), at(0, q, up)], [grey(p, 0.6), grey(p, 0.6), grey(q, 0.6), grey(q, 0.6)], CONCRETE, plain);
-    if (k > 0 && k < cuts.length - 2) {
-      const dark = (t: number): Rgb => [0.03, 0.036, 0.032].map((v) => v * (0.25 + 1.5 * light(t))) as unknown as Rgb;
+    {
+      // at the ends as the water before it, so that it does not look like a floor
+      const dark = (t: number): Rgb => [0.1, 0.12, 0.11].map((v) => v * (0.16 + 0.84 * Math.max(0, 1 - Math.min(t, 1 - t) / 0.35) ** 1.5)) as unknown as Rgb;
       f.shaded([at(0, p, water as [number, number], 0.015), at(1, p, water as [number, number], 0.015), at(1, q, water as [number, number], 0.015), at(0, q, water as [number, number], 0.015)], [dark(p), dark(p), dark(q), dark(q)], BLACK, plain);
     }
   });

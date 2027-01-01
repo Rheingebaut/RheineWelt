@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { clearOf, covered, lineAt, openCrossings, placeOf, SLAB, taut, toWall, topAt } from '../../src/world/brook-crossings/plan';
+import { clearOf, covered, lineAt, openCrossings, placeOf, SLAB, taut, toWall, topAt, wallsAcross } from '../../src/world/brook-crossings/plan';
 import { boxesOf, postsOf } from '../../src/world/brook-crossings/build';
 import { sampleTile } from '../../src/world/heightgrid';
 
@@ -89,4 +89,28 @@ it('takes mapped railings away along the walls only, and plants from below the d
   expect(left[0]!.line.length).toBe(4);
   expect(covered(c!, 50, 50)).toBe(true);
   expect(covered(c!, 60, 50)).toBe(false);
+});
+
+it('fills the corners behind the wing walls with ground that faces up', () => {
+  const { vertices: v, indices: t } = dig(made()).deck!;
+  for (let k = 0; k < t.length; k += 3) {
+    const [a, b, c] = [t[k]! * 3, t[k + 1]! * 3, t[k + 2]! * 3];
+    expect((v[b + 2]! - v[a + 2]!) * (v[c]! - v[a]!) - (v[b]! - v[a]!) * (v[c + 2]! - v[a + 2]!)).toBeGreaterThan(-0.01);
+  }
+});
+
+it('leaves the ground below a raised pavement beside the bridge', () => {
+  const t = made();
+  const heights = t.heights.slice();
+  openCrossings(t, heights, [path], [brook], [], () => false, () => null, (x, z) => x > 53 && z > 53);
+  const now = { ...t, heights };
+  expect(sampleTile(now, 54, 54)).toBe(sampleTile(t, 54, 54));
+  expect(sampleTile(now, 54, 50)!).toBeCloseTo(38, 1);
+});
+
+it('takes surveyed headwalls across the brook away, and only those', () => {
+  const { crossings } = dig(made());
+  const block = (x: number, z: number, h = 1.2, fn = '51009_1700') => ({ fn, h, ring: [x, z, x + 1, z, x + 1, z + 6, x, z + 6] });
+  const gone = wallsAcross([block(57, 47), block(57, 47, 9), block(57, 47, 1.2, '31001_2000'), block(57, 55), block(90, 47)], crossings, [brook]);
+  expect(gone).toEqual([block(57, 47).ring]);
 });
