@@ -100,6 +100,8 @@ import { HOUSE as ARCADE } from './world/arcade-house/plan';
 import { CanalStreet } from './world/canal-street';
 import { clear as canalClear, STREET as CANAL } from './world/canal-street/plan';
 import { HarbourBridges } from './world/harbour-bridges';
+import { HarbourHouses } from './world/harbour-houses';
+import { instead as harbourHousesInstead } from './world/harbour-houses/plan';
 import { clear as bridgesClear, PAVILION } from './world/harbour-bridges/plan';
 import { StreetFronts } from './world/street-fronts';
 import { ShopRows } from './world/shop-rows';
@@ -274,6 +276,7 @@ async function boot(): Promise<void> {
   }) : null;
   const canalStreet = isOn('canalStreet') ? new CanalStreet(scene, world, player.physics) : null;
   const harbourBridges = isOn('harbourBridges') ? new HarbourBridges(scene, world, player.physics) : null;
+  const harbourHouses = isOn('harbourHouses') ? new HarbourHouses(scene, world, player.physics) : null;
   const arcadeHouse = isOn('arcadeHouse') ? new ArcadeHouse(scene, world, player.physics) : null;
   const houseModels = isOn('houseModels') ? new HouseModels(scene, world, player.physics, Math.min(8, renderer.capabilities.getMaxAnisotropy())) : null;
   const streetFronts = isOn('streetFronts') ? new StreetFronts(scene, world, player.physics) : null;
@@ -512,6 +515,7 @@ async function boot(): Promise<void> {
     streetFronts?.update(camera.position);
     canalStreet?.update(camera.position);
     harbourBridges?.update(camera.position);
+    harbourHouses?.update(camera.position);
     arcadeHouse?.update(camera.position);
     shopRows?.update(camera.position);
     houseModels?.update(camera.position);
@@ -675,6 +679,7 @@ async function boot(): Promise<void> {
       perf.watch('street fronts', streetFronts, 'update');
       perf.watch('canalStreet', canalStreet, 'update');
       perf.watch('harbour bridges', harbourBridges, 'update');
+      perf.watch('harbour houses', harbourHouses, 'update');
       perf.watch('arcadeHouse', arcadeHouse, 'update');
       perf.watch('shop rows', shopRows, 'update');
       perf.watch('house models', houseModels, 'update');
@@ -838,6 +843,8 @@ async function boot(): Promise<void> {
     canalStreet,
     /** Bridges of the harbour built by the game (switch `harbourBridges`): `state()`; or null. */
     harbourBridges,
+    /** Houses of the media harbour built by the game (switch `harbourHouses`): `state()`; or null. */
+    harbourHouses,
     /** The shopping arcade (switch `arcadeHouse`): `state()`; or null. */
     arcadeHouse,
     /** Shops by rule along a street (switch `shopRows`): `state()`; or null. */
@@ -1078,6 +1085,7 @@ async function boot(): Promise<void> {
   if (streetFronts) (world.openings ??= new Openings([])).add([], [], skybridgeCarves());
   // walls across the moat and what the world has of its two bridges
   if (canalStreet) (world.openings ??= new Openings([])).add([], CANAL.gone, [], canalClear());
+  if (harbourHouses) world.drawnElsewhere.push(...harbourHousesInstead());
   if (harbourBridges) (world.openings ??= new Openings([])).add([], [PAVILION.house.ring], [], bridgesClear());
   if (arcadeHouse) (world.openings ??= new Openings([])).add([], ARCADE.gone, [], ARCADE.clear);
   if (isOn('camping')) world.keepFree.push(...campGround());
