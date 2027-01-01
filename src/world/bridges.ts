@@ -12,6 +12,8 @@ import { wallTextures } from './meshes';
 import { Passages, type Carve } from './passages';
 import { cutGeometry, type Outline } from './openings';
 import type { Streets } from './streets';
+import { isOn } from '../core/switches';
+import { dressLinks } from './tunnel-links';
 import { LEFT_BEHIND, follow, readModel, resting } from './give-up';
 import { breathe as pause } from './tiles/pace';
 
@@ -267,7 +269,10 @@ export class Bridges {
     const tile = new THREE.Group();
     tile.name = `bridges ${t.id}`;
     const surfaces: { geometry: THREE.BufferGeometry; kind: string }[] = [];
-    for (const o of [...gltf.scene.children] as THREE.Mesh[]) {
+    const meshes = [...gltf.scene.children] as THREE.Mesh[];
+    const links = isOn('tunnelLinks') ? await dressLinks(t.id, meshes.map((o) => ({ geometry: o.geometry, kind: String(o.userData.kind) })), breathe) : null;
+    for (const { kind, geometry } of links?.parts ?? []) meshes.push(Object.assign(new THREE.Mesh(geometry), { name: 'link', userData: { kind } }));
+    for (const o of meshes) {
       await breathe();
       const kind = String(o.userData.kind);
       cutGeometry(o.geometry, [...clear, ...without(kind)]);
@@ -291,6 +296,7 @@ export class Bridges {
       tile.add(o);
       this.triangles += o.geometry.index!.count / 3;
     }
+    if (links) surfaces.push(...links.streets);
     if (streets) for (const mesh of streets.structure(t, surfaces)) tile.add(mesh);
     else if (surfaces.length) console.warn(`bridges: ${surfaces.length} street surfaces of ${t.id} left out, the world has no streets`);
     (this.into ?? this.group).add(tile);

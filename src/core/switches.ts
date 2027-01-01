@@ -177,6 +177,8 @@ const DEFAULTS = {
   arcadeHouse: PLAYER, // not approved yet
   /** Shop fronts by rule along a street: ground floors, lettering, lanterns, boards (src/world/shop-rows/). */
   shopRows: PLAYER,
+  /** Kerbs, arrows, lamp boxes and shuttering marks in the two tunnel links at Ernst-Gnoß-Straße (src/world/tunnel-links/). */
+  tunnelLinks: PLAYER,
   /** Single houses with a model of their own in place of the baked one, with their front garden (src/world/house-models/). */
   houseModels: PLAYER,
   /** The children's cartwheel contest on the quay in June (src/game/events/cartwheel/); needs `riverside`. */
