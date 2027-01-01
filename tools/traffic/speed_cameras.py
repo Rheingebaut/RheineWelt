@@ -35,6 +35,8 @@ TWIN = 26.0    # two devices for the same cars no further apart than this may be
 
 # mapped on a bridge, right above the two cameras of the motorway below it: taken as one of those on the wrong storey
 WRONG = {1422776170}
+# mapped in the gap between the two decks of a bridge, over nothing: on the kerb of the deck whose cars they catch, behind its rail (from the world's bridge model)
+DECK = {8919053871: (-6457.35, -3997.0), 8919053872: (-6449.05, -3997.0)}
 
 ap = argparse.ArgumentParser()
 for n in ("pbf", "world", "out"):
@@ -164,6 +166,8 @@ for d in sorted(tags.keys() | checks.keys()):
         s = math.copysign(least, side)
         nx, nz = px + s * math.cos(along), pz - s * math.sin(along)
         moved, x, z = math.dist((nx, nz), (x, z)), nx, nz
+    if d in DECK:
+        moved, (x, z) = math.dist(DECK[d], (x, z)), DECK[d]
     # the housing looks at the cars a little way up the road, as far as the map does not say where
     up = (px - 28 * -math.sin(catches[0]), pz - 28 * -math.cos(catches[0]))
     turn = looks[0] if looks else heading(up[0] - x, up[1] - z)

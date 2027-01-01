@@ -252,6 +252,8 @@ const PLAN_WAIT = 90_000;
 export class Dressing {
   readonly group = new THREE.Group();
   readonly layers: InstanceLayer[] = [];
+  /** The opaque material of the parked cars, for the modelled things of other parts; null without them. */
+  paint: THREE.Material | null = null;
   /** Null = switched off. */
   readonly weeds: WeedLayer | null;
   /** What grows in the beds of gardens; null = switched off. */
@@ -628,6 +630,7 @@ export class Dressing {
       warmTramWires();
     }
     if (isOn('finerProps')) for (const [name, g] of kitMeshes) if (isPost(name)) markPost(g);
+    this.paint = carLook?.opaque ?? null;
     const bins = carLook && isOn('mouldedBins') ? await binModels(carLook.opaque) : null;
     // without `signals` nobody lights the lamps of the modelled ones: the kit's have theirs painted on
     const lights = carLook && isOn('mouldedSignals') ? await mouldedModels('signals.glb', carLook.opaque, SIGNAL_LEVELS, 3.8) : null;
@@ -691,7 +694,7 @@ export class Dressing {
     if (this.planner ? on.wear : this.plan.decals.length) this.addDecals(kitLook.decal);
   }
 
-  private addLayer(layer: InstanceLayer): void {
+  addLayer(layer: InstanceLayer): void {
     this.layers.push(layer);
     this.group.add(layer.group);
   }

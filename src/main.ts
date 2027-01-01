@@ -112,6 +112,7 @@ import { SquareBikes } from './world/square-bikes';
 import { keepFree as riverGround } from './world/riverside/tile';
 import { Pubs } from './game/events/pubs';
 import { createHistory } from './game/history';
+import { createSpeedCameras } from './game/speed-cameras';
 import { quietZones } from './game/history/zone';
 import { peopleFor, tickPeople } from './world/market/people';
 import { Stations } from './world/stations';
@@ -300,6 +301,7 @@ async function boot(): Promise<void> {
   const pubs = isOn('pubs') ? new Pubs({ scene, camera, events, world, player, models, save, root: uiRoot, quality: () => look.quality, date: () => game.street?.date() ?? null, calendar: () => game.calendar, openList: game.openList, closeList: game.closeList, pay: game.cheat.money, tellMarks: game.tellMarks, people: peopleFor(scene, models.figures, world.night) }) : null;
   if (pubs) game.moreMarks.push(() => pubs.marks()), game.moreActions.push((e) => pubs.action(e));
   const history = createHistory({ scene, events, world, player, save, openList: game.openList, closeList: game.closeList, earn: game.earn, tellMarks: game.tellMarks });
+  const speedCameras = createSpeedCameras({ scene, world, player, root: uiRoot });
   const hushPlaces = quietZones(events);
   if (history) game.moreMarks.push(() => history.marks()), game.moreActions.push((e) => history.action(e));
   if (underground) {
@@ -591,6 +593,7 @@ async function boot(): Promise<void> {
       game.update(dt);
       pubs?.update(dt);
       history?.update(dt);
+      speedCameras?.update(dt);
       hushPlaces(player.getPosition().x, player.getPosition().z);
       stunts?.update(dt);
       trail?.update(dt);
@@ -675,6 +678,7 @@ async function boot(): Promise<void> {
       perf.watch('house models', houseModels, 'update');
       perf.watch('pubs', pubs, 'update', 'draw');
       perf.watch('history boards', history, 'update');
+      perf.watch('speed cameras', speedCameras, 'update');
       perf.watch('stations', stations, 'update');
       perf.watch('underground', underground, 'update');
       perf.watch('main station', mainStation, 'update');
@@ -841,6 +845,8 @@ async function boot(): Promise<void> {
     pubs,
     /** History boards (switch `historyBoards`), or null. */
     history,
+    /** Speed cameras (switch `speedCameras`), or null. */
+    speedCameras,
     /** The concert in the arena (switch `concert`): `state()`, `hall()` = the hall for pictures (`setOn`, `seek`, `world(x, y, z)` from its frame); or null. */
     concert: (eventParts.concert as ConcertEvening | undefined) ?? null,
     /** The parts that show dated events, by name (src/game/events/index.ts). */
@@ -909,6 +915,7 @@ async function boot(): Promise<void> {
           pubs?.update(FIXED_DT * 2);
           underground?.lifts?.tick(FIXED_DT * 2);
           history?.update(FIXED_DT * 2);
+          speedCameras?.update(FIXED_DT * 2);
           hushPlaces(player.getPosition().x, player.getPosition().z);
           stunts?.update(FIXED_DT * 2);
           trail?.update(FIXED_DT * 2);
@@ -1105,6 +1112,7 @@ async function boot(): Promise<void> {
       camera.lookAt(...title.to);
     }
     await world.load(isOn('fullWorld') ? dataUrl('/world-full') : dataUrl('/world'), player);
+    await speedCameras?.load();
     // light things fall over when a car hits them
     if ((DRESSING.knock && (world.dressing || world.roadside)) || crash) {
       const made = (knocks = new Knocks(player.physics, (id, p) => crash?.moved(id, p) || closedExits?.moved(id, p.position, p.rotation) || markets?.moved(id, p.position, p.rotation) || pubs?.moved(id, p.position, p.rotation) || world.roadside?.moved(id, p.position, p.rotation) || world.dressing?.moveTo(id, p.position, p.rotation)));
