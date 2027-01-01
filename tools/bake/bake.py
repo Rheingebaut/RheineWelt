@@ -269,9 +269,16 @@ class MeshBuf:
         return out, np.vstack(self.idx).astype(np.uint32).reshape(-1)
 
 
-def read_buildings(gml: Path):
+def read_shapes(houses: Path | None, square: str):
+    """What facade_gen.py --shapes left in its output folder: the houses of this state tile that it built on other surfaces."""
+    f = houses / "shapes" / f"{square}.json" if houses else None
+    return json.loads(f.read_text()) if f and f.exists() else {}
+
+
+def read_buildings(gml: Path, shapes=None):
     """Yields (id, function, roofs, walls, footprint) per building, in world coordinates.
-    roofs/walls: lists of (rings, normal). footprint: list of outer rings as (x, z)."""
+    roofs/walls: lists of (rings, normal). footprint: list of outer rings as (x, z).
+    shapes: id -> roofs, walls, foot that take the place of the state's."""
     for _, b in etree.iterparse(str(gml), tag=[BLDG + "Building"]):
         bid = b.get(GML + "id") or ""
         fn = b.find(BLDG + "function")
@@ -288,9 +295,13 @@ def read_buildings(gml: Path):
                     if ln < 1e-9:
                         continue
                     out.append((rings, n / ln))
-        yield bid, (fn.text if fn is not None else ""), surfaces["RoofSurface"], surfaces["WallSurface"], [
-            r[0][:, [0, 2]] for r, _ in surfaces["GroundSurface"]
-        ]
+        if own := (shapes or {}).get(bid):
+            roofs, walls = ([([np.array(r, float) for r in rings], np.array(n, float)) for rings, n in own[k]] for k in ("roofs", "walls"))
+            yield bid, (fn.text if fn is not None else ""), roofs, walls, [np.array(f, float) for f in own["foot"]]
+        else:
+            yield bid, (fn.text if fn is not None else ""), surfaces["RoofSurface"], surfaces["WallSurface"], [
+                r[0][:, [0, 2]] for r, _ in surfaces["GroundSurface"]
+            ]
         b.clear()
 
 
@@ -636,7 +647,7 @@ def show_edited_ground(path: Path, points, tile):
     log(f"  {tile['id']}: {shown} ground triangles below streets shown again (edited for bridges)")
 
 
-def bake_state_tile(raw: Path, out: Path, ek: int, nk: int, terrain: Terrain, layers=None, facades=None, baked=(), lowered=None, landmarks=(), roads=None, bridges=None, tree_log=None, kept=()):
+def bake_state_tile(raw: Path, out: Path, ek: int, nk: int, terrain: Terrain, layers=None, facades=None, baked=(), lowered=None, landmarks=(), roads=None, bridges=None, tree_log=None, kept=(), houses=None):
     t0 = time.time()
     e_min, n_min = ek * 1000.0, nk * 1000.0
     n_top = n_min + 1000.0
@@ -674,7 +685,10 @@ def bake_state_tile(raw: Path, out: Path, ek: int, nk: int, terrain: Terrain, la
     bridged = set(json.loads((bridges / "manifest.json").read_text())["replaces"]) if bridges else set()
 
     nb = 0
-    for bid, fn, roofs, walls, foot in read_buildings(find(raw, f"LoD2_32_{ek}_{nk}_1_NW.gml")):
+    shapes = read_shapes(houses, f"{ek}_{nk}")  # the detailed houses stand on these: solids, outlines and plain shapes have to follow
+    if shapes:
+        log(f"  {len(shapes)} houses take the shape of the detailed houses")
+    for bid, fn, roofs, walls, foot in read_buildings(find(raw, f"LoD2_32_{ek}_{nk}_1_NW.gml"), shapes):
         if not roofs and not walls:
             continue
         allp = np.vstack([r for rings, _ in roofs + walls for r in rings])
@@ -955,7 +969,7 @@ def main():
     ap.add_argument("--layers", type=Path, help="folder with {tile}/osm.json, trees.json, surface.png, generated.json")
     ap.add_argument("--facades", type=Path, help="folder with {E}_{N}.json: measured wall colours")
     ap.add_argument("--houses", type=Path, help="output folder of facade_gen.py: detailed houses, copied to <out>/houses; "
-                    "open canopies then get no collision and lowered sheds are lowered here too")
+                    "open canopies then get no collision, lowered sheds are lowered here too, and houses built with --shapes there have the same shape here")
     ap.add_argument("--landmarks", type=Path, nargs="*", default=[], help="landmark folders (tools/bake/landmarks/build.py), copied to "
                     "<out>/landmarks/<name>: their `replaces` buildings are left out, their terrain points lower the "
                     "ground and their collision joins the tile of their anchor")
@@ -1030,7 +1044,7 @@ def main():
         baked = {f"{ek}_{nk}" for ek, nk in keys} | {f"{(t['ix'] * TILE + int(E0)) // 1000}_{(int(N0) - (t['iz'] + 1) * TILE) // 1000}" for t in kept}
         for ek, nk in keys:
             log(f"state tile {ek}_{nk}")
-            made, c = bake_state_tile(a.raw, a.out, ek, nk, terrain, a.layers, a.facades, baked, lowered, marks, a.roads, a.bridges, tree_log, {t["id"] for t in kept})
+            made, c = bake_state_tile(a.raw, a.out, ek, nk, terrain, a.layers, a.facades, baked, lowered, marks, a.roads, a.bridges, tree_log, {t["id"] for t in kept}, a.houses)
             tiles += made
             classes = c or classes
         moved_file.unlink(missing_ok=True)

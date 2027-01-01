@@ -19,6 +19,7 @@ def main():
     out = c.FULL / "buildings-detail"
     out.mkdir(exist_ok=True)
     lowered, marks, tiles = set(), [], []
+    shutil.rmtree(out / "shapes", ignore_errors=True)
     for src in [LIVE, *sorted((c.FULL / "houses-km").glob("*_*"))]:  # a new run of the live square wins over LIVE
         lowered |= set(json.loads((src / "lowered.json").read_text()))
         marks += json.loads((src / "landmarks.json").read_text())
@@ -27,6 +28,9 @@ def main():
                 shutil.rmtree(out / d.name, ignore_errors=True)
                 c.clone(d, out / d.name)
                 tiles.append(d.name)
+        for f in (src / "shapes").glob("*.json"):  # houses built on other surfaces than the state's: bake.py reads them here
+            (out / "shapes").mkdir(exist_ok=True)
+            shutil.copyfile(f, out / "shapes" / f.name)
     if not (out / "kit").exists():
         shutil.copytree(LIVE / "kit", out / "kit")
     ours = next(iter((c.FULL / "houses-km").glob("*_*/kit/kit.json")), None)

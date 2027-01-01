@@ -390,10 +390,8 @@ class Generator:
 
     def load_buildings(self, gml):
         out = []
-        for bid, fn, roofs, walls, foot in [*read_buildings(gml), *self.missing_buildings()]:
-            if own := self.shapes.get(bid):  # the city's model knows this house better
-                roofs, walls = ([([np.array(r, float) for r in rings], np.array(n, float)) for rings, n in own[k]] for k in ("roofs", "walls"))
-                foot = [np.array(f, float) for f in own["foot"]]
+        for bid, fn, roofs, walls, foot in [*read_buildings(gml, self.shapes), *self.missing_buildings()]:
+            if bid in self.shapes:  # the city's model knows this house better
                 self.reshaped.append(bid)
             if not roofs and not walls:
                 continue
@@ -2240,6 +2238,11 @@ def main():
         "id": b.id, "fn": b.fn, "tile": b.tile, "x": round(float(b.centre[0]), 1), "z": round(float(b.centre[1]), 1), "area": round(b.area), "height": round(float(b.height), 1),
         "name": b.name} for b in marks], indent=1, ensure_ascii=False))
     (a.out / "lowered.json").write_text(json.dumps(g.lowered))
+    solid = a.out / "shapes" / f"{a.state_tile}.json"  # for bake.py and overview.py: solids, outlines and far blocks of the same shape
+    solid.unlink(missing_ok=True)
+    if g.reshaped:
+        solid.parent.mkdir(exist_ok=True)
+        solid.write_text(json.dumps({i: {k: g.shapes[i][k] for k in ("roofs", "walls", "foot")} for i in sorted(g.reshaped)}, separators=(",", ":")))
     for r in rep:
         log("  ", json.dumps(r))
     kinds = Counter(f"{b.fn} -> {b.kind}" for b in g.buildings)
