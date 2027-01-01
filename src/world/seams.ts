@@ -44,13 +44,13 @@ const HANGS = 0.6;
 const CLIFF = 2.5;
 /** A piece has to fall so far to count: the steep banks of the quays keep their paving, metres. */
 const FALL = 2.5;
-/** Takes the pieces out of a paving that hang down a wall. */
-export function* offWalls(g: THREE.BufferGeometry): Steps<void> {
+/** Takes the pieces out of a paving that hang down a wall, where `walled` says that one stands: elsewhere such a piece is the face of a terrace. */
+export function* offWalls(g: THREE.BufferGeometry, walled: (x: number, z: number) => boolean): Steps<void> {
   const [P, I] = [g.getAttribute('position'), g.index!];
   const hangs = (k: number): boolean => {
     const [a, b, c] = [I.getX(k), I.getX(k + 1), I.getX(k + 2)];
     const [ya, yb, yc] = [P.getY(a), P.getY(b), P.getY(c)];
-    if (Math.max(ya, yb, yc) - Math.min(ya, yb, yc) < FALL) return false;
+    if (Math.max(ya, yb, yc) - Math.min(ya, yb, yc) < FALL || !walled(P.getX(a), P.getZ(a))) return false;
     const [ux, uy, uz] = [P.getX(b) - P.getX(a), yb - ya, P.getZ(b) - P.getZ(a)];
     const [vx, vy, vz] = [P.getX(c) - P.getX(a), yc - ya, P.getZ(c) - P.getZ(a)];
     return Math.hypot(uy * vz - uz * vy, ux * vy - uy * vx) > CLIFF * Math.abs(uz * vx - ux * vz);

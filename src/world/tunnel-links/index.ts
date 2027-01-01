@@ -26,6 +26,20 @@ const LINKS: readonly Link[] = [
   { tile: '-15_-15', line: [[-7259.2, -7368.2], [-7279.6, -7348.7], [-7302.3, -7321.3], [-7331.1, -7278.7], [-7347.5, -7267.9], [-7356, -7262.5]], words: 'lr|r', wait: 143, arrows: [133, 103], brackets: -1 },
 ];
 
+/** Walls of a link stand this close to its middle, where it ends as well. */
+const BESIDE = 12;
+/** Is a place beside a link of this tile? Null for a tile without one. */
+export function besideLinks(tile: string): ((x: number, z: number) => boolean) | null {
+  const lines = LINKS.filter((l) => l.tile === tile).map((l) => l.line);
+  if (!lines.length) return null;
+  return (x, z) => lines.some((line) => line.some(([bx, bz], i) => {
+    const [ax, az] = line[Math.max(0, i - 1)]!;
+    const [dx, dz] = [bx - ax, bz - az];
+    const f = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+    return Math.hypot(x - ax - dx * f, z - az - dz * f) < BESIDE;
+  }));
+}
+
 /** Metres between two cross sections. */
 const STEP = 1;
 /** Inside of the kerb, metres from the middle, and how high it stands. */

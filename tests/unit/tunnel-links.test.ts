@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { dressLinks, sections } from '../../src/world/tunnel-links';
+import { besideLinks, dressLinks, sections } from '../../src/world/tunnel-links';
 
 const sheet = (kind: string, corners: number[][]): { kind: string; geometry: THREE.BufferGeometry } => {
   const geometry = new THREE.BufferGeometry();
@@ -43,4 +43,10 @@ describe('the links of the tunnel under the bank', () => {
     }
     expect(streets.map((s) => s.kind)).toEqual(['mark_area', 'mark_area', 'mark_area']);
   });
+});
+
+it('a place at the end of a link is beside it, one on the bank of the old town is not', () => {
+  const beside = besideLinks('-15_-15')!;
+  expect([beside(-7331, -7198), beside(-7360, -7290)]).toEqual([true, false]);
+  expect(besideLinks('-14_-18')).toBeNull();
 });

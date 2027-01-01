@@ -61,10 +61,13 @@ it('paving that hangs from the roof down the wall is taken out, a steep ramp sta
   };
   const counts = ([[2, 6.6], [6, 3], [0.05, 0.12]] as const).map(([run, fall]) => {
     const g = sheet(run, fall);
-    atOnce(offWalls(g));
+    atOnce(offWalls(g, () => true));
     return g.index!.count / 3;
   });
   expect(counts).toEqual([2, 4, 4]); // a wall, a ramp, a kerb
+  const terrace = sheet(2, 6.6);
+  atOnce(offWalls(terrace, () => false));
+  expect(terrace.index!.count / 3).toBe(4);
 });
 
 it('no edging stone climbs from one level of paving to the other', async () => {

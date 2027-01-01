@@ -29,6 +29,7 @@ import { cutGeometry, type Outline } from './openings';
 import { WINTER_GREEN, lawn } from './season';
 import { PAVING, PAVING_PARS, Quiet, SLABS, STONES, WORKED } from './paving';
 import { meetPavements, offWalls, seams, type Surface } from './seams';
+import { besideLinks } from './tunnel-links';
 import { isCleared } from './clearings';
 import { isDriven } from './drives/driven';
 import { crossVerges } from './drives/crossing';
@@ -817,6 +818,7 @@ export class Streets {
       if (TRACK_BED) todo.push(s);
       else await sort(s.geometry, s.kind);
     };
+    const walled = besideLinks(t.id);
     for (const gltf of [roads, marks]) {
       for (const o of gltf.scene.children as THREE.Mesh[]) {
         await breathe();
@@ -843,7 +845,7 @@ export class Streets {
           P.needsUpdate = true;
         }
         settle(o.geometry);
-        if (/^(pave|path)_/.test(String(o.userData.kind))) await paced(offWalls(o.geometry), breathe);
+        if (walled && /^(pave|path)_/.test(String(o.userData.kind))) await paced(offWalls(o.geometry, walled), breathe);
         if (t.openings?.length) cutGeometry(o.geometry, t.openings);
         await breathe();
         if (courses && ALONG_KERBS.test(String(o.userData.kind))) await paced(courses.laying(o.geometry), breathe);
