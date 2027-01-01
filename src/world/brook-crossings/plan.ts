@@ -120,6 +120,48 @@ function toBrook(lines: readonly (readonly number[])[], x: number, z: number): n
   return d;
 }
 
+/** One wall of a bridge. `deck`: height of the way over the wall, metres along; `bank`: the ground beside it, metres along and across. */
+export function sideOf({ o, from, to, open, bed, deck, bank }: { o: number; from: number; to: number; open: [number, number]; bed: number; deck(s: number): number; bank(s: number, o: number): number | null }): Side {
+  const count = Math.ceil((to - from) / STEP);
+  const top = taut(Array.from({ length: count + 1 }, (_, k) => deck(from + ((to - from) * k) / count)));
+  const fall = Math.abs(top.at(-1)! - top[0]!) > EVEN ? top.at(-1)! - top[0]! : 0;
+  const up = Math.max(...top.map((y, k) => y - (fall * k) / count));
+  const wings = ([-1, 1] as const).map((d): Wing => {
+    const s = open[d < 0 ? 0 : 1] + d * SHOULDER;
+    const end: XZ = [s + d * Math.cos(OUT.angle) * OUT.long, o + Math.sign(o) * Math.sin(OUT.angle) * OUT.long];
+    return { s, end, y: Math.max(bed + 0.6, Math.min(up + Math.min(0, fall) - 0.25, (bank(...end) ?? up) + 0.15)) };
+  }) as [Wing, Wing];
+  return { o, from, to, open, bed, top, line: [up, up + fall], wings };
+}
+
+type HeightAt = (x: number, z: number) => number | null;
+/** The ground behind the wing walls of a side, filled up to the coping and running out into the bank. `before`, `now`: the ground without and with the opening. */
+export function fillCorners(w: Side, at: (s: number, o: number) => XZ, before: HeightAt, now: HeightAt, vertices: number[], indices: number[]): void {
+  for (const v of w.wings) {
+    const d = Math.sign(v.end[0] - v.s);
+    const far = d < 0 ? Math.max(w.from, v.s - OUT.fill) : Math.min(w.to, v.s + OUT.fill);
+    const way = Math.sign(w.o);
+    const [T, V] = [8, 4];
+    const first = vertices.length / 3;
+    for (let p = 0; p <= T; p++) for (let q = 0; q <= V; q++) {
+      const [f, g] = [p / T, q / V];
+      const s = (v.s + (far - v.s) * f) * (1 - g) + (v.s + (v.end[0] - v.s) * f + d * OUT.thick * 0.6) * g;
+      const o = (w.o + way * 0.03) * (1 - g) + (w.o + way * 0.03 + (v.end[1] - w.o) * f) * g;
+      const [x, z] = at(s, o);
+      const low = (now(x, z) ?? 0) - 0.08;
+      const start = lineAt(w, v.s) - 0.06;
+      const made = (start + (Math.min(start, before(x, z) ?? NaN) - start) * f) * (1 - g) + (start + (v.y - 0.06 - start) * f) * g;
+      // along the slab it stays up, its rim runs into the bank
+      const ease = Math.max(0, (f - 0.6) / 0.4) ** 2;
+      vertices.push(x, made + (low - made) * ease, z);
+    }
+    for (let p = 0; p < T; p++) for (let q = 0; q < V; q++) {
+      const c = first + p * (V + 1) + q;
+      for (const [e, f, g] of [[c, c + 1, c + V + 1], [c + 1, c + V + 2, c + V + 1]] as const) indices.push(...(d * way > 0 ? [e, f, g] : [e, g, f]));
+    }
+  }
+}
+
 /**
  * Digs out the brooks below the bridges of a tile. `heights` is changed; returned are the bridges and the old ground between their edges
  * as triangles. `paved`: is this paving? `decked`: height of the baked deck over a place; `laid`: does
@@ -224,18 +266,7 @@ export function openCrossings(t: HeightTile, heights: Float32Array, ways: readon
       while (to < c.s + LONG / 2 && (isDug(to + 0.25) || to - c.s < 1)) to += 0.25;
       [from, to] = [from - WING, to + WING];
       const wide = Math.min(Math.max(1, c.width / c.slant), to - from - 1);
-      const count = Math.ceil((to - from) / STEP);
-      const open: [number, number] = [c.s - wide / 2, c.s + wide / 2];
-      const top = taut(Array.from({ length: count + 1 }, (_, k) => ground(...at(from + ((to - from) * k) / count, o))));
-      const fall = Math.abs(top.at(-1)! - top[0]!) > EVEN ? top.at(-1)! - top[0]! : 0;
-      const up = Math.max(...top.map((y, k) => y - (fall * k) / count));
-      const wings = ([-1, 1] as const).map((d): Wing => {
-        const s = open[d < 0 ? 0 : 1] + d * SHOULDER;
-        const end: XZ = [s + d * Math.cos(OUT.angle) * OUT.long, o + side * Math.sin(OUT.angle) * OUT.long];
-        const bank = sampleTile(now, ...at(...end)) ?? up;
-        return { s, end, y: Math.max((i ? right.bed : left.bed) + 0.6, Math.min(up + Math.min(0, fall) - 0.25, bank + 0.15)) };
-      }) as [Wing, Wing];
-      return { o, from, to, open, bed: i ? right.bed : left.bed, top, line: [up, up + fall], wings };
+      return sideOf({ o, from, to, open: [c.s - wide / 2, c.s + wide / 2], bed: i ? right.bed : left.bed, deck: (q) => ground(...at(q, o)), bank: (q, p) => sampleTile(now, ...at(q, p)) });
     }) as [Side, Side];
     // the dam sags along its edges: there the deck is pulled straight, but stays below the baked one
     const risen = (x: number, y: number, z: number): number => {
@@ -262,29 +293,7 @@ export function openCrossings(t: HeightTile, heights: Float32Array, ways: readon
       for (let i = 2; i < poly.length; i++) indices.push(first, first + i - 1, first + i);
     }
     // the ground behind the wing walls, filled up to the coping and running out into the bank
-    for (const w of sides) for (const v of w.wings) {
-      const d = Math.sign(v.end[0] - v.s);
-      const far = d < 0 ? Math.max(w.from, v.s - OUT.fill) : Math.min(w.to, v.s + OUT.fill);
-      const way = Math.sign(w.o);
-      const [T, V] = [8, 4];
-      const first = vertices.length / 3;
-      for (let p = 0; p <= T; p++) for (let q = 0; q <= V; q++) {
-        const [f, g] = [p / T, q / V];
-        const s = (v.s + (far - v.s) * f) * (1 - g) + (v.s + (v.end[0] - v.s) * f + d * OUT.thick * 0.6) * g;
-        const o = (w.o + way * 0.03) * (1 - g) + (w.o + way * 0.03 + (v.end[1] - w.o) * f) * g;
-        const [x, z] = at(s, o);
-        const low = (sampleTile(now, x, z) ?? 0) - 0.08;
-        const start = lineAt(w, v.s) - 0.06;
-        const made = (start + (Math.min(start, ground(x, z)) - start) * f) * (1 - g) + (start + (v.y - 0.06 - start) * f) * g;
-        // along the slab it stays up, its rim runs into the bank
-        const ease = Math.max(0, (f - 0.6) / 0.4) ** 2;
-        vertices.push(x, made + (low - made) * ease, z);
-      }
-      for (let p = 0; p < T; p++) for (let q = 0; q < V; q++) {
-        const c = first + p * (V + 1) + q;
-        for (const [e, f, g] of [[c, c + 1, c + V + 1], [c + 1, c + V + 2, c + V + 1]] as const) indices.push(...(d * way > 0 ? [e, f, g] : [e, g, f]));
-      }
-    }
+    for (const w of sides) fillCorners(w, at, ground, (x, z) => sampleTile(now, x, z), vertices, indices);
     crossings.push({ id, a, u, n, long, sides, railed: rails.every(Boolean) });
   }
   return { crossings, deck: indices.length ? { vertices: Float32Array.from(vertices), indices: Uint32Array.from(indices) } : null };

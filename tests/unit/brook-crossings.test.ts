@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { clearOf, covered, lineAt, openCrossings, pavementEnds, placeOf, shownAgain, SLAB, taut, toWall, topAt, wallsAcross } from '../../src/world/brook-crossings/plan';
 import { boxesOf, postsOf } from '../../src/world/brook-crossings/build';
+import { smallBridge } from '../../src/world/brook-crossings/bridge';
 import { sampleTile } from '../../src/world/heightgrid';
 
 // a brook along x at z = 50 in a ditch 2 m deep, filled up between x = 46 and 54 where a path crosses
@@ -143,4 +144,32 @@ it('ends drooping pavements of a wider street square before the bridge, and leav
   expect(marked(45, end)).toBe(0);
   expect(marked(45, far)).toBe(1);
   expect(marked(20, end)).toBe(1);
+});
+
+it('places the same bridge anywhere, from a span or from two bank lines', () => {
+  const groundAt = (x: number, z: number): number => 7 + Math.max(0, Math.min(2, Math.abs(x - 20) - 1)) * 1 + z * 0;
+  const spec = { at: [20, 30], along: [2, 0], width: 4, water: 7.25, top: 9, groundAt } as const;
+  const b = smallBridge({ ...spec, span: 2 });
+  for (const w of b.crossing.sides) {
+    expect(w.open[1] - w.open[0]).toBeCloseTo(2, 5);
+    expect(w.line).toEqual([9, 9]);
+    expect(w.bed).toBeCloseTo(7, 5);
+  }
+  expect(toWall(b.crossing, 20, 32)).toBeCloseTo(0, 5);
+  expect(b.walls.triangles).toBeGreaterThan(1000);
+  expect(b.boxes.length).toBe(14);
+  // the way and the filled corners look up
+  const { vertices: v, indices: t } = b.ground;
+  for (let k = 0; k < t.length; k += 3) {
+    const [p, q, r] = [0, 1, 2].map((e) => [v[t[k + e]! * 3]!, v[t[k + e]! * 3 + 2]!]) as [number[], number[], number[]];
+    expect((q[1]! - p[1]!) * (r[0]! - p[0]!) - (q[0]! - p[0]!) * (r[1]! - p[1]!)).toBeGreaterThan(-0.01); // but for slivers
+  }
+  for (let k = 0; k < t.length; k++) expect(v[t[k]! * 3 + 1]).toBeLessThanOrEqual(9.001);
+  // a brook at a slant: each side has its own opening
+  const slant = smallBridge({ ...spec, banks: [[[18, 20], [20, 40]], [[20, 20], [22, 40]]] });
+  const mid = (i: 0 | 1) => slant.crossing.a[0] + (slant.crossing.sides[i].open[0] + slant.crossing.sides[i].open[1]) / 2;
+  expect(mid(0)).toBeCloseTo(19.8, 5);
+  expect(mid(1)).toBeCloseTo(20.2, 5);
+  expect(() => smallBridge({ ...spec, span: 9 })).toThrow('not for this part');
+  expect(() => smallBridge({ ...spec, span: 2, top: 7.5 })).toThrow('over the bed');
 });

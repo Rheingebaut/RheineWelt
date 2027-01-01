@@ -19,3 +19,18 @@ The bake has a deck for every mapped bridge. On a dam it lies nearly flat on the
 Left as they are: decks less than 0.9 m over the bed (no opening would show over the water), wooden bridges, brooks wider than 6 m, and bridges so near to the border of a tile that the next tile would not match.
 
 The cure in the bake would be a bed below the bridge in `height.bin` and a deck as with the large bridges. Then this part finds no dam and does nothing.
+
+## The bridge as a part
+
+`smallBridge` in `src/world/brook-crossings/bridge.ts` gives the same bridge for any place where a brook, a ditch or a small canal passes under a path or a street. The crossings above are its first users: both go through `sideOf`, `fillCorners` and `buildCrossing`, so a change of the form shows everywhere.
+
+```ts
+const b = smallBridge({ at: [x, z], along: [dx, dz], width: 4, span: 2.4, water: 33.9, top: 35.5, groundAt });
+scene.add(new THREE.Mesh(b.walls.geometry(), looks(night).still)); // at b.origin
+// b.ground: the way and the filled corners, to draw with the ground's material and to add to the solids; b.boxes: what one bumps into
+```
+
+- Instead of `span` it takes `banks`, the foot of the left and of the right bank as two lines that run on under the way. Each side then has its own opening, also where the water crosses at a slant.
+- `top` is a height or a function of the place. The slab is level unless the two ends differ by more than 0.3 m.
+- The ground must be ready: the bed goes on below the way, and `groundAt` gives the ground with the bed dug. On a dam of the survey let `openCrossings` do it.
+- Openings from 0.8 to 6 m, at least 0.9 m from the bed to the way. Otherwise it throws: a wider one wants piers or an arch.
