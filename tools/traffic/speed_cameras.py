@@ -5,7 +5,8 @@
 """The fixed speed cameras of the open map: where they stand, whom they catch, and how fast one may go there.
 
     uv run tools/traffic/speed_cameras.py --pbf $GAME_DATA/city/osm/area.osm.pbf \
-        --world <world folder with all tiles> --out regions/<id>/content/speed-cameras.json
+        --world <world folder with all tiles> --version 2026.12.28 \
+        --out regions/<id>/content/speed-cameras.json
 
 Taken are `highway=speed_camera` nodes and the devices of `enforcement` relations for speed or a red light; cameras for tolls,
 parking or number plates and those marked as removed are not. One entry per device that stands in a tile of the world:
@@ -17,7 +18,7 @@ parking or number plates and those marked as removed are not. One entry per devi
     catches headings of the cars it catches, along the road; `catchesFrom`: `relation` (from -> to), `tag` (the map's `direction`
             is where the lens looks, so the cars come the other way), `oneway` or `side` (the traffic on its side of the road)
     turn    heading the front of the housing looks: towards those cars
-    limit   km/h, not for `red`; `limitFrom`: `camera`, `road`, `note` (NORMAL below) or `rule` (none mapped)
+    limit   km/h, not for `red`; `limitFrom`: `camera`, `road` or `rule` (none mapped)
     road, class   name and class of the road it stands at; `bridge` if that is a bridge
 
 A device mapped on the line of the road beside another one for the same cars is left out: that is the older way to map the same camera.
@@ -31,12 +32,14 @@ CAR = {"motorway", "trunk", "primary", "secondary", "tertiary", "unclassified", 
 NEAR = 40.0    # metres from a device to its road
 EDGE = 0.7     # foot behind the edge of the carriageway
 TWIN = 26.0    # two devices for the same cars no further apart than this may be one camera
-# the map has the limit of a building site; its own note gives the lasting one
-NORMAL = {474397327: 70}
+
+# mapped on a bridge, right above the two cameras of the motorway below it: taken as one of those on the wrong storey
+WRONG = {1422776170}
 
 ap = argparse.ArgumentParser()
 for n in ("pbf", "world", "out"):
     ap.add_argument(f"--{n}", type=pathlib.Path, required=True)
+ap.add_argument("--version", required=True, help="version of that world, kept in the list")
 a = ap.parse_args()
 manifest = json.loads((a.world / "manifest.json").read_text())
 SIZE = manifest["tileSize"]
@@ -118,7 +121,7 @@ reader.close()
 # ---------------------------------------------------------------- one entry per device
 out, online = [], {}
 for d in sorted(tags.keys() | checks.keys()):
-    if d not in nodes or tile(*nodes[d]) not in TILES:
+    if d in WRONG or d not in nodes or tile(*nodes[d]) not in TILES:
         continue
     (x, z), t = nodes[d], tags.get(d, {})
     what = set().union(*(w for w, *_ in checks[d])) | ({"traffic_signals"} if t.get("speed_camera") == "traffic_signals" else set())
@@ -131,8 +134,9 @@ for d in sorted(tags.keys() | checks.keys()):
             f, g = min(((p, q) for p in fr for q in to), key=lambda s: math.dist(*s))
             ways.append(heading(g[0] - f[0], g[1] - f[1]))
     how = "relation"
-    if not ways and t.get("direction"):
-        ways, how = [-math.radians(float(q)) + math.pi for q in t["direction"].split(";")], "tag"
+    looks = [-math.radians(float(q)) for q in t.get("direction", "").split(";") if q.replace(".", "", 1).isdigit()]     # not "both" or "forward"
+    if not ways and looks:
+        ways, how = [q + math.pi for q in looks], "tag"
     # its road: the nearest that runs that way
     near = []
     for r in roads(x, z):
@@ -162,7 +166,7 @@ for d in sorted(tags.keys() | checks.keys()):
         moved, x, z = math.dist((nx, nz), (x, z)), nx, nz
     # the housing looks at the cars a little way up the road, as far as the map does not say where
     up = (px - 28 * -math.sin(catches[0]), pz - 28 * -math.cos(catches[0]))
-    turn = -math.radians(float(t["direction"].split(";")[0])) if t.get("direction") else heading(up[0] - x, up[1] - z)
+    turn = looks[0] if looks else heading(up[0] - x, up[1] - z)
     mast = {"column": "column", "pole": "box"}.get(t.get("mast:type") or t.get("support") or t.get("camera:mount"))
     big = r["class"].startswith(("motorway", "trunk"))
     e = {"id": f"n{d}", "x": round(x, 1), "z": round(z, 1), "road": r.get("name") or r.get("ref") or "", "class": r["class"],
@@ -171,7 +175,7 @@ for d in sorted(tags.keys() | checks.keys()):
     if watches != "red":
         given = next((m for _, m, *_ in checks[d] if m), None) if number(t.get("maxspeed")) is None else number(t["maxspeed"])
         rule = 30 if r["class"] in ("residential", "living_street", "service") else 100 if big else 50
-        e["limit"], e["limitFrom"] = (NORMAL[d], "note") if d in NORMAL else (given, "camera") if given else (r["maxspeed"], "road") if r.get("maxspeed") else (rule, "rule")
+        e["limit"], e["limitFrom"] = (given, "camera") if given else (r["maxspeed"], "road") if r.get("maxspeed") else (rule, "rule")
     if r.get("bridge"):
         e["bridge"] = True
     if moved > 0.05:
@@ -184,6 +188,6 @@ same = lambda e, o: o is not e and o["road"] == e["road"] and math.dist((o["x"],
 for e in [e for e in out if online[e["id"]] and any(same(e, o) and not online[o["id"]] for o in out)]:
     print("the same camera mapped once more on the road, left out:", e["id"])
     out.remove(e)
-head = {"credit": "© OpenStreetMap contributors, ODbL 1.0", "extract": extract}
+head = {"credit": "© OpenStreetMap contributors, ODbL 1.0", "extract": extract, "world": a.version}
 a.out.write_text(json.dumps(head, ensure_ascii=False)[:-1] + ', "cameras": [\n  ' + ",\n  ".join(json.dumps(e, ensure_ascii=False) for e in out) + "\n]}\n")
 print(len(out), "cameras,", dict(collections.Counter(e["kind"] for e in out)), dict(collections.Counter(e["watches"] for e in out)))

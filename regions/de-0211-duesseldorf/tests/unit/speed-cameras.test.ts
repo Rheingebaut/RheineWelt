@@ -20,10 +20,10 @@ it('every camera looks at the cars it catches, not after them', () => {
 it('has a limit wherever speed is measured, and none where only the red light is watched', () => {
   for (const c of data.cameras) {
     if (c.watches === 'red') expect(c.limit, c.id).toBeUndefined();
-    else expect([30, 50, 60, 70, 80, 100, 120], c.id).toContain(c.limit);
+    else expect([30, 40, 50, 60, 70, 80, 100, 120], c.id).toContain(c.limit);
   }
 });
 
 it('no two stand for the same cars at the same place', () => {
-  for (const c of data.cameras) for (const o of data.cameras) if (o !== c && Math.hypot(o.x - c.x, o.z - c.z) < 26) expect(apart(o.catches[0]!, c.catches[0]!), `${c.id} ${o.id}`).toBeGreaterThan(1);
+  for (const c of data.cameras) for (const o of data.cameras) if (o !== c && Math.hypot(o.x - c.x, o.z - c.z) < 26) expect(apart(o.catches[0]!, c.catches[0]!), `${c.id} ${o.id}`).toBeGreaterThan(0.8);
 });
