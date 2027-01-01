@@ -26,6 +26,8 @@ police", and `chase()` returns false: say that it cannot start.
 
 Anything in the game can report a deed with the event `deed.done`.
 
+A speed camera tells them where he is with `speed.flash` ([speed-cameras.md](speed-cameras.md)); it is no deed and brings no star by itself.
+
 Running into somebody with a motor vehicle (`mensch`, reported by the walkers and the cyclists) needs no witness
 and no telephone: three stars at once, four when the police see it, two more when they are after him already. It
 counts when the car touches a person, or when he falls over in getting out of its way.

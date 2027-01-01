@@ -309,6 +309,17 @@ describe('chase and search', () => {
     expect(p.search!.x).toBe(20);
   });
 
+  it('the picture of a speed camera starts the search anew where he was, a little ahead', () => {
+    const p = chased(3);
+    expect(p.lead({ x: 0, z: 900 }, { x: 0, z: 1 }), 'in a chase: the last place seen').toBe(true);
+    expect(p.last!.z).toBe(900 + RULES.leadAhead);
+    run(p, 5.2);
+    run(p, 60, { x: 500 });
+    p.lead({ x: 500, z: 0 }, { x: 1, z: 0 });
+    expect(p.search).toMatchObject({ x: 500 + RULES.leadAhead, z: 0, left: p.search!.total });
+    expect(new Pursuit().lead({ x: 0, z: 0 }, { x: 1, z: 0 }), 'nobody looks for him').toBe(false);
+  });
+
   it('seen again: the old stage; a second deed while they search: one more', () => {
     const p = chased(4);
     run(p, 5.2);

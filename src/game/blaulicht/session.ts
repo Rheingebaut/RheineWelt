@@ -172,6 +172,7 @@ export class Session implements PursuitApi {
       this.report(deed, x === undefined || z === undefined ? undefined : { x, z });
     });
     if (this.crashTold) c.events.on('vehicle.crash', (e) => void (e.band === 'heavy' && hitSomething(e) && this.racket(c.player.getPosition())));
+    c.events.on('speed.flash', ({ x, z, vx, vz }) => this.flashed({ x, z }, { x: vx, z: vz }));
     c.events.on('look.preset', ({ preset }) => (this.night = preset === 'night'));
     c.events.on('player.horn', () => {
       const p = c.player.getPosition();
@@ -428,6 +429,14 @@ export class Session implements PursuitApi {
   private racket(at: XZ): void {
     this.rules.noise(at.x, at.z);
     this.report('blech');
+  }
+
+  /** A speed camera sends its picture: of use to them while they look for this vehicle; in another colour and with another plate it is a stranger's. */
+  private flashed(at: XZ, v: XZ): void {
+    const { rules } = this;
+    const speed = Math.hypot(v.x, v.z) || 1;
+    if (this.report_.seen || !(rules.note.empty || rules.note.matches(this.look())) || !rules.lead(at, { x: v.x / speed, z: v.z / speed })) return;
+    this.say('Das Blitzerfoto ging an die Polizei. Sie wissen, wo du bist.', 4);
   }
 
   /** What the player does with his car that somebody could mind. */

@@ -60,6 +60,8 @@ export const RULES = {
   skySeconds: 120,
   /** Outside the circle the time runs this much faster; `hotExtra` seconds more for somebody they know well. */
   outsideFactor: 1.25,
+  /** Metres ahead of a speed camera's picture where they look for him. */
+  leadAhead: 50,
   hotExtra: 20,
   /** From this Ärger on every search lasts longer and patrols come twice as often. */
   hot: 60,
@@ -410,6 +412,16 @@ export class Pursuit {
     if ((this.phase !== 'suche' && this.phase !== 'unterwegs') || !s || apart({ x, z }, s) > s.radius) return;
     s.x = x;
     s.z = z;
+  }
+
+  /** A speed camera took his picture: they know the place and which way he went. A search begins anew there; in a chase it is where they saw him last. */
+  lead(at: XZ, way: XZ): boolean {
+    const there = { x: at.x + way.x * RULES.leadAhead, z: at.z + way.z * RULES.leadAhead };
+    if (this.phase === 'suche') this.lookAround(there, this.stage);
+    else if (this.phase === 'unterwegs' && this.search) Object.assign(this.search, there);
+    else if (this.phase === 'jagd') this.last = there;
+    else return false;
+    return true;
   }
 
   /** New colour, new jacket, or behind the own front door, and nobody saw it. */

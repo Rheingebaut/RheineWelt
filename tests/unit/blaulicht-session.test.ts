@@ -16,6 +16,7 @@ import { Physics, RAPIER } from '../../src/player/physics';
 import { RoadNetwork } from '../../src/world/roads';
 import { readContent } from './content-helper';
 import { loadWorld, rng, worldDir } from './helpers';
+import { RULES } from '../../src/game/blaulicht/rules';
 
 const world = loadWorld();
 const mapTiles = world.manifest.tiles.map((t) => join(worldDir(), 'tiles', t.id, 'data.json')).filter(existsSync).map((f) => JSON.parse(readFileSync(f, 'utf8')) as TileData);
@@ -418,6 +419,28 @@ describe('Blaulicht in the real streets', () => {
     g.run(1);
     expect(results).toHaveLength(2);
     expect(g.s.rules.phase).toBe('ruhe');
+    g.end();
+  });
+
+  it('a speed camera tells them where he is while they look for him, and nobody otherwise', () => {
+    const g = game();
+    const flash = (x: number, z: number): void => g.events.emit('speed.flash', { camera: 'n1', kmh: 90, limit: 50, x, z, vx: 0, vz: 25 });
+    const told = (): number => g.toasts.filter((t) => t.startsWith('Das Blitzerfoto')).length;
+    flash(454, -760);
+    expect([g.s.rules.phase, told()]).toEqual(['ruhe', 0]);
+    const yard = content.place('versteck-gruenhof');
+    Object.assign(g.me, { x: yard.x, z: yard.z });
+    g.s.chase({ stage: 3, from: 'sperre-unterfuehrung', onEnd: () => {} });
+    g.s.action('E')?.run();
+    expect(g.run(120, () => g.s.rules.phase === 'suche')).toBeGreaterThan(0);
+    flash(700, -400);
+    expect(g.s.rules.search).toMatchObject({ x: 700, z: -400 + RULES.leadAhead });
+    expect(told()).toBe(1);
+    // they look for a red one now: his blue one on the picture tells them nothing
+    Object.assign(g.s.rules.note, { vehicle: 'roter Kombi', clothes: null, plate: null, left: 100 });
+    flash(100, -100);
+    expect([g.s.rules.search!.x, told()]).toEqual([700, 1]);
+    g.s.endChase();
     g.end();
   });
 
