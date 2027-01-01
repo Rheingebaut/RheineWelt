@@ -21,7 +21,7 @@ const BAND = paint('stucco', '#dcdad2');
 const SLOT = paint('plain', '#4b4c49');
 const BLIND = paint('plain', '#d9ddd4');
 const CORE = paint('plain', '#8a5242');
-const ROOM = paint('plain', '#77706a');
+const ROOM = paint('plain', '#b3a890');
 const FLOOR = paint('wood', '#7a6a5c');
 const RED = paint('plain', '#b3251d');
 const LATTICE = paint('plain', '#54595a');
@@ -181,9 +181,9 @@ export function buildHouse(f: Form): BoxCollision[] {
       }
     }
     // glass storeys: rooms behind, posts, a beam at half height, blades
-    f.block(s0 + 0.15, s1 - 0.15, o0 + 0.15, o1 - 0.15, [h.glass - 0.02, h.glass - 0.02], [h.glass + HOUSE_FLOOR, h.glass + HOUSE_FLOOR], DARK, 'u', 0.4, FLOOR);
-    f.block(s0 + 0.5, s1 - 0.5, o0 + 0.5, o1 - 0.5, [middle - 0.3, middle - 0.3], [middle, middle], ROOM, '', 0.55, FLOOR);
-    f.block(s0 + 4.6, s0 + 9.4, o0 + 4.2, o0 + 10.2, [h.glass, h.glass], [h.eaves - 0.5, h.eaves - 0.5], CORE, 'u', 0.5);
+    f.block(s0 + 0.15, s1 - 0.15, o0 + 0.15, o1 - 0.15, [h.glass - 0.02, h.glass - 0.02], [h.glass + HOUSE_FLOOR, h.glass + HOUSE_FLOOR], DARK, 'u', 0.7, FLOOR);
+    f.block(s0 + 0.5, s1 - 0.5, o0 + 0.5, o1 - 0.5, [middle - 0.3, middle - 0.3], [middle, middle], ROOM, '', 1, FLOOR);
+    f.block(s0 + 4.6, s0 + 9.4, o0 + 4.2, o0 + 10.2, [h.glass, h.glass], [h.eaves - 0.5, h.eaves - 0.5], CORE, 'u', 0.8);
     // lamps below both ceilings, two rows round the core
     for (const y of [middle - 0.36, h.eaves - 0.5]) for (const z of [o0 + 2.2, o1 - 2.2]) for (let x = s0 + 2.5; x < s1 - 1.5; x += 3) f.box(x, y, z, 1.8, 0.05, 0.16, WHITE, '', 1);
     for (const { a, b, out, long, door } of sides(0.06)) {
@@ -239,7 +239,7 @@ export function buildHouse(f: Form): BoxCollision[] {
     for (const e of [-1, 1]) for (const g of [-1, 1]) across(ms, mo, ms + e * half, mo + g * half, 0.06);
     for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
       const [x, z] = [ms - half + ((i + 0.5) * 2 * half) / 3, mo - half + ((j + 0.5) * 2 * half) / 3];
-      f.box(x, h.eaves - 0.42, z, half * 0.5, 0.04, half * 0.5, BLIND, '', 0.3);
+      f.box(x, h.eaves - 0.42, z, half * 0.5, 0.04, half * 0.5, BLIND, '', 0.7);
     }
     f.box(s0 + 3.6, h.eaves + 0.12, o1 - 1.1, 1.3, 0.55, 0.85, WHITE);
     // a walkway of grating round the foot
