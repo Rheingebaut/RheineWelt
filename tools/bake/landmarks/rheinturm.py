@@ -20,8 +20,9 @@ SHAFT = [(8.15, 8.7), (7.55, 25), (6.75, 50), (6.0, 75), (5.35, 100), (4.8, 125)
 
 
 def flood(h, _a=0):
-    """Light of the lamps at the foot on the concrete: strong below, a second set lights the bowl."""
-    return .5 * np.exp(-max(h - 10, 0) / 40) + 0.13 + 0.17 * np.clip((h - 135) / 18, 0, 1)
+    """Light of the lamps at the foot on the concrete: strong below, a second set lights the bowl; little between, where the lamps of the clock are read."""
+    share = np.interp(h, (12, 30, 60, 90, 130, 146, 156), (1, .62, .34, .26, .26, .5, 1))
+    return share * (.5 * np.exp(-max(h - 10, 0) / 40) + 0.13 + 0.17 * np.clip((h - 135) / 18, 0, 1))
 
 
 def shaft(m, far):
@@ -52,22 +53,19 @@ def radius(h):
 
 
 def clock(m, far):
-    """62 portholes in one line: units and tens of seconds, minutes, hours from the foot upward; red lamps between them."""
-    lamps = {first + i for first, n in ((5, 9), (17, 5), (26, 9), (36, 5), (44, 9), (54, 2)) for i in range(n)}  # the game lights them
+    """62 portholes in one line, 11 to 56 are the clock: units and tens of seconds, minutes, hours from the foot upward, one dark one
+    between units and tens, two and a ring of red lamps between the groups. Every lens has its number, the game lights it (light-clock.ts)."""
     for i in range(62):
         y = 13 + 2.45 * i
         r, k = radius(y)
         if far:
-            if i in lamps:
+            if 11 <= i <= 56:
                 clock_lamp(m, spot(C, r + .12, CLOCK, y), 1.0, 0, shade(CONCRETE, .8), i, 6, k)
             continue
         f = spot(C, r + (.14 if y > 152 else .02), CLOCK, y)
         disc(m, f, .46, .02, shade(CONCRETE, .55), WHITE, flood(y), 12, k)
-        if i in lamps:
-            clock_lamp(m, f, .36, .05, lin("#4A4F55"), i, 12, k)
-        else:
-            disc(m, f, .36, .05, lin("#4A4F55"), WHITE, .05, 12, k)
-    for y in (73.0, 116.0):  # obstruction lights all round
+        clock_lamp(m, f, .36, .05, lin("#4A4F55"), i, 12, k)
+    for y in (79.45, 118.65):  # obstruction lights all round
         r, k = radius(y)
         for a in range(0, 360, 45):
             disc(m, spot(C, r + (.1 if far else .03), CLOCK + a, y), .75 if far else .3, 0, CONCRETE if far else lin("#8C3B30"), RED, 7.9, 6 if far else 8, k)
