@@ -8,12 +8,13 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { measureBounds } from '../core/bounds';
 import { LAYER_DETAIL } from './look';
-import { wallTextures } from './meshes';
+import { lampArms } from './lamp-arms';
+import { still, wallTextures } from './meshes';
 import { Passages, type Carve } from './passages';
 import { cutGeometry, type Outline } from './openings';
 import type { Streets } from './streets';
 import { LEFT_BEHIND, follow, readModel, resting } from './give-up';
-import { breathe as pause } from './tiles/pace';
+import { breathe as pause, paced } from './tiles/pace';
 
 export interface BridgesEntry {
   path: string;
@@ -290,6 +291,13 @@ export class Bridges {
       o.updateMatrix();
       tile.add(o);
       this.triangles += o.geometry.index!.count / 3;
+    }
+    const drawn = (kind: string): THREE.BufferGeometry[] => (tile.children as THREE.Mesh[]).filter((o) => o.userData.kind === kind).map((o) => o.geometry);
+    const arms = await paced(lampArms(drawn('steel_rail'), drawn('tunnel_lamp')), breathe);
+    if (arms) {
+      const mesh = still(new THREE.Mesh(arms, this.looks.get('steel_rail')), 'bridge lamp arms', 'both');
+      mesh.layers.set(LAYER_DETAIL);
+      tile.add(mesh);
     }
     if (streets) for (const mesh of streets.structure(t, surfaces)) tile.add(mesh);
     else if (surfaces.length) console.warn(`bridges: ${surfaces.length} street surfaces of ${t.id} left out, the world has no streets`);
