@@ -430,7 +430,8 @@ export function boxRound(ring: readonly number[], by: number): number[] {
 }
 
 /** Where a street ends at the bridge of a narrower path, the last metres of its pavements droop into the hollow of the brook. They go, square to the street. */
-const END = { back: 1.8, narrower: 2, droops: 0.12, wide: 4.5, beyond: 2.5, step: 0.25 };
+/** `narrows`: so far inside the mapped width the kerb may lie; the street itself covers the lawn there. */
+const END = { back: 1.8, narrows: 0.75, narrower: 2, droops: 0.12, wide: 4.5, beyond: 2.5, step: 0.25 };
 export interface PavementEnd {
   /** What is cut out of the paving. */
   ring: XZ[];
@@ -465,6 +466,7 @@ export function pavementEnds(crossings: readonly Crossing[], ways: readonly Stre
     const [x, z] = placeOf(c, s, 0);
     const at = (a: number, b: number): XZ => [x + dx * a - dz * b, z + dz * a + dx * b];
     const wide = w.width / 2 + END.wide;
+    const kerb = w.width / 2 - END.narrows;
     const top = topOf(paving, x, z, wide + END.beyond);
     const deck = Math.min(...c.sides.map((e) => lineAt(e, s)));
     let droops = false;
@@ -477,7 +479,7 @@ export function pavementEnds(crossings: readonly Crossing[], ways: readonly Stre
       if (y === null) edges.push([]);
       else edges.at(-1)!.push([at(END.back, b)[0], y, at(END.back, b)[1]]);
     }
-    return [{ ring: [at(-END.beyond, -wide), at(END.back, -wide), at(END.back, wide), at(-END.beyond, wide)], edges: edges.filter((e) => e.length > 2), out: [-dx, -dz], lawn: [[-wide, -w.width / 2 - 0.15, END.back + 0.6], [-w.width / 2 - 0.15, w.width / 2 + 0.15, -0.2], [w.width / 2 + 0.15, wide, END.back + 0.6]].map(([p, q, a]) => [at(-END.beyond, p!), at(a!, p!), at(a!, q!), at(-END.beyond, q!)]) }];
+    return [{ ring: [at(-END.beyond, -wide), at(END.back, -wide), at(END.back, wide), at(-END.beyond, wide)], edges: edges.filter((e) => e.length > 2), out: [-dx, -dz], lawn: [[-wide, -kerb, END.back + 0.6], [-kerb, kerb, 0.45], [kerb, wide, END.back + 0.6]].map(([p, q, a]) => [at(-END.beyond, p!), at(a!, p!), at(a!, q!), at(-END.beyond, q!)]) }];
   });
 }
 

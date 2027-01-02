@@ -154,6 +154,7 @@ it('ends drooping pavements of a wider street square before the bridge, and leav
   expect(kind(53, end - d)).toBe(4);
   expect(kind(50, end - d)).toBe(1); // the way over the bridge
   expect(kind(50, end + d * 2)).toBe(1); // the street
+  expect(kind(47, end + d)).toBe(4); // behind its kerb, which lies further in than the map says
   expect(kind(45, end + d * 5)).toBe(1);
   const hide = shownAgain(new Uint8Array(625).fill(255), [e!.ring], t);
   const marked = (x: number, z: number) => (hide[((Math.floor(z / 2) * 50 + Math.floor(x / 2)) * 2) >> 3]! >> ((Math.floor(z / 2) * 50 + Math.floor(x / 2)) * 2 & 7)) & 1;
