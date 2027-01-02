@@ -39,6 +39,8 @@ export interface BridgeData {
   turf?: { ring: number[]; y: number }[];
   /** The setts go on before the bridge and widen towards the street: s, t, … round them, along the line and to the right of it. */
   apron?: number[];
+  /** Where the paving of the deck begins, if the setts before the bridge run in between its walls (the street's own edge may reach onto it). */
+  deckFrom?: number;
 }
 
 /** s along, t to the right, y up. */
@@ -407,4 +409,4 @@ export function pavedDeck(b: BridgeData, top: (s: number, t: number) => number):
 }
 
 /** From where to where the rows are laid: as far as the walls beside the way go. */
-export const deckOf = (b: BridgeData): [number, number] => [b.sides?.[0] ?? b.parapet[0]! - KIT.pillar, b.sides?.[1] ?? b.parapet[1]!];
+export const deckOf = (b: BridgeData): [number, number] => [b.deckFrom ?? b.sides?.[0] ?? b.parapet[0]! - KIT.pillar, b.sides?.[1] ?? b.parapet[1]!];

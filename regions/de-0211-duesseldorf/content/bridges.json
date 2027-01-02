@@ -5,8 +5,8 @@
       "id": "w23980222", "name": "Drive at the orangery gate", "tile": "0_-2", "kind": "arch", "stone": true,
       "from": [343.1, -699.7], "to": [332.5, -700], "deck": "road_sett",
       "edges": [-2.37, 2.17], "parapet": [0.98, 10.79], "faces": [4.8, 10.3], "crown": 42.94, "spring": 42.09, "water": 41.61,
-      "pillars": [false, false], "sides": [null, 13.4], "bricks": true,
-      "apron": [0.4, 2.2, 0.0, 2.9, -1.4, 4.0, -1.35, 0.1, -1.15, -2.0, -0.85, -4.2, 0.0, -3.3, 0.4, -2.4]
+      "pillars": [false, false], "sides": [null, 13.4], "bricks": true, "deckFrom": 1.7,
+      "apron": [1.72, 1.77, 0.96, 1.77, 0.4, 2.2, 0.0, 2.9, -1.4, 4.0, -1.35, 0.1, -1.15, -2.0, -0.85, -4.2, 0.0, -3.3, 0.4, -2.4, 0.96, -1.97, 1.72, -1.97]
     },
     {
       "id": "w23979989", "name": "Drive at the south gate", "tile": "0_-2", "kind": "arch", "stone": true,

@@ -70,6 +70,10 @@ describe('bridge kit', () => {
         if (s! < from - 2.01) expect(y!).toBeCloseTo(43.08, 5);
       }
       expect(Math.max(...P.map((q) => q[0]!))).toBeGreaterThanOrEqual(from - 0.01);
+      // the outline covers the mouth up to the first row of the deck, or the street's edge shows between the two
+      const A = b.apron!, mouth = A.filter((_, i) => i % 2 === 1 && A[i - 1]! >= from);
+      expect(mouth.length).toBeGreaterThanOrEqual(2);
+      expect(Math.max(...mouth) - Math.min(...mouth)).toBeGreaterThan(b.edges[1]! - b.edges[0]! - 0.9);
       expect(Math.max(...Array.from({ length: p.index.length / 3 }, (_, k) => -p.normal[p.index[k * 3]! * 3 + 1]!))).toBeLessThan(0);
     });
   }
