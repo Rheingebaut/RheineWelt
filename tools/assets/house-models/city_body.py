@@ -29,9 +29,20 @@ NIGHT = (.10, .07, .035)  # light behind the windows
 
 def closed(tri):
     """The body must have no open edge, or one sees into it."""
-    key = np.unique(np.round(tri.reshape(-1, 3), 2), axis=0, return_inverse=True)[1].reshape(-1, 3)
-    edges = Counter(tuple(sorted(e)) for t in key for e in (t[[0, 1]], t[[1, 2]], t[[2, 0]]) if e[0] != e[1])
-    return not any(n % 2 for n in edges.values())
+    at, key = np.unique(np.round(tri.reshape(-1, 3), 2), axis=0, return_inverse=True)
+    edges = Counter(tuple(sorted(e)) for t in key.reshape(-1, 3) for e in (t[[0, 1]], t[[1, 2]], t[[2, 0]]) if e[0] != e[1])
+    gap = {e for e, n in edges.items() if n % 2}
+
+    def seam(a, b):
+        """With a third corner on the same line within 4 cm it has no width and is no hole."""
+        for c in {c for e in gap for c in e} - {a, b}:
+            if {tuple(sorted((a, c))), tuple(sorted((b, c)))} <= gap:
+                sides = [np.linalg.norm(at[p] - at[q]) for p, q in ((a, b), (b, c), (a, c))]
+                if np.linalg.norm(np.cross(at[c] - at[a], at[b] - at[a])) < .04 * max(sides):
+                    return True
+        return False
+
+    return all(seam(*e) for e in gap)
 
 
 def seen_backs(tri, px=5):
@@ -84,7 +95,7 @@ def cut(tri, kind, far, those):
 def body(m, tri, kind, ground, brick=BRICK, blocks=None, other=(), spires=None):
     """Walls of brick, slopes of slate, level roofs of felt, steps of stone; what lies below the ground is left out.
     `blocks`: the bricks are drawn this much larger and read as courses of stone.
-    `other`: walls in another colour, each a test on the middle of a triangle, the colour and its `blocks` (or "plain": smooth render).
+    `other`: walls in another colour, each a test on the middle of a triangle, the colour and its `blocks` (or "plain": smooth render; "metal": smooth too, roofs with it).
     `spires`: above this height what leans at all is roof."""
     n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
     up = n[:, 1] / np.maximum(np.linalg.norm(n, axis=1), 1e-9)
@@ -99,10 +110,10 @@ def body(m, tri, kind, ground, brick=BRICK, blocks=None, other=(), spires=None):
     m.group = "body"
     wall = ~steps & ~roof & ~floor
     for test, col, larger in other:
-        those = wall & test(tri.mean(1))
-        wall &= ~those
-        m.add("trim" if larger == "plain" else "brick", tri[those], col)
-        if larger and larger != "plain":
+        those = (wall | roof if larger == "metal" else wall) & test(tri.mean(1))
+        wall, roof, flat = wall & ~those, roof & ~those, flat & ~those
+        m.add("trim" if larger in ("plain", "metal") else "brick", tri[those], col)
+        if larger and larger not in ("plain", "metal"):
             p, n, uv, c, a = m.b["body", "brick"].pop()
             m.b["body", "brick"].append((p, n, uv / larger + (0, 4), c, a))
     before = len(m.b.get(("body", "brick"), ()))
@@ -918,6 +929,135 @@ def margareta(m):
         at[10].pane(t, y, .3, .03)
 
 
+OCHRE, WHITE_TRIM, VERDIGRIS = lin("#C6B184"), lin("#CBC8C2"), lin("#8FA9A0")
+
+
+def prism(m, fr, ring, out, col):
+    """A flat convex piece standing `out` from a wall, with its edges."""
+    a, b = (np.array([fr(t, y, n) for t, y in ring]) for n in (0, out))
+    k = len(ring)
+    m.add("trim", np.array([(b[0], b[i], b[i + 1]) for i in range(1, k - 1)]), col)
+    if not m.far:
+        m.add("trim", np.array([q for i in range(k) for j in [(i + 1) % k] for q in ((a[i], a[j], b[j]), (a[i], b[j], b[i]))]), col)
+
+
+def along_andreas(p):
+    """Along the front of St. Andreas from its west corner, and out from it."""
+    x, z = p[..., 0] + 6350.93, p[..., 2] + 8440.5
+    return x * .998 - z * .061, x * .061 + z * .998
+
+
+def dormers_andreas(p):
+    t, out = along_andreas(p)
+    return (p[:, 1] > 51.9) & (p[:, 1] < 53.7) & (out < -5) & (out > -23) & (t > .5) & (t < 17.8)
+
+
+def andreas(m):
+    """St. Andreas in the old town: ochre render with white pilasters and cornices, arched windows under round ones, two towers with hoods beside the choir, and the eight-sided burial chapel behind it."""
+    m.group = "looks"
+    look = dict(stone=("trim", WHITE_TRIM), sill=WHITE_TRIM)
+    s, n, e, w = (.061, .998), (-.061, -.998), (.998, -.061), (-.998, .061)
+    at = {k: Wall(m, x, z, to, **look) for k, (x, z, to) in {
+        0: (-6331.95, -8443, e), 1: (-6353.51, -8469.8, w), 2: (-6350.93, -8440.5, s), 3: (-6333.86, -8480.06, n), 4: (-6354.42, -8478.8, w), 5: (-6333.31, -8471.04, e), 6: (-6352.3, -8450.01, (-.991, .131)), 7: (-6353.87, -8469.78, s),
+        9: (-6349.96, -8483.61, w), 10: (-6338.6, -8479.77, e), 11: (-6347.67, -8487.32, (-.85, -.526)), 12: (-6338.88, -8484.29, (.78, -.626)), 15: (-6341.61, -8487.69, (.109, -.994)), 16: (-6344.67, -8488.02, (-.229, -.973)),
+        13: (-6340.9, -8479.63, w), 14: (-6346.83, -8470.21, e), 21: (-6351.51, -8470.64, s), 24: (-6336.19, -8479.15, n), 25: (-6340.02, -8477.33, w), 26: (-6353.55, -8476.5, w), 27: (-6347.68, -8472.46, e), 28: (-6334.15, -8473.29, e),
+        29: (-6351.61, -8475.16, w), 30: (-6338.08, -8475.99, w), 31: (-6336.09, -8474.62, e), 32: (-6349.61, -8473.79, e), 33: (-6350.9, -8473.23, s), 34: (-6336.8, -8476.55, n),
+        40: (-6334.31, -8480.03, e), 41: (-6335.39, -8497.57, n), 46: (-6340.25, -8489.1, (.927, .375)), 47: (-6344.23, -8498.49, (-.139, -.99)), 49: (-6350.37, -8490.35, (-.788, .615)),
+        50: (-6349.65, -8496.19, (-.927, -.375)), 52: (-6354.69, -8489.79, w), 53: (-6339.53, -8494.95, (.788, -.615)), 61: (-6356.04, -8486.38, w)}.items()}
+
+    def slab(k, t0, t1, y0, y1, out):
+        box(m, "trim", at[k].fr, t0, t1, y0, y1, 0, out, WHITE_TRIM, "f" + ("" if m.far else "lrtd"))
+
+    def pediment(k, t, half, y, out=.2, high=.55):
+        prism(m, at[k].fr, [(t - half, y), (t + half, y), (t, y + high)], out, WHITE_TRIM)
+
+    def low(k, t):
+        """An arched window under a round one."""
+        at[k].opening(t, 1.5, 39, 43.4, frame=.22)
+        at[k].rose(t, 47.35, .85, lean=True)
+
+    # the long sides
+    for k, ts, long in ((0, (2.7, 8.7, 14.6, 20.55, 26.4), 28.07), (1, (1.65, 7.7, 13.6, 19.0), 19.83)):
+        for t in ts:
+            low(k, t)
+        slab(k, 0, long, 49.4, 50.3, .3)
+        slab(k, 0, long, 43.95, 44.15, .08)
+    for t in (.75, 5.7, 11.65, 17.55, 23.45):
+        slab(0, t - .8, t + .8, 36.6, 49.4, .1)
+    slab(6, 0, 8.26, 49.4, 50.3, .3)
+    # the towers
+    for k, mids, half, below in ((4, (4.55,), 4.5, True), (5, (4.65,), 4.5, True), (3, (3.45, 17.15), 3.5, False), (7, (3.45, 17.15), 3.5, None)):
+        for t in mids:
+            edge = half - .85
+            inner = 1 if t < 10 else -1  # the side of the tower that looks to the other one
+            for s in (-1, 1):
+                if below:
+                    slab(k, t + s * edge - .65, t + s * edge + .65, 36.6, 49.4, .1)
+                elif below is False and s != inner:
+                    slab(k, t + s * edge - .5, t + s * edge + .5, 41.2, 49.4, .1)
+                if below is not None or s != inner:
+                    slab(k, t + s * edge - .6, t + s * edge + .6, 53.7, 61.6, .1)
+            slab(k, t - half, t + half, 61.6, 62.4, .3)
+            if below is not None:
+                slab(k, t - half, t + half, 49.4, 50.3, .3)
+                slab(k, t - half, t + half, 53, 53.6, .25)
+                slab(k, t - half, t + half, 43.95, 44.15, .08)
+                at[k].opening(t, 1.5, 54.7, 57.8, rise=0, frame=.25, lean=True)
+            pediment(k, t, 1.35, 58.35)
+            at[k].opening(t, 1.3, 60.2, 61.5, rise=0, frame=.15, lean=True, lit=False)
+            if below:
+                low(k, t)
+            elif below is False:
+                at[k].rose(t, 47.35, .85, lean=True)
+    for k, t in ((13, 4), (14, 4.65)):
+        at[k].opening(t, 1.3, 60.2, 61.5, rise=0, frame=.15, lean=True, lit=False)
+        slab(k, .1, 8.9, 61.6, 62.4, .3)
+    # dormers in the hoods, lanterns
+    for k, ts in ((25, (2.2,)), (26, (2.2,)), (27, (2.2,)), (28, (2.2,)), (21, (1.15, 14.7)), (24, (1.15, 14.7))):
+        for t in ts:
+            at[k].opening(t, .8, 64.7, 66.5, "louvre", frame=.12, lean=True)
+    for k, ts, wide in ((29, (.745,), .8), (30, (.745,), .8), (31, (.745,), .8), (32, (.745,), .8), (33, (.37, 13.9), .4), (34, (.37, 13.9), .4)):
+        for t in ts:
+            at[k].slit(t, wide, 68.9, 71.2)
+    # the choir
+    for k, long in ((9, 4.53), (10, 4.53), (11, 4.36), (12, 4.36), (15, 3.08), (16, 3.08)):
+        slab(k, 0, long, 49.6, 50.9, .3)
+    at[9].opening(3.25, 1.6, 41.6, 48.1, frame=.22)
+    at[10].opening(1.28, 1.6, 41.6, 48.1, frame=.22)
+    for k, t0, t1 in ((11, 3.05, 4.3), (12, .06, 1.3), (11, .06, .7), (12, 3.66, 4.3), (15, .06, .6), (16, 2.5, 3)):
+        slab(k, t0, t1, 36.6, 49.6, .1)
+    # the front: white piers stand before the ochre wall
+    front = at[2]
+    for t in (.65, 17.65):
+        slab(2, t - .6, t + .6, 36.6, 48.8, .15)
+    for y0, y1, more in ((48.8, 49.3, 0), (50.3, 50.7, 0), (52.4, 53, .1)):
+        for t0, t1, out in ((0, 4.53, .35), (6.95, 11.36, .35), (13.78, 18.3, .35), (4.53, 6.95, .95), (11.36, 13.78, .95)):
+            slab(2, t0, t1, y0, y1, out + more)
+    for a, b in ((4.4, 9.15), (9.15, 13.9)):
+        ya, yb = (60.85, 62.6) if a < 9 else (62.6, 60.85)
+        prism(m, front.fr, [(a, ya), (b, yb), (b, yb + .4), (a, ya + .4)], .95, WHITE_TRIM)
+    for t in (2.95, 15.45):
+        front.opening(t, 1.6, 38.9, 42.7, frame=.2)
+        front.opening(t, 1.3, 35, 38.2, "door", rise=0, frame=.25)
+        front.opening(t, 1.1, 45.7, 47.9, rise=0, frame=.22)
+        slab(2, t - 1.15, t + 1.15, 43.3, 43.5, .15)
+    front.opening(9.2, 1.9, 35, 39.1, "door", rise=0, frame=.35)
+    slab(2, 7.8, 10.6, 40.1, 40.4, .35)
+    front.rose(9.2, 42, .55, lean=True)
+    slab(2, 8.1, 10.3, 43, 43.2, .15)
+    front.opening(9.2, 1.15, 45.5, 47.9, rise=0, frame=.22)
+    front.rose(9.2, 53.9, .32, lean=True)
+    slab(2, 7.8, 10.6, 54.6, 54.8, .15)
+    front.opening(9.2, 1.3, 55.4, 58.8, rise=0, frame=.25)
+    # the burial chapel and the low rooms round the choir
+    for k in (46, 47, 49, 50, 53):
+        at[k].rose(1.5, 42.7, .6, lean=True)
+    for k, ts, wide, y0, y1 in ((40, (1.8, 5.2, 10.3, 13.7), 1.2, 37.5, 39), (41, (1.9, 4.35), .9, 37.5, 38.9), (52, (1.4, 9.35), 1.1, 37.5, 38.9)):
+        for t in ts:
+            at[k].opening(t, wide, y0, y1, rise=0, frame=.12, lean=True)
+    at[61].opening(2.45, 1.7, 36.2, 39.2, "door", rise=0, frame=.2)
+
+
 PLACES = {
     "herz-jesu": dict(square="-1_0", ids=("DENW20AL00008NJe", "DENW20AL00008Nwa"), at=(-80, 40.9, 355), looks=herz_jesu),
     "st-suitbertus": dict(square="-12_-12", ids=("DENW20AL00003Qo9",), at=(-5960, 36.6, -5848), looks=suitbertus, brick=GREY_BRICK),
@@ -937,6 +1077,9 @@ PLACES = {
     "st-blasius": dict(square="-18_-13", ids=("DENW20AL0000rODA",), at=(-8876, 36.8, -6424), looks=blasius, footing=.9, foot=(39.2, GREYWACKE, 2.4, lambda p: p[:, 1] > 0), other=[(lambda p: p[:, 1] > 0, LIME_WHITE, "plain")]),
     "st-margareta": dict(square="-1_-19", ids=("DENW20AL000024pu", "DENW20AL000024pQ"), at=(-193, 58.5, -9384), looks=margareta, footing=1.6, foot=(59.8, GREY_STONE, 2.4, lambda p: (p[:, 2] > -9379) | (p[:, 2] > -9386.6) & (p[:, 0] < -177.7)),
                          other=[(lambda p: (p[:, 2] < -9387) | (p[:, 0] > -176.9) & (p[:, 2] < -9379.05), CLOISTER, "plain"), (lambda p: p[:, 1] > 0, SALMON, "plain")]),
+    "st-andreas": dict(square="-13_-17", ids=("DENW20AL0000E1c2", "DENW20AL0000E1c1", "DENW20AL0000E1c0", "DENW20AL0000E1bZ"), at=(-6343, 34.8, -8467), looks=andreas, footing=.9, spires=62.5, foot=(36.6, GREY_STONE, 2.4, lambda p: p[:, 1] > 0),
+                       other=[(lambda p: p[:, 1] > 68.15, VERDIGRIS, "metal"), (lambda p: (p[:, 1] > 62.45) & (p[:, 1] < 64.3), SLATE, "plain"), (lambda p: (p[:, 1] > 64.3) | dormers_andreas(p) | (along_andreas(p)[1] > .1) | (p[:, 0] > -6336) & (p[:, 2] < -8480.1), WHITE_TRIM, "plain"),
+                              (lambda p: p[:, 1] > 0, OCHRE, "plain")]),
 }
 MATERIALS = {k: {"rough": .9} for k in ("brick", "slate", "bitumen", "trim", "glass")}
 
