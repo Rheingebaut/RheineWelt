@@ -1,7 +1,8 @@
 // Paint on bridges: where two ways share a lane line, the bake paints it once for each and takes the second set out again, but
 // here and there half a dash is left, a long thin triangle, or two of them back to back: a diamond on the asphalt.
 // A patch of paint made of nothing but such halves goes; lines and whole dashes have both halves of every piece and stay.
-import type * as THREE from 'three';
+// Where a dash stays but the bake lost one half of its last piece, it ends in a point: that half is laid again.
+import * as THREE from 'three';
 import type { Steps } from './tiles/pace';
 
 /** Long sides and the short side of half a piece of a line, metres. */
@@ -10,8 +11,29 @@ const THIN = [0.03, 0.3] as const;
 /** So near the tile's edge the other half may lie in the neighbour. */
 const EDGE = 0.1;
 
-/** Takes the remains out of the index of the tile's lines and says how many triangles went. */
-export function* dashRemains(lines: readonly THREE.BufferGeometry[], t: { x0: number; z0: number; size: number }): Steps<number> {
+/** The corner of half a piece at which the side across the dash and the one along it meet at a right angle; -1 = none does. */
+function square(g: THREE.BufferGeometry, v: readonly number[]): number {
+  const P = g.getAttribute('position');
+  return [0, 1, 2].findIndex((c) => {
+    const [a, b, d] = [v[c]!, v[(c + 1) % 3]!, v[(c + 2) % 3]!];
+    const [bx, bz, dx, dz] = [P.getX(b) - P.getX(a), P.getZ(b) - P.getZ(a), P.getX(d) - P.getX(a), P.getZ(d) - P.getZ(a)];
+    const short = Math.min(Math.hypot(bx, bz), Math.hypot(dx, dz));
+    return short < THIN[1] && Math.abs(bx * dx + bz * dz) < 0.3 * short * short;
+  });
+}
+
+/** The attribute with one corner more for each entry: across from the first of its three, so that the four make a parallelogram. */
+function withCorners(A: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, lay: readonly (readonly [number, number, number])[], across: boolean): THREE.BufferAttribute {
+  const all = new THREE.Float32BufferAttribute((A.count + lay.length) * A.itemSize, A.itemSize);
+  for (let c = 0; c < A.itemSize; c++) {
+    for (let v = 0; v < A.count; v++) all.setComponent(v, c, A.getComponent(v, c));
+    lay.forEach(([a, b, d], i) => all.setComponent(A.count + i, c, across ? A.getComponent(b, c) + A.getComponent(d, c) - A.getComponent(a, c) : A.getComponent(d, c)));
+  }
+  return all;
+}
+
+/** Takes the remains out of the index of the tile's lines and says how many triangles went; `mended.n` counts the halves laid again. */
+export function* dashRemains(lines: readonly THREE.BufferGeometry[], t: { x0: number; z0: number; size: number }, mended = { n: 0 }): Steps<number> {
   const places = new Map<string, number>();
   const patch: number[] = [];
   const top = (a: number): number => {
@@ -55,9 +77,23 @@ export function* dashRemains(lines: readonly THREE.BufferGeometry[], t: { x0: nu
   for (const g of lines) {
     const I = g.index!;
     const keep: number[] = [];
-    for (let k = 0; k < I.count; k += 3) if (stays.has(top(pieces[n++]!.v[0]))) keep.push(I.getX(k), I.getX(k + 1), I.getX(k + 2));
-    if (keep.length === I.count) continue;
-    gone += (I.count - keep.length) / 3;
+    /** Corners to lay: the tip, and the side across the dash whose far end has none opposite. */
+    const lay: [number, number, number][] = [];
+    for (let k = 0; k < I.count; k += 3) {
+      const p = pieces[n++]!;
+      if (!stays.has(top(p.v[0]))) continue;
+      const v = [I.getX(k), I.getX(k + 1), I.getX(k + 2)] as const;
+      keep.push(...v);
+      if (p.sound) continue;
+      const a = square(g, v);
+      if (a < 0 || sides.get(side(p.v[(a + 1) % 3]!, p.v[(a + 2) % 3]!))! > 1) continue;
+      keep.push(v[(a + 1) % 3]!, g.getAttribute('position').count + lay.length, v[(a + 2) % 3]!);
+      lay.push([v[a]!, v[(a + 1) % 3]!, v[(a + 2) % 3]!]);
+    }
+    if (!lay.length && keep.length === I.count) continue;
+    gone += (I.count - keep.length) / 3 + lay.length;
+    mended.n += lay.length;
+    for (const [name, A] of Object.entries(lay.length ? g.attributes : {})) g.setAttribute(name, withCorners(A, lay, name !== 'normal'));
     g.setIndex(keep);
     yield;
   }
