@@ -5,9 +5,9 @@ import { BURST, TINT, blinded, type Shot } from './rules';
 
 // under the plate of the district, over the place where the flash is seen
 const CSS = `
-#speed-camera-veil { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(circle at var(--x) var(--y), #fff 0, #ffd9d0 9vmax, #ff4a35 26vmax, #e0100c 55vmax, #b80008 100vmax); }
+#speed-camera-veil { position: absolute; z-index: 4; inset: 0; pointer-events: none; background: radial-gradient(circle at var(--x) var(--y), #fff 0, #ffd9d0 9vmax, #ff4a35 26vmax, #e0100c 55vmax, #b80008 100vmax); }
 #speed-camera-veil.soft { background: #d0100c; }
-#speed-camera-plate { position: absolute; left: 50%; top: max(14%, 122px); translate: -50% 0; min-width: 260px; box-sizing: border-box; padding: 12px 36px 14px; text-align: center; pointer-events: none; white-space: nowrap;
+#speed-camera-plate { position: absolute; z-index: 4; left: 50%; top: max(14%, 122px); translate: -50% 0; min-width: 260px; box-sizing: border-box; padding: 12px 36px 14px; text-align: center; pointer-events: none; white-space: nowrap;
   font: 500 22px/1.2 ${FONT}; ${PLATE} box-shadow: inset 0 0 0 2px ${ALARM}; }
 #speed-camera-plate .kmh { ${NUMBER} font-size: 58px; margin: 2px 0 6px; }
 #speed-camera-plate .best { margin-top: 4px; font-size: 19px; opacity: .92; }

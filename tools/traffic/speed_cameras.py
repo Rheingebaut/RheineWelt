@@ -43,6 +43,8 @@ HAND = {
     5282774535: (-4393.3, -10932.0), 5617949073: (18540.7, -12106.4),
     # the plate of a street name hung right before its lenses: a good metre to the side, on the same pavement
     9811915647: (-4460.5, -11009.1),
+    # beside the pier of a bridge, which hides it from the cars it catches: 7 m towards them, behind the same rail
+    3143609357: (-8180.9, -13288.3),
 }
 
 ap = argparse.ArgumentParser()
