@@ -22,12 +22,12 @@ function glow(): THREE.BufferGeometry {
     for (let i = 0; i < n; i++) {
       const a = (i / n) * 2 * Math.PI;
       position!.push(Math.cos(a) * r, Math.sin(a) * r, 0);
-      color!.push(light, light, light * 1.06, 1);
+      color!.push(light, light, light * 1.06);
       const [p, q] = [ring * n + i, ring * n + ((i + 1) % n)];
       if (ring + 1 < rings.length) index!.push(p, p + n, q, q, p + n, q + n);
     }
   });
-  return new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(position!, 3)).setAttribute('color', new THREE.Float32BufferAttribute(color!, 4)).setIndex(index!);
+  return new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(position!, 3)).setAttribute('color', new THREE.Float32BufferAttribute(color!, 3)).setIndex(index!);
 }
 
 export class CameraView {
@@ -37,8 +37,7 @@ export class CameraView {
   private M = new THREE.Matrix4();
 
   constructor(scene: THREE.Scene) {
-    // the same kind of material as the beacon's column (src/game/beacon.ts), fourth colour and both sides included: no shader of its own
-    const m = new THREE.Mesh(glow(), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+    const m = new THREE.Mesh(glow(), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
     m.name = 'speed camera flash';
     m.userData.shadow = 'none';
     m.layers.set(LAYER_DETAIL);
