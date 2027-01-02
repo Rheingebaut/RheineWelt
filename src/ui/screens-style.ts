@@ -114,6 +114,24 @@ ${M} .pm-stand span { font-size: 20px; color: ${QUIET}; }
 ${M} .pm-mark :is(h3, #cheats-open) { display: none; }
 ${M} .pm-mark .note { margin: 0; }
 
+/* ---- Bausteine (parts-page.ts) */
+${M} #parts-search { flex: 1 1 260px; min-width: 0; box-sizing: border-box; font: inherit; font-size: 20px; padding: 9px 20px 10px; color: ${INK}; background: #fff; ${PILL} }
+${M} #parts-search:focus { border-color: ${ACCENT}; box-shadow: inset 0 0 0 2px ${ACCENT}; }
+${M} .pm-choices:has(> #parts-search) { margin: 0 0 14px; }
+${M} .pm-choices:has(> #parts-search) .pm-choice, ${M} :is(.pm-part, .pm-waiting) .pm-choice { font-size: 18px; padding: 8px 18px 9px; white-space: nowrap; }
+${M} .pm-parts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+${M} .pm-group { width: 100%; margin-top: 6px; background: ${LAND}; }
+${M} .pm-group b { font-size: 24px; }
+${M} .pm-part { display: flex; align-items: center; gap: 10px; }
+${M} .pm-part .pm-row { flex: 1; min-width: 0; }
+${M} .pm-part b { white-space: normal; }
+${M} .pm-part .pm-warn { color: ${LOSS_ON_SHEET}; }
+${M} .pm-part .pm-state { width: 74px; text-align: center; }
+${M} .pm-part .pm-row:not(:focus) .pm-state.off { opacity: .6; }
+${M} .pm-waiting { position: sticky; bottom: 40px; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 18px; margin: 14px 0 0; padding: 10px 12px 10px 20px; border-radius: 6px; background: ${INK}; color: ${SHEET}; font-weight: 600; }
+${M} .pm-waiting .pm-choice { color: ${INK}; background: ${LAND}; }
+${M} .pm-out { display: none; }
+
 /* a narrow window: the name has the first line of a row to itself, the figures stand below it */
 @container page (max-width: 640px) {
   ${M} .pm-list.two { grid-template-columns: minmax(0, 1fr); }
@@ -187,6 +205,24 @@ ${ALL} .pm-keys kbd { margin-right: 10px; background: ${LAND}; color: ${INK}; }
 #ui #start .pm-load i { display: block; height: 100%; border-radius: 99px; background: ${ACCENT}; transform: scaleX(0); transform-origin: 0 0; }
 #ui #start .status { position: fixed; left: 510px; right: 60px; bottom: 54px; margin: 0; font-size: 21px; color: ${LAND}; opacity: 1; }
 #ui #start .status.error { bottom: 100px; font-size: 25px; color: ${LOSS}; overflow-wrap: anywhere; }
+
+/* a window as narrow as a phone: the list has it to itself, and the page one goes into covers it */
+@media (max-width: 760px) {
+  #ui #start .pm-side { width: 100%; background: ${RIVER}; }
+  #ui #start h1.marked { margin-left: 28px; gap: 14px; font-size: 36px; line-height: 28px; }
+  #ui #start h1 .brand { width: 196px; height: 31px; }
+  #ui #start .dedication { margin-left: 28px; }
+  #ui #start .pm-page { left: 0; right: 0; top: 0; bottom: 0; max-width: none; max-height: none; padding: 14px 6px 0 16px; border-radius: 0; }
+  #ui #start:not(.in-page) .pm-page { opacity: 0; pointer-events: none; }
+  #ui #start .pm-out { display: block; align-self: flex-start; ${LABEL} ${PILL} font-size: 18px; padding: 7px 18px 8px; margin: 0 0 12px; }
+  #ui #start .pm-out:focus { background: ${ACCENT}; border-color: ${ACCENT}; }
+  #ui #start .pm-title { font-size: 34px; margin-bottom: 10px; }
+  #ui #start .pm-host { flex: 1 1 auto; padding-right: 8px; }
+  #ui #start .pm-keys { display: none; }
+  #ui #start :is(.pm-loading, .status) { left: 28px; right: 28px; }
+  #ui #start .pm-part { flex-wrap: wrap; }
+  #ui #start .pm-part .pm-row { flex: 1 0 100%; padding: 6px 12px; gap: 10px; }
+}
 
 /* ---- the pages with all keys and the controller (controls.ts): a whole page of the site's own ground */
 #ui :is(#controls, #remap) { display: block; padding: 40px 56px 40px 64px; box-sizing: border-box; background: ${LAND}; z-index: 6; }

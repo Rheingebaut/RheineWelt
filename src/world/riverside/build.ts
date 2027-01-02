@@ -30,12 +30,17 @@ export const P = {
   signs: paint('signs', 1),
   faces: paint('faces', 1),
   posters: paint('posters', 1),
+  /** One repeat = five metres of a step: its height and depth are given by the place in the picture. */
+  blocks: paint('blocks', 5),
+  mosaic: paint('mosaic', 2.7),
   fans: paint('fans', 3.2, '#e2dcd2'),
   /** Reddish paving of the promenade at the parliament and the tower. */
   red: bright(paint('setts', 1.6), [1.05, 0.66, 0.54]),
   /** Short grass in the colour of the lawns of the tiles. */
   lawn: bright(paint('asphalt', 3), [0.72, 0.92, 0.58]),
 };
+/** What the walls of a stretch are faced with. */
+const facing = (b: Bank): Paint => (b.data.mosaic && isOn('castleSteps') ? P.mosaic : P.basalt);
 export const plain = (colour: string): Paint => paint('plain', 2, colour);
 export const wood = (colour: string): Paint => paint('wood', 1.1, colour);
 export const leaf = (colour: string): Paint => paint('leaf', 1.4, colour);
@@ -65,7 +70,7 @@ function ground(m: Shape, b: Bank): void {
   // the last half metre is the edge stone's; where the quay goes over into a square there is none
   const joined = b.data.joined ?? 0;
   const pieces = b.data.rise ? b.open.map((o) => [o.from, o.to, 0.55, o.inner] as const) : ([[0, joined, 0, 0], [joined, L, 0.55, 0]] as const);
-  for (const [s0, s1, stone, inner] of pieces) if (s1 > s0) net(s0, s1, (s) => across(b, s, b.data.steps ? [b.data.steps.depth, 12, 14, 16] : [0, 1.1, 2.2, 3.6, 5, 6.4, 7.8, 9.2, 10.6, 12, 13.8, 15.5], stone, inner), (d, to) => (b.data.paving === 'red' ? (d > b.wide(L) - 2.8 ? P.setts : P.red) : b.data.paving === 'slabs' ? P.slabs : b.data.paving === 'setts' || (to < 2.4 && b.data.reach > 9) ? P.setts : P.asphalt));
+  for (const [s0, s1, stone, inner] of pieces) if (s1 > s0) net(s0, s1, (s) => across(b, s, b.data.steps ? [b.data.steps.depth, 12, 14, 16] : [0, 1.1, 2.2, 3.6, 5, 6.4, 7.8, 9.2, 10.6, 12, 13.8, 15.5], stone, inner), (d, to) => (b.data.steps && isOn('castleSteps') ? P.asphalt : b.data.paving === 'red' ? (d > b.wide(L) - 2.8 ? P.setts : P.red) : b.data.paving === 'slabs' ? P.slabs : b.data.paving === 'setts' || (to < 2.4 && b.data.reach > 9) ? P.setts : P.asphalt));
   for (const [s0, s1] of past(b)) net(s0, s1, (s) => across(b, s, [-3, 0, 2, 4, 6, 8, 10, 12, 15], 0), (d) => (d < 10 ? P.setts : P.asphalt));
   for (const [a, c] of stretches(joined, L, [], 4)) edge(a, c);
   if (!b.data.plain) for (const [a, c] of stretches(0, L, [], 4)) {
@@ -338,8 +343,8 @@ function wall(m: Shape, b: Bank): void {
   const all = holes(b);
   const open = all.map((h) => [h.s - h.w / 2, h.s + h.w / 2] as const);
   const y = (): number => b.data.foot - 0.25;
-  for (const [a, c] of stretches(0, L, open)) m.quad([a, y(), 0], [c, y(), 0], [c, b.top(c), 0], [a, b.top(a), 0], P.basalt);
-  for (const h of all) opening(m, b, h, P.basalt);
+  for (const [a, c] of stretches(0, L, open)) m.quad([a, y(), 0], [c, y(), 0], [c, b.top(c), 0], [a, b.top(a), 0], facing(b));
+  for (const h of all) opening(m, b, h, facing(b));
   // foot of dressed stone between the openings down to the ground
   for (const [a, c] of stretches(0, L, all.filter((h) => !h.y0).map((h) => [h.s - h.w / 2 - 0.27, h.s + h.w / 2 + 0.27] as const))) m.block(a, c, 0, 0.1, [y(), y()], [b.data.foot + 0.34, b.data.foot + 0.34], P.ashlar, 'ub');
   // corbels, cornice, parapet
@@ -383,27 +388,37 @@ function sides(m: Shape, b: Bank): void {
     const h = (z: number): number => wing(b, s, z);
     const [x0, x1] = [Math.min(s, s + e * WING), Math.max(s, s + e * WING)];
     const f = b.data.foot - 1;
-    m.quad([x0, f, d], [x0, f, d + 1.5], [x0, h(d + 1.5), d + 1.5], [x0, h(d), d], P.basalt);
-    m.quad([x1, f, d + 1.5], [x1, f, d], [x1, h(d), d], [x1, h(d + 1.5), d + 1.5], P.basalt);
+    m.quad([x0, f, d], [x0, f, d + 1.5], [x0, h(d + 1.5), d + 1.5], [x0, h(d), d], facing(b));
+    m.quad([x1, f, d + 1.5], [x1, f, d], [x1, h(d), d], [x1, h(d + 1.5), d + 1.5], facing(b));
     m.quad([x0 - 0.05, h(d + 1.5), d + 1.5], [x1 + 0.05, h(d + 1.5), d + 1.5], [x1 + 0.05, h(d), d], [x0 - 0.05, h(d), d], P.pale);
     const w = b.data.wing;
     if (d + 1.5 >= w) m.quad([x0, f, w], [x1, f, w], [x1, h(w), w], [x0, h(w), w], P.ashlar);
   }
 }
 
+/** Treads catch the sky and are trodden pale; the landings between are small setts. */
+const WORN = bright(P.blocks, [1.5, 1.48, 1.42]);
+const LANDING = P.setts;
+
 /** The wide open steps, with steel rails between them. */
 function steps(m: Shape, b: Bank): void {
   const { depth, groups, each, run } = b.data.steps!;
   const landing = depth / groups - each * run;
   const n = groups * each;
+  const long = isOn('castleSteps');
+  /** The step's own piece of the picture: blocks of 2.5 m, the joints of each step somewhere else than those of the last. */
+  const part = (a: number, c: number, k: number, v0: number, v1: number): [number, number[]] | [] => {
+    const u = (s: number): number => s / P.blocks.size + k * 0.19;
+    return long ? [0, [u(a), v0, u(c), v1]] : [];
+  };
   for (const [a, c] of stretches(0, b.length, [], 4)) {
     const y = (s: number, k: number): number => b.top(s) - ((b.top(s) - b.data.foot) * k) / n;
     m.quad([a, y(a, 0), 0], [c, y(c, 0), 0], [c, y(c, 0), -0.4], [a, y(a, 0), -0.4], P.pale);
     let d = 0;
     for (let k = 1; k <= n; k++) {
-      m.quad([a, y(a, k), d], [c, y(c, k), d], [c, y(c, k - 1), d], [a, y(a, k - 1), d], P.ashlar);
+      m.quad([a, y(a, k), d], [c, y(c, k), d], [c, y(c, k - 1), d], [a, y(a, k - 1), d], long ? P.blocks : P.ashlar, ...part(a, c, k, 0.02, 0.98));
       const to = d + run + (k % each ? 0 : landing);
-      if (k < n) m.quad([a, y(a, k), to], [c, y(c, k), to], [c, y(c, k), d], [a, y(a, k), d], k % each ? P.pale : P.slabs);
+      if (k < n) m.quad([a, y(a, k), to], [c, y(c, k), to], [c, y(c, k), d], [a, y(a, k), d], k % each ? (long ? WORN : P.pale) : long ? LANDING : P.slabs, ...(k % each ? part(a, c, k + 1, 0.1, 0.7) : []));
       else m.quad([a, y(a, k) + 0.004, depth], [c, y(c, k) + 0.004, depth], [c, y(c, k), d], [a, y(a, k), d], P.pale);
       d = to;
     }

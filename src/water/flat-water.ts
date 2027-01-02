@@ -217,6 +217,8 @@ export function seenSurface(heights: readonly number[]): number | null {
 const SEEN = { band: 0.05, share: 0.2 };
 /** How deep the bed of a pond is drawn: at its edge, per metre from it, at most. */
 const BED = { edge: 0.1, slope: 0.3, most: 0.7 };
+/** Inside a mapped stream ground up to this high over its level is a bar of mud, which the water passes; what is higher is a bank. */
+const BAR = 0.55;
 
 /** So far over the middle of the bed the level may go, even where a low spot of the bank is lower. */
 const UNEVEN = 0.08;
@@ -331,13 +333,14 @@ export function streamCuts(shapes: readonly WaterShape[], groundAt: GroundAt, op
  * `shapes`: the waters of the tile and its neighbours, so that both sides of a tile's border come to the same level; `walls`: lines of
  * the walls there; `beds`: ponds take the surface the survey saw and get a bed under it (switch `pondBeds`);
  * `known`: levels of single ponds by their id, where the survey is no guide; `open`: streams go on below small bridges whose
- * ground is filled up in the survey (switch `brookBridges`). null = no water here.
+ * ground is filled up in the survey (switch `brookBridges`); `bars`: streams run on where the survey saw a low bar of mud
+ * across them (switch `streamBeds`). null = no water here.
  */
 /** The edge of a brook is no ruled line: it comes and goes by so many metres. */
 const RAGGED = 0.3;
 const uneven = (x: number, z: number): number => RAGGED * Math.sin(x * 1.37 + z * 0.61) * Math.cos(z * 1.13 - x * 0.47);
 
-export function waterLevels(shapes: readonly WaterShape[], tile: Grid, groundAt: GroundAt, walls: readonly (readonly number[])[] = [], beds = false, known: Readonly<Record<string, number>> = {}, open = false): WaterLevels | null {
+export function waterLevels(shapes: readonly WaterShape[], tile: Grid, groundAt: GroundAt, walls: readonly (readonly number[])[] = [], beds = false, known: Readonly<Record<string, number>> = {}, bars = false, open = false): WaterLevels | null {
   const n = tile.samples;
   const step = tile.size / (n - 1);
   const margin = REACH + 2;
@@ -435,6 +438,7 @@ export function waterLevels(shapes: readonly WaterShape[], tile: Grid, groundAt:
     }
     over[k] = g - level[k]! || 1e-4;
     if (beds && standing[k]! < 0 && !(stream && streams[k]! <= standing[k]!)) over[k] = Math.min(over[k]!, -Math.min(BED.most, BED.edge - BED.slope * standing[k]!));
+    if (bars && stream && streams[k]! < 0 && over[k]! < BAR) over[k] = Math.min(over[k]!, -Math.min(BED.most, 0.04 - BED.slope * streams[k]!));
     any = true;
   }
   // walls that stand at the edge of the water
@@ -494,7 +498,8 @@ export function drawnWater(x: number, z: number): { level: number; over: number 
   for (const { tile, at } of laid.values()) {
     const { samples: n } = tile;
     const step = tile.size / (n - 1);
-    const [gx, gz] = [(x - tile.x0) / step, (z - tile.z0) / step];
+    const gx = (x - tile.x0) / step;
+    const gz = (z - tile.z0) / step;
     if (!(gx >= 0 && gz >= 0 && gx < n - 1 && gz < n - 1)) continue;
     const [i, j] = [Math.floor(gx), Math.floor(gz)];
     const [fx, fz] = [gx - i, gz - j];

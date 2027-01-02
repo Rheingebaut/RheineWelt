@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { planFronts, storeysOf, type House } from '../../src/world/fronts/plan';
+import { PAINT, planFronts, storeysOf, type House, type Matter, type Rgb } from '../../src/world/fronts/plan';
 
 /** A row of twelve equal houses, 11 m apart, with three storeys and a stair window between two of them. */
 const row = (n = 12): House[] =>
@@ -24,4 +24,21 @@ test('a stair window is no storey, and a socle ends below the lowest sill', () =
   const [h] = row(1);
   expect(storeysOf(h!)).toEqual([41.1, 43.9, 46.7]);
   expect(planFronts([h!]).get(h!.id)!.socleTop).toBeLessThan(1);
+});
+
+test('plaster stays plaster and brick stays brick', () => {
+  const made = (matter: Matter, paint: Rgb): string[] => [...planFronts(row().map((h) => ({ ...h, built: { matter, paint } }))).values()].map((f) => f.wall);
+  for (const wall of made('render', [0.85, 0.82, 0.74])) expect(wall).toMatch(/plaster|roughcast/);
+  for (const wall of made('clinker', [0.42, 0.32, 0.27])) expect(wall).toMatch(/brick|clinker/);
+});
+
+test('dark clinker is red-brown, never violet', () => {
+  for (const [r, g, b] of [PAINT.darkClinker, PAINT.redClinker, PAINT.brick]) expect(r > g && g > b).toBe(true);
+});
+
+test('what is known about a house goes before the bake and the dice, and dark walls have cream parapets', () => {
+  const [h] = row(1);
+  const f = planFronts([{ ...h!, built: { matter: 'render', paint: [0.85, 0.8, 0.69] }, known: { wall: 'plaster', paint: 'brown' } }]).get(h!.id)!;
+  expect(f.paint[0]).toBeLessThan(0.4);
+  expect(f.parapet).toEqual(PAINT.cream);
 });

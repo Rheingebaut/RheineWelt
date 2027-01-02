@@ -42,9 +42,12 @@ export function dayMatches(pattern: string, n: number): boolean {
   return pattern.length === 5 ? dayOf(n).slice(5) === pattern : dayOf(n) === pattern;
 }
 
+/** Does a day fit one of the patterns? */
+export const isOneOf = (patterns: readonly string[], n: number): boolean => patterns.some((p) => dayMatches(p, n));
+
 /** The first day from `from` on that fits one of the patterns, at most two years ahead; null = none. */
 export function nextDay(patterns: readonly string[], from: number): number | null {
-  for (let n = from; n < from + 731; n++) if (patterns.some((p) => dayMatches(p, n))) return n;
+  for (let n = from; n < from + 731; n++) if (isOneOf(patterns, n)) return n;
   return null;
 }
 

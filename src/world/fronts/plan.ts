@@ -21,9 +21,22 @@ export interface House {
   ground: number;
   eaves: number;
   openings: Opening[];
+  /** what the baked walls are made of (measured from the air where that was possible), and their colour, sRGB */
+  built?: { matter: Matter; paint: Rgb };
+  /** what somebody who knows the house says about it: it goes before the bake and before the dice */
+  known?: Known;
 }
+export interface Known {
+  wall: string;
+  paint: keyof typeof PAINT;
+  /** colour of the solid parapets */
+  parapet?: keyof typeof PAINT;
+  /** long balconies on the upper floors */
+  balconies?: boolean;
+}
+export type Matter = 'render' | 'brick' | 'clinker' | 'concrete';
 export type Era = 'old' | 'fifties' | 'seventies';
-type Rgb = readonly [number, number, number];
+export type Rgb = readonly [number, number, number];
 export interface Front {
   id: string;
   era: Era;
@@ -44,6 +57,9 @@ export interface Front {
   plain: number;
   band: string | null;
   shutters: Rgb | null;
+  /** colour of solid balcony parapets, and whether a front that was baked without any gets long ones */
+  parapet: Rgb;
+  balconies: boolean;
   door: string[];
   doorBand: string | null;
   seed: number;
@@ -58,10 +74,10 @@ export function dice(text: string): number {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
-const PAINT = {
+export const PAINT = {
   ochre: [0.79, 0.72, 0.56], salmon: [0.79, 0.65, 0.57], greygreen: [0.69, 0.71, 0.65], bluegrey: [0.65, 0.69, 0.72], terracotta: [0.64, 0.47, 0.4],
   cream: [0.87, 0.82, 0.7], white: [0.86, 0.85, 0.81], grey: [0.63, 0.63, 0.61], sand: [0.76, 0.68, 0.57], moss: [0.6, 0.62, 0.5],
-  brick: [0.54, 0.4, 0.35], darkClinker: [0.38, 0.32, 0.31], buff: [0.74, 0.67, 0.54], violet: [0.36, 0.3, 0.32], tiles: [0.77, 0.69, 0.58], washed: [0.66, 0.65, 0.62],
+  brick: [0.54, 0.4, 0.35], darkClinker: [0.4, 0.3, 0.27], buff: [0.74, 0.67, 0.54], redClinker: [0.46, 0.31, 0.26], brown: [0.36, 0.27, 0.22], paleGrey: [0.75, 0.75, 0.73], stone: [0.68, 0.52, 0.45], tiles: [0.77, 0.69, 0.58], washed: [0.66, 0.65, 0.62],
 } as const satisfies Record<string, Rgb>;
 type Look = { wall: string; paint: keyof typeof PAINT; base?: string; socle: string; cornice?: boolean };
 
@@ -80,12 +96,23 @@ const LOOKS: Record<Era, Look[]> = {
     { wall: 'roughcast', paint: 'cream', base: 'clinker_buff', socle: 'socle_clinker' }, { wall: 'plaster_worn', paint: 'sand', socle: 'socle_basalt' },
   ],
   seventies: [
-    { wall: 'small_tiles', paint: 'tiles', socle: 'socle_tiles' }, { wall: 'clinker_violet', paint: 'violet', socle: 'socle_plaster' },
-    { wall: 'roughcast', paint: 'white', base: 'clinker_violet', socle: 'socle_tiles' }, { wall: 'washed_concrete', paint: 'washed', socle: 'socle_tiles' },
+    { wall: 'small_tiles', paint: 'tiles', socle: 'socle_tiles' }, { wall: 'clinker_red', paint: 'redClinker', socle: 'socle_plaster' },
+    { wall: 'roughcast', paint: 'white', base: 'clinker_red', socle: 'socle_tiles' }, { wall: 'washed_concrete', paint: 'washed', socle: 'socle_tiles' },
     { wall: 'plaster', paint: 'cream', base: 'small_tiles', socle: 'socle_tiles' }, { wall: 'roughcast', paint: 'moss', socle: 'socle_plaster' },
     { wall: 'clinker_buff', paint: 'buff', socle: 'socle_tiles' }, { wall: 'plaster', paint: 'terracotta', socle: 'socle_plaster' }, { wall: 'roughcast', paint: 'sand', base: 'brick', socle: 'socle_clinker' },
   ],
 };
+/** Which walls go with what a house is made of: plaster stays plaster, brick stays brick. */
+const MADE_OF: Record<Matter, RegExp> = { render: /plaster|roughcast/, brick: /brick|clinker/, clinker: /brick|clinker/, concrete: /concrete|tiles|roughcast/ };
+/** The looks of an age that suit what the house is made of; those of another age where this one has none. */
+export function looksFor(era: Era, built: House['built']): Look[] {
+  if (!built) return LOOKS[era];
+  const suits = (l: Look): boolean => MADE_OF[built.matter].test(l.wall);
+  const own = LOOKS[era].filter(suits);
+  return own.length ? own : Object.values(LOOKS).flat().filter(suits);
+}
+/** The colour of a look on a house: half way to the colour the house has in the baked world. */
+export const paintOf = (l: Look, built: House['built']): Rgb => PAINT[l.paint].map((v, i) => (built ? (v + built.paint[i]!) / 2 : v)) as unknown as Rgb;
 const WHITE: Rgb = [0.9, 0.9, 0.88];
 const BROWN: Rgb = [0.27, 0.19, 0.15];
 const WINDOWS: Record<Era, { windows: string[]; frame: Rgb; plain: number }[]> = {
@@ -134,9 +161,11 @@ export function planFronts(houses: readonly House[]): Map<string, Front> {
 
 function planFront(h: House, beside: readonly { f: Front; close: number }[]): Front {
   const era = eraOf(h);
-  const choose = <T>(list: readonly T[], what: string, cost: (t: T, other: Front) => number): T =>
-    list.map((t, i) => ({ t, p: dice(`${h.id}${what}${i}`) + beside.reduce((s, d) => s + d.close * cost(t, d.f), 0) })).sort((a, b) => a.p - b.p)[0]!.t;
-  const look = choose(LOOKS[era], 'look', (l, o) => (l.wall === o.wall ? 1.5 : 0) + (l.base && l.base === o.base ? 1.5 : 0) + (l.base === o.wall || o.base === l.wall ? 0.8 : 0) + Math.max(0, 0.35 - near(PAINT[l.paint], o.paint)) * 7 + (l.socle === o.socle ? 0.3 : 0));
+  const choose = <T>(list: readonly T[], what: string, cost: (t: T, other: Front) => number, alone: (t: T) => number = () => 0): T =>
+    list.map((t, i) => ({ t, p: dice(`${h.id}${what}${i}`) + alone(t) + beside.reduce((s, d) => s + d.close * cost(t, d.f), 0) })).sort((a, b) => a.p - b.p)[0]!.t;
+  const known: Look | null = h.known ? { wall: h.known.wall, paint: h.known.paint, socle: 'socle_basalt' } : null;
+  const look = known ?? choose(looksFor(era, h.built), 'look', (l, o) => (l.wall === o.wall ? 1.5 : 0) + (l.base && l.base === o.base ? 1.5 : 0) + (l.base === o.wall || o.base === l.wall ? 0.8 : 0) + Math.max(0, 0.35 - near(PAINT[l.paint], o.paint)) * 7 + (l.socle === o.socle ? 0.3 : 0),
+    (l) => (h.built ? near(PAINT[l.paint], h.built.paint) * 4 : 0));
   const glass = choose(WINDOWS[era], 'windows', (g, o) => (g.windows[0] === o.windows[0] ? 1 : 0));
   const masonry = /brick|clinker/.test(look.wall);
   const bands = era === 'old' ? (masonry ? ['c_brick_arch'] : ['c_pediment', 'c_crown', 'c_keystone']) : masonry ? ['c_plain', 'c_brick_arch', null] : era === 'fifties' ? ['c_plain', 'c_keystone', null] : [null, 'c_plain'];
@@ -145,15 +174,22 @@ function planFront(h: House, beside: readonly { f: Front; close: number }[]): Fr
   const second = storeysOf(h)[1];
   const baseTop = second === undefined ? 0 : second - h.ground - 0.42;
   const old = era === 'old';
+  const block = !old && storeysOf(h).length >= 3 && !/brick|clinker/.test(h.built?.matter ?? '') && !h.openings.some((o) => o.part.startsWith('balcony'));
+  const paint = known ? PAINT[known.paint] : paintOf(look, h.built);
+  // cream before a dark wall; else a tone of the wall, cream, grey, or before a white one bands of pale red-brown stone
+  const light = (paint[0] + paint[1] + paint[2]) / 3;
+  const parapets: Rgb[] = light < 0.5 ? [PAINT.cream] : [paint.map((v) => (v + 0.88) / 2) as unknown as Rgb, PAINT.cream, PAINT.paleGrey, ...(light > 0.75 ? [PAINT.stone] : [])];
   const j = 0.96 + 0.07 * dice(`${h.id}tone`);
   return {
-    id: h.id, era, wall: look.wall, paint: PAINT[look.paint].map((v) => Math.min(0.89, v * j)) as unknown as Rgb,
+    id: h.id, era, wall: look.wall, paint: paint.map((v) => Math.min(0.89, v * j)) as unknown as Rgb,
     base: look.base && baseTop > 2.2 && baseTop < 5 ? look.base : null, baseTop,
     // a socle ends below the lowest sill
     socle: look.socle, socleTop: Math.min(0.45 + 0.35 * dice(`${h.id}socle`), Math.max(0.25, low - 0.12)),
     cornice: !!look.cornice || (!masonry && dice(`${h.id}cornice`) < 0.25), dirt: 0.25 + 0.7 * dice(`${h.id}dirt`),
     frame: glass.frame, windows: glass.windows, plain: glass.plain, band,
     shutters: era !== 'seventies' && band !== 'c_pediment' && band !== 'c_crown' && dice(`${h.id}shutters`) < 0.55 ? choose(SHUTTERS, 'green', (s, o) => (s === o.shutters ? 1 : 0)) : null,
+    parapet: h.known?.parapet ? PAINT[h.known.parapet] : choose(parapets, 'parapet', (p, o) => (near(p, o.parapet) < 0.1 ? 0.7 : 0)),
+    balconies: h.known?.balconies ?? (block && choose([true, false], 'balconies', (b, o) => (b === o.balconies ? 0.3 : 0))),
     door: old ? ['d_green', 'd_oak'] : era === 'fifties' ? ['d_grid', 'd_round', 'd_alu'] : ['d_alu', 'd_modern'],
     doorBand: old ? 'c_door_stucco' : masonry ? 'c_door_brick' : null, seed: dice(h.id),
   };

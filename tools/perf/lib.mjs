@@ -8,8 +8,11 @@ import { GAME_DATA } from '../paths.mjs';
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 export const PORT = Number(process.env.PORT) || 5181;
-const DIST = join(ROOT, process.env.PERF_DIST || 'dist/perf');
+export const DIST = join(ROOT, process.env.PERF_DIST || 'dist/perf');
 if (!DIST.startsWith(join(ROOT, 'dist') + sep)) throw new Error('PERF_DIST must be a folder below dist/: it is deleted before each build');
+
+/** The owner's screen. */
+const SCREEN = { viewport: { width: 1512, height: 895 }, deviceScaleFactor: 2 };
 
 /** Every switch of src/core/switches.ts with its value at the start. */
 export function switches() {
@@ -59,9 +62,11 @@ export async function serve() {
   throw new Error('the server does not answer');
 }
 
-export async function launch() {
+/** `profile`: an empty folder; the browser then keeps files on the disk as a player's does, and `open` gets one page of that size. */
+export async function launch(profile = null) {
   const { chromium } = await import('@playwright/test');
-  const browser = await chromium.launch({ channel: 'chromium', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--enable-precise-memory-info', '--js-flags=--expose-gc', '--autoplay-policy=no-user-gesture-required'] });
+  const how = { channel: 'chromium', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--enable-precise-memory-info', '--js-flags=--expose-gc', '--autoplay-policy=no-user-gesture-required'] };
+  const browser = profile ? await chromium.launchPersistentContext(profile, { ...how, ...SCREEN }) : await chromium.launch(how);
   // a page this heavy sometimes never finishes closing; the browser goes with this program anyway
   const close = browser.close.bind(browser);
   browser.close = () => Promise.race([close(), new Promise((r) => setTimeout(r, 15_000).unref())]);
@@ -69,7 +74,7 @@ export async function launch() {
 }
 
 /** Runs in the page before the game: the same dice every time, and drawing that can be stopped from outside. */
-function prepare() {
+export function prepare() {
   let s = 0x2005;
   Math.random = () => {
     s = (s + 0x6d2b79f5) | 0;
@@ -132,7 +137,7 @@ function prepare() {
  * The machine keeps translated shaders for ever. One constant a hair different in all of them: they are
  * translated anew, as for somebody who starts the game for the first time.
  */
-function newShaders(digits) {
+export function newShaders(digits) {
   const G = WebGL2RenderingContext.prototype;
   const own = G.shaderSource;
   G.shaderSource = function (shader, text) {
@@ -143,9 +148,10 @@ function newShaders(digits) {
 /**
  * A page with the game started and its time held. `notes` collects what went wrong: page errors, console
  * errors and warnings, failed requests, and data files answered with the start page (they are missing).
+ * `address`: the query of the page instead of the list of switches, e.g. `as=player`.
  */
-export async function open(browser, names, { quality = null, weather = 'rain', before = null, fresh = false, title = null } = {}) {
-  const page = await browser.newPage({ viewport: { width: 1512, height: 895 }, deviceScaleFactor: 2 });
+export async function open(browser, names, { quality = null, weather = 'rain', before = null, fresh = false, title = null, address = null, opened = null } = {}) {
+  const page = await browser.newPage(SCREEN);
   const notes = new Map();
   const bytes = {};
   const note = (kind, text) => {
@@ -166,7 +172,8 @@ export async function open(browser, names, { quality = null, weather = 'rain', b
   await before?.(page);
   const off = Object.entries(switches()).filter(([n, on]) => on && !names.includes(n)).map(([n]) => n);
   const t0 = Date.now();
-  await page.goto(`http://127.0.0.1:${PORT}/?start=schloss&on=${['perf', ...names].join(',')}&off=${off.join(',')}`);
+  await page.goto(`http://127.0.0.1:${PORT}/?${address ?? `start=schloss&on=${['perf', ...names].join(',')}&off=${off.join(',')}`}`);
+  await opened?.(page);
   await page.waitForFunction(() => window.__game?.isReady(), null, { timeout: 300_000, polling: 100 });
   const readyMs = Date.now() - t0;
   const atReady = { ...bytes };
@@ -190,6 +197,7 @@ export async function open(browser, names, { quality = null, weather = 'rain', b
   }
   await page.evaluate(({ q, weather }) => {
     const g = window.__game;
+    window.__startAt = performance.now();
     g.start(true);
     g.holdTime(true);
     if (q) g.setQuality(q);
@@ -229,6 +237,24 @@ export async function stand(page, { x, z, deg, pitch = 0.08 }) {
   await page.evaluate(() => void window.__game.advance(4)); // traffic and people fill the place
   await page.waitForTimeout(1200); // their models arrive
 }
+
+/** Memory after the rubbish is out, megabytes. */
+export const held = (page) =>
+  page.evaluate(async () => {
+    globalThis.gc?.();
+    await new Promise((r) => setTimeout(r, 300));
+    const [bytes, names] = [window.__gpuBytes.textures, window.__gpuBytes.names];
+    const was = window.__textureNames ?? {};
+    const is = (window.__textureNames = {});
+    for (const [t, n] of names) {
+      const e = (is[n.replace(/[-_]?\d+_-?\d+/g, '#')] ??= { n: 0, MB: 0 });
+      e.n++;
+      e.MB += (bytes.get(t) ?? 0) / 1e6;
+    }
+    const grown = Object.entries(is).map(([k, e]) => [k, e.n - (was[k]?.n ?? 0), Math.round((e.MB - (was[k]?.MB ?? 0)) * 10) / 10]).filter(([, n, mb]) => n > 0 && (mb >= 1 || n > 4)).sort((a, b) => b[2] - a[2]).slice(0, 14);
+    const sum = (m) => Math.round([...m.values()].reduce((a, b) => a + b, 0) / 1e6);
+    return { heapMB: Math.round(performance.memory.usedJSHeapSize / 1e6), textureMB: sum(window.__gpuBytes.textures), textures: window.__gpuBytes.textures.size, geometryMB: sum(window.__gpuBytes.buffers), solids: window.__game.player.physics.world.colliders.len(), tiles: window.__game.world.stream.stats().loaded.length, grown };
+  });
 
 export const outFile = (name) => {
   const d = join(ROOT, 'test-results/perf');

@@ -24,7 +24,7 @@ import { binModels, binPaint, isBin } from './bin-look';
 import { mouldedModels } from './moulded';
 import { SIGNAL_LEVELS, buttonPaint, isSignal } from './signal-look';
 import { STOP_LEVELS, printItems, printModels, stopFlags, stopName, type Flags } from './stop-look';
-import { GLOWS, METALLIC, carMaterials, kitMaterials, lampLightMaterial, rectFromInstance, type CarMaterials, type KitMaterials } from './materials';
+import { GLOWS, LEAVES, METALLIC, carMaterials, kitMaterials, lampLightMaterial, rectFromInstance, type CarMaterials, type KitMaterials } from './materials';
 import { isPlain } from '../../vehicles/palette';
 import { REACH } from '../../vehicles/shade';
 import { collisionOf, fetchOk, planTown, surfaceFiles, type DressingPlan, type DressingStats, type PlanInput } from './plan';
@@ -36,13 +36,17 @@ import { BIN, SHELTER_LIGHT, isShelter, shelterFit } from './shelter-fit';
 import { shelterModels } from './shelter-look';
 import { bladeFittings, kitModels, loadSignKit, signKit } from './sign-kit';
 import { footOfSign, nameIds, plateItems, plateMaterial, postItems, signIds, signLook } from './sign-layer';
+import { buildCase } from './reasons/shelter-case';
 import { ownRailings } from '../barriers/own-railing';
 import type { KeepFree, SiteTile, readDecks } from './site';
 import { sheetAt } from '../../water/flat-water';
 import { SurfaceMap } from './surface-map';
 import { dressingParts } from './switches';
 import { WeedLayer } from './weed-layer';
+import type { TimetableFile } from '../stops/board';
+import { caseItems, caseModels } from '../stops/case-look';
 import { StopSigns } from '../stops/look';
+import type { Case } from '../stops/reach';
 import type { GardenPart } from './gardens/design';
 import { floraLook } from './gardens/flora';
 import { layPaint, liftPaint, updateGround } from './gardens/ground';
@@ -57,9 +61,12 @@ import { carportBodies } from '../carports/place';
 import type { PlanAnswer, PlanRequest } from './worker';
 import { isPost, markPost } from '../finer/posts';
 import { finerLampShapes, withFinerLamps } from '../finer/lamps';
+import { withRailMasts } from '../rail-wires/mast-model';
+import { addRailMasts } from '../rail-wires/look';
 import { withTramMasts } from '../tram-wires/mast-model';
 import { addMasts, warmTramWires, wireMesh } from '../tram-wires/look';
 import { finerBinShapes, finerLook, withFinerBins } from '../finer/bins';
+import { statueLayer } from '../statues';
 
 const STREET = dataUrl('/models/street');
 const CARS = dataUrl('/models/vehicles');
@@ -77,7 +84,7 @@ interface Maker {
   items(p: Part, lift: Lift, name: string): Iterable<LayerItem>;
 }
 const catalogues = (): Promise<[StreetCatalogue, CarCatalogue]> =>
-  Promise.all([fetchOk(`${STREET}/street.json`).then(async (r) => withTramMasts(withFinerBins(withFinerLamps(withSignModels((await r.json()) as StreetCatalogue))), isOn('tramWires'))), fetchOk(`${CARS}/parked.json`).then(async (r) => withNewCars((await r.json()) as CarCatalogue))]);
+  Promise.all([fetchOk(`${STREET}/street.json`).then(async (r) => withRailMasts(withTramMasts(withFinerBins(withFinerLamps(withSignModels((await r.json()) as StreetCatalogue))), isOn('tramWires')), isOn('railWires'))), fetchOk(`${CARS}/parked.json`).then(async (r) => withNewCars((await r.json()) as CarCatalogue))]);
 
 /** What the traffic signs need; null when they are switched off or their files are missing (then the kit's simple signs stand). */
 const signBook = async (base: string): Promise<SignBook | null> =>
@@ -135,7 +142,7 @@ export class DressingPlanner {
     };
     this.send({
       base: new URL(base, location.href).href, manifest, first, fences, whole: isOn('realFences'), railings: isOn('oneRailing'), dry: isOn('bridgeWater'), gardens: (dressingParts().gardens || dressingParts().pits) ?? false,
-      level: isOn('levelStreets'), still, even: isOn('realPavements'), drives: isOn('garageDrives'), tidy: isOn('realPavements') && isOn('cleanGround'), rings: ownRailings(),
+      level: isOn('levelStreets'), still, even: isOn('realPavements'), drives: isOn('garageDrives'), tidy: isOn('realPavements') && isOn('cleanGround'), land: isOn('streetLand'), crossings: isOn('pavedCrossings'), known: isOn('knownPaving'), alike: isOn('straightFences'), rings: ownRailings(),
     });
     this.signs = signBook(base);
     Promise.all([this.books, this.signs]).then(([[kit, cars], signs]) => this.send({ books: { keepFree, kit, cars, signs, on: dressingParts() } }), () => undefined);
@@ -234,7 +241,7 @@ export class DressingPlanner {
 
 /** Nothing: what is there when the tiles come one by one. */
 const NONE: DressingPlan = {
-  objects: [], cars: [], decals: [], hedges: [], graves: [], weeds: null, graffiti: [], posters: [], gardens: null, pits: null, carports: [], tramWires: null, shelters: [],
+  objects: [], cars: [], decals: [], hedges: [], graves: [], weeds: null, graffiti: [], posters: [], gardens: null, pits: null, carports: [], tramWires: null, railWires: null, shelters: [],
   stats: { kit: { placed: {}, mapped: 0, invented: 0, moved: {}, dropped: {}, notDrawn: {} }, cars: null, bicycles: 0, decals: 0, placeMs: 0 },
 };
 
@@ -265,7 +272,7 @@ export class Dressing {
   private felled = new Set<string>();
   private patches = new Map<string, { tile: string; key: string; from: number; count: number }>();
   private lightMaterial = lampLightMaterial(this.night);
-  /** The overhead line of the trams, one mesh for a tile. */
+  /** The overhead lines of trams and railway, one mesh for a tile. */
   private wires = new Map<string, THREE.Mesh>();
   /** The modelled shelters have a light under the roof. */
   private litShelters = false;
@@ -352,8 +359,9 @@ export class Dressing {
     }
     await this.bringCarports('', this.plan.carports);
     this.carports.get('')?.layer.reveal('');
-    if (this.plan.tramWires?.wires.length) {
-      this.addWires('', Float32Array.from(this.plan.tramWires.wires));
+    const wires = [...(this.plan.tramWires?.wires ?? []), ...(this.plan.railWires?.wires ?? [])];
+    if (wires.length) {
+      this.addWires('', Float32Array.from(wires));
       this.wires.get('')!.visible = true;
     }
     if (this.plan.weeds) this.weeds?.add('', this.plan.weeds);
@@ -510,7 +518,7 @@ export class Dressing {
       await breathe();
     }
     await this.bringCarports(id, p.carports);
-    if (p.tramWires) this.addWires(id, p.tramWires);
+    if (p.wires) this.addWires(id, p.wires);
     if (p.weeds) this.weeds?.add(id, p.weeds);
     if (p.gardens) {
       this.beds?.add(id, p.gardens.beds);
@@ -623,11 +631,13 @@ export class Dressing {
       this.signs ? this.addSigns(this.signs, anisotropy) : null,
     ]);
     for (const [name, g] of [...lamps, ...finerBins]) kitMeshes.set(name, g);
-    if (on.tramWires) {
-      addMasts(kitMeshes);
-      warmTramWires();
-    }
+    if (on.tramWires) addMasts(kitMeshes);
+    if (on.railWires) addRailMasts(kitMeshes);
+    if (on.tramWires || on.railWires) warmTramWires();
     if (isOn('finerProps')) for (const [name, g] of kitMeshes) if (isPost(name)) markPost(g);
+    if (on.reasons) buildCase(kitMeshes, kitLook.glass);
+    const statues = await statueLayer(kitLook);
+    if (statues) this.addLayer(statues);
     const bins = carLook && isOn('mouldedBins') ? await binModels(carLook.opaque) : null;
     // without `signals` nobody lights the lamps of the modelled ones: the kit's have theirs painted on
     const lights = carLook && isOn('mouldedSignals') ? await mouldedModels('signals.glb', carLook.opaque, SIGNAL_LEVELS, 3.8) : null;
@@ -671,14 +681,21 @@ export class Dressing {
         return null;
       });
     if (on.graffiti) this.layer(new InstanceLayer('graffiti', graffitiModels(graffitiSheet(anisotropy)), { name: 'iPaint', size: 4 }), (p) => graffitiItems(p.graffiti));
-    if (on.posters) this.layer(new InstanceLayer('posters', posterModels(posterSheet(anisotropy)), { name: 'iRect', size: 4 }), (p) => posterItems(p.posters));
+    if (on.posters) this.layer(new InstanceLayer('posters', posterModels(posterSheet(anisotropy, on.reasons), on.reasons ? this.night : null), { name: 'iRect', size: 4 }), (p) => posterItems(p.posters, on.reasons));
     if (on.stops && this.signs) {
-      const signs = new StopSigns(this.night, anisotropy);
+      const times = isOn('stopTimetables') ? await import('@region/content/traffic/timetables.json').then((m) => m.default as unknown as TimetableFile).catch((e) => {
+        console.warn('world: timetables not loaded, the cases keep their grey bars', e);
+        return null;
+      }) : null;
+      const cases = times && carLook && isOn('mouldedCases') ? await caseModels(carLook.opaque, carLook.glass) : null;
+      const signs = new StopSigns(this.night, anisotropy, times, isOn('timetableFilm'), cases !== null, shelters !== null && isOn('shelterTimetables'));
       const layer = new InstanceLayer('stop signs', signs.models, { name: 'iSheet', size: 4 });
       this.stops = { signs, layer };
       // a stop with a modelled post and board of its own (stop-look.ts) gets no second sign
       const flags = stops ? this.flags : null;
-      this.layer(layer, (p) => signs.items(p.objects.filter((o) => stopName(o, flags) === null), matrixOf));
+      const other = (o: Placed): boolean => stopName(o, flags) !== null;
+      this.layer(layer, (p) => signs.items(p.objects, matrixOf, other));
+      if (cases) this.layer(new InstanceLayer('timetable cases', cases, { name: 'iPaint', size: 4 }), (p) => caseItems(p.objects, matrixOf, other));
     }
     if (on.graves) this.layer(new InstanceLayer('graves', graveModels(this.night), { name: 'iTint', size: 4 }), (p) => graveItems(p.graves, matrixOf));
     if (this.beds) this.layer(new InstanceLayer('gardens', gardenModels(), { name: 'iTint', size: 4 }), (p) => gardenItems(p.gardens?.things ?? [], matrixOf));
@@ -795,13 +812,27 @@ export class Dressing {
         if (y === null) continue;
         // lies in the slope of the ground
         const h = (dx: number, dz: number): number => standAt(d.x + dx, d.z + dz) ?? y;
-        ey.set((h(-0.5, 0) - h(0.5, 0)) / 1, 1, (h(0, -0.5) - h(0, 0.5)) / 1).normalize();
+        const slope = (a: number, b: number): number => (!d.gutter ? a - b : Math.abs(a - y) < Math.abs(b - y) ? 2 * (a - y) : 2 * (y - b));
+        let up = 0;
+        if (d.long && !d.gutter) {
+          // a long piece rests on the heights at its own ends, so that the next one meets it, and nowhere under the road,
+          // which waves by some centimetres within a few metres
+          const [cx, sx] = [Math.cos(d.rotation), Math.sin(d.rotation)];
+          const [L, W] = [(size[0] * d.scale * d.long) / 2, (size[1] * d.scale) / 2];
+          const on = (a: number, b: number): number => h(cx * L * a + sx * W * b, -sx * L * a + cx * W * b);
+          const [a0, a1, b0, b1] = [on(-1, 0), on(1, 0), on(0, -1), on(0, 1)];
+          const [ka, kb] = [(a1 - a0) / 2, (b1 - b0) / 2];
+          for (const a of [-1, -0.5, 0, 0.5, 1]) for (const b of [-1, 0, 1]) up = Math.max(up, on(a, b) - y - ka * a - kb * b);
+          up = Math.min(up, 0.03);
+          ey.set(-(cx * ka) / L - (sx * kb) / W, 1, (sx * ka) / L - (cx * kb) / W).normalize();
+        } else ey.set(slope(h(-0.5, 0), h(0.5, 0)), 1, slope(h(0, -0.5), h(0, 0.5))).normalize();
         if (ey.y < 0.985) continue; // over a kerb
         ex.set(Math.cos(d.rotation), 0, -Math.sin(d.rotation)).projectOnPlane(ey).normalize();
         ez.crossVectors(ex, ey);
-        const matrix = new THREE.Matrix4().makeBasis(ex.clone().multiplyScalar(size[0] * d.scale), ey.clone(), ez.clone().multiplyScalar(size[1] * d.scale)).setPosition(d.x, y + lift(d.x, d.z) + 0.012, d.z);
+        const matrix = new THREE.Matrix4().makeBasis(ex.clone().multiplyScalar(size[0] * d.scale * (d.long ?? 1)), ey.clone(), ez.clone().multiplyScalar(size[1] * d.scale)).setPosition(d.x, y + up + lift(d.x, d.z) + 0.012, d.z);
         // opacity in whole hundredths on top of the last texture coordinate (materials.ts)
-        yield { id: `decal ${name} ${i}`, model: 'decal', matrix, data: [uv[0], uv[3], uv[2], uv[1] + 2 * Math.round(d.alpha * 100)] };
+        const [u0, u1] = d.cut ? d.cut.map((c) => uv[0] + (uv[2] - uv[0]) * c) as [number, number] : [uv[0], uv[2]];
+        yield { id: `decal ${name} ${i}`, model: 'decal', matrix, data: [u0, uv[3], u1, uv[1] + 2 * (Math.round(d.alpha * 100) + (d.kind === 'decal-leaves' ? LEAVES : 0))] };
       }
     });
   }
@@ -914,7 +945,7 @@ export class Dressing {
     const flags = isOn('mouldedStops') && isOn('parkedCars') ? await stopFlags(book) : null;
     if (flags) {
       const print = printModels(plateMaterial(await picture(flags.picture), this.night));
-      this.layer(new InstanceLayer('stop boards', print, { name: 'iRect', size: 4 }), (p) => printItems(p.objects, flags, matrixOf));
+      this.layer(new InstanceLayer('stop boards', print, { name: 'iRect', size: 4 }), (p) => printItems(p.objects, flags, matrixOf, isOn('stopSigns') && isOn('stopTimetables')));
     }
     this.flags = flags;
     const plain = (p: { objects: readonly Placed[] }): readonly Placed[] => (flags ? p.objects.filter((o) => stopName(o, flags) === null) : p.objects);
@@ -965,6 +996,13 @@ export class Dressing {
     }
     this.corners.set(model, list);
     return list;
+  }
+
+  /** The timetables at the stops, for whoever stands in front of one (switch `stopTimetables`); null without them. */
+  timetables(): { times: TimetableFile; near(x: number, z: number, r: number): Case[] } | null {
+    const stops = this.stops;
+    const times = stops?.signs.times;
+    return stops && times ? { times, near: (x, z, r) => stops.signs.cases(stops.layer, x, z, r) } : null;
   }
 
   /** Once per picture. `growth`: the detail of what grows. */
@@ -1113,7 +1151,7 @@ export class Dressing {
   /** Copies in other lists that belong to an object: name boards, traffic signs and their posts, graffiti, posters. */
   private hangingOn(id: string): string[] {
     const o = this.signed.get(id);
-    return [`${id}#tag`, `${id}#stop`, `${id}#poster0`, `${id}#poster1`, ...(o ? signIds(o) : nameIds(id))];
+    return [`${id}#tag`, `${id}#stop`, `${id}#case`, `${id}#poster0`, `${id}#poster1`, ...(o ? signIds(o) : nameIds(id))];
   }
 }
 

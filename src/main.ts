@@ -71,6 +71,7 @@ import { Jumps } from './vehicles/air/jump';
 import { RotorWind } from './vehicles/air/rotor-wind';
 import { ParkedCars, hornOfModel } from './player/parked';
 import { DRESSING } from './world/dressing/switches';
+import { TimetableView } from './world/stops/view';
 import { Player } from './player/player';
 import { createUi } from './ui';
 import { createAvatar, fetchFigures } from './avatar';
@@ -461,13 +462,16 @@ async function boot(): Promise<void> {
     if (!isOn(p.switch)) continue;
     eventParts[name] = p.make({
       scene, camera, events, world, player, models, save, quality: () => look.quality, askNight: (who, level) => look.askNight(who, level), desk: () => radio.desk,
-      actions: game.moreActions, pay: game.pay, earn: game.earn, openList: game.openList, closeList: game.closeList, walkers: () => walkers, markets: () => markets, streets: closures,
+      actions: game.moreActions, pay: game.pay, earn: game.earn, goods: game.goods, openList: game.openList, closeList: game.closeList, walkers: () => walkers, markets: () => markets, streets: closures,
       keepOff: (who, rings, more) => (riverside?.keepOff(who, rings, more), boulevard?.keepOff(who, rings, more)),
       marks: game.moreMarks, calendar: () => game.calendar, bound: () => game.street?.bound() ?? null,
       jobs: () => game.street?.jobs ?? null, giveWay: (siren) => traffic?.giveWay(siren),
     });
     game.calendar?.register(name, closures.around(eventParts[name]));
   }
+  // after all others: a timetable never takes the action key from an event at the same spot
+  const timetable = isOn('timetableView') ? new TimetableView({ events, player, camera, stops: () => world.dressing?.timetables() ?? null, openList: game.openList, closeList: game.closeList }) : null;
+  if (timetable) game.moreActions.push((key) => timetable.action(key));
   // the cheat "wischiwaschi" goes through the weathers, at once; with the switch `weather` off it keeps saying that nobody listens
   if (weather.enabled) {
     const kinds = (['clear', 'overcast', 'rain', 'storm', 'fog', 'snow'] as const).map((id) => ({ id, name: STATES[id].label }));
@@ -599,6 +603,7 @@ async function boot(): Promise<void> {
       game.update(dt);
       pubs?.update(dt);
       history?.update(dt);
+      timetable?.update();
       hushPlaces(player.getPosition().x, player.getPosition().z);
       stunts?.update(dt);
       trail?.update(dt);
@@ -855,6 +860,8 @@ async function boot(): Promise<void> {
     pubs,
     /** History boards (switch `historyBoards`), or null. */
     history,
+    /** The timetable shown large (switch `timetableView`): `reading` = id of the stop or null; or null. */
+    timetable,
     /** The concert in the arena (switch `concert`): `state()`, `hall()` = the hall for pictures (`setOn`, `seek`, `world(x, y, z)` from its frame); or null. */
     concert: (eventParts.concert as ConcertEvening | undefined) ?? null,
     /** The parts that show dated events, by name (src/game/events/index.ts). */
@@ -1003,6 +1010,8 @@ async function boot(): Promise<void> {
     detail: DETAIL,
     /** Measuring only: single values of the quality level in use, until the next setQuality. */
     trySpec: (part: Parameters<typeof look.trySpec>[0]) => look.trySpec(part),
+    /** Measurements: the walks through the scene leave out what is hidden (switch `shownOnly`), or not. */
+    shownOnly: (on: boolean) => look.shownOnly(on),
     setQuality: (q: Quality | 'auto') => events.emit('quality.set', { level: q }),
     setDebugView: (mode: 'final' | 'ao' | 'noao') => look.setDebugView(mode),
     /** Time of day for the look: 'day' | 'dusk' | 'night'. */

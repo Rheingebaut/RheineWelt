@@ -481,14 +481,43 @@ const SHEET_LOOK = `
             groundRough = mix( groundRough, 0.6, foam2 );
             groundShine = mix( groundShine, 0.4, foam2 );
           }`;
+/** The still water of a pond (switch `pondMirror`): the ray is followed over the water to the bank and looked up there.
+ *  Looked up after 25 m, the far half of a pond saw the water before it: its own last picture, over and over, a pale veil. */
+const POND_PARS = `
+        vec4 pondMirror( vec3 from, vec3 dir ) {
+          float flat1 = max( length( dir.xz ), 0.05 );
+          vec2 way = dir.xz / flat1;
+          float t = 0.5, hit = 0.0, rise = dir.y / flat1;
+          for ( int i = 0; i < 20; i ++ ) {
+            vec2 p = from.xz + way * t;
+            float d = riverAt( p ).z;
+            if ( d < 1.0 ) { hit = 1.0; t += max( d, 0.0 ); break; }
+            t += max( d * 0.95, 1.0 );
+            if ( t > 450.0 ) break;
+          }
+          if ( hit < 0.5 ) return vec4( 0.0 );
+          // houses and trees stand behind the bank: a ray that comes over it goes on
+          t *= 1.35;
+          vec4 c = wxPictureMatrix * vec4( from.x + way.x * t, from.y + rise * t, from.z + way.y * t, 1.0 );
+          if ( c.w <= 0.0 ) return vec4( 0.0 );
+          vec2 uv = c.xy / c.w * 0.5 + 0.5;
+          // a little beyond the picture its last column stands in: the sky there would be a pale stripe
+          vec2 edge = smoothstep( vec2( -0.15, -0.05 ), vec2( -0.02, 0.0 ), uv ) * smoothstep( vec2( 1.15, 1.0 ), vec2( 1.02, 0.95 ), uv );
+          return vec4( min( textureLod( wxPicture, clamp( uv, 0.002, 0.998 ), 0.0 ).rgb, vec3( 4.0 ) ), edge.x * edge.y );
+        }`;
 /** The sheet mirrors what stands round it: looked up in the last picture where the ray is after some 25 m. */
-const SHEET_MIRROR = `
+const sheetMirror = (pond: boolean): string => `
       if ( uRiverMirror * sheetK > 0.0 ) {
         mat3 sV = mat3( viewMatrix );
         vec3 sP = cameraPosition - vViewPosition * sV, sEye = normalize( sP - cameraPosition ), sN = normalize( normal * sV );
         vec3 sR = reflect( sEye, normalize( vec3( sN.x * 0.6, sN.y, sN.z * 0.6 ) ) );
         vec4 sC = wxPictureMatrix * vec4( sP + sR * 25.0, 1.0 );
-        if ( sR.y > 0.004 && sC.w > 0.0 ) {
+${pond ? `        bool still = uRiverAt.w > 0.0 && dot( vWaterSheet.yz, vWaterSheet.yz ) < 0.0001;
+        if ( still ) {
+          vec4 seenP = pondMirror( sP, normalize( vec3( sR.x, max( sR.y, 0.001 ), sR.z ) ) );
+          float fresP = 0.02 + 0.98 * pow( 1.0 - clamp( dot( - sEye, sN ), 0.0, 1.0 ), 5.0 );
+          reflectedLight.indirectSpecular = mix( reflectedLight.indirectSpecular, seenP.rgb * fresP / max( groundShine, 0.1 ), seenP.a * 0.95 );
+        }\n` : ''}        if ( ${pond ? '! still && ' : ''}sR.y > 0.004 && sC.w > 0.0 ) {
           vec2 sUv = sC.xy / sC.w * 0.5 + 0.5;
           vec2 sEdge = smoothstep( vec2( 0.0 ), vec2( 0.1 ), sUv ) * smoothstep( vec2( 1.0 ), vec2( 0.9 ), sUv );
           vec3 seen = min( textureLod( wxPicture, clamp( sUv, 0.002, 0.998 ), 0.0 ).rgb, vec3( 4.0 ) );
@@ -593,7 +622,7 @@ export function makePhotoMaterial(
       // built ground keeps one calm colour: the photo's stains, cars and shadows stay out of it
       const L = SURFACE_CLASSES.map((c) => (tidy && (c === 'asphalt' || c === 'paved' || c === 'building') ? { ...SURFACE_LOOK[c], lo: 0.94, hi: 1.06, hue: 0.03 } : SURFACE_LOOK[c]));
       const layerOf = L.map((l) => (l.layer ? kit.layers.indexOf(l.layer) : -1));
-      kitPars = `${moves ? LEVEL_PARS : ''}${flows ? RIVER_PARS : ''}${gardens ? GARDEN_PARS : ''}${banks ? BANK_PARS : ''}${sheet ? SHEET_PARS : ''}${tidy ? LAID_STONES : ''}${calm ? CALM_PARS : ''}
+      kitPars = `${moves ? LEVEL_PARS : ''}${flows ? RIVER_PARS + (sheet && isOn('pondMirror') ? POND_PARS : '') : ''}${gardens ? GARDEN_PARS : ''}${banks ? BANK_PARS : ''}${sheet ? SHEET_PARS : ''}${tidy ? LAID_STONES : ''}${calm ? CALM_PARS : ''}
         uniform sampler2D uSurface;
         uniform highp sampler2DArray uKitC;
         uniform highp sampler2DArray uKitN;
@@ -738,7 +767,7 @@ export function makePhotoMaterial(
         'vec3 totalSpecular = reflectedLight.directSpecular + reflectedLight.indirectSpecular;',
         'vec3 totalSpecular = ( reflectedLight.directSpecular + reflectedLight.indirectSpecular ) * groundShine;',
       );
-    if (flows) shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>', RIVER_MIRROR + (sheet ? SHEET_MIRROR : ''));
+    if (flows) shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>', RIVER_MIRROR + (sheet ? sheetMirror(isOn('pondMirror')) : ''));
   };
   return m;
 }

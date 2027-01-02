@@ -1,5 +1,6 @@
 {
  "id": "castle-steps",
+ "mosaic": true,
  "paving": "setts",
  "tile": "-14_-17",
  "water": 28.5,

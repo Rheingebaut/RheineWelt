@@ -44,7 +44,7 @@ function fish(m: Shape, x: number, y: number | ((z: number) => number), z: numbe
   if (flat) for (let i = 0; i < 5; i++) m.box(at((-0.2 + i * 0.1) * long, 0, 0)[0] + (i % 2 ? 0.02 : -0.03), at((-0.2 + i * 0.1) * long, 0.052 * long, 0)[1], at((-0.2 + i * 0.1) * long, 0, 0)[2], 0.011, 0.004, 0.011, plain('#d9732a'), 'u');
 }
 
-function awning(m: Shape, y: number, from: number, to: number, drop: number, half: number, cloth: readonly [string, string]): void {
+export function awning(m: Shape, y: number, from: number, to: number, drop: number, half: number, cloth: readonly [string, string]): void {
   const n = 12;
   for (let k = 0; k < n; k++) {
     const [a, b] = [-half + (2 * half * k) / n, -half + (2 * half * (k + 1)) / n];

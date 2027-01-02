@@ -24,7 +24,8 @@
     "perf": "node tools/perf/run.mjs",
     "perf:together": "node tools/perf/together.mjs",
     "perf:ride": "node tools/perf/ride.mjs",
-    "perf:load": "node tools/perf/load.mjs"
+    "perf:load": "node tools/perf/load.mjs",
+    "smooth": "node tools/perf/smooth.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",

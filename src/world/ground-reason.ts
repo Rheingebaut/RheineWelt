@@ -32,6 +32,8 @@ const YARD = 3;
 const TARRED = 16;
 /** How far a neighbour's file may hold the carriageway at the rim of a tile, metres. */
 const RIM = 4;
+/** On street land what is laid belongs to the pavement as far as this from it, metres. */
+const REACH = 12;
 /** Dust and gravel beside tracks, metres. */
 const RAILS = 9;
 
@@ -45,6 +47,10 @@ export interface Reasons {
   roads: readonly { line: readonly number[]; width?: number; bridge?: unknown; class?: string; surface?: string }[];
   /** Shops, offices, markets: `type` is the value of the map's tag. */
   pois?: readonly { type?: string; x: number; z: number }[];
+  /** Outlines of gravel that the region lays itself (content/ground/paint.json): it stays, also where a strip is taken off it. */
+  gravel?: readonly (readonly number[])[];
+  /** Outlines of street land (street-land.ts), holes among them. */
+  land?: readonly (readonly number[])[];
   x0: number;
   z0: number;
 }
@@ -100,33 +106,37 @@ function inside(ring: readonly number[], n: number, metres: number, x0: number, 
 
 /** Metres to the nearest pixel that counts, in two passes; good to a few per cent. */
 function distances(n: number, metres: number, counts: (k: number) => boolean): Float32Array {
-  const d = new Float32Array(n * n).fill(1e6);
-  const [a, b] = [metres, metres * Math.SQRT2];
-  for (let k = 0; k < n * n; k++) {
-    if (counts(k)) {
-      d[k] = 0;
-      continue;
+  const d = new Float32Array(n * n);
+  const a = metres;
+  const b = metres * Math.SQRT2;
+  // plain comparisons, no calls: eleven such maps of a million pixels are made for every tile
+  for (let y = 0, k = 0; y < n; y++) {
+    for (let x = 0; x < n; x++, k++) {
+      if (counts(k)) continue;
+      let v = 1e6;
+      let w: number;
+      if (x && (w = d[k - 1]! + a) < v) v = w;
+      if (y) {
+        if ((w = d[k - n]! + a) < v) v = w;
+        if (x && (w = d[k - n - 1]! + b) < v) v = w;
+        if (x < n - 1 && (w = d[k - n + 1]! + b) < v) v = w;
+      }
+      d[k] = v;
     }
-    const x = k % n;
-    let v = 1e6;
-    if (x) v = Math.min(v, d[k - 1]! + a);
-    if (k >= n) {
-      v = Math.min(v, d[k - n]! + a);
-      if (x) v = Math.min(v, d[k - n - 1]! + b);
-      if (x < n - 1) v = Math.min(v, d[k - n + 1]! + b);
-    }
-    d[k] = v;
   }
-  for (let k = n * n - 1; k >= 0; k--) {
-    const x = k % n;
-    let v = d[k]!;
-    if (x < n - 1) v = Math.min(v, d[k + 1]! + a);
-    if (k < n * n - n) {
-      v = Math.min(v, d[k + n]! + a);
-      if (x) v = Math.min(v, d[k + n - 1]! + b);
-      if (x < n - 1) v = Math.min(v, d[k + n + 1]! + b);
+  for (let y = n - 1, k = n * n - 1; y >= 0; y--) {
+    for (let x = n - 1; x >= 0; x--, k--) {
+      let v = d[k]!;
+      if (!v) continue;
+      let w: number;
+      if (x < n - 1 && (w = d[k + 1]! + a) < v) v = w;
+      if (y < n - 1) {
+        if ((w = d[k + n]! + a) < v) v = w;
+        if (x && (w = d[k + n - 1]! + b) < v) v = w;
+        if (x < n - 1 && (w = d[k + n + 1]! + b) < v) v = w;
+      }
+      d[k] = v;
     }
-    d[k] = v;
   }
   return d;
 }
@@ -139,27 +149,44 @@ function broad(n: number, metres: number, deep: Float32Array, wide: number): (k:
 
 /** Open pixels take the class next to them, from all sides at once. */
 function spread(classes: Uint8Array, n: number, open: (k: number) => boolean, from: (c: number) => boolean, else_: number): void {
-  let front: number[] = [];
-  const sides = (k: number): number[] => {
-    const [x, s] = [k % n, [] as number[]];
-    if (x) s.push(k - 1);
-    if (x < n - 1) s.push(k + 1);
-    if (k >= n) s.push(k - n);
-    if (k < n * n - n) s.push(k + n);
-    return s;
+  const N2 = n * n;
+  const todo = new Uint8Array(N2);
+  /** The class a pixel takes from its first side, left, right, above, below, that is not open itself; -1 = from none. */
+  const beside = (k: number): number => {
+    const x = k % n;
+    if (x && !todo[k - 1] && from(classes[k - 1]!)) return classes[k - 1]!;
+    if (x < n - 1 && !todo[k + 1] && from(classes[k + 1]!)) return classes[k + 1]!;
+    if (k >= n && !todo[k - n] && from(classes[k - n]!)) return classes[k - n]!;
+    if (k < N2 - n && !todo[k + n] && from(classes[k + n]!)) return classes[k + n]!;
+    return -1;
   };
-  const todo = new Uint8Array(n * n);
-  for (let k = 0; k < n * n; k++) if (open(k)) todo[k] = 1;
-  for (let k = 0; k < n * n; k++) if (todo[k] && sides(k).some((q) => !todo[q] && from(classes[q]!))) front.push(k);
+  let front: number[] = [];
+  for (let k = 0; k < N2; k++) if (open(k)) todo[k] = 1;
+  for (let k = 0; k < N2; k++) if (todo[k] && beside(k) >= 0) front.push(k);
   while (front.length) {
     const next: number[] = [];
-    const set: number[] = [];
-    for (const k of front) if (todo[k]) set.push(k, classes[sides(k).find((q) => !todo[q] && from(classes[q]!))!]!);
-    for (let i = 0; i < set.length; i += 2) [classes[set[i]!], todo[set[i]!]] = [set[i + 1]!, 0];
-    for (let i = 0; i < set.length; i += 2) for (const q of sides(set[i]!)) if (todo[q]) next.push(q);
-    front = [...new Set(next)];
+    const take = front.map(beside);
+    front.forEach((k, i) => {
+      classes[k] = take[i]!;
+      todo[k] = 0;
+    });
+    // 2 = is in the next round already
+    const ask = (q: number): void => {
+      if (todo[q] !== 1) return;
+      todo[q] = 2;
+      next.push(q);
+    };
+    for (const k of front) {
+      const x = k % n;
+      if (x) ask(k - 1);
+      if (x < n - 1) ask(k + 1);
+      if (k >= n) ask(k - n);
+      if (k < N2 - n) ask(k + n);
+    }
+    for (const q of next) todo[q] = 1;
+    front = next;
   }
-  for (let k = 0; k < n * n; k++) if (todo[k]) classes[k] = else_;
+  for (let k = 0; k < N2; k++) if (todo[k]) classes[k] = else_;
 }
 
 /** Metres: gravel narrower than this beside a path is the path's ragged hem. */
@@ -188,6 +215,8 @@ export function reasonGround(picture: Uint8Array, n: number, metres: number, sla
     const to = TAGGED.test(a.kind) ? tagged : WORK.test(a.kind) ? work : null;
     if (to && a.rings[0]) paint(a.rings[0], to);
   }
+  const own = new Uint8Array(N2);
+  for (const ring of r.gravel ?? []) inside(ring, n, metres, r.x0, r.z0, (k) => (own[k] = picture[k] === GRAVEL ? 1 : 0));
   const park = new Uint8Array(N2);
   for (const a of r.areas) if (PARK.test(a.kind) && a.rings[0]) paint(a.rings[0], park);
   for (const b of r.buildings) if (!SHED.test(b.fn ?? '') && (HOME.test(b.fn ?? '31001_1000') || size(b.ring) > SMALL)) paint(b.ring, HOME.test(b.fn ?? '31001_1000') ? home : other);
@@ -232,6 +261,14 @@ export function reasonGround(picture: Uint8Array, n: number, metres: number, sla
     if (picture[k] === HOUSE || picture[k] === WATER || !town(r.x0 + ((k % n) + 0.5) * metres, r.z0 + (Math.floor(k / n) + 0.5) * metres)) continue;
     [out[k], tagged[k]] = [PAVED, 1];
   }
+  // no garden lies on street land: what the picture calls laid there is laid, and a pavement goes on over it up to the plots
+  if (r.streets && r.land?.length) {
+    const own = new Uint8Array(N2);
+    for (const ring of r.land) inside(ring, n, metres, r.x0, r.z0, (k) => (own[k]! ^= 1));
+    const walk = covered(r.streets, n, metres, r.x0, r.z0, /^pave_/);
+    const toWalk = distances(n, metres, (k) => walk[k]! > 0);
+    for (let k = 0; k < N2; k++) if (own[k] && laid(k) && !tagged[k] && !park[k] && toWalk[k]! <= REACH) [out[k], tagged[k]] = [PAVED, 1];
+  }
   const gone = new Uint8Array(N2);
   for (let k = 0; k < N2; k++) {
     if (!laid(k) || tagged[k]) continue;
@@ -246,7 +283,7 @@ export function reasonGround(picture: Uint8Array, n: number, metres: number, sla
   const loose = (k: number): boolean => !cover[k] && picture[k] === GRAVEL;
   const square = broad(n, metres, distances(n, metres, (k) => !loose(k)), HEM);
   const toPath = distances(n, metres, (k) => cover[k] === Cover.gravel || cover[k] === Cover.earth);
-  for (let k = 0; k < N2; k++) if (loose(k) && !tagged[k] && toPath[k]! < HEM && !square(k)) gone[k] = 1;
+  for (let k = 0; k < N2; k++) if (loose(k) && !tagged[k] && !own[k] && toPath[k]! < HEM && !square(k)) gone[k] = 1;
   spread(out, n, (k) => gone[k] === 1, (c) => GREEN[c] === 1, LAWN);
   // the picture calls all ground below trees a wood, on every island between the paths of a park too
   const wood = Uint8Array.from({ length: N2 }, (_, k) => (!cover[k] && out[k] === FOREST ? 1 : 0));
@@ -261,6 +298,6 @@ export function reasonGround(picture: Uint8Array, n: number, metres: number, sla
     if (within * 2 > pixels.length) for (const k of pixels) out[k] = LAWN;
   });
   // below the streets
-  spread(out, n, (k) => cover[k]! > 0 && picture[k] !== HOUSE && picture[k] !== WATER, (c) => c !== HOUSE && c !== WATER && c !== SOIL, LAWN);
+  spread(out, n, (k) => cover[k]! > 0 && !own[k] && picture[k] !== HOUSE && picture[k] !== WATER, (c) => c !== HOUSE && c !== WATER && c !== SOIL, LAWN);
   return { picture: out, park, street: cover.map((c, k) => CLASS[c]! || deck[k]!) };
 }

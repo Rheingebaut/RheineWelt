@@ -29,13 +29,13 @@ it('has no sill at a dam, but one at a weir', () => {
 it('fills a brook as wide as it is mapped and no wider', () => {
   const tile = { x0: 0, z0: 0, size: 100, samples: 101 };
   const wide = (open: boolean): number => {
-    const w = waterLevels([brook], tile, ground(false), [], false, {}, open)!;
+    const w = waterLevels([brook], tile, ground(false), [], false, {}, false, open)!;
     let n = 0;
     for (let j = 0; j < 101; j++) if (w.over[j * 101 + 30]! < 0 && w.edge[j * 101 + 30]! < 0.7) n++;
     return n;
   };
   expect(wide(true)).toBeLessThanOrEqual(wide(false));
-  const level = (open: boolean): number => waterLevels([brook], tile, ground(false), [], false, {}, open)!.level[50 * 101 + 30]!;
+  const level = (open: boolean): number => waterLevels([brook], tile, ground(false), [], false, {}, false, open)!.level[50 * 101 + 30]!;
   expect(level(true)).toBeLessThan(level(false));
   expect(level(true)).toBeGreaterThan(ground(false)(30, 50) + 0.1);
 });
@@ -86,6 +86,6 @@ it('plants bushes on wooded banks only, off the water, ways and bridges', () => 
 
 it('draws a railing as the region knows it', () => {
   const run = (id: string): BarrierRun => ({ t: 'rail', h: 1.4, from: 'map', why: 'map', c: 'green', line: [0, 0, 4, 0], id }) as BarrierRun;
-  const { runs } = inUse('0_0', { version: 1, runs: [run('w1312854995'), run('w5')], pieces: [], hedges: [] }, false, false, []);
+  const { runs } = inUse('0_0', { version: 1, runs: [run('w1312854995'), run('w5')], pieces: [], hedges: [] }, false, false, false, []);
   expect(runs.map((r) => [r.t, r.h])).toEqual([['rails2', 1], ['rail', 1.4]]);
 });

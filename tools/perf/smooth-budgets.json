@@ -1,0 +1,29 @@
+{
+  "about": "What `pnpm smooth` judges (docs/dev/perf.md). kind: a counter always counts, a time only from a quiet machine, a note is never judged. good: less or more is better. share and plus: how much worse than the reference is still noise, in percent and in units; the larger of the two holds. limit: never beyond this, whatever the reference says; a scene may have limits of its own in regions/<id>/perf/smooth.json.",
+  "quiet": { "busyShare": 20, "emptyPagePerSecond": 58, "emptyPageLongest": 40 },
+  "numbers": {
+    "readySeconds": { "title": "seconds until it can be played", "kind": "time", "good": "less", "share": 5, "plus": 1.5 },
+    "files": { "title": "files fetched", "kind": "counter", "good": "less", "share": 5, "plus": 20 },
+    "singles": { "title": "world files fetched one by one", "kind": "counter", "good": "less", "share": 10, "plus": 15 },
+    "groundSeconds": { "title": "seconds until there is ground", "kind": "time", "good": "less", "share": 25, "plus": 1 },
+    "wholeSeconds": { "title": "seconds until the place is whole", "kind": "time", "good": "less", "share": 25, "plus": 2 },
+    "over33": { "title": "pictures over 33 ms", "kind": "note", "good": "less", "share": 30, "plus": 10 },
+    "over50": { "title": "pictures over 50 ms", "kind": "time", "good": "less", "share": 35, "plus": 8 },
+    "over100": { "title": "pictures over 100 ms", "kind": "time", "good": "less", "share": 30, "plus": 4 },
+    "longest": { "title": "longest picture, ms", "kind": "time", "good": "less", "share": 40, "plus": 70 },
+    "longest30": { "title": "longest picture in the first 30 s after the click, ms", "kind": "note", "good": "less", "share": 40, "plus": 70 },
+    "underWhole": { "title": "% of the way with the place under him whole", "kind": "counter", "good": "more", "share": 0, "plus": 3 },
+    "aheadWhole": { "title": "% of the way with the place 300 m ahead whole", "kind": "counter", "good": "more", "share": 0, "plus": 8 },
+    "fetchedMB": { "title": "MB fetched", "kind": "note", "good": "less", "share": 25, "plus": 15 },
+    "uploadWorstMB": { "title": "MB to the graphics card in the worst picture", "kind": "counter", "good": "less", "share": 30, "plus": 6 },
+    "programs": { "title": "shader programs built while playing", "kind": "counter", "good": "less", "share": 0, "plus": 2 },
+    "programsChange": { "title": "shader programs built by the change of quality", "kind": "counter", "good": "less", "share": 0, "plus": 2 },
+    "callsMiddle": { "title": "draw calls, usual picture", "kind": "counter", "good": "less", "share": 10, "plus": 60 },
+    "callsWorst": { "title": "draw calls, worst picture", "kind": "counter", "good": "less", "share": 15, "plus": 150 },
+    "trianglesMiddle": { "title": "million triangles, usual picture", "kind": "counter", "good": "less", "share": 10, "plus": 0.15 },
+    "trianglesWorst": { "title": "million triangles, worst picture", "kind": "counter", "good": "less", "share": 15, "plus": 0.4 },
+    "workerSeconds": { "title": "seconds of work beside the picture", "kind": "note", "good": "less", "share": 30, "plus": 3 },
+    "errors": { "title": "errors and failed requests", "kind": "counter", "good": "less", "share": 0, "plus": 0, "limit": 0 },
+    "memoryMB": { "title": "MB of memory at the end", "kind": "counter", "good": "less", "share": 10, "plus": 100 }
+  }
+}

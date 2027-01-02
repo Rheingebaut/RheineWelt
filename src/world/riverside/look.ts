@@ -2,17 +2,19 @@
 // the walls: basalt, dressed stone, setts, asphalt, slabs, boards. No light sources: what shines, shines by itself.
 import * as THREE from 'three';
 import { businessName } from '../../core/names';
+import { isOn } from '../../core/switches';
 import MARKET from '@region/content/fishmarket/market.json';
 import SQUARE from '@region/content/riverside/castle-square.json';
 import HARBOUR from '@region/content/riverside/old-harbour.json';
 import FRONTS from '@region/content/riverside/fronts.json';
 import { paintCamp } from '../campers/picture';
+import { paintFair } from '../../game/events/funfair/picture';
 import { PLACES } from './bank';
 
 const BARS = PLACES.flatMap((p) => p.bars);
 
 const N = 512;
-const LAYERS = ['plain', 'basalt', 'ashlar', 'setts', 'asphalt', 'slabs', 'wood', 'sandstone', 'plaster', 'leaf', 'shelves', 'signs', 'faces', 'fans', 'posters', 'ice', 'market', 'camp', 'lawn', 'fronts', 'brick'] as const;
+const LAYERS = ['plain', 'basalt', 'ashlar', 'setts', 'asphalt', 'slabs', 'wood', 'sandstone', 'plaster', 'leaf', 'shelves', 'signs', 'faces', 'fans', 'posters', 'ice', 'market', 'camp', 'lawn', 'fronts', 'brick', 'blocks', 'mosaic', 'funfair'] as const;
 export type LayerName = (typeof LAYERS)[number];
 export const layer = (name: LayerName): number => LAYERS.indexOf(name);
 
@@ -93,11 +95,13 @@ const PAINT: Partial<Record<LayerName, (x: number, y: number) => Pixel>> = {
     const v = mix(62, 112 + own * 48 + (grain - 0.5) * 30, t);
     return [v * (1 - moss * 0.25), v * 0.985 + moss * 14, v * 0.94 * (1 - moss * 0.4), t * 0.6 + 0.2 + grain * 0.1];
   },
-  // small setts laid in fans, as the paviours do it on squares
+  // small setts laid in fans, as the paviours do it on squares. `calmSetts`: flat bows (22 cm on 1.6 m) and stones of one
+  // grey; steep bows line up over the whole square and look like waves in the ground, bright single stones flicker
   fans: (x, y) => {
+    const calm = isOn('calmSetts');
     const column = Math.floor(x * 2);
     const u = fract(x * 2) * 2 - 1;
-    const rise = 0.2 * (1 - u * u) + 0.004 * Math.sin(x * 50.3);
+    const rise = (calm ? 0.07 : 0.2) * (1 - u * u) + 0.004 * Math.sin(x * 50.3);
     const row = Math.floor((y - rise) * 34);
     const v = fract((y - rise) * 34);
     const along = (x * 2 + 0.012 * noise(x, y, 24)) * 17 + (mod(row, 2) * 0.5) + rnd(mod(row, 34), column, 2) * 0.3;
@@ -106,8 +110,36 @@ const PAINT: Partial<Record<LayerName, (x: number, y: number) => Pixel>> = {
     const own = rnd(mod(Math.floor(along), 997), mod(row, 34), column + 3);
     const grain = noise(x, y, 128);
     const worn = cloud(x, y, 3, 7);
+    if (calm) {
+      const c = mix(70, 116 + own * 20 + (grain - 0.5) * 22 + (worn - 0.5) * 16, t);
+      return [c, c * 0.98, c * 0.935, t * 0.45 + 0.2 + grain * 0.1];
+    }
     const g = mix(58, 104 + own * 46 + (own > 0.9 ? 18 : 0) + (grain - 0.5) * 26 + (worn - 0.5) * 34, t);
     return [g, g * 0.985, g * 0.95, t * 0.6 + 0.2 + grain * 0.1];
+  },
+  // a long step: one course high, two blocks to a repeat, worn pale along the upper edge and dark with damp below
+  blocks: (x, y) => {
+    const [u, own] = [fract(x * 2), rnd(mod(Math.floor(x * 2), 2), 0, 11)];
+    const joint = clamp(Math.min(u, 1 - u) / 0.004);
+    const grain = cloud(x, y, 64);
+    const damp = clamp((cloud(x, y, 6, 3) - 0.42) * 3) * (1 - y);
+    const v = mix(52, 104 + own * 12 + (grain - 0.5) * 34 + 26 * clamp((y - 0.8) / 0.2) - 26 * damp, joint);
+    return [v, v * 0.985, v * 0.94, joint * 0.5 + 0.2 + (grain - 0.5) * 0.2];
+  },
+  // broken tiles set without order: a calm pale yellow ground whose seams hardly show, with small single specks of strong
+  // colour in it, as on a photo from 2012. Our own scatter, no copy of the artist's picture
+  mosaic: (x, y) => {
+    const [seam, own] = cells(x, y, 52, 44, 0.9);
+    const t = clamp((seam - 0.04) / 0.12);
+    const specks = [[92, 134, 146], [84, 114, 136], [142, 164, 166], [118, 138, 92], [150, 152, 92], [178, 112, 82], [194, 138, 116], [204, 150, 84], [208, 202, 180], [84, 82, 78]] as const;
+    const k = own * 1.9;
+    const speck = k < 1 ? specks[Math.floor(k * 9.4)]! : null;
+    const v = 0.95 + 0.1 * fract(own * 97);
+    const [r, g, b] = speck ?? [194, 172, 116];
+    // a speck is smaller than its cell: ground shows round it
+    const own2 = speck ? clamp((seam - 0.1) / 0.14) : 1;
+    const c = (q: number, base: number): number => mix(base * 0.88, mix(base, q * v, own2), t);
+    return [c(r, 194), c(g, 172), c(b, 116), t * 0.4 + 0.3];
   },
   asphalt: (x, y) => {
     const grain = rnd(Math.floor(x * N), Math.floor(y * N));
@@ -288,6 +320,8 @@ const CANVAS: Partial<Record<LayerName, (p: CanvasRenderingContext2D) => void>> 
   },
   /** Boards, signs and windows of the camp sites at the lake. */
   camp: paintCamp,
+  /** Names of booths and rides at the big fair. */
+  funfair: (p) => isOn('funfair') && paintFair(p),
   /** Boards of the businesses in the houses at the bank. */
   fronts: (p) => {
     p.textAlign = 'center';
@@ -437,13 +471,18 @@ export function groundMaterial(night: { value: number }): THREE.MeshStandardMate
 
 /** `night` 0 = day … 1 = night, the world's own value. */
 export function bankMaterial(night: { value: number }): THREE.MeshStandardMaterial {
-  if (shared) return shared;
-  const pictures = { value: picture() };
+  return (shared ??= litBy(night));
+}
+
+let pictures: { value: THREE.DataArrayTexture } | null = null;
+/** The same with a night of its own, for whoever puts his lights out before morning. No program of its own. */
+export function litBy(night: { value: number }): THREE.MeshStandardMaterial {
+  const shown = (pictures ??= { value: picture() });
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, side: THREE.DoubleSide });
   m.name = 'riverside';
   m.onBeforeCompile = (s) => {
     s.uniforms.uNight = night;
-    s.uniforms.uPictures = pictures;
+    s.uniforms.uPictures = shown;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aAt; attribute float aGlow; varying vec3 vAt; varying float vGlow;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = aAt; vGlow = aGlow;');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform mediump sampler2DArray uPictures; uniform float uNight; varying vec3 vAt; varying float vGlow;')
@@ -458,5 +497,5 @@ export function bankMaterial(night: { value: number }): THREE.MeshStandardMateri
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vec3(1., .74, .43) * max(vGlow, 0.) * (.04 + .96 * uNight);');
   };
   m.customProgramCacheKey = () => 'riverside';
-  return (shared = m);
+  return m;
 }

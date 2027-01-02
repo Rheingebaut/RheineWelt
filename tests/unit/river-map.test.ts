@@ -39,6 +39,17 @@ describe('the river map', () => {
     expect(river.at.value.w).toBe(0); // no water there: the shader does nothing
   });
 
+  it('comes soon where the eye is on no map yet, also after a jump while one is in work', () => {
+    const map = new RiverMap(() => waters);
+    let clock = 0;
+    const tick = (): number => (clock += 0.3);
+    map.update({ x: 9000, z: 9000 }, 0.6, tick);
+    let pictures = 0;
+    do map.update({ x: 0, z: 9000 }, 0.6, tick);
+    while (++pictures < 5000 && !(river.at.value.w === 1 && Math.abs(river.at.value.y + 512 - 9000) < 200));
+    expect(pictures).toBeLessThan(130);
+  });
+
   it('looks for the bank only close to one when the river is out of its bed, with nearly the same distances', () => {
     let asked = 0;
     const out = { ...waters, searched: () => true, bank: (x: number, z: number, reach?: number) => (asked++, waters.bank(x, z, reach)) };

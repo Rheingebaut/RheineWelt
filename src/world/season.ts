@@ -12,6 +12,8 @@ export const leaf = { value: [0, 0, 1] as [number, number, number] };
 
 /** Fallen leaves: how many lie there, 0 … 1, how fresh they are, and how many are in the air. */
 export const fallen = { lie: 0, fresh: 0, air: 0 };
+/** `fallen.lie` for the shaders: the leaves on pavements and in gutters (dressing/materials.ts). */
+export const fallenLie = { value: 0 };
 
 /** Species that lose their leaves. (Conifers, hedges and the evergreen undergrowth keep them.) */
 export const DECIDUOUS: ReadonlySet<string> = new Set(['lime', 'lime_box', 'beech', 'plane', 'oak', 'chestnut', 'birch', 'maple', 'fruit']);
@@ -55,6 +57,7 @@ export function setYear(d: MonthDay): void {
   lawn.value = lawnOn(d);
   leaf.value.splice(0, 3, ...leafOn(d));
   Object.assign(fallen, fallenOn(d));
+  fallenLie.value = fallen.lie;
 }
 
 /**
@@ -75,6 +78,17 @@ vec3 winterGreen( vec3 c, float winter ) {
   float green = clamp( ( c.g - max( c.r, c.b ) ) / max( c.g, 0.001 ) * 3.0, 0.0, 1.0 );
   float l = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) );
   return mix( c, mix( c, l * vec3( 1.12, 1.0, 0.62 ), 0.5 ) * 0.94, winter * green );
+}`;
+
+/**
+ * GLSL: leaves that stay on in winter (hedges, evergreen shrubs, conifers), brought to the greens of the lawns: olive, not
+ * bright, darker than the grass they stand in. Only what is green changes. The models' own pictures are of midsummer.
+ */
+export const EVERGREEN = /* glsl */ `
+vec3 evergreen( vec3 c, float winter ) {
+  float green = clamp( ( c.g - c.r ) / max( c.g, 0.001 ) * 5.0, 0.0, 1.0 );
+  float l = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) );
+  return mix( c, l * vec3( 0.88, 1.06, 0.52 ), green * ( 0.5 + 0.3 * winter ) );
 }`;
 
 /**

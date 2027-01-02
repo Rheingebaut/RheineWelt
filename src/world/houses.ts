@@ -24,6 +24,7 @@ import { LAYER_DETAIL } from './look';
 import { farCaster, meshesOf, wallMaterial, type WallLook } from './meshes';
 import type { Passages } from './passages';
 import { lightBook } from './streets';
+import { placeShown } from './shown-only';
 import { surfaceClock } from './surfaces';
 import { LEFT_BEHIND, follow, readModel, resting } from './give-up';
 import { breathe as pause, type Rest } from './tiles/pace';
@@ -434,7 +435,7 @@ export class Houses {
     const data = buildings && { buildings, roads };
     const layered = data && isOn('houseFronts') ? onTheList(data) : null;
     if (buildings && isOn('deepFronts')) await deepenFronts([...map.values()], buildings, { parts: this.kit, material: this.kitMat, dirt: this.dirtMat, depth: this.depthMat }, (b) => handMade(b) || !!layered?.has(b.id), isOn('houseFamilies'), breathe);
-    if (data && layered?.size) await dressFronts(data, [...map.values()], this.kitMat, breathe);
+    if (data && layered?.size) await dressFronts(data, [...map.values()], this.kitMat, breathe, this.kit.get('balcony_solid'));
     signal?.throwIfAborted();
     // the passes above add windows, balconies and ledges of their own, also to walls that are not drawn
     if (newFronts()) hideBehindStreetFronts([...map.values()]);
@@ -482,8 +483,13 @@ export class Houses {
     return mesh;
   }
 
+  /** The materials of walls and roofs by name, for what is built beside the houses in the same way. */
+  get materials(): Record<string, THREE.Material> {
+    return this.mats;
+  }
+
   /** Takes the buildings on these outlines out (bus shelters that have a model of their own); `tile`: only in this one. */
-  async cut(rings: readonly number[][], keep: (vertices: Float32Array, indices: ArrayLike<number>) => Uint32Array, inside: (x: number, z: number) => boolean, tile?: string, breathe: Rest = pause): Promise<void> {
+  async cut(rings: readonly (readonly number[])[], keep: (vertices: Float32Array, indices: ArrayLike<number>) => Uint32Array, inside: (x: number, z: number) => boolean, tile?: string, breathe: Rest = pause): Promise<void> {
     const near = this.chunks.filter((c) => (tile === undefined || c.id.startsWith(`${tile}/`)) && rings.some((r) => r.some((x, i) => i % 2 === 0 && x > c.box.min.x - 2 && x < c.box.max.x + 2 && r[i + 1]! > c.box.min.z - 2 && r[i + 1]! < c.box.max.z + 2)));
     const v = new THREE.Vector3();
     const zero = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -526,6 +532,7 @@ export class Houses {
       if (!c.swapped) continue;
       c.near.visible = !on;
       c.far.visible = on;
+      if (on) placeShown(c.far); // near the player it may never have been in a picture of its own
       if (!on) c.swapped = false;
     }
   }

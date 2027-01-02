@@ -86,13 +86,14 @@ export class Strollers {
   private parties: Party[] = [];
   private list: Reveller[] = [];
   private lot: Lot;
+  private walkers: number;
   private share = -1;
   /** Ways that lead through a place somebody else has for a while. */
   private shut = new Set<Track>();
   private tracks: Track[] = [];
   private middles: { x: number; z: number; reach: number }[] = [];
 
-  constructor(crowds: Crowds, ways: readonly Stroll[], kinds: readonly string[], private ground: (x: number, z: number) => number | null, wear: readonly string[] = ['summer', 'summer', 'own']) {
+  constructor(crowds: Crowds, ways: readonly Stroll[], kinds: readonly string[], private ground: (x: number, z: number) => number | null, wear: readonly string[] = ['summer', 'summer', 'own'], /** People who stand or sit about there: with the walkers they are one lot, so fewer drawings. */ others: readonly Reveller[] = []) {
     let i = 0;
     for (const w of ways) {
       const way = new Track(w);
@@ -112,7 +113,8 @@ export class Strollers {
         this.parties.push(party);
       }
     }
-    this.lot = crowds.lot('riverside strollers', this.list);
+    this.walkers = this.list.length;
+    this.lot = crowds.lot('riverside strollers', [...this.list, ...others]);
   }
 
   get root(): Lot['root'] {
@@ -157,6 +159,6 @@ export class Strollers {
         who.y = y ?? -GONE;
       });
     }
-    this.lot.moved();
+    this.lot.moved(0, this.walkers);
   }
 }

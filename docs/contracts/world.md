@@ -736,8 +736,15 @@ The ground plan of a tile (its class picture put in order and the drives of its 
 (`src/world/tiles/plan.ts`) and `tools/stable.sh` runs it before the bundles are written. Manifest entry:
 
 ```json
-"baked": { "path": "plan", "version": 1, "tiles": { "-14_-17": "-14_-17.<sum>" } }
+"baked": { "path": "plan", "version": 3, "tiles": { "-14_-17": "-14_-17.<sum>" },
+           "painted": { "0_-2": { "file": "0_-2.<sum>", "paint": "<what was laid>" } } }
 ```
+
+- `painted` (optional): tiles whose ground the region lays itself (`content/ground/paint.json`, switch `palaceTones`) have a
+  second plan with that ground in it; the one in `tiles` is for a game with the switch off. `paint` names the areas, conditions
+  and classes that were laid (`paintSum` in `src/world/tiles/ground-paint.ts`; the colours are not in a plan). Where it is not
+  what the game would lay today, or the entry is missing, the picture worker plans the tile itself. Only these plans, for a
+  world that is finished: `node tools/plan.mjs <world> --painted-to <new folder>`.
 
 - A file is packed like a bundle (below): gzip of header length, header and parts. Parts:
   `plan.json` `{ "version", "drives": [Drive] }`; `classes`, `drawn`, `angle`, `distance` (1024 × 1024 bytes each, row 0

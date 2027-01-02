@@ -77,8 +77,20 @@ export function beforeShops(m: TownMap): Town {
   return (x, z) => laid.has(key(x, z));
 }
 
-/** Null where the tile has no such street and no such shops. */
+/** What was found for a list of buildings, and the other lists it was found with: one tile is asked about up to a dozen times while it is planned. */
+const found = new WeakMap<object, { roads: unknown; areas: unknown; pois: unknown; town: Town | null }>();
+
+/** Null where the tile has no such street and no such shops. The same lists give the same answer without looking again: nobody changes them. */
 export function townOf(m: TownMap): Town | null {
+  const known = found.get(m.buildings);
+  // a tile without areas hands over a new empty list each time
+  if (known && known.roads === m.roads && (known.areas === m.areas || (!m.areas.length && known.areas === null)) && known.pois === m.pois) return known.town;
+  const town = look(m);
+  found.set(m.buildings, { roads: m.roads, areas: m.areas.length ? m.areas : null, pois: m.pois, town });
+  return town;
+}
+
+function look(m: TownMap): Town | null {
   const ways = m.roads.filter((r) => r.class === 'pedestrian' && !r.tunnel && !r.bridge && LAID.test(r.surface ?? 'sett'));
   const houses = new RingIndex(m.buildings.map((b) => b.ring));
   if (!ways.length && !shopsIn(houses).length) return null;
