@@ -64,7 +64,7 @@ export class LyingOn {
   private place(i: number, j: number): number {
     const t = this.squares;
     const mask = t.length / 3 - 1;
-    let p = Math.imul(Math.imul(i, 73856093) ^ Math.imul(j, 19349663), 0x9e3779b1) >>> 12;
+    let p = (Math.imul(i, 0x9e3779b1) >>> 12) + j; // squares in a row lie side by side
     while (t[(p &= mask) * 3 + 2] && (t[p * 3] !== i || t[p * 3 + 1] !== j)) p++;
     return p * 3;
   }
@@ -75,7 +75,13 @@ export class LyingOn {
     if (!this.squares[p + 2] && ++this.taken * 6 > this.squares.length) {
       const old = this.squares;
       this.squares = new Int32Array(old.length * 2);
-      for (let k = 0; k < old.length; k += 3) if (old[k + 2]) this.squares.set(old.subarray(k, k + 3), this.place(old[k]!, old[k + 1]!));
+      for (let k = 0; k < old.length; k += 3) {
+        if (!old[k + 2]) continue;
+        const to = this.place(old[k]!, old[k + 1]!);
+        this.squares[to] = old[k]!;
+        this.squares[to + 1] = old[k + 1]!;
+        this.squares[to + 2] = old[k + 2]!;
+      }
       p = this.place(i, j);
     }
     const e = this.filled++;
