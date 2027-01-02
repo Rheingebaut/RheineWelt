@@ -1133,6 +1133,104 @@ def neander(m):
         Wall(m, x, z, to, **look).slit(.55, .5, 68.7, 70.3)
 
 
+ROSE_BRICK, PALE_BRICK, CHALK = lin("#BE9C84"), lin("#B98F78"), lin("#D6D2C8")
+
+
+def octagon(m, x, z, look, out, wide, y0, y1, hole, **how):
+    """Dark slits round an eight-sided lantern: its middle, the way one side looks, how far the sides stand out and how wide they are."""
+    a = np.arctan2(look[1], look[0])
+    for k in range(8):
+        n = np.array([np.cos(a + k * np.pi / 4), np.sin(a + k * np.pi / 4)])
+        Wall(m, x + n[0] * out - n[1] * wide / 2, z + n[1] * out + n[0] * wide / 2, n, **how).slit(wide / 2, hole, y0, y1)
+
+
+def kreuzherren(m):
+    """Kreuzherrenkirche in the old town: brick hall of two naves under two gables, tall windows with tracery, a square tower with a white lantern between the two choirs."""
+    m.group = "looks"
+    look = dict(stone=("trim", CHALK), sill=CHALK)
+    at = {k: Wall(m, x, z, to, **look) for k, (x, z, to) in {
+        0: (-6457.57, -8684.78, (-.513, -.858)), 1: (-6485.79, -8667.9, (-.858, .513)), 2: (-6476.12, -8651.73, (.513, .858)), 3: (-6463.97, -8660.1, (.513, .858)),
+        4: (-6447.06, -8677.5, (.858, -.513)), 5: (-6451.84, -8674.64, (.513, .858)), 6: (-6450.01, -8682.43, (-.513, -.858)), 8: (-6448.39, -8669.42, (.962, .273)),
+        9: (-6454.79, -8679.57, (-.858, .513)), 10: (-6453.85, -8683.96, (.214, -.977)), 11: (-6452.08, -8681.2, (.842, -.539))}.items()}
+    # the gable wall
+    for t in (4.65, 13.05):
+        at[1].opening(t, 1.9, 44.5, 50.9, frame=.2, pointed=True)
+        at[1].opening(t, 1.9, 52.6, 57.8, "blind", frame=.14, pointed=True, bar=False)
+        at[1].opening(t, .5, 54, 55, rise=0, frame=.1, lean=True)
+    for y in (37.2, 43.35, 52):
+        at[1].stripe(0, 18.84, y, y + .2, .1)
+    # the long sides
+    at[2].opening(5.3, 2.8, 44.8, 51.2, frame=.18, pointed=True)
+    for t, w, y0 in ((2, 2.8, 44.8), (7.8, 2.8, 44.8), (12.8, 1.5, 42.8), (16.4, 1.35, 42.8)):
+        at[3].opening(t, w, y0, 51.2, frame=.18, pointed=True)
+    at[8].opening(2.1, 1.5, 42.8, 51.2, frame=.18, pointed=True)
+    for t, w, y0 in ((1.9, 1.35, 42.8), (5.4, 1.35, 42.8), (10.2, 2.4, 44.8), (16, 2.4, 44.8), (21.7, 2.4, 44.8), (27.5, 2.4, 46)):
+        at[0].opening(t, w, y0, 51, frame=.18, pointed=True)
+    at[0].opening(27.5, 1.7, 36.4, 39.4, "door", rise=0, frame=.25)
+    for k in (10, 11):
+        at[k].opening(1.9, 1.35, 42.8, 51, frame=.18, pointed=True)
+    # the tower: pale corners, a band under the sound openings
+    for k, t, long in ((4, 2.7, 5.74), (5, 3.35, 5.57), (6, 2.6, 5.57), (9, 3, 5.74)):
+        at[k].opening(t, .9, 60.1, 61.7, "louvre", frame=.14, lean=True)
+        at[k].stripe(0, long, 58.55, 58.75, .07)
+        at[k].stripe(0, long, 62.25, 62.57, .18)
+        for t0 in (0, long - .7):
+            box(m, "trim", at[k].fr, t0, t0 + .7, 58.75, 62.25, 0, .04, CHALK, "f" + ("" if m.far else "lr"))
+    for y0, y1 in ((55.2, 56.6), (50.5, 51.8), (47.4, 48.4)):
+        at[4].opening(2.7, .8, y0, y1, frame=.12, lean=True)
+    octagon(m, -6450.99, -8678.65, (.858, -.513), 1.52, 1.2, 66.3, 68.1, .5, **look)
+
+
+def maximilian(m):
+    """St. Maximilian in the Carlstadt: brick with pale pilasters and round-arched windows, a pediment over the front, slate mansard roofs and two white lanterns."""
+    m.group = "looks"
+    look = dict(stone=("trim", CHALK), sill=CHALK)
+    at = {k: Wall(m, x, z, to, **look) for k, (x, z, to) in {
+        0: (-6615.39, -7998.81, (.867, .498)), 2: (-6595.78, -8033.02, (.498, -.867)), 4: (-6622.47, -7994.25, (.868, .497)), 5: (-6635.73, -7995.97, (-.739, .674)), 6: (-6632.46, -7992.38, (-.201, .979)), 8: (-6628.3, -7991.53, (.095, .995)),
+        9: (-6636.76, -7999.62, (-.963, .271)), 13: (-6624.19, -7991.92, (.805, .593)), 11: (-6615.34, -8000.62, (.867, .498)), 12: (-6635.48, -8002.34, (-.904, -.427)), 18: (-6604.51, -8035.19, (.565, -.825)), 19: (-6607.95, -8037.51, (-.43, -.897)),
+        14: (-6631.2, -8009.8, (-.87, -.5)), 20: (-6604.93, -8031.00, (.992, .076)), 21: (-6604.59, -8035.08, (.562, -.821)), 36: (-6608.58, -8029.32, (.43, .897))}.items()}
+
+    def pale(k, t0, t1, y0, y1, out):
+        box(m, "trim", at[k].fr, t0, t1, y0, y1, 0, out, CHALK, "f" + ("" if m.far else "lrtd"))
+
+    for t in (5.45, 12.6, 19.4, 26.4, 33.3):
+        at[0].opening(t, 2.7, 40.4, 48.6, frame=.25)
+        pale(0, t - .3, t + .3, 48.75, 49.6, .2)
+    for t in (1.9, 10, 29.2, 38.3):
+        pale(0, t - .8, t + .8, 36.9, 49.6, .12)
+    pale(0, 0, 39.43, 49.6, 50.88, .25)
+    for t in (.55, 6.1):
+        at[4].opening(t, 2.3, 40.4, 48.6, frame=.25)
+    pale(4, 2.5, 3.6, 36.9, 49.3, .12)
+    pale(4, 0, 7.48, 49.3, 50.18, .25)
+    at[12].opening(1.5, 2.1, 40.4, 48.6, frame=.25)
+    for k, long in ((5, 4.86), (6, 4.25), (8, 4.13), (9, 3.8), (12, 3), (13, 2.9), (14, 8.64)):
+        pale(k, 0, long, 50.2, 50.88, .2)
+    # the front
+    front = at[2]
+    for t in (4.65, 18.3):
+        front.opening(t, 2.4, 41.9, 49.3, frame=.25)
+        front.opening(t, 1.7, 35.6, 40.3, "door", rise=0, frame=.25)
+    for t0, t1 in ((.7, 2), (6.8, 8.2), (14.9, 16.3), (20.9, 22.2)):
+        pale(2, t0, t1, 36.9, 50.3, .15)
+    pale(2, 0, 22.77, 50.3, 50.95, .35)
+    front.opening(11.4, 2.1, 45.8, 49.1, frame=.3)
+    front.opening(11.4, 1.3, 42.2, 44.6, "dark", frame=.25, bar=False)
+    front.opening(11.4, 2.2, 35.6, 40.2, "door", frame=.45)
+    pale(2, 9.6, 13.2, 40.95, 41.25, .35)
+    for a, b, ya, yb in ((6.1, 10.85, 50.95, 54.6), (10.85, 16.2, 54.6, 50.95)):
+        prism(m, front.fr, [(a, ya), (b, yb), (b, yb + .4), (a, ya + .4)], .3, CHALK)
+    # dormers, windows of the drum and of the lanterns
+    for t in (5, 31.7):
+        at[11].opening(t, .8, 52.6, 53.8, frame=.15, lean=True)
+    for k, t, y0, y1 in ((18, 2.5, 56.3, 57.4), (19, 2.6, 59.9, 61.4), (20, 2.2, 60.2, 61.7), (21, 2.5, 60.6, 61.8), (36, 2.4, 60.3, 61.7)):
+        at[k].opening(t, .95, y0, y1, frame=.2, lean=True)
+    for x, z, to in ((-6624.27, -8003.01, (.853, .523)), (-6625.99, -8006.19, (-.853, -.522)), (-6626.13, -8003.11, (-.077, .997)), (-6623.32, -8004.55, (.879, -.477)), (-6624.18, -8006.14, (.026, -1)), (-6626.94, -8004.65, (-.879, .478))):
+        Wall(m, x, z, to, **look).slit(.9, .6, 61.4, 63)
+    for x, z, to in ((-6608.43, -8031.73, (.432, .902)), (-6609.78, -8032.66, (-.565, .825)), (-6608.18, -8035.01, (-.432, -.902)), (-6606.95, -8032.44, (.997, .077)), (-6609.66, -8034.3, (-.997, -.077)), (-6606.82, -8034.08, (.565, -.825))):
+        Wall(m, x, z, to, **look).slit(.82, .6, 64.9, 66.5)
+
+
 PLACES = {
     "herz-jesu": dict(square="-1_0", ids=("DENW20AL00008NJe", "DENW20AL00008Nwa"), at=(-80, 40.9, 355), looks=herz_jesu),
     "st-suitbertus": dict(square="-12_-12", ids=("DENW20AL00003Qo9",), at=(-5960, 36.6, -5848), looks=suitbertus, brick=GREY_BRICK),
@@ -1156,6 +1254,10 @@ PLACES = {
                        other=[(lambda p: p[:, 1] > 68.15, VERDIGRIS, "metal"), (lambda p: (p[:, 1] > 62.45) & (p[:, 1] < 64.3), SLATE, "plain"), (lambda p: (p[:, 1] > 64.3) | dormers_andreas(p) | (along_andreas(p)[1] > .1) | (p[:, 0] > -6336) & (p[:, 2] < -8480.1), WHITE_TRIM, "plain"),
                               (lambda p: p[:, 1] > 0, OCHRE, "plain")]),
     "neanderkirche": dict(square="-13_-17", ids=("DENW20AL00009SzC",), at=(-6395, 35.1, -8390), looks=neander, footing=.9, foot=(37.4, QUOIN, 2.4, lambda p: p[:, 1] > 0), other=[(lambda p: p[:, 1] > 68.3, LIME_WHITE, "plain"), (lambda p: p[:, 1] > 0, BUTTER, "plain")]),
+    "kreuzherrenkirche": dict(square="-13_-18", ids=("DENW20AL00009SaM",), at=(-6466, 36.9, -8669), looks=kreuzherren, brick=ROSE_BRICK, footing=.9, other=[(lambda p: p[:, 1] > 65.4, CHALK, "plain"), (lambda p: p[:, 1] > 62.58, SLATE, "plain")]),
+    "st-maximilian": dict(square="-14_-17", ids=("DENW20AL00009TPw",), at=(-6616, 35.6, -8018), looks=maximilian, brick=PALE_BRICK, footing=.9, spires=69.2,
+                          other=[(lambda p: (p[:, 1] > 63.4) | (p[:, 1] > 58.1) & (np.hypot(p[:, 0] + 6624.7, p[:, 2] + 8004.6) < 2.4), CHALK, "plain"),
+                                 (lambda p: (p[:, 1] > 51.6) & ((p[:, 0] + 6595.78) * .498 - (p[:, 2] + 8033.02) * .867 < -.3), SLATE, "plain")]),
 }
 MATERIALS = {k: {"rough": .9} for k in ("brick", "slate", "bitumen", "trim", "glass")}
 
