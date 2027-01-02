@@ -105,7 +105,7 @@ export function footOf(c: SpeedCamera, h: Heights): number | null {
     // a road can be laid up to half a metre above the terrain: its surface is a solid of its own
     const stand = h.standAt(c.x, c.z, ground);
     const laid = h.solidTop(c.x, c.z, ground + LAID);
-    return stand !== null && laid !== null && laid > stand ? laid : stand;
+    return stand !== null && laid !== null && laid > stand && laid < ground + LAID - 0.01 ? laid : stand;
   }
   for (let y = h.solidTop(c.x, c.z); y !== null && y > ground - 1; y = h.solidTop(c.x, c.z, y - 0.05)) {
     const road = h.roadAt(c.x, y, c.z);
@@ -119,3 +119,17 @@ const HANGS = 1.21;
 const ROOM = 3.75;
 /** Height of its plate: at the ceiling, or a little into it where the tunnel is too low for the housing and a lorry. */
 export const hangAt = (floor: number, ceiling: number): number => Math.max(ceiling, floor + ROOM + HANGS);
+
+/** The burst that blinds whoever is flashed: seconds it stays full, seconds until nothing is left, how much of the picture it covers. */
+export const BURST = { full: 0.08, over: 0.25, most: 0.96, behind: 0.45 };
+/** In its place where the computer asks for reduced motion: a soft tint. */
+export const TINT = { most: 0.16, over: 0.5 };
+
+/** How much of the picture is covered `age` seconds after the flash. `facing` = cosine between the way one looks and the camera. */
+export function blinded(age: number, facing: number, calm: boolean): number {
+  if (calm) return TINT.most * Math.max(0, 1 - age / TINT.over);
+  const t = Math.min(1, Math.max(0, (facing + 0.3) / 1.1));
+  const most = BURST.behind + (BURST.most - BURST.behind) * t * t * (3 - 2 * t);
+  const left = Math.min(1, Math.max(0, 1 - (age - BURST.full) / (BURST.over - BURST.full)));
+  return most * left * left;
+}

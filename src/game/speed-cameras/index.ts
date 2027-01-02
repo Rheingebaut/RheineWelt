@@ -1,6 +1,6 @@
 // Speed cameras (switch `speedCameras`, docs/dev/speed-cameras.md): they stand at their real places and flash whoever
 // comes towards them faster than the limit.
-import type * as THREE from 'three';
+import * as THREE from 'three';
 import list from '@region/content/speed-cameras.json';
 import type { Events, GameEvents } from '../../core/events';
 import type { SaveService } from '../../core/save';
@@ -11,7 +11,7 @@ import type { Player } from '../../player/player';
 import { kindOf } from '../../vehicles/kinds';
 import type { World } from '../../world/world';
 import type { MenuItem, MenuSpec } from '../menu';
-import { CameraNote } from './note';
+import { CameraNote, type Seen } from './note';
 import { nameOf, noteShot, readCameras, tally, type CameraRecord } from './record';
 import { caught, footOf, hangAt, TRAP, type Drive, type Shot, type SpeedCamera } from './rules';
 import { CameraView } from './view';
@@ -24,6 +24,7 @@ const FOUND = 45;
 
 export interface SpeedCamerasContext {
   scene: THREE.Scene;
+  camera: THREE.Camera;
   world: World;
   player: Player;
   root: HTMLElement;
@@ -129,10 +130,20 @@ export class SpeedCameras {
       const { before, better } = noteShot(this.record, id, shot.kmh);
       const { done, of, sum } = tally(this.record, this.here);
       const here = before === null ? 'Zum ersten Mal hier' : better ? `Neuer Bestwert, bisher ${before}` : `Bestwert hier: ${before}`;
-      this.note.put(shot, `${here} · ${done} von ${of} Blitzern, zusammen ${sum} km/h`, better && before !== null);
+      this.note.put(shot, `${here} · ${done} von ${of} Blitzern, zusammen ${sum} km/h`, better && before !== null, this.seen());
       this.keep();
     }
     return true;
+  }
+
+  /** How the one who is flashed looks at it. */
+  private seen(): Seen {
+    const { camera } = this.c;
+    camera.updateMatrixWorld();
+    const to = this.view.eye.clone().sub(new THREE.Vector3().setFromMatrixPosition(camera.matrixWorld)).normalize();
+    const facing = camera.getWorldDirection(new THREE.Vector3()).dot(to);
+    const p = this.view.eye.clone().project(camera);
+    return { facing, at: facing > 0 && Math.abs(p.x) < 1.2 && Math.abs(p.y) < 1.2 ? { x: (p.x + 1) / 2, y: (1 - p.y) / 2 } : null };
   }
 
   private keep(): void {

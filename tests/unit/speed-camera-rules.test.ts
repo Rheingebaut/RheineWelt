@@ -2,7 +2,7 @@
 import { expect, it } from 'vitest';
 import type { RoadLine } from '../../src/core/types';
 import { headingToDir } from '../../src/core/coords';
-import { caught, footOf, hangAt, TRAP, type Drive, type SpeedCamera } from '../../src/game/speed-cameras/rules';
+import { blinded, BURST, caught, footOf, hangAt, TRAP, type Drive, type SpeedCamera } from '../../src/game/speed-cameras/rules';
 
 const camera = (o: Partial<SpeedCamera> = {}): SpeedCamera => ({ id: 'n1', x: 100, z: 200, road: 'Test', kind: 'box', watches: 'speed', catches: [0.6], turn: 0.6 + Math.PI, limit: 50, ...o });
 /** Drives past along `heading`, `aside` metres beside the camera, in steps of a picture; what it was caught with. */
@@ -75,4 +75,23 @@ it('hangs in the tunnel that runs its way, where two lie one over the other', ()
 it('hangs at the ceiling, and leaves room for a lorry', () => {
   expect(hangAt(22, 28)).toBe(28);
   expect(hangAt(22, 26) - 1.21).toBeGreaterThan(22 + 3.35);
+});
+
+it('blinds at once, for less than a tenth of a second, and is gone after a quarter', () => {
+  expect(blinded(0, 1, false)).toBeGreaterThan(0.9);
+  expect(blinded(BURST.full, 1, false)).toBeGreaterThan(0.9);
+  expect(blinded(0.15, 1, false)).toBeLessThan(0.4);
+  expect(blinded(BURST.over, 1, false)).toBe(0);
+  expect(blinded(0.3, 1, false)).toBe(0);
+});
+
+it('blinds less from behind, and hardly where less motion is asked for', () => {
+  expect(blinded(0, -1, false)).toBeLessThan(blinded(0, 1, false) / 2);
+  expect(blinded(0, -1, false)).toBeGreaterThan(0.2);
+  for (const age of [0, 0.1, 0.3]) expect(blinded(age, 1, true)).toBeLessThan(0.2);
+});
+
+it('does not stand on a guard rail', () => {
+  const h = { groundAt: () => 10, standAt: () => 10, solidTop: (_x: number, _z: number, below = Infinity) => below, roadAt: () => null };
+  expect(footOf(camera(), h)).toBe(10);
 });

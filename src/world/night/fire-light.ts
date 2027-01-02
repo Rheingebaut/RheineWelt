@@ -31,6 +31,9 @@ const beam = new THREE.Vector3();
 /** Of a camp fire. */
 const REACH = 16;
 const at = new THREE.Vector3();
+/** What the fire is set to. While something flashes, its place in the materials is lent to the flash. */
+const own = { light: new THREE.Color(0, 0, 0), reach: new THREE.Vector2(256, 0.22) };
+const flash = { at: new THREE.Vector3(), light: new THREE.Color(0, 0, 0), reach: new THREE.Vector2(1, 1) };
 const towards = new THREE.Vector3(0, 1, 0);
 
 const PARS = 'uniform vec3 flAt; uniform vec3 flLight; uniform vec2 flReach; uniform vec3 flSky; uniform vec3 flBurst; uniform vec3 blAt; uniform vec3 blLight; uniform vec3 blBeam; uniform float blReach;\n';
@@ -77,8 +80,17 @@ export const fireLight = {
   /** `strength` 0 = out. Colour in the units of look.ts (full sun = 3). A bigger fire reaches further. */
   set(x: number, y: number, z: number, strength: number, reach = REACH): void {
     at.set(x, y, z);
-    fire.flReach.value.set(reach * reach, 0.22 * (REACH / reach) ** 2);
-    fire.flLight.value.setRGB(10 * strength, 4.4 * strength, 1.35 * strength);
+    own.reach.set(reach * reach, 0.22 * (REACH / reach) ** 2);
+    own.light.setRGB(10 * strength, 4.4 * strength, 1.35 * strength);
+  },
+  /**
+   * A flash of a fraction of a second at a place (a speed camera). It takes the place of the fire for that long, so it costs
+   * nothing. Colour with its strength in it, red above 0; 0, 0, 0 = over, and the fire is back.
+   */
+  flash(x: number, y: number, z: number, r: number, g: number, b: number, reach: number): void {
+    flash.at.set(x, y, z);
+    flash.light.setRGB(r, g, b);
+    flash.reach.set(reach * reach, 0.02);
   },
   /** Blue lamps at a place, their beams turned to this angle. `strength` 0 = off. */
   blue(x: number, y: number, z: number, angle: number, strength: number, reach = 60): void {
@@ -89,7 +101,10 @@ export const fireLight = {
   },
   /** In the frame of the camera that draws now. */
   aim(camera: THREE.Camera): void {
-    if (fire.flLight.value.r > 0) fire.flAt.value.copy(at).applyMatrix4(camera.matrixWorldInverse);
+    const flashes = flash.light.r > 0;
+    fire.flLight.value.copy(flashes ? flash.light : own.light);
+    fire.flReach.value.copy(flashes ? flash.reach : own.reach);
+    if (fire.flLight.value.r > 0) fire.flAt.value.copy(flashes ? flash.at : at).applyMatrix4(camera.matrixWorldInverse);
     if (blue.blLight.value.b > 0) {
       blue.blAt.value.copy(blueAt).applyMatrix4(camera.matrixWorldInverse);
       blue.blBeam.value.copy(beam).transformDirection(camera.matrixWorldInverse);

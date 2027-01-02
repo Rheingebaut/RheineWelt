@@ -392,7 +392,8 @@ ground, roofs and walls.
   lamp of three.js, no shadow; keep it weak.
 - **Light of a fire and of blue lamps** (same file): `fireLight.set(x, y, z, strength, reach?)`, warm, at a place, 16 m unless `reach`
   says more; `fireLight.blue(x, y, z, angle, strength, reach?)`, two beams that turn with `angle`. Strength 0 = off. One of each for the
-  whole game, no lamp of three.js, no shadow. Off costs one comparison per pixel each.
+  whole game, no lamp of three.js, no shadow. Off costs one comparison per pixel each. `fireLight.flash(x, y, z, r, g, b, reach)` lends the
+  place of the fire to a flash of a fraction of a second (a speed camera), black = over.
 - **Dusk:** `look.setPreset('dusk')` (sun just gone, windows half lit); also as `look.preset` event.
 - **Weather** (`src/world/weather/`, switch `weather`): hooks in through
   `look.extend()`, the only extension point. It adds one block to every lit material's shader, so a
