@@ -333,6 +333,8 @@ const DEFAULTS = {
   levelStreets: PLAYER,
   /** Guard rails of a bridge that lie on the ground below it are lifted onto its deck (src/world/motorway/fallen-rails.ts). */
   fallenRails: PLAYER,
+  /** Lanes of a bridge and of the way up to it run straight on: asphalt off the footway, edge lines, paint moved (src/world/deck-lanes.ts). */
+  deckLanes: PLAYER,
   /** A paved drive from every garage and carport to the road (src/world/drives/); needs streetKit for what is kept off it. */
   garageDrives: PLAYER,
   /** Railings, fences, guard rails and gates near the eye throw shadows (src/world/barriers/layer.ts); needs `barriers`. */

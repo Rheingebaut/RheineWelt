@@ -3,6 +3,7 @@
 // (tools/bake/bake.py --bridges) has already left the replaced solids out, set the ground and
 // added the structures' collision to the tiles; here the models are drawn, and the houses get
 // their passages cut.
+import { deckLanes } from './deck-lanes';
 import { liftRails } from './motorway/fallen-rails';
 import { boulevardCarves } from './boulevard/covers';
 import * as THREE from 'three';
@@ -14,7 +15,7 @@ import { Passages, type Carve } from './passages';
 import { cutGeometry, type Outline } from './openings';
 import type { Streets } from './streets';
 import { LEFT_BEHIND, follow, readModel, resting } from './give-up';
-import { breathe as pause } from './tiles/pace';
+import { breathe as pause, paced } from './tiles/pace';
 
 export interface BridgesEntry {
   path: string;
@@ -278,6 +279,7 @@ export class Bridges {
           const P = o.geometry.getAttribute('position');
           o.geometry.setIndex(new THREE.BufferAttribute(keep(Array.from({ length: P.count * 3 }, (_, i) => P.getComponent(Math.floor(i / 3), i % 3)), o.geometry.index!.array), 1));
         }
+        if (kind === 'road_asphalt') surfaces.push(...(await paced(deckLanes(t.id, o.geometry), breathe)));
         surfaces.push({ geometry: o.geometry, kind });
         continue;
       }

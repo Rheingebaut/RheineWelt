@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import { isOn } from '../core/switches';
 import { townOf, type TownMap } from './town';
 import { digging } from './tree-pits';
+import { moveApproach } from './deck-lanes';
 import { lowerStreets, settleStreets, type BridgeEdit } from './bridges';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { dataUrl } from '../core/base';
@@ -817,6 +818,8 @@ export class Streets {
       if (TRACK_BED) todo.push(s);
       else await sort(s.geometry, s.kind);
     };
+    const [asRoads, asPaint] = [roads, marks].map((f) => (f.scene.children as THREE.Mesh[]).map((o) => ({ geometry: o.geometry, kind: String(o.userData.kind) })));
+    await paced(moveApproach(t.id, asRoads!, asPaint!, heightAt), breathe);
     for (const gltf of [roads, marks]) {
       for (const o of gltf.scene.children as THREE.Mesh[]) {
         await breathe();
