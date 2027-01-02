@@ -31,6 +31,7 @@ from pyproj import Transformer
 CAR = {"motorway", "trunk", "primary", "secondary", "tertiary", "unclassified", "residential", "living_street", "service"}
 NEAR = 40.0    # metres from a device to its road
 EDGE = 0.7     # foot behind the edge of the carriageway
+BARE = 2.7     # ... of a motorway without a guard rail: past the hard strip
 TWIN = 26.0    # two devices for the same cars no further apart than this may be one camera
 
 # mapped on a bridge, right above the two cameras of the motorway below it: taken as one of those on the wrong storey
@@ -40,6 +41,8 @@ HAND = {
     8919053871: (-6457.35, -3997.0), 8919053872: (-6449.05, -3997.0),
     # junctions paved wider than their roads say, the foot would be on the carriageway: on the traffic island behind it, and on the grass between the two roads
     5282774535: (-4393.3, -10932.0), 5617949073: (18540.7, -12106.4),
+    # the plate of a street name hung right before its lenses: a good metre to the side, on the same pavement
+    9811915647: (-4460.5, -11009.1),
 }
 
 ap = argparse.ArgumentParser()
@@ -91,6 +94,25 @@ def onto(r, x, z):
             q = (ax + t * dx, az + t * dz)
             best = min(best, (math.dist(q, (x, z)), q, heading(dx, dz)))
     return best
+
+
+def behind(x, z, rx, rz):
+    """Metres to the right (rx, rz) of a place at which a column stands behind the guard rails there, or None without a rail."""
+    at = set()
+    for i in (-1, 0, 1):
+        for k in (-1, 0, 1):
+            f = a.world / "roadside" / f"{tile(x + i * SIZE, z + k * SIZE)}.json"
+            for g in json.loads(f.read_text()).get("guard", []) if f.exists() else []:
+                p = [(g[q] - x, g[q + 2] - z) for q in range(2, len(g), 5)]
+                for (ax, az), (bx, bz) in zip(p, p[1:]):
+                    la, lb = ax * -rz + az * rx, bx * -rz + bz * rx        # along the road
+                    if min(la, lb) <= 0 <= max(la, lb) and la != lb:
+                        s = la / (la - lb)
+                        at.add(round((ax + s * (bx - ax)) * rx + (az + s * (bz - az)) * rz, 2))
+    near = sorted(q for q in at if 0 < q < 4)
+    if not near:
+        return None
+    return (near[0] + near[1]) / 2 if len(near) > 1 and near[1] - near[0] < 1.3 else near[0] + 0.6
 
 
 def number(v):
@@ -170,6 +192,13 @@ for d in sorted(tags.keys() | checks.keys()):
         s = math.copysign(least, side)
         nx, nz = px + s * math.cos(along), pz - s * math.sin(along)
         moved, x, z = math.dist((nx, nz), (x, z)), nx, nz
+    if r["class"] == "motorway" and not tube and d not in HAND:
+        s = math.copysign(1, side)
+        rx, rz = s * math.cos(along), -s * math.sin(along)                 # away from the road
+        off = behind(x, z, rx, rz)
+        if off is None:
+            off = max(0, r["width"] / 2 + BARE - math.dist((x, z), (px, pz)))
+        moved, x, z = moved + off, x + rx * off, z + rz * off
     if d in HAND:
         moved, (x, z) = math.dist(HAND[d], (x, z)), HAND[d]
     # the housing looks at the cars a little way up the road, as far as the map does not say where
