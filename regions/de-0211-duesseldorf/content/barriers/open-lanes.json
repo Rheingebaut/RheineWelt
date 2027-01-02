@@ -6,6 +6,14 @@
   { "at": "slip road at 6051 west, 4496 north: the end of the guard rail w1512771872 beside that wall", "tile": "-13_-9", "sort": "guard", "run": [-6051.13, -4496.34], "out": [0, 4] },
   { "at": "slip road at 6910 west, 1436 north: guard rail by rule, runs from the edge into the lane", "tile": "-14_-3", "sort": "guard", "run": [-6868.42, -1392.26], "out": [40, 101] },
   { "at": "slip road at 3139 east, 9480 north: guard rail by rule, crosses the lane", "tile": "6_-19", "sort": "guard", "run": [3141.03, -9500], "out": [0, 52] },
-  { "at": "slip road at 3550 east, 11905 north: guard rail by rule, lies along the lane", "tile": "7_-24", "sort": "guard", "run": [3549.18, -11917.36], "out": [0, 19.1] }
+  { "at": "slip road at 3550 east, 11905 north: guard rail by rule, lies along the lane", "tile": "7_-24", "sort": "guard", "run": [3549.18, -11917.36], "out": [0, 19.1] },
+  { "at": "slip road at 3142 east, 9525 north: guard rail by rule, crosses the lane", "tile": "6_-20", "sort": "guard", "run": [3147.67, -9547.43], "out": [19, 50.1] },
+  { "at": "slip road at 10991 west, 3003 north: guard rail by rule, stands across the lanes", "tile": "-22_-7", "sort": "guard", "run": [-11000.0, -3011.85], "out": [0, 17.8] },
+  { "at": "slip road at 2984 east, 3997 south: guard rail by rule, runs into the lane", "tile": "5_7", "sort": "guard", "run": [2986.96, 4000.0], "out": [0, 8.9] },
+  { "at": "slip road at 3612 east, 11659 north: guard rail by rule, its end stands in the lane", "tile": "7_-24", "sort": "guard", "run": [3687.6, -11631.65], "out": [74, 85.0] },
+  { "at": "motorway at 10864 west, 3872 north: guard rail by rule, lies along the lane beside the real rail", "tile": "-22_-8", "sort": "guard", "run": [-10935.7, -3722.01], "out": [20, 178.1] },
+  { "at": "slip road at 10480 west, 5093 north: guard rail by rule, lies along the lane beside the real rail", "tile": "-22_-11", "sort": "guard", "run": [-10500.0, -5056.36], "out": [0, 34] },
+  { "at": "slip road at 10480 west, 5093 north: guard rail by rule, lies along the lane beside the real rail", "tile": "-21_-11", "sort": "guard", "run": [-10424.08, -5226.34], "out": [130, 189.0] },
+  { "at": "slip road at 11677 west, 9511 north: guard rail by rule, lies along the lane beside the real rail", "tile": "-24_-20", "sort": "guard", "run": [-11644.94, -9500.0], "out": [9, 40.5] }
  ]
 }
