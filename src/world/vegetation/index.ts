@@ -1,6 +1,7 @@
 // Everything that grows: loads the models, plants them where plant.ts says and keeps them up to
 // date with the camera.
 import * as THREE from 'three';
+import { inConcrete } from '../brook-crossings';
 import { dataUrl } from '../../core/base';
 import { isOn } from '../../core/switches';
 import type { Bounds, BoxCollision, GroundAt } from '../../core/types';
@@ -151,6 +152,7 @@ export class Vegetation extends THREE.Group {
         return kinds[ground.surfaceAt(x + dx, z + dz)] ? own : 'none';
       },
       greenAt: (x, z) => (paintedAt(x, z) === 1 ? 2 + lawnToneAt(x, z) : streets?.at(x, z) === Cover.green ? 1 : 0),
+      walled: inConcrete,
       ...(ground.known && { known: ground.known }),
       color: ground.color,
       colorScale: ground.colorScale,

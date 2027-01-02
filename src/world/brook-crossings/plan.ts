@@ -305,6 +305,17 @@ export function toWall(c: Crossing, x: number, z: number): number {
   return Math.min(...c.sides.map((w) => Math.hypot(o - w.o, Math.max(0, w.from - s, s - w.to))));
 }
 
+/** Metres from a point to the concrete one sees from the bank: the headwalls and the walls that turn out from them. */
+export function toConcrete(c: Crossing, x: number, z: number): number {
+  const [s, o] = [(x - c.a[0]) * c.u[0] + (z - c.a[1]) * c.u[1], (x - c.a[0]) * c.n[0] + (z - c.a[1]) * c.n[1]];
+  const wings = c.sides.flatMap((w) => w.wings.map((v) => {
+    const [ds, da] = [v.end[0] - v.s, v.end[1] - w.o];
+    const t = Math.max(0, Math.min(1, ((s - v.s) * ds + (o - w.o) * da) / (ds * ds + da * da || 1)));
+    return Math.hypot(s - v.s - t * ds, o - w.o - t * da);
+  }));
+  return Math.min(toWall(c, x, z), ...wings);
+}
+
 /** Is a place below the deck, or on the filled ground behind a wing wall? */
 export function covered(c: Crossing, x: number, z: number): boolean {
   const [s, o] = [(x - c.a[0]) * c.u[0] + (z - c.a[1]) * c.u[1], (x - c.a[0]) * c.n[0] + (z - c.a[1]) * c.n[1]];

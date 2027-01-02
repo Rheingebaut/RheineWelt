@@ -16,6 +16,8 @@ The ground is not dug within 2 m of a raised pavement beside the bridge: its rim
 
 The bake has a deck for every mapped bridge. On a dam it lies nearly flat on the ground; where it stands more than 0.6 m over it, the place is a bridge already and is left alone. Look for such a deck before adding a bridge anywhere: the first version put a second one under a real one.
 
+Nothing of the forest floor grows through the concrete: ferns and young trees keep 1 m from headwalls and wing walls, the rest half a metre (`inConcrete`, asked by `vegetation/scatter.ts`). A mapped post that the street kit would set against the coping stands where `posts` in `content/bridges/small.json` says, chosen by hand.
+
 Left as they are: decks less than 0.9 m over the bed (no opening would show over the water), wooden bridges, brooks wider than 6 m, and bridges so near to the border of a tile that the next tile would not match.
 
 The cure in the bake would be a bed below the bridge in `height.bin` and a deck as with the large bridges. Then this part finds no dam and does nothing.

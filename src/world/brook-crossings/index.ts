@@ -1,6 +1,7 @@
 // Small bridges over brooks that show the water going through (switch `brookCrossings`, docs/dev/brook-crossings.md): what they change in a
 // tile as it is read, and their meshes. The files of the world stay as they are.
 import * as THREE from 'three';
+import posts from '@region/content/bridges/small.json';
 import { isOn } from '../../core/switches';
 import type { BarrierLine, BoxCollision, RoadLine, WaterShape } from '../../core/types';
 import { type BankPlant, changeBank } from '../../water/bank-line';
@@ -12,7 +13,7 @@ import { join } from '../riverside/bank';
 import type { NearFiles } from '../tiles/near';
 import type { Triangles } from '../tiles/solids';
 import { boxesOf, buildCrossing, edging, Weathered } from './build';
-import { apron, boxRound, clearOf, covered, type Crossing, deckOver, nearTo, openCrossings, type PavementEnd, pavementEnds, placeOf, toWall, wallsAcross } from './plan';
+import { apron, boxRound, clearOf, covered, type Crossing, deckOver, nearTo, openCrossings, type PavementEnd, pavementEnds, placeOf, toConcrete, toWall, wallsAcross } from './plan';
 
 interface Made { crossings: Crossing[]; deck: Triangles; ends: PavementEnd[] }
 const made = new Map<string, Made>();
@@ -59,6 +60,15 @@ export const atCrossing = (x: number, z: number): boolean => {
   for (const m of made.values()) if (m.crossings.some((c) => toWall(c, x, z) < FREE)) return true;
   return false;
 };
+
+/** Would a plant as wide as this (metres from its middle) grow through the concrete of a bridge here? */
+export const inConcrete = (x: number, z: number, wide: number): boolean => {
+  for (const m of made.values()) if (m.crossings.some((c) => toConcrete(c, x, z) < wide)) return true;
+  return false;
+};
+
+/** Where a post stands that the street kit sets against the edge of a bridge: by its id in the map, chosen by hand. */
+export const postPlace = (id: string): readonly number[] | undefined => (isOn('brookCrossings') ? (posts.posts as Readonly<Record<string, readonly number[]>>)[id] : undefined);
 
 /** Deck and walls of a tile: the deck wears the ground's own material, so the paving goes on over it. */
 export function crossingMeshes(tile: string, t: { x0: number; z0: number; size: number }, ground: THREE.Material, night: { value: number }, levels?: Float32Array): THREE.Mesh[] {

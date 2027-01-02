@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { apron, boxRound, clearOf, covered, grassEnds, lineAt, openCrossings, pavementEnds, placeOf, shownAgain, SLAB, taut, toWall, topAt, wallsAcross } from '../../src/world/brook-crossings/plan';
+import { apron, boxRound, clearOf, covered, grassEnds, lineAt, openCrossings, pavementEnds, placeOf, shownAgain, SLAB, taut, toConcrete, toWall, topAt, wallsAcross } from '../../src/world/brook-crossings/plan';
 import { boxesOf, postsOf } from '../../src/world/brook-crossings/build';
 import { smallBridge } from '../../src/world/brook-crossings/bridge';
 import { sampleTile } from '../../src/world/heightgrid';
@@ -189,6 +189,16 @@ it('places the same bridge anywhere, from a span or from two bank lines', () => 
   expect(mid(1)).toBeCloseTo(20.2, 5);
   expect(() => smallBridge({ ...spec, span: 9 })).toThrow('not for this part');
   expect(() => smallBridge({ ...spec, span: 2, top: 7.5 })).toThrow('over the bed');
+});
+
+it('keeps ferns out of headwalls and wing walls, and lets them grow a step away', () => {
+  const { crossings: [c] } = dig(made());
+  const w = c!.sides[1];
+  const [v] = w.wings;
+  const at = (s: number, o: number): number => toConcrete(c!, ...placeOf(c!, s, o));
+  expect(at((v.s + v.end[0]) / 2, (w.o + v.end[1]) / 2)).toBeCloseTo(0, 5);
+  expect(at(...v.end)).toBeCloseTo(0, 5);
+  expect(at((w.from + w.to) / 2, w.o + 4)).toBeGreaterThan(1);
 });
 
 it('takes the whole headwall with its cap', () => {
