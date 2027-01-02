@@ -1058,6 +1058,81 @@ def andreas(m):
     at[61].opening(2.45, 1.7, 36.2, 39.2, "door", rise=0, frame=.2)
 
 
+BUTTER, QUOIN, PINE = lin("#CDC3A2"), lin("#99958B"), lin("#33504C")
+
+
+def neander(m):
+    """Neanderkirche in the old town: cream render with grey corner stones, arched windows, curved gables and a slender tower before the front."""
+    m.group = "looks"
+    look = dict(stone=("trim", LIGHT_STONE), sill=LIGHT_STONE)
+    at = {k: Wall(m, x, z, to, **look) for k, (x, z, to) in {
+        0: (-6385.85, -8382.08, (.995, -.096)), 1: (-6403.59, -8403.4, (-.995, .096)), 2: (-6396.64, -8375.87, (.101, .995)), 3: (-6387.59, -8406.24, (-.096, -.995)), 4: (-6389.38, -8376.6, (.995, -.101)), 5: (-6397.35, -8382.91, (-.995, .101)),
+        6: (-6401.46, -8379.53, (.101, .995)), 7: (-6392.73, -8405.23, (-.097, -.995)), 8: (-6390.1, -8383.65, (-.101, -.995))}.items()}
+    eight = [Wall(m, x, z, to, **look) for x, z, to in (
+        (-6396.37, -8380.29, (-.996, .087)), (-6394.36, -8376.43, (.087, .996)), (-6392.51, -8382.29, (-.087, -.996)), (-6390.51, -8378.44, (.996, -.087)),
+        (-6390.71, -8380.78, (.643, -.766)), (-6392.02, -8376.64, (.766, .643)), (-6396.16, -8377.95, (-.643, .766)), (-6394.86, -8382.09, (-.766, -.643)))]
+    small = {"rise": 0, "frame": .1, "lit": False, "lean": True}
+
+    def grey(k, t0, t1, y0, y1, out, col=QUOIN):
+        box(m, "trim", at[k].fr, t0, t1, y0, y1, 0, out, col, "f" + ("" if m.far else "lrtd"))
+
+    def corners(k, long, y0, y1, sides=(0, 1)):
+        """Corner stones, long and short by turns."""
+        if m.far:
+            return
+        for i, y in enumerate(np.arange(y0, y1 - .4, .5)):
+            for s in sides:
+                wide = .62 if i % 2 else .4
+                t0 = long - wide if s else 0
+                box(m, "trim", at[k].fr, t0, t0 + wide, y + .03, y + .47, 0, .035, QUOIN, "f" + ("l" if s else "r"))
+
+    for k, ts in ((0, (3.6, 9, 14.3, 19.65)), (1, (3.35, 8.7, 14.05, 19.3))):
+        for t in ts:
+            at[k].opening(t, 1.7, 39.3, 44.4, frame=.2)
+        grey(k, 0, 22.93, 45.3, 45.8, .2, LIGHT_STONE)
+        corners(k, 22.93, 37.6, 45.3)
+    # the tower
+    for k, long in ((2, 7.3), (4, 7.08), (5, 7.08), (8, 7.3)):
+        for y in (57.05, 52.85) if k == 8 else (57.05, 52.85, 45.85):
+            grey(k, 0, long, y, y + .2, .08)
+        grey(k, 0, long, 60.6, 61.25, .3)
+        corners(k, long, 54 if k == 8 else 47 if k != 2 else 37.6, 60.6)
+    for y0, y1 in ((57.3, 58.4), (53.3, 54.4), (50, 51.2), (46.4, 47.5), (42.8, 44)):
+        at[2].opening(3.55, .95, y0, y1, **small)
+    for k, t in ((4, 3), (5, 4.08), (8, 3.65)):
+        at[k].opening(t, .95, 57.7, 58.8, **small)
+    at[2].opening(3.55, 1.4, 36.2, 39.7, "blind", rise=0, frame=.28)
+    fill(m, "trim", at[2].fr, [np.array([(2.85, 36.2), (4.25, 36.2), (4.25, 39.7), (2.85, 39.7)])], .03, PINE)
+    prism(m, at[2].fr, [(2.15, 40.35), (4.95, 40.35), (4.4, 40.95), (2.7, 40.95)], .25, QUOIN)
+    # the gable behind the tower
+    for t in (3.5, 12.5):
+        at[6].opening(t, 1.6, 39.5, 44.4, frame=.2)
+    for t in (3.85, 12.25):
+        at[6].opening(t, 1, 47.8, 49.4, frame=.14, lean=True)
+    for t0, t1 in ((0, 4.5), (11.9, 16.05)):
+        grey(6, t0, t1, 46.5, 46.8, .12)
+    corners(6, 16.05, 37.6, 46.5)
+    # the gable towards the choir
+    for t, y0 in ((3.8, 40.3), (8.2, 43), (12.65, 40.3)):
+        at[3].opening(t, 1.7, y0, 44.9, frame=.2)
+    corners(3, 16.65, 37.6, 45.3)
+    at[7].opening(3.2, 1.7, 47.1, 50.8, frame=.18)
+    at[7].opening(3.2, 1.4, 52.4, 53.6, rise=0, frame=.14, lean=True)
+    for y in (48.6, 54.7):
+        for t0, t1 in ((0, 2.1), (4.3, 6.34)) if y < 50 else ((0, 6.34),):
+            grey(7, t0, t1, y, y + .25, .12)
+    # the octagon on the tower
+    for i, wall in enumerate(eight):
+        if i < 4:
+            wall.opening(1.18, .95, 62.1, 64.3, "louvre", frame=.12, lean=True)
+        else:
+            wall.rose(1.18, 63.9, .32, lean=True)
+        wall.stripe(.1, 2.25, 65, 65.3)
+    for x, z, to in ((-6394.8, -8379.8, (-.996, .087)), (-6393.87, -8378, (.087, .996)), (-6393.01, -8380.73, (-.087, -.996)), (-6392.07, -8378.93, (.996, -.087)),
+                     (-6392.17, -8380.03, (.643, -.766)), (-6392.78, -8378.09, (.766, .643)), (-6394.71, -8378.7, (-.643, .766)), (-6394.1, -8380.63, (-.766, -.643))):
+        Wall(m, x, z, to, **look).slit(.55, .5, 68.7, 70.3)
+
+
 PLACES = {
     "herz-jesu": dict(square="-1_0", ids=("DENW20AL00008NJe", "DENW20AL00008Nwa"), at=(-80, 40.9, 355), looks=herz_jesu),
     "st-suitbertus": dict(square="-12_-12", ids=("DENW20AL00003Qo9",), at=(-5960, 36.6, -5848), looks=suitbertus, brick=GREY_BRICK),
@@ -1080,6 +1155,7 @@ PLACES = {
     "st-andreas": dict(square="-13_-17", ids=("DENW20AL0000E1c2", "DENW20AL0000E1c1", "DENW20AL0000E1c0", "DENW20AL0000E1bZ"), at=(-6343, 34.8, -8467), looks=andreas, footing=.9, spires=62.5, foot=(36.6, GREY_STONE, 2.4, lambda p: p[:, 1] > 0),
                        other=[(lambda p: p[:, 1] > 68.15, VERDIGRIS, "metal"), (lambda p: (p[:, 1] > 62.45) & (p[:, 1] < 64.3), SLATE, "plain"), (lambda p: (p[:, 1] > 64.3) | dormers_andreas(p) | (along_andreas(p)[1] > .1) | (p[:, 0] > -6336) & (p[:, 2] < -8480.1), WHITE_TRIM, "plain"),
                               (lambda p: p[:, 1] > 0, OCHRE, "plain")]),
+    "neanderkirche": dict(square="-13_-17", ids=("DENW20AL00009SzC",), at=(-6395, 35.1, -8390), looks=neander, footing=.9, foot=(37.4, QUOIN, 2.4, lambda p: p[:, 1] > 0), other=[(lambda p: p[:, 1] > 68.3, LIME_WHITE, "plain"), (lambda p: p[:, 1] > 0, BUTTER, "plain")]),
 }
 MATERIALS = {k: {"rough": .9} for k in ("brick", "slate", "bitumen", "trim", "glass")}
 
